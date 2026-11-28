@@ -64,7 +64,7 @@ stored as text. Format v2 game lines omit those fields and readers return null f
 All paths below are under `/api/xd-database`. The manifest in
 `src/lib/xd-database/manifest.ts` sets the immutable R2 release prefix and the
 edge cache version. The builder writes format v3 and the API reads formats v2 and v3.
-The production release remains pinned to release 2 until the format v3 release is uploaded.
+Production serves release 3 (format v3).
 
 | Path | Response |
 |---|---|
@@ -129,6 +129,7 @@ and the membership and metadata of replayed games at the positions they reach.
 | Release | Games read | Kept | Duplicates | Positions | Files | Time | Peak RSS | Machine |
 |---|---|---|---|---|---|---|---|---|
 | 2026-11-11 (v1) | 13,450,696 | 4,282,119 | 32,337 | 11,327,266 | 1.1 GB | 57 min | 5.3 GiB | 8 vCPU (QEMU), 31 GB |
+| 2026-11-11 (v3) | 13,450,696 | 11,420,052 | 85,459 | 29,398,540 | 6.6 GB | 3 h 07 min | 6.8 GiB | 8 vCPU (QEMU), 31 GB |
 
 v1 details: rejected 5,820,944 under 2100, 3,234,119 without a rating, 81,177 online; 0 games with an illegal
 move in the first 50 plies. 207,501,315 position records (4.1 GB of temp files), of which 92,162,934 positions had
@@ -136,6 +137,12 @@ a single game and were left out. 16,324,498 moves, 87,049 players. Files: `games
 `tree.bin` 367 MB (26,728 pages; `tree.idx` 428 KB), `player-games.bin` 34 MB, `players.bin` 2.2 MB, `games.idx`
 134 KB. Phase 1 (read and replay) took 56 min with 7 workers at 100% CPU; phase 2 (tree) about 2 min.
 `--check 3000`: 145,036 positions, 0 errors.
+
+v3 details (one player ≥ 1800 or both unrated): rejected 1,709,528 by rating, 162,315 online, 40,363 without a
+year, 32,979 with a placeholder player; 19 source games carry a 2900 placeholder rating, stored as missing.
+Openings resolved for all 11,420,052 games. 554,148,680 position records, 572,075 players. Phase 1 took
+183 min with 7 workers. `--check 5000`: 241,881 positions, 0 errors; `compare` against v2 (`--sample 200`):
+0 errors.
 
 Known limit: a spelling without a comma and without a FIDE id ("Carlsen Magnus") normalizes to "magnus, c" and
 stays a separate player. Most games carry a FIDE id, so this affects few games.
