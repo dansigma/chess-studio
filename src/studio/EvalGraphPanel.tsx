@@ -344,8 +344,12 @@ function EvalChart({
   const width = size.width;
   const height = size.height;
   const innerW = Math.max(1, width - PAD_X * 2);
-  const xs = points.map((_, index) =>
-    points.length === 1 ? PAD_X + innerW / 2 : PAD_X + (index / (points.length - 1)) * innerW,
+  const xs = useMemo(
+    () =>
+      points.map((_, index) =>
+        points.length === 1 ? PAD_X + innerW / 2 : PAD_X + (index / (points.length - 1)) * innerW,
+      ),
+    [points, PAD_X, innerW],
   );
   const ys = points.map((point) => yAt(evalByFen[fenKey(point.fen)]?.pawns ?? 0, height));
   const zeroY = yAt(0, height);
@@ -367,7 +371,11 @@ function EvalChart({
     !compact && points.length > 1 && currentPoint
       ? formatGraphMoveLabel(startFen, currentPoint, moveNotation, locale)
       : null;
-  const axisTicks = !compact && points.length > 1 ? computeAxisTicks(startFen, points, xs) : [];
+  // Memoized so hover (mousemove) re-renders do not rebuild the ticks.
+  const axisTicks = useMemo(
+    () => (!compact && points.length > 1 ? computeAxisTicks(startFen, points, xs) : []),
+    [compact, startFen, points, xs],
+  );
 
   function indexFromClientX(clientX: number): number {
     const rect = wrapRef.current?.getBoundingClientRect();
