@@ -25,6 +25,10 @@ export type DossierOpeningRow = {
   lastYear: number | null;
   /** Longest SAN prefix played by >= 60% of the group, capped at 12 plies. */
   line: string[];
+  /** Actual minus expected score, in percentage points, over games with both ratings. */
+  performancePct: number | null;
+  recency: "active" | "new" | "abandoned" | null;
+  predictability: { move: string; sharePct: number } | null;
 };
 
 /** Default minimum group size (the dossier's own default is 1 game). */
@@ -47,7 +51,37 @@ type Group = {
   ecos: Map<string, number>;
   lastYear: number | null;
   lines: string[][];
+  ratedGames: number;
+  performance: number;
+  datedGames: number;
+  firstPlayed: number;
+  lastPlayed: number;
 };
+
+function gameDate(game: PlayerGame): number {
+  if (game.playedAt !== null && Number.isFinite(game.playedAt)) {
+    return game.playedAt;
+  }
+  // Match the loaders' first-of-month convention for partial dates.
+  return game.year === null ? NaN : Date.UTC(game.year, (game.month ?? 1) - 1);
+}
+
+function yearsAgo(now: number, years: number): number {
+  const date = new Date(now);
+  const month = date.getUTCMonth();
+  date.setUTCFullYear(date.getUTCFullYear() - years);
+  if (date.getUTCMonth() !== month) {
+    date.setUTCDate(0); // February 29 becomes February 28 in a non-leap year.
+  }
+  return date.getTime();
+}
+
+function recency(group: Group, recent: number, stale: number): DossierOpeningRow["recency"] {
+  if (group.lastPlayed >= recent) {
+    return group.firstPlayed >= recent && group.datedGames >= 3 ? "new" : "active";
+  }
+  return group.lastPlayed < stale && group.datedGames >= 5 ? "abandoned" : null;
+}
 
 /** UTC year of `playedAt`, or null when it is not a finite timestamp. */
 function playedYear(game: PlayerGame): number | null {
@@ -137,6 +171,29 @@ function mainLine(lines: readonly string[][], games: number): string[] {
   return out;
 }
 
+function predictability(
+  lines: readonly string[][],
+  line: readonly string[],
+  color: PlayerGame["color"],
+): DossierOpeningRow["predictability"] {
+  const ply = line.length;
+  const whiteToMove = ply % 2 === 0;
+  if (ply === 0 || whiteToMove !== (color === "white")) {
+    return null;
+  }
+  const reached = lines.filter(
+    (moves) => moves.length >= ply && line.every((move, index) => moves[index] === move),
+  );
+  if (reached.length < 5) {
+    return null;
+  }
+  const move = mostFrequentMove(reached, ply);
+  return move === null ? null : {
+    move: `${Math.floor(ply / 2) + 1}${whiteToMove ? "." : "..."}${move}`,
+    sharePct: Math.round((100 * countMove(reached, ply, move)) / reached.length),
+  };
+}
+
 /**
  * The player's openings for one colour, most played first (ties by group key
  * ascending). Groups without any identifying value (`openingGroupKey` "") are
@@ -146,9 +203,12 @@ function mainLine(lines: readonly string[][], games: number): string[] {
 export function dossierOpenings(
   games: readonly PlayerGame[],
   color: "white" | "black",
-  options: { minGames?: number } = {},
+  options: { minGames?: number; now?: number } = {},
 ): DossierOpeningRow[] {
   const minGames = options.minGames ?? DEFAULT_MIN_GAMES;
+  const now = options.now ?? NaN;
+  const recent = yearsAgo(now, 1);
+  const stale = yearsAgo(now, 2);
   const colored = games.filter((game) => game.color === color);
   const totalColor = colored.length;
   const groups = new Map<string, Group>();
@@ -170,6 +230,11 @@ export function dossierOpenings(
         ecos: new Map(),
         lastYear: null,
         lines: [],
+        ratedGames: 0,
+        performance: 0,
+        datedGames: 0,
+        firstPlayed: Infinity,
+        lastPlayed: -Infinity,
       };
       groups.set(key, group);
     }
@@ -183,6 +248,22 @@ export function dossierOpenings(
     }
     // `playerResult: null` counts toward `games` with 0 points (the same
     // decision as `resultsByOpening` in stats.ts).
+    const [playerRating, opponentRating] = color === "white"
+      ? [game.whiteRating, game.blackRating]
+      : [game.blackRating, game.whiteRating];
+    if (playerRating !== null && opponentRating !== null &&
+      Number.isFinite(playerRating) && Number.isFinite(opponentRating)) {
+      const expected = 1 / (1 + 10 ** ((opponentRating - playerRating) / 400));
+      const actual = game.playerResult === "win" ? 1 : game.playerResult === "draw" ? 0.5 : 0;
+      group.ratedGames += 1;
+      group.performance += actual - expected;
+    }
+    const date = gameDate(game);
+    if (Number.isFinite(date) && date <= now) {
+      group.datedGames += 1;
+      group.firstPlayed = Math.min(group.firstPlayed, date);
+      group.lastPlayed = Math.max(group.lastPlayed, date);
+    }
     const spelling = game.opening?.trim().replace(/\s+/g, " ") ?? "";
     if (spelling !== "") {
       group.spellings.set(spelling, (group.spellings.get(spelling) ?? 0) + 1);
@@ -203,6 +284,7 @@ export function dossierOpenings(
     if (group.games < minGames) {
       continue;
     }
+    const line = mainLine(group.lines, group.games);
     rows.push({
       key: group.key,
       eco: mostFrequent(group.ecos),
@@ -214,7 +296,10 @@ export function dossierOpenings(
       losses: group.losses,
       scorePct: Math.round((100 * (group.wins + 0.5 * group.draws)) / group.games),
       lastYear: group.lastYear,
-      line: mainLine(group.lines, group.games),
+      line,
+      performancePct: group.ratedGames < 5 ? null : (100 * group.performance) / group.ratedGames,
+      recency: recency(group, recent, stale),
+      predictability: predictability(group.lines, line, color),
     });
   }
   rows.sort((a, b) => {

@@ -1,8 +1,7 @@
 "use client";
 
 // SIG-1341: the dossier's "Openings" area. Lists the player's main openings
-// for the chosen side as compact two-line cards (the second line reserves two
-// slots for later issues) and shows the move-by-move tree below. Clicking a
+// for the chosen side as compact cards and shows the move-by-move tree below. Clicking a
 // card selects that group for the dossier's games area; "Prepare line" opens
 // any line in the Studio oriented to the user's side.
 import { useMemo, useState, type KeyboardEvent } from "react";
@@ -35,10 +34,14 @@ import { useDossierStore } from "./dossier-store";
 import { prepareLine } from "./prepare-line";
 
 const MIN_GAMES_OPTIONS = [1, 3, 5, 10] as const;
+const OPENING_SORT_OPTIONS = ["games", "score", "exploitable"] as const;
+type DossierOpeningSort = OpeningSort | "exploitable";
 
-/** Same order as `sortOpeningResults`: score first when asked, else games, ties by key. */
-function sortRows(rows: readonly DossierOpeningRow[], sort: OpeningSort): DossierOpeningRow[] {
+function sortRows(rows: readonly DossierOpeningRow[], sort: DossierOpeningSort): DossierOpeningRow[] {
   return [...rows].sort((a, b) => {
+    if (sort === "exploitable" && a.performancePct !== b.performancePct) {
+      return (a.performancePct ?? Infinity) - (b.performancePct ?? Infinity);
+    }
     if (sort === "score" && a.scorePct !== b.scorePct) {
       return b.scorePct - a.scorePct;
     }
@@ -70,6 +73,7 @@ function OpeningCard({
   const name = openingName(row, locale);
   const lastYear =
     row.lastYear === null ? null : tLibrary(locale, "library.dossier.lastPlayed", { year: row.lastYear });
+  const performance = row.performancePct === null ? null : Math.round(row.performancePct);
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     // Only the card itself reacts; keys pressed on the nested "Prepare line"
     // button (or a later slot) keep their own behaviour.
@@ -143,6 +147,30 @@ function OpeningCard({
           {tLibrary(locale, "library.dossier.prepareLine")}
         </button>
       </div>
+      {performance !== null || row.recency || row.predictability ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-studio-muted">
+          {performance !== null && (
+            <span className="tabular-nums" title={tLibrary(locale, "library.dossier.performance.tooltip")}>
+              {tLibrary(locale, "library.dossier.performance", {
+                delta: `${performance < 0 ? "−" : performance > 0 ? "+" : ""}${formatInteger(locale, Math.abs(performance))}`,
+              })}
+            </span>
+          )}
+          {row.recency && (
+            <span className="rounded bg-studio-hover-strong px-1">
+              {tLibrary(locale, `library.dossier.recency.${row.recency}`)}
+            </span>
+          )}
+          {row.predictability && (
+            <span className="tabular-nums">
+              {tLibrary(locale, "library.dossier.predictability", {
+                move: row.predictability.move,
+                share: formatInteger(locale, row.predictability.sharePct),
+              })}
+            </span>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -152,7 +180,7 @@ export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[];
   const selectedOpening = useDossierStore((state) => state.selectedOpening);
   const selectOpening = useDossierStore((state) => state.selectOpening);
   const clearOpening = useDossierStore((state) => state.clearOpening);
-  const [sort, setSort] = useState<OpeningSort>("games");
+  const [sort, setSort] = useState<DossierOpeningSort>("games");
   const [minGames, setMinGames] = useState(1);
   const [uiFilters, setUiFilters] = useState<OpeningUiFilters>({
     timeClass: "all",
@@ -161,10 +189,13 @@ export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[];
   });
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
 
-  const rows = useMemo(
-    () => sortRows(dossierOpenings(games, opponentColor, { minGames }), sort),
-    [games, opponentColor, minGames, sort],
+  /* eslint-disable react-hooks/purity -- Read the clock when aggregating the loaded games. */
+  const openingRowsForSide = useMemo(
+    () => dossierOpenings(games, opponentColor, { minGames, now: Date.now() }),
+    [games, opponentColor, minGames],
   );
+  /* eslint-enable react-hooks/purity */
+  const rows = useMemo(() => sortRows(openingRowsForSide, sort), [openingRowsForSide, sort]);
 
   const timeClasses = useMemo(() => timeClassOptions(games), [games]);
   // The tree follows the same side and keeps its own (separate) filters.
@@ -233,9 +264,9 @@ export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[];
           {tLibrary(locale, "library.dossier.mainOpenings")}
         </h4>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-caption text-studio-muted">
-          <div role="group" aria-label={tMyGames(locale, "myGames.statsSortBy")} className="flex items-center gap-1">
+          <div role="group" aria-label={tMyGames(locale, "myGames.statsSortBy")} className="flex flex-wrap items-center gap-1">
             <span>{tMyGames(locale, "myGames.statsSortBy")}</span>
-            {(["games", "score"] as const).map((option) => (
+            {OPENING_SORT_OPTIONS.map((option) => (
               <button
                 key={option}
                 type="button"
@@ -243,7 +274,9 @@ export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[];
                 onClick={() => setSort(option)}
                 className={`rounded px-2 py-0.5 text-caption ${sort === option ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
               >
-                {tMyGames(locale, option === "games" ? "myGames.statsSortGames" : "myGames.statsSortScore")}
+                {option === "exploitable"
+                  ? tLibrary(locale, "library.dossier.sortExploitable")
+                  : tMyGames(locale, option === "games" ? "myGames.statsSortGames" : "myGames.statsSortScore")}
               </button>
             ))}
           </div>
