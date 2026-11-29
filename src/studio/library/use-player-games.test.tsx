@@ -17,6 +17,7 @@ const LICHESS: PlayerHit = { id: "lichess:magnus", source: "lichess", username: 
 const CHESSCOM: PlayerHit = { ...LICHESS, id: "chesscom:magnus", source: "chesscom" };
 const LOCAL: PlayerHit = { id: "studio:Local", source: "studio", username: "Local", displayName: "Local", subtitle: "Studio database", inDatabases: true };
 const BOOK: PlayerHit = { id: "studio:Book", source: "studio", username: "Book", displayName: "Book", subtitle: "Sample" };
+const XD: PlayerHit = { id: "xadrez-digital:3-7", source: "xadrez-digital", username: "3-7", displayName: "3-7", subtitle: "" };
 
 function remoteGame(id: string): PlayerGame {
   return {
@@ -96,6 +97,33 @@ test("Chess.com opens directly in the dossier and aborts its monthly request on 
   rerender({ player: null });
   assert.equal(calls[2].signal?.aborted, true);
   assert.deepEqual(result.current.games, []);
+});
+
+test("an XD player loads from the lines endpoint and can retry an unavailable source", async () => {
+  const { result } = renderHook(() => usePlayerGames(XD));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url.pathname, "/api/xd-database/players/3-7/lines");
+  await act(async () => calls[0].respond(json({}, 503)));
+  assert.match(result.current.error ?? "", /HTTP 503/);
+
+  act(() => result.current.retry());
+  assert.equal(calls.length, 2);
+  assert.equal(result.current.loading, true);
+  await act(async () => calls[1].respond(Response.json({
+    name: "Lima, Lucas", total: 1, games: [{
+      id: 12, white: "Lima, Lucas", black: "Other", whiteElo: null, blackElo: null, result: "1-0",
+      date: "2025.01.01", event: null, eco: "C20", opening: "King's Pawn Game",
+      moves: "e4 e5", color: "white", playerResult: "win",
+    }],
+  })));
+
+  assert.equal(result.current.loading, false);
+  assert.equal(result.current.error, null);
+  assert.equal(result.current.displayName, "Lima, Lucas");
+  assert.equal(result.current.total, 1);
+  assert.equal(result.current.truncated, false);
+  assert.equal(result.current.games[0].xdId, 12);
+  assert.equal(result.current.games[0].opening, "King's Pawn Game");
 });
 
 test("a sample-book studio player not in the files goes to the API", async () => {

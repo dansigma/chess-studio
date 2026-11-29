@@ -63,12 +63,12 @@ export async function playerLines(
   const games = postings.flatMap(({ id, color }) => {
     const game = byId.get(id);
     if (!game) return [];
-    const { moves, white, black, whiteElo, blackElo, result, date, event, eco } = game;
+    const { moves, white, black, whiteElo, blackElo, result, date, event, eco, openingEco, openingName } = game;
     const playerResult = result === "1/2-1/2"
       ? "draw" as const
       : (result === "1-0") === (color === "white") ? "win" as const : "loss" as const;
     return [{
-      id, white, black, whiteElo, blackElo, result, date, event, eco, color, playerResult,
+      id, white, black, whiteElo, blackElo, result, date, event, eco: eco ?? openingEco, opening: openingName, color, playerResult,
       moves: moves.split(" ").slice(0, LINES_PLIES).join(" "),
     }];
   });

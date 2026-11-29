@@ -62,12 +62,14 @@ test("lines return the newest 200 games with the player's color and result", asy
   const response = await lines(request(`players/${id}/lines`), { params: Promise.resolve({ id }) });
   assert.equal(response.status, 200);
   const body = await response.json();
+  assert.equal(body.name, name);
   assert.equal(body.total, many + 1);
   assert.equal(body.games.length, 200);
   assert.equal(body.games[0].white, "Nunes, Nair");
   assert.equal(body.games[0].color, "black");
   assert.equal(body.games[0].playerResult, "loss");
   assert.equal(body.games[0].moves, "d4 d5");
+  assert.ok(body.games[0].opening);
   assert.equal(body.games[1].color, "white");
   assert.equal(body.games[1].playerResult, "win");
   assert.equal(body.games[1].moves, "e4 e5");

@@ -9,6 +9,7 @@ import { DEFAULT_OVERVIEW_FILTERS, type OverviewFilters } from "@/src/lib/my-gam
 import { DOSSIER_GAME_LIMITS } from "@/src/lib/players/dossier-download";
 import { useChesscomDossierGames } from "./dossier/use-chesscom-dossier-games";
 import { useLichessDossierGames } from "./dossier/use-lichess-dossier-games";
+import { useXdDossierGames } from "./dossier/use-xd-dossier-games";
 
 export type PlayerGamesState = {
   games: PlayerGame[];
@@ -19,6 +20,9 @@ export type PlayerGamesState = {
   noGames: boolean;
   /** The source returned only part of the player's games (a cap was hit). */
   truncated: boolean;
+  /** Full source count when available, before capping the download. */
+  total?: number;
+  displayName?: string;
   /** Some upstream months were skipped or cut short. */
   partial: boolean;
   notice: string | null;
@@ -50,8 +54,9 @@ function isAbort(error: unknown): boolean {
 /**
  * SIG-1333: one hook for the games of any player, in the `PlayerGame` shape.
  * A `studio` player found in the loaded PGN files is read from memory (all
- * games, no request). Lichess and Chess.com stream directly to the Library dossier,
- * and other players go through `/api/players/games`.
+ * games, no request). Lichess and Chess.com stream directly to the Library dossier.
+ * Base Xadrez Digital uses its lines endpoint. Other players load from
+ * `/api/players/games`.
  */
 export function usePlayerGames(
   player: PlayerHit | null,
@@ -78,6 +83,7 @@ export function usePlayerGames(
     source === "lichess" ? username?.toLowerCase() ?? null : null,
     filters.color, filters.timeClass, limit, reloadToken,
   );
+  const xd = useXdDossierGames(source === "xadrez-digital" ? player : null, reloadToken);
 
   const chesscom = useChesscomDossierGames(
     source === "chesscom" ? username?.toLowerCase() ?? null : null,
@@ -86,7 +92,7 @@ export function usePlayerGames(
   const download = source === "lichess" ? lichess : source === "chesscom" ? chesscom : null;
 
   const key =
-    id !== null && source !== null && !download && username !== null && !useLocal
+    id !== null && source !== null && !download && source !== "xadrez-digital" && username !== null && !useLocal
       ? JSON.stringify([reloadToken, id, source, username, displayName, subtitle])
       : null;
 
@@ -138,6 +144,10 @@ export function usePlayerGames(
   }, [key, source, username, displayName, subtitle]);
 
   const retry = useCallback(() => setReloadToken((n) => n + 1), []);
+
+  if (source === "xadrez-digital") {
+    return { ...xd, retry };
+  }
 
   if (download) {
     return {
