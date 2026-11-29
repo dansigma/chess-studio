@@ -112,18 +112,18 @@ test("loading is shown inside the dossier under the header", () => {
 });
 
 test("Lichess shows progress alongside incoming games and keeps the time control options available", () => {
-  state = gamesState({ games: [game("g1")], loading: true, lichess: { paused: false, hasMore: true } });
+  state = gamesState({ games: [game("g1")], loading: true, download: { paused: false, hasMore: true } });
   const { rerender } = open();
   assert.ok(screen.getByText("Loading games… 1 of 500"));
   assert.equal(screen.getByTestId("kpi-games").textContent, "1");
   const filterBar = within(screen.getByRole("group", { name: "Overview" }));
   assert.ok(filterBar.getByRole("option", { name: "rapid" }));
 
-  state = { ...state, lichess: { paused: true, hasMore: true } };
+  state = { ...state, download: { paused: true, hasMore: true } };
   rerender(<LibraryPlayerDossier />);
   assert.ok(screen.getByText("Lichess asked us to pause; trying again in 1 minute"));
 
-  state = { ...state, loading: false, lichess: { paused: false, hasMore: true } };
+  state = { ...state, loading: false, download: { paused: false, hasMore: true } };
   rerender(<LibraryPlayerDossier />);
   fireEvent.click(screen.getByRole("button", { name: "Load more" }));
   assert.equal(useDossierStore.getState().gameLimit, 1_000);
