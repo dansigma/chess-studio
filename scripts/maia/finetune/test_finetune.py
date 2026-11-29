@@ -9,7 +9,6 @@ from pathlib import Path
 import sys
 import tempfile
 
-import chess
 import numpy as np
 
 THIS_DIR = Path(__file__).resolve().parent
@@ -18,12 +17,14 @@ ROOT = THIS_DIR.parents[2]
 sys.path.insert(0, str(THIS_DIR))
 sys.path.insert(0, str(MAIA_DIR))
 
-import calibrate  # noqa: E402
 from encoding import HISTORY, board_to_uint8, boards_to_tokens_np  # noqa: E402
-import prepare_data  # noqa: E402
 
 
 def test_encoder_fixtures():
+    import chess
+
+    import calibrate
+
     fixtures = json.loads((ROOT / "src/engine/maia/fixtures/encoder.json").read_text())
     for fx in fixtures:
         boards = [chess.Board(fen) for fen in fx["fens"]][-HISTORY:]
@@ -53,6 +54,10 @@ def test_encoder_fixtures():
 
 
 def test_loader_and_upstream_parity():
+    import chess
+
+    import calibrate
+
     # Real game sequence with opening, castling, capture, and promotion.
     uci_moves = [
         "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6",
@@ -168,6 +173,8 @@ def test_loader_and_upstream_parity():
 
 
 def test_filter_rules():
+    import prepare_data
+
     base = {
         b"Result": b"1-0",
         b"Event": b"World Cup",
@@ -188,10 +195,179 @@ def test_filter_rules():
     print("PASS test_filter_rules", flush=True)
 
 
+def test_sampler():
+    from types import SimpleNamespace
+
+    from train import ShardBatchSampler
+
+    rows = np.arange(10_000)
+    shards = [
+        SimpleNamespace(length=len(rows), ply=rows % 50, game_id=rows // 50 + offset,
+                        self_elo=np.repeat([1700, 2000, 2300, 2000], len(rows) // 4))
+        for offset in (0, 200)
+    ]
+
+    def sample(**kwargs):
+        return ShardBatchSampler(shards, 64, shuffle=True, seed=1523, drop_last=False, **kwargs)
+
+    def positions(sampler, shard_idx):
+        return np.concatenate([idx for shard, idx in sampler if shard == shard_idx])
+
+    early = sample(elo_floor=1800, early_ply_cutoff=10, early_ply_keep=0.2)
+    capped = sample(elo_floor=1800, early_ply_cutoff=10, early_ply_keep=0.2, max_plies_per_game=28)
+    upsampled = sample(elo_floor=1800, early_ply_cutoff=10, early_ply_keep=0.2, max_plies_per_game=28,
+                       upsample_elo=2200, upsample_factor=2)
+    for i, shard in enumerate(shards):
+        kept = positions(early, i)
+        assert (shard.self_elo[kept] >= 1800).all()
+        early_rate = (shard.ply[kept] < 10).sum() / 1500
+        assert 0.16 < early_rate < 0.24
+        assert (shard.ply[kept] >= 10).sum() == 6000
+
+        capped_rows = positions(capped, i)
+        games, counts = np.unique(shard.game_id[capped_rows], return_counts=True)
+        assert len(games) == 150 and (counts == 28).all()
+
+        unique, repeats = np.unique(positions(upsampled, i), return_counts=True)
+        np.testing.assert_array_equal(np.unique(shard.game_id[unique], return_counts=True)[1], counts)
+        assert (shard.self_elo[unique] >= 1800).all()
+        np.testing.assert_array_equal(repeats, np.where(shard.self_elo[unique] >= 2200, 2, 1))
+
+    def signature(sampler):
+        return [(shard, idx.tolist()) for shard, idx in sampler]
+
+    upsampled.set_epoch(3)
+    expected = signature(upsampled)
+    assert len(upsampled) == len(expected)
+    assert signature(upsampled) == expected
+    upsampled.set_epoch(4)
+    assert signature(upsampled) != expected
+    resumed = sample(elo_floor=1800, early_ply_cutoff=10, early_ply_keep=0.2, max_plies_per_game=28,
+                     upsample_elo=2200, upsample_factor=2)
+    resumed.set_epoch(3, skip_batches=5)
+    assert signature(resumed) == expected[5:]
+    assert len(resumed) == len(expected) - 5
+
+    val = ShardBatchSampler(shards, 64, shuffle=False, seed=1523, drop_last=False, elo_floor=1800)
+    for i in range(len(shards)):
+        np.testing.assert_array_equal(positions(val, i), rows[2500:])
+    print("PASS test_sampler", flush=True)
+
+
+def test_masked_kl():
+    import torch
+
+    from train import masked_policy_kl
+
+    base = torch.tensor([[1.0, -torch.inf, 2.0], [3.0, -torch.inf, -torch.inf]])
+    mask = torch.isfinite(base)
+    assert masked_policy_kl(base, base, mask).item() == 0
+    tuned = torch.tensor([[2.0, -torch.inf, 1.0], [1.0, -torch.inf, -torch.inf]], requires_grad=True)
+    loss = masked_policy_kl(base, tuned, mask)
+    assert torch.isfinite(loss) and loss > 0
+    loss.backward()
+    assert torch.isfinite(tuned.grad).all()
+    assert (tuned.grad[~mask] == 0).all()
+    print("PASS test_masked_kl", flush=True)
+
+
+def test_same_elo():
+    import torch
+
+    from train import replace_opponent_elo
+
+    own = torch.full((10_000,), 2200)
+    opponent = torch.full_like(own, 2000)
+    replaced = replace_opponent_elo(own, opponent, 0.3, seed=1523)
+    assert 0.28 < (replaced == own).float().mean().item() < 0.32
+    assert torch.equal(replaced, replace_opponent_elo(own, opponent, 0.3, seed=1523))
+    assert torch.equal(opponent, replace_opponent_elo(own, opponent, 0, seed=1523))
+    assert torch.equal(own, replace_opponent_elo(own, opponent, 1, seed=1523))
+    print("PASS test_same_elo", flush=True)
+
+
+def test_checkpoint_retention():
+    from train import prune_step_checkpoints
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp)
+        for name in ("step_000003.pt", "step_010000.pt", "step_10000.pt", "step_012000.pt",
+                     "step_013000.pt", "best.pt", "last.pt"):
+            (path / name).touch()
+        prune_step_checkpoints(path, 2)
+        assert {p.name for p in path.iterdir()} == {
+            "step_010000.pt", "step_10000.pt", "step_012000.pt", "step_013000.pt", "best.pt", "last.pt",
+        }
+    print("PASS test_checkpoint_retention", flush=True)
+
+
+def test_grad_accum_resume():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    import torch
+
+    import train
+
+    class TinyDataset:
+        shards = [SimpleNamespace(length=3)]
+        total_positions = 3
+
+        def __getitem__(self, spec):
+            _, rows = spec
+            board = torch.zeros((len(rows), HISTORY, 64), dtype=torch.uint8)
+            stm = torch.zeros((len(rows), HISTORY), dtype=torch.uint8)
+            elo = torch.full((len(rows),), 2000)
+            label = torch.from_numpy(rows.copy())
+            legal = torch.arange(3).expand(len(rows), -1)
+            return board, stm, elo, elo, label, label, legal
+
+    class TinyModel(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.logits = torch.nn.Parameter(torch.zeros(3))
+
+        def forward(self, tokens, self_elo, oppo_elo):
+            logits = self.logits.expand(len(tokens), -1)
+            return logits, logits, None
+
+    with tempfile.TemporaryDirectory() as tmp:
+        def run(name, steps, *extra):
+            out = Path(tmp) / name
+            argv = [
+                "train.py", "--data-dir", tmp, "--out-dir", str(out), "--device", "cpu",
+                "--num-workers", "0", "--batch-size", "1", "--grad-accum", "2",
+                "--warmup-steps", "100", "--max-steps", str(steps), *extra,
+            ]
+            with patch.object(sys, "argv", argv):
+                train.main()
+            return torch.load(out / "last.pt", weights_only=True)
+
+        with (
+            patch.object(train, "ShardedBoardBatchDataset", return_value=TinyDataset()),
+            patch.object(train, "load_model", side_effect=lambda *_: TinyModel()),
+        ):
+            partial = run("resumed", 2)
+            assert (partial["epoch"], partial["batches_consumed"]) == (1, 1)
+            resumed = run("resumed", 4, "--resume", str(Path(tmp) / "resumed" / "last.pt"))
+            uninterrupted = run("uninterrupted", 4)
+        assert resumed["step"] == resumed["scheduler_state_dict"]["last_epoch"] == 4
+        assert (resumed["epoch"], resumed["batches_consumed"]) == (2, 2)
+        assert torch.equal(
+            resumed["model_state_dict"]["logits"], uninterrupted["model_state_dict"]["logits"],
+        )
+    print("PASS test_grad_accum_resume", flush=True)
+
+
 def main():
     test_encoder_fixtures()
     test_loader_and_upstream_parity()
     test_filter_rules()
+    test_sampler()
+    test_masked_kl()
+    test_same_elo()
+    test_checkpoint_retention()
+    test_grad_accum_resume()
 
 
 if __name__ == "__main__":

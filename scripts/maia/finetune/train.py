@@ -1,8 +1,9 @@
-"""Fine-tune Maia-3 5M on sharded classical OTB positions (RTX 3090, bf16)."""
+"""Fine-tune Maia-3 on sharded classical OTB positions."""
 
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 from dataclasses import dataclass
 import json
 import math
@@ -10,15 +11,15 @@ from pathlib import Path
 import random
 import sys
 from time import monotonic
+from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset, Sampler
 
-from maia3.model_registry import resolve_checkpoint_path, resolve_model_spec
-from maia3.models import MAIA3Model
-from maia3.uci import parse_args as parse_maia_args
+if TYPE_CHECKING:
+    from maia3.models import MAIA3Model
 
 THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(THIS_DIR))
@@ -26,6 +27,7 @@ from encoding import HISTORY, boards_to_tokens_torch  # noqa: E402
 
 MOVE_VOCAB_SIZE = 4352
 SHARD_FORMAT_VERSION = 2
+MODEL_NAMES = ("maia3-5m", "maia3-23m")
 
 
 @dataclass
@@ -36,6 +38,7 @@ class ShardHandle:
     result: np.ndarray
     self_elo: np.ndarray
     oppo_elo: np.ndarray
+    game_id: np.ndarray
     ply: np.ndarray
     legal_idx: np.ndarray
     legal_offsets: np.ndarray
@@ -64,6 +67,7 @@ def load_shards(split_dir: Path) -> list[ShardHandle]:
                 result=np.load(sdir / "result.npy", mmap_mode="r"),
                 self_elo=np.load(sdir / "self_elo.npy", mmap_mode="r"),
                 oppo_elo=np.load(sdir / "oppo_elo.npy", mmap_mode="r"),
+                game_id=np.load(sdir / "game_id.npy", mmap_mode="r"),
                 ply=np.load(sdir / "ply.npy", mmap_mode="r"),
                 legal_idx=np.load(legal_idx_path, mmap_mode="r"),
                 legal_offsets=np.load(legal_offsets_path, mmap_mode="r"),
@@ -134,43 +138,87 @@ class ShardBatchSampler(Sampler):
         shuffle: bool,
         seed: int,
         drop_last: bool,
+        *,
+        elo_floor: int = 0,
+        early_ply_cutoff: int = 0,
+        early_ply_keep: float = 1.0,
+        max_plies_per_game: int = 0,
+        upsample_elo: int = 0,
+        upsample_factor: int = 1,
     ):
         self.shards = shards
         self.batch_size = batch_size
         self.shuffle = shuffle
         self.seed = seed
         self.drop_last = drop_last
+        self.elo_floor = elo_floor
+        self.early_ply_cutoff = early_ply_cutoff
+        self.early_ply_keep = early_ply_keep
+        self.max_plies_per_game = max_plies_per_game
+        self.upsample_elo = upsample_elo
+        self.upsample_factor = upsample_factor
         self.epoch = 0
         self.skip_batches = 0
+        self._batches: list[tuple[int, np.ndarray]] | None = None
 
     def set_epoch(self, epoch: int, skip_batches: int = 0):
+        if epoch != self.epoch:
+            self._batches = None
         self.epoch = epoch
         self.skip_batches = skip_batches
 
+    def _select_positions(self, shard: ShardHandle, rng: np.random.Generator) -> np.ndarray:
+        indices = np.arange(shard.length)
+        if self.elo_floor:
+            indices = indices[shard.self_elo >= self.elo_floor]
+        if self.early_ply_cutoff and self.early_ply_keep < 1:
+            early = shard.ply[indices] < self.early_ply_cutoff
+            keep = ~early
+            keep[early] = rng.random(early.sum()) < self.early_ply_keep
+            indices = indices[keep]
+        if self.max_plies_per_game and indices.size:
+            # prepare_data writes whole games to one shard. Shuffle before the
+            # stable grouping so each game's first K rows are a random sample.
+            indices = rng.permutation(indices)
+            games = shard.game_id[indices]
+            grouped = np.argsort(games, kind="stable")
+            games = games[grouped]
+            ranks = np.arange(indices.size)
+            starts = np.r_[True, games[1:] != games[:-1]]
+            within_game = ranks - np.maximum.accumulate(np.where(starts, ranks, 0))
+            indices = indices[grouped[within_game < self.max_plies_per_game]]
+        if self.upsample_elo and self.upsample_factor > 1:
+            repeats = np.where(shard.self_elo[indices] >= self.upsample_elo, self.upsample_factor, 1)
+            indices = np.repeat(indices, repeats)
+        return rng.permutation(indices) if self.shuffle else indices
+
+    def _epoch_batches(self) -> list[tuple[int, np.ndarray]]:
+        if self._batches is None:
+            rng = np.random.default_rng(self.seed + self.epoch)
+            batches = []
+            for shard_idx, shard in enumerate(self.shards):
+                order = self._select_positions(shard, rng)
+                n = len(order)
+                if self.drop_last and n >= self.batch_size:
+                    n -= n % self.batch_size
+                for start in range(0, n, self.batch_size):
+                    batches.append((shard_idx, order[start : min(start + self.batch_size, n)]))
+            if self.shuffle:
+                random.Random(self.seed + self.epoch).shuffle(batches)
+            self._batches = batches
+        return self._batches
+
+    @property
+    def positions_per_epoch(self) -> int:
+        return sum(len(indices) for _, indices in self._epoch_batches())
+
     def __iter__(self):
-        rng = np.random.default_rng(self.seed + self.epoch)
-        batches: list[tuple[int, np.ndarray]] = []
-        for shard_idx, shard in enumerate(self.shards):
-            n = shard.length
-            order = rng.permutation(n) if self.shuffle else np.arange(n, dtype=np.int64)
-            for start in range(0, n, self.batch_size):
-                end = start + self.batch_size
-                if end > n and self.drop_last and n >= self.batch_size:
-                    continue
-                batches.append((shard_idx, order[start:end]))
-        if self.shuffle:
-            py_rng = random.Random(self.seed + self.epoch)
-            py_rng.shuffle(batches)
-        yield from batches[self.skip_batches:]
+        batches = self._epoch_batches()
+        for index in range(self.skip_batches, len(batches)):
+            yield batches[index]
 
     def __len__(self) -> int:
-        total = 0
-        for shard in self.shards:
-            if self.drop_last and shard.length >= self.batch_size:
-                total += shard.length // self.batch_size
-            else:
-                total += (shard.length + self.batch_size - 1) // self.batch_size
-        return total
+        return max(0, len(self._epoch_batches()) - self.skip_batches)
 
 
 def build_lr_lambda(warmup_steps: int, max_steps: int, min_lr_ratio: float):
@@ -184,20 +232,60 @@ def build_lr_lambda(warmup_steps: int, max_steps: int, min_lr_ratio: float):
     return lr_lambda
 
 
-def load_base_model(checkpoint: Path | None, device: str) -> MAIA3Model:
-    cfg = parse_maia_args(["--model", "maia3-5m", "--device", device])
-    ckpt_path = checkpoint or getattr(cfg, "checkpoint_path", None) or resolve_checkpoint_path(
-        resolve_model_spec("maia3-5m")
-    )
-    model = MAIA3Model(cfg).to(device)
-    state = torch.load(ckpt_path, map_location=device, weights_only=True)
+def load_model(checkpoint: Path | None, device: str, model_name: str | None) -> MAIA3Model:
+    from maia3.model_registry import resolve_checkpoint_path, resolve_model_spec
+    from maia3.models import MAIA3Model
+    from maia3.uci import parse_args as parse_maia_args
+
+    if checkpoint is None:
+        checkpoint = resolve_checkpoint_path(resolve_model_spec(model_name or MODEL_NAMES[0]))
+    state = torch.load(checkpoint, map_location="cpu", weights_only=True)
     if isinstance(state, dict) and "model_state_dict" in state:
+        saved_model = state.get("args", {}).get("model")
+        if saved_model and model_name and saved_model != model_name:
+            raise ValueError(f"Checkpoint uses {saved_model}, requested {model_name}")
+        model_name = model_name or saved_model
         state = state["model_state_dict"]
-    remapped = {k.replace("smolgen", "gab"): v for k, v in state.items()}
-    missing, unexpected = model.load_state_dict(remapped, strict=False)
-    if missing or unexpected:
-        raise RuntimeError(f"Checkpoint mismatch: missing={missing}, unexpected={unexpected}")
-    return model
+    cfg = parse_maia_args(["--model", model_name or MODEL_NAMES[0], "--device", device])
+    model = MAIA3Model(cfg)
+    model.load_state_dict({k.replace("smolgen", "gab"): v for k, v in state.items()})
+    return model.to(device)
+
+
+def autocast_for(device: str):
+    if torch.device(device).type == "cuda":
+        return torch.autocast("cuda", dtype=torch.bfloat16)
+    return nullcontext()
+
+
+def replace_opponent_elo(self_elo, oppo_elo, fraction: float, seed: int):
+    if fraction == 0:
+        return oppo_elo
+    generator = torch.Generator(device=self_elo.device).manual_seed(seed)
+    replace = torch.rand(self_elo.shape, device=self_elo.device, generator=generator) < fraction
+    return torch.where(replace, self_elo, oppo_elo)
+
+
+def masked_policy_kl(base_logits, tuned_logits, legal_mask):
+    """Mean KL(base || tuned) over distributions on legal moves."""
+    base_logp = F.log_softmax(base_logits.float().masked_fill(~legal_mask, -torch.inf), dim=-1)
+    tuned_logp = F.log_softmax(tuned_logits.float().masked_fill(~legal_mask, -torch.inf), dim=-1)
+    # Set invalid entries to zero before subtracting so -inf - -inf never occurs.
+    delta = base_logp.masked_fill(~legal_mask, 0) - tuned_logp.masked_fill(~legal_mask, 0)
+    return (base_logp.exp() * delta).sum(dim=-1).mean()
+
+
+def prune_step_checkpoints(out_dir: Path, keep: int):
+    if keep < 0:
+        return
+    checkpoints = [
+        (int(path.stem[5:]), path)
+        for path in out_dir.glob("step_*.pt")
+        if path.stem[5:].isdigit()
+    ]
+    for step, path in sorted(checkpoints, reverse=True)[keep:]:
+        if step != 10000:
+            path.unlink()
 
 
 def build_legal_mask(legal_moves: torch.Tensor, vocab_size: int = MOVE_VOCAB_SIZE) -> torch.Tensor:
@@ -241,7 +329,7 @@ def evaluate(
         legal_moves = legal_moves.to(device, non_blocking=True)
 
         tokens = boards_to_tokens_torch(hist_boards, hist_stm)
-        with torch.autocast("cuda", dtype=torch.bfloat16):
+        with autocast_for(device):
             logits_move, logits_value, _ = model(tokens, self_elo, oppo_elo)
         legal_mask = build_legal_mask(legal_moves, logits_move.shape[-1])
         if b_idx == 0:
@@ -284,10 +372,14 @@ def save_checkpoint(
     best_val_loss: float,
     no_improve: int,
     args_dict: dict,
+    epoch: int,
+    batches_consumed: int,
 ):
     torch.save(
         {
             "step": step,
+            "epoch": epoch,
+            "batches_consumed": batches_consumed,
             "best_val_loss": best_val_loss,
             "no_improve": no_improve,
             "model_state_dict": model.state_dict(),
@@ -304,6 +396,21 @@ def main():
     parser.add_argument("--data-dir", required=True, type=Path)
     parser.add_argument("--out-dir", required=True, type=Path)
     parser.add_argument("--checkpoint", default=None, type=Path)
+    parser.add_argument("--model", choices=MODEL_NAMES, default=MODEL_NAMES[0])
+    parser.add_argument("--device", default="cuda")
+    parser.add_argument("--select-metric", choices=("policy_ce", "loss"), default="policy_ce")
+    parser.add_argument("--elo-floor", default=0, type=int)
+    parser.add_argument("--early-ply-cutoff", default=0, type=int)
+    parser.add_argument("--early-ply-keep", default=1.0, type=float)
+    parser.add_argument("--max-plies-per-game", default=0, type=int)
+    parser.add_argument("--upsample-elo", default=0, type=int)
+    parser.add_argument("--upsample-factor", default=1, type=int)
+    parser.add_argument("--same-elo-frac", default=0.0, type=float)
+    parser.add_argument("--kl-base", default=0.0, type=float)
+    parser.add_argument("--grad-accum", default=1, type=int)
+    parser.add_argument("--compile", action="store_true")
+    parser.add_argument("--bench-steps", default=0, type=int)
+    parser.add_argument("--keep-step-checkpoints", default=-1, type=int)
     parser.add_argument("--resume", default=None, type=Path)
     parser.add_argument("--batch-size", default=2048, type=int)
     parser.add_argument("--lr", default=3e-5, type=float)
@@ -326,6 +433,16 @@ def main():
     parser.add_argument("--mix-lichess-ratio", default=0.0, type=float, help="Fraction of batch from Lichess (TODO)")
     args = parser.parse_args()
 
+    if min(args.grad_accum, args.batch_size, args.upsample_factor) < 1:
+        parser.error("--grad-accum, --batch-size and --upsample-factor must be positive")
+    if not 0 <= args.early_ply_keep <= 1 or not 0 <= args.same_elo_frac <= 1:
+        parser.error("--early-ply-keep and --same-elo-frac must be in [0, 1]")
+    if min(args.elo_floor, args.early_ply_cutoff, args.max_plies_per_game,
+           args.upsample_elo, args.kl_base, args.bench_steps) < 0 or args.keep_step_checkpoints < -1:
+        parser.error("Sampler, KL and benchmark options must be nonnegative, with -1 allowed for checkpoint retention")
+    if args.bench_steps and args.resume:
+        parser.error("--bench-steps requires a fresh run")
+
     if args.mix_lichess is not None or args.mix_lichess_ratio > 0.0:
         raise NotImplementedError(
             "--mix-lichess is a reserved interface hook for mixing Lichess shards; "
@@ -336,7 +453,8 @@ def main():
     np.random.seed(args.seed)
     random.seed(args.seed)
 
-    args.out_dir.mkdir(parents=True, exist_ok=True)
+    if not args.bench_steps:
+        args.out_dir.mkdir(parents=True, exist_ok=True)
     metrics_path = args.out_dir / "metrics.jsonl"
 
     train_ds = ShardedBoardBatchDataset(args.data_dir / "train")
@@ -348,16 +466,29 @@ def main():
     )
 
     train_sampler = ShardBatchSampler(
-        train_ds.shards, args.batch_size, shuffle=True, seed=args.seed, drop_last=True
+        train_ds.shards, args.batch_size, shuffle=True, seed=args.seed, drop_last=True,
+        elo_floor=args.elo_floor, early_ply_cutoff=args.early_ply_cutoff,
+        early_ply_keep=args.early_ply_keep, max_plies_per_game=args.max_plies_per_game,
+        upsample_elo=args.upsample_elo, upsample_factor=args.upsample_factor,
     )
     val_sampler = ShardBatchSampler(
-        val_ds.shards, args.batch_size, shuffle=False, seed=args.seed, drop_last=False
+        val_ds.shards, args.batch_size, shuffle=False, seed=args.seed, drop_last=False,
+        elo_floor=args.elo_floor,
     )
 
+    print(
+        f"Effective epoch 0 positions: train={train_sampler.positions_per_epoch:,} | "
+        f"val={val_sampler.positions_per_epoch:,}", flush=True,
+    )
+    if not len(train_sampler):
+        raise ValueError("Training sampler produced no batches in epoch 0")
+
+    device = args.device
+    is_cuda = torch.device(device).type == "cuda"
     loader_kwargs = {
         "batch_size": None,
         "num_workers": args.num_workers,
-        "pin_memory": True,
+        "pin_memory": is_cuda,
     }
     if args.num_workers > 0:
         loader_kwargs["prefetch_factor"] = 4
@@ -366,44 +497,53 @@ def main():
     train_loader = DataLoader(train_ds, sampler=train_sampler, **loader_kwargs)
     val_loader = DataLoader(val_ds, sampler=val_sampler, **loader_kwargs)
 
-    device = "cuda"
-    model = load_base_model(args.checkpoint, device)
+    model = load_model(args.checkpoint, device, args.model)
+    base_model = None
+    if args.kl_base:
+        base_model = load_model(args.checkpoint, device, args.model).eval().requires_grad_(False)
+    forward_model = torch.compile(model) if args.compile else model
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     scheduler = torch.optim.lr_scheduler.LambdaLR(
         optimizer, build_lr_lambda(args.warmup_steps, args.max_steps, args.min_lr_ratio)
     )
 
-    step = 0
+    step = epoch = batches_consumed = 0
     best_val_loss = float("inf")
     no_improve = 0
     if args.resume is not None:
-        ckpt = torch.load(args.resume, map_location=device, weights_only=True)
+        ckpt = torch.load(args.resume, map_location="cpu", weights_only=True)
+        if ckpt.get("args", {}).get("model", MODEL_NAMES[0]) != args.model:
+            parser.error("--model must match the resumed checkpoint")
         model.load_state_dict(ckpt["model_state_dict"])
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         scheduler.load_state_dict(ckpt["scheduler_state_dict"])
         step = int(ckpt["step"])
-        best_val_loss = float(ckpt.get("best_val_loss", float("inf")))
-        no_improve = int(ckpt.get("no_improve", 0))
+        if ckpt.get("args", {}).get("select_metric", "loss") == args.select_metric:
+            best_val_loss = float(ckpt.get("best_val_loss", float("inf")))
+            no_improve = int(ckpt.get("no_improve", 0))
+        if "epoch" in ckpt:
+            epoch, batches_consumed = ckpt["epoch"], ckpt["batches_consumed"]
+        else:
+            epoch, batches_consumed = divmod(step, len(train_sampler))
+        del ckpt
         print(f"Resumed from {args.resume} at step {step} (best_val_loss={best_val_loss:.4f})", flush=True)
 
     args_dict = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
-    (args.out_dir / "config.json").write_text(json.dumps(args_dict, indent=2), encoding="utf-8")
+    if not args.bench_steps:
+        (args.out_dir / "config.json").write_text(json.dumps(args_dict, indent=2), encoding="utf-8")
 
     model.train()
-    # On resume, continue the batch order where the checkpoint left it.
-    epoch, skip_batches = divmod(step, len(train_sampler))
-    t_window = monotonic()
-    pos_window = 0
-    loss_window = 0.0
-    p_loss_window = 0.0
-    v_loss_window = 0.0
-    steps_window = 0
+    target_steps = args.bench_steps or args.max_steps
+    bench_start = args.bench_steps // 2
+    bench_positions = 0
+    pos_window = micro_window = pending = 0
+    metric_sums = torch.zeros(4, device=device)
 
     def log_metric(record: dict):
         with metrics_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record) + "\n")
 
-    if step == 0:
+    if step == 0 and not args.bench_steps:
         val_stats = evaluate(model, val_loader, args.lambda_value, args.val_max_batches, device)
         val_stats["step"] = 0
         val_stats["type"] = "val"
@@ -417,10 +557,12 @@ def main():
         )
 
     stop_early = False
-    while step < args.max_steps and not stop_early:
-        train_sampler.set_epoch(epoch, skip_batches)
-        skip_batches = 0
-        for batch in train_loader:
+    optimizer.zero_grad(set_to_none=True)
+    t_window = bench_time = monotonic()
+    while step < target_steps and not stop_early:
+        train_sampler.set_epoch(epoch, batches_consumed)
+        for batch_index, batch in enumerate(train_loader, start=batches_consumed):
+            batches_consumed = batch_index + 1
             hist_boards, hist_stm, self_elo, oppo_elo, move_y, value_y, legal_moves = batch
             hist_boards = hist_boards.to(device, non_blocking=True)
             hist_stm = hist_stm.to(device, non_blocking=True)
@@ -430,32 +572,65 @@ def main():
             value_y = value_y.to(device, non_blocking=True)
             legal_moves = legal_moves.to(device, non_blocking=True)
 
+            # Seed by the global micro-batch index so resume reproduces replacement.
+            oppo_elo = replace_opponent_elo(
+                self_elo, oppo_elo, args.same_elo_frac, args.seed + step * args.grad_accum + pending,
+            )
             tokens = boards_to_tokens_torch(hist_boards, hist_stm)
-            with torch.autocast("cuda", dtype=torch.bfloat16):
-                logits_move, logits_value, _ = model(tokens, self_elo, oppo_elo)
+            with autocast_for(device):
+                logits_move, logits_value, _ = forward_model(tokens, self_elo, oppo_elo)
+                if base_model is not None:
+                    with torch.no_grad():
+                        base_logits, _, _ = base_model(tokens, self_elo, oppo_elo)
             legal_mask = build_legal_mask(legal_moves, logits_move.shape[-1])
             if step < 5:
                 assert legal_mask.gather(1, move_y.unsqueeze(1)).all(), "Train label move outside legal mask"
             masked_move_logits = logits_move.float().masked_fill(~legal_mask, float("-inf"))
             p_loss = F.cross_entropy(masked_move_logits, move_y)
             v_loss = F.cross_entropy(logits_value.float(), value_y)
-            loss = p_loss + args.lambda_value * v_loss
+            kl = p_loss.new_zeros(())
+            if base_model is not None:
+                kl = masked_policy_kl(base_logits, logits_move, legal_mask)
+            loss = p_loss + args.lambda_value * v_loss + args.kl_base * kl
+            (loss / args.grad_accum).backward()
 
-            optimizer.zero_grad(set_to_none=True)
-            loss.backward()
+            bsz = move_y.shape[0]
+            if args.bench_steps:
+                if step >= bench_start:
+                    bench_positions += bsz
+            else:
+                pos_window += bsz
+                micro_window += 1
+                metric_sums += torch.stack((loss.detach(), p_loss.detach(), v_loss.detach(), kl.detach()))
+
+            pending += 1
+            if pending < args.grad_accum:
+                continue
             torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
             optimizer.step()
             scheduler.step()
-
+            optimizer.zero_grad(set_to_none=True)
+            pending = 0
             step += 1
-            bsz = move_y.shape[0]
-            pos_window += bsz
-            loss_window += float(loss.item())
-            p_loss_window += float(p_loss.item())
-            v_loss_window += float(v_loss.item())
-            steps_window += 1
 
-            if step % args.log_every == 0 or step == args.max_steps:
+            if args.bench_steps:
+                if step == bench_start or step == target_steps:
+                    if is_cuda:
+                        torch.cuda.synchronize(device)
+                    now = monotonic()
+                    if step == target_steps:
+                        rate = bench_positions / max(now - bench_time, 1e-6)
+                        print(
+                            f"Benchmark: {step} optimizer steps, mean {rate:,.1f} pos/s "
+                            f"over last {step - bench_start} steps",
+                            flush=True,
+                        )
+                        return
+                    bench_time = now
+                continue
+
+            if step % args.log_every == 0 or step == target_steps:
+                avg_loss, avg_policy, avg_value, avg_kl = (metric_sums / micro_window).tolist()
                 dt = monotonic() - t_window
                 pos_per_s = pos_window / max(dt, 1e-6)
                 rec = {
@@ -463,33 +638,32 @@ def main():
                     "step": step,
                     "epoch": epoch,
                     "lr": scheduler.get_last_lr()[0],
-                    "loss": loss_window / steps_window,
-                    "policy_ce": p_loss_window / steps_window,
-                    "value_ce": v_loss_window / steps_window,
+                    "loss": avg_loss,
+                    "policy_ce": avg_policy,
+                    "value_ce": avg_value,
+                    "kl_base": avg_kl,
                     "pos_per_s": round(pos_per_s, 1),
                 }
                 log_metric(rec)
                 print(
-                    f"[step {step}/{args.max_steps}] loss={rec['loss']:.4f} "
-                    f"(p={rec['policy_ce']:.4f}, v={rec['value_ce']:.4f}) "
+                    f"[step {step}/{target_steps}] loss={avg_loss:.4f} "
+                    f"(p={avg_policy:.4f}, v={avg_value:.4f}, kl={avg_kl:.4f}) "
                     f"lr={rec['lr']:.2e} | {pos_per_s:,.0f} pos/s",
                     flush=True,
                 )
                 t_window = monotonic()
-                pos_window = 0
-                loss_window = 0.0
-                p_loss_window = 0.0
-                v_loss_window = 0.0
-                steps_window = 0
+                pos_window = micro_window = 0
+                metric_sums.zero_()
 
             if step % args.eval_every == 0 or step == args.max_steps:
                 val_stats = evaluate(model, val_loader, args.lambda_value, args.val_max_batches, device)
                 val_stats["step"] = step
                 val_stats["type"] = "val"
                 log_metric(val_stats)
-                improved = val_stats["val_loss"] < best_val_loss
+                selection_value = val_stats[f"val_{args.select_metric}"]
+                improved = selection_value < best_val_loss
                 if improved:
-                    best_val_loss = val_stats["val_loss"]
+                    best_val_loss = selection_value
                     no_improve = 0
                     save_checkpoint(
                         args.out_dir / "best.pt",
@@ -500,6 +674,8 @@ def main():
                         best_val_loss,
                         no_improve,
                         args_dict,
+                        epoch,
+                        batches_consumed,
                     )
                 else:
                     no_improve += 1
@@ -526,7 +702,10 @@ def main():
                     best_val_loss,
                     no_improve,
                     args_dict,
+                    epoch,
+                    batches_consumed,
                 )
+                prune_step_checkpoints(args.out_dir, args.keep_step_checkpoints)
                 save_checkpoint(
                     args.out_dir / "last.pt",
                     model,
@@ -536,11 +715,15 @@ def main():
                     best_val_loss,
                     no_improve,
                     args_dict,
+                    epoch,
+                    batches_consumed,
                 )
 
             if step >= args.max_steps:
                 break
-        epoch += 1
+        if step < target_steps and not stop_early:
+            epoch += 1
+            batches_consumed = 0
 
     save_checkpoint(
         args.out_dir / "last.pt",
@@ -551,8 +734,10 @@ def main():
         best_val_loss,
         no_improve,
         args_dict,
+        epoch,
+        batches_consumed,
     )
-    print(f"Training finished at step {step}. Best val_loss={best_val_loss:.4f}", flush=True)
+    print(f"Training finished at step {step}. Best val_{args.select_metric}={best_val_loss:.4f}", flush=True)
 
 
 if __name__ == "__main__":
