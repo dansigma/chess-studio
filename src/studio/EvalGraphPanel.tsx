@@ -4,10 +4,13 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { useShallow } from "zustand/shallow";
 import {
   fenKey,
+  moveNumberForPath,
   pathsEqual,
+  plyColor,
   variationPoints,
+  type VariationPoint,
 } from "@/src/chess/tree";
-import { formatSan, sideFromFen } from "@/src/chess/move-notation";
+import { formatSan, sideFromFen, type MoveNotation } from "@/src/chess/move-notation";
 import {
   formatScore,
   scoreNumber,
@@ -24,15 +27,69 @@ export const GRAPH_EVAL_THROTTLE_MS = 250;
 
 const PAD_X_FULL = 28;
 const PAD_Y_FULL = 16;
+const PAD_BOTTOM_FULL = 24;
+const MIN_AXIS_TICK_GAP = 48;
+const AXIS_TICK_STEPS = [5, 10, 15, 20, 25, 50, 100, 200];
 const PAWN_CAP = 5;
 
 function clampGraphPawns(pawns: number): number {
   return Math.max(-PAWN_CAP, Math.min(PAWN_CAP, pawns));
 }
 
-function yAtPadded(pawns: number, height: number, padY: number): number {
-  const inner = height - padY * 2;
-  return padY + ((PAWN_CAP - clampGraphPawns(pawns)) / (PAWN_CAP * 2)) * inner;
+function yAtPadded(pawns: number, height: number, padTop: number, padBottom = padTop): number {
+  const inner = Math.max(1, height - padTop - padBottom);
+  return padTop + ((PAWN_CAP - clampGraphPawns(pawns)) / (PAWN_CAP * 2)) * inner;
+}
+
+export function formatGraphMoveLabel(
+  startFen: string,
+  point: Pick<VariationPoint, "path" | "san">,
+  moveNotation: MoveNotation,
+  locale: SiteLocale,
+): string {
+  if (point.path.length === 0 || !point.san) {
+    return tPanels(locale, "graph.start");
+  }
+  const number = moveNumberForPath(startFen, point.path.length);
+  const color = plyColor(startFen, point.path.length);
+  return `${number}${color === "w" ? "." : "..."} ${formatSan(point.san, moveNotation, color)}`;
+}
+
+export function computeAxisTicks(
+  startFen: string,
+  points: VariationPoint[],
+  xs: number[],
+): Array<{ move: number; x: number }> {
+  const moveStarts: Array<{ move: number; x: number }> = [];
+  let lastMove = -1;
+  for (let index = 1; index < points.length; index += 1) {
+    const move = moveNumberForPath(startFen, points[index].path.length);
+    if (move !== lastMove) {
+      moveStarts.push({ move, x: xs[index] });
+      lastMove = move;
+    }
+  }
+  if (moveStarts.length === 0) {
+    return [];
+  }
+  let sparsest: Array<{ move: number; x: number }> = [];
+  for (const step of AXIS_TICK_STEPS) {
+    const candidates = moveStarts.filter((tick) => tick.move % step === 0);
+    if (candidates.length === 0) {
+      // Larger steps only have fewer multiples; stop here.
+      break;
+    }
+    sparsest = candidates;
+    const fits = candidates.every(
+      (tick, index) => index === 0 || tick.x - candidates[index - 1].x >= MIN_AXIS_TICK_GAP,
+    );
+    if (fits) {
+      return candidates;
+    }
+  }
+  // Short lines with no multiple of 5 get one tick on their first move;
+  // lines too dense for every step keep a single tick.
+  return sparsest.length > 0 ? sparsest.slice(0, 1) : moveStarts.slice(0, 1);
 }
 
 // SIG-1196: one engine walk at a time. The full panel and the engine-row
@@ -96,7 +153,7 @@ function useEvalLine() {
       },
     ),
   );
-  return { points, lineKey, currentIndex, evalByFen };
+  return { points, startFen: board.tree.startFen, lineKey, currentIndex, evalByFen };
 }
 
 type EvalLine = ReturnType<typeof useEvalLine>;
@@ -247,13 +304,13 @@ function EvalChart({
 }: {
   line: EvalLine;
   compact?: boolean;
-  /** Small label pinned to the chart's top-right corner (progress). */
+  /** Small label pinned to the chart's top-left corner (progress). */
   corner?: string | null;
 }) {
   const locale: SiteLocale = useStudioStore((state) => state.settings.locale);
   const goPath = useStudioStore((state) => state.goPath);
   const moveNotation = useStudioStore((state) => state.settings.moveNotation);
-  const { points, currentIndex, evalByFen } = line;
+  const { points, startFen, currentIndex, evalByFen } = line;
   const [hover, setHover] = useState<number | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const clipBase = useId().replace(/:/g, "");
@@ -261,8 +318,9 @@ function EvalChart({
   const belowClipId = `${clipBase}-below`;
   const [size, setSize] = useState({ width: 640, height: compact ? 40 : 160 });
   const PAD_X = compact ? 4 : PAD_X_FULL;
-  const PAD_Y = compact ? 4 : PAD_Y_FULL;
-  const yAt = (pawns: number, height: number) => yAtPadded(pawns, height, PAD_Y);
+  const PAD_TOP = compact ? 4 : PAD_Y_FULL;
+  const PAD_BOTTOM = compact ? 4 : PAD_BOTTOM_FULL;
+  const yAt = (pawns: number, h: number) => yAtPadded(pawns, h, PAD_TOP, PAD_BOTTOM);
 
   useEffect(() => {
     const node = wrapRef.current;
@@ -286,8 +344,12 @@ function EvalChart({
   const width = size.width;
   const height = size.height;
   const innerW = Math.max(1, width - PAD_X * 2);
-  const xs = points.map((_, index) =>
-    points.length === 1 ? PAD_X + innerW / 2 : PAD_X + (index / (points.length - 1)) * innerW,
+  const xs = useMemo(
+    () =>
+      points.map((_, index) =>
+        points.length === 1 ? PAD_X + innerW / 2 : PAD_X + (index / (points.length - 1)) * innerW,
+      ),
+    [points, PAD_X, innerW],
   );
   const ys = points.map((point) => yAt(evalByFen[fenKey(point.fen)]?.pawns ?? 0, height));
   const zeroY = yAt(0, height);
@@ -302,8 +364,18 @@ function EvalChart({
   const focusPoint = points.length > 0 ? points[Math.min(focusIndex, points.length - 1)] : null;
   const focusEval = focusPoint ? evalByFen[fenKey(focusPoint.fen)] : undefined;
   const focusText = focusPoint
-    ? `${focusPoint.san ? formatSan(focusPoint.san, moveNotation) : tPanels(locale, "graph.start")} ${focusEval?.label ?? tPanels(locale, "graph.evaluating")}`
+    ? `${formatGraphMoveLabel(startFen, focusPoint, moveNotation, locale)}, ${focusEval?.label ?? tPanels(locale, "graph.evaluating")}`
     : tPanels(locale, "graph.noMoves");
+  const currentPoint = currentIndex >= 0 ? points[currentIndex] : null;
+  const currentLabel =
+    !compact && points.length > 1 && currentPoint
+      ? formatGraphMoveLabel(startFen, currentPoint, moveNotation, locale)
+      : null;
+  // Memoized so hover (mousemove) re-renders do not rebuild the ticks.
+  const axisTicks = useMemo(
+    () => (!compact && points.length > 1 ? computeAxisTicks(startFen, points, xs) : []),
+    [compact, startFen, points, xs],
+  );
 
   function indexFromClientX(clientX: number): number {
     const rect = wrapRef.current?.getBoundingClientRect();
@@ -404,12 +476,28 @@ function EvalChart({
               <line
                 x1={xs[currentIndex]}
                 x2={xs[currentIndex]}
-                y1={PAD_Y}
-                y2={height - PAD_Y}
+                y1={PAD_TOP}
+                y2={height - PAD_BOTTOM}
                 stroke="var(--studio-fg)"
                 strokeOpacity="0.35"
                 strokeWidth="1"
               />
+            ) : null}
+            {axisTicks.length > 0 ? (
+              <g className="pointer-events-none" data-testid="eval-graph-axis-ticks">
+                {axisTicks.map((tick) => (
+                  <text
+                    key={tick.move}
+                    x={tick.x}
+                    y={height - 6}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fill="var(--studio-faint)"
+                  >
+                    {tick.move}
+                  </text>
+                ))}
+              </g>
             ) : null}
             {currentIndex >= 0 ? (
               <circle
@@ -424,11 +512,25 @@ function EvalChart({
             ) : null}
           </svg>
         )}
+        {currentLabel && currentIndex >= 0 ? (
+          <div
+            data-testid="eval-graph-cursor-label"
+            className="pointer-events-none absolute top-9 whitespace-nowrap rounded bg-studio-elevated/90 px-1.5 py-0.5 text-caption tabular-nums text-studio-fg shadow-sm"
+            style={
+              xs[currentIndex] >= width * 0.75
+                ? { right: `${Math.max(8, width - xs[currentIndex] + 6)}px` }
+                : { left: `${Math.max(8, xs[currentIndex] + 6)}px` }
+            }
+          >
+            {currentLabel}
+          </div>
+        ) : null}
         {hoverPoint && points.length > 1 ? (
-          <div className="pointer-events-none absolute right-2 top-2 rounded bg-studio-elevated px-2 py-1 text-caption text-studio-fg shadow">
-            {hoverPoint.san
-              ? formatSan(hoverPoint.san, moveNotation)
-              : tPanels(locale, "graph.start")}{" "}
+          <div
+            data-testid="eval-graph-tooltip"
+            className="pointer-events-none absolute right-2 top-2 rounded bg-studio-elevated px-2 py-1 text-caption text-studio-fg shadow"
+          >
+            {formatGraphMoveLabel(startFen, hoverPoint, moveNotation, locale)}{" "}
             <span className="text-studio-muted">{hoverEval?.label ?? "…"}</span>
           </div>
         ) : null}
