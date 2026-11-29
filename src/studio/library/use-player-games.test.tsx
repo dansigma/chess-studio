@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { PlayerGame, PlayerGamesResponse, PlayerHit } from "@/src/lib/player-types";
+import { lichessDossierCache } from "@/src/lib/players/lichess-dossier-cache";
 import type { FileDatabase } from "@/src/lib/user-files";
 
 const { usePlayerGames } = await import("./use-player-games.ts");
@@ -13,6 +14,7 @@ const { EMPTY_FILES } = await import("@/src/lib/user-files.ts");
 const realFetch = globalThis.fetch;
 
 const LICHESS: PlayerHit = { id: "lichess:magnus", source: "lichess", username: "magnus", displayName: "Magnus", subtitle: "2800" };
+const CHESSCOM: PlayerHit = { ...LICHESS, id: "chesscom:magnus", source: "chesscom" };
 const LOCAL: PlayerHit = { id: "studio:Local", source: "studio", username: "Local", displayName: "Local", subtitle: "Studio database", inDatabases: true };
 const BOOK: PlayerHit = { id: "studio:Book", source: "studio", username: "Book", displayName: "Book", subtitle: "Sample" };
 
@@ -42,6 +44,7 @@ beforeEach(() => {
   calls = [];
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
     new Promise<Response>((resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
       calls.push({ url: new URL(String(input), "http://x"), signal: init?.signal ?? undefined, respond: resolve, fail: reject });
     })) as typeof fetch;
   act(() => useStudioStore.setState({ files: { ...EMPTY_FILES, databases } }));
@@ -73,15 +76,15 @@ test("no player means nothing to load", () => {
 });
 
 test("an online player loads through the games endpoint, with partial/truncated/notice", async () => {
-  const { result } = renderHook(() => usePlayerGames(LICHESS));
+  const { result } = renderHook(() => usePlayerGames(CHESSCOM));
   assert.equal(result.current.loading, true);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url.pathname, "/api/players/games");
-  assert.equal(calls[0].url.searchParams.get("source"), "lichess");
+  assert.equal(calls[0].url.searchParams.get("source"), "chesscom");
   assert.equal(calls[0].url.searchParams.get("username"), "magnus");
   assert.equal(calls[0].url.searchParams.get("displayName"), "Magnus");
   await act(async () => {
-    calls[0].respond(json({ player: LICHESS, games: [remoteGame("r1")], truncated: true, partial: true, notice: "cut" }));
+    calls[0].respond(json({ player: CHESSCOM, games: [remoteGame("r1")], truncated: true, partial: true, notice: "cut" }));
   });
   await waitFor(() => assert.equal(result.current.loading, false));
   assert.deepEqual(result.current.games.map((g) => g.id), ["r1"]);
@@ -103,7 +106,7 @@ test("a sample-book studio player not in the files goes to the API", async () =>
 });
 
 test("errors can be retried", async () => {
-  const { result } = renderHook(() => usePlayerGames(LICHESS));
+  const { result } = renderHook(() => usePlayerGames(CHESSCOM));
   await act(async () => calls[0].respond(json({}, 500)));
   await waitFor(() => assert.ok(result.current.error));
   assert.equal(result.current.loading, false);
@@ -113,27 +116,98 @@ test("errors can be retried", async () => {
   await waitFor(() => assert.equal(calls.length, 2));
   assert.equal(result.current.loading, true);
   assert.equal(result.current.error, null);
-  await act(async () => calls[1].respond(json({ player: LICHESS, games: [remoteGame("r2")], truncated: false })));
+  await act(async () => calls[1].respond(json({ player: CHESSCOM, games: [remoteGame("r2")], truncated: false })));
   await waitFor(() => assert.equal(result.current.loading, false));
   assert.deepEqual(result.current.games.map((g) => g.id), ["r2"]);
 });
 
 test("a network failure is an error too", async () => {
-  const { result } = renderHook(() => usePlayerGames(LICHESS));
+  const { result } = renderHook(() => usePlayerGames(CHESSCOM));
   await act(async () => calls[0].fail(new TypeError("offline")));
   await waitFor(() => assert.equal(result.current.error, "offline"));
 });
 
 test("changing the player aborts the in-flight request and ignores its answer", async () => {
-  const other: PlayerHit = { ...LICHESS, id: "lichess:hikaru", username: "hikaru", displayName: "Hikaru" };
-  const { result, rerender } = renderHook(({ player }) => usePlayerGames(player), { initialProps: { player: LICHESS } });
+  const other: PlayerHit = { ...CHESSCOM, id: "chesscom:hikaru", username: "hikaru", displayName: "Hikaru" };
+  const { result, rerender } = renderHook(({ player }) => usePlayerGames(player), { initialProps: { player: CHESSCOM } });
   assert.equal(calls.length, 1);
   rerender({ player: other });
   assert.equal(calls[0].signal?.aborted, true);
   assert.equal(calls.length, 2);
   assert.equal(result.current.loading, true);
-  await act(async () => calls[0].respond(json({ player: LICHESS, games: [remoteGame("stale")], truncated: false })));
+  await act(async () => calls[0].respond(json({ player: CHESSCOM, games: [remoteGame("stale")], truncated: false })));
   assert.equal(result.current.loading, true, "stale answer ignored");
   await act(async () => calls[1].respond(json({ player: other, games: [remoteGame("fresh")], truncated: false })));
   await waitFor(() => assert.deepEqual(result.current.games.map((g) => g.id), ["fresh"]));
+});
+
+function lichessGames(startAt: number, count: number) {
+  return Array.from({ length: count }, (_, index) => {
+    const createdAt = startAt - index;
+    return JSON.stringify({
+      id: String(createdAt), createdAt, speed: "rapid",
+      players: { black: { user: { id: "magnus" } } },
+    });
+  }).join("\n");
+}
+
+test("Lichess streams straight to the dossier, then extends the older game window", async () => {
+  const { DEFAULT_OVERVIEW_FILTERS } = await import("@/src/lib/my-games/overview-filters.ts");
+  const filters = { ...DEFAULT_OVERVIEW_FILTERS, color: "black" as const, timeClass: "rapid" };
+  const { result, rerender } = renderHook(({ limit }) => usePlayerGames(LICHESS, filters, limit), {
+    initialProps: { limit: 500 },
+  });
+  await waitFor(() => assert.equal(calls.length, 1));
+  assert.equal(calls[0].url.origin, "https://lichess.org");
+  assert.equal(calls[0].url.pathname, "/api/games/user/magnus");
+  assert.equal(calls[0].url.searchParams.get("max"), "500");
+  assert.equal(calls[0].url.searchParams.get("color"), "black");
+  assert.equal(calls[0].url.searchParams.get("perfType"), "rapid");
+
+  const encoder = new TextEncoder();
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  await act(async () => calls[0].respond(new Response(new ReadableStream({
+    start(controller) { stream = controller; },
+  }))));
+  await act(async () => stream.enqueue(encoder.encode(lichessGames(3000, 1) + "\n")));
+  assert.equal(result.current.games.length, 1);
+  assert.equal(result.current.loading, true);
+  await act(async () => {
+    stream.enqueue(encoder.encode(lichessGames(2999, 499)));
+    stream.close();
+  });
+  await waitFor(() => assert.equal(result.current.loading, false));
+  assert.equal(result.current.games.length, 500);
+  assert.equal(result.current.lichess?.hasMore, true);
+
+  rerender({ limit: 1000 });
+  await waitFor(() => assert.equal(calls.length, 2));
+  assert.equal(calls[1].url.searchParams.get("until"), "2501");
+  assert.equal(calls[1].url.searchParams.get("max"), "500");
+  await act(async () => calls[1].respond(new Response(lichessGames(2500, 500))));
+  await waitFor(() => assert.equal(result.current.games.length, 1000));
+
+  rerender({ limit: 2000 });
+  await waitFor(() => assert.equal(calls.length, 3));
+  assert.equal(calls[2].url.searchParams.get("until"), "2001");
+  assert.equal(calls[2].url.searchParams.get("max"), "1000");
+  await act(async () => calls[2].respond(new Response(lichessGames(2000, 1000))));
+  await waitFor(() => assert.equal(result.current.loading, false));
+  assert.equal(result.current.games.length, 2000);
+  assert.equal(result.current.lichess?.hasMore, false);
+});
+
+test("a cached Lichess dossier renders before the refresh responds and closing aborts it", async (t) => {
+  const cached = { ...remoteGame("cached"), playedAt: 2000 };
+  const read = t.mock.method(lichessDossierCache, "read", async () => ({ games: [cached], exhausted: true }));
+  const { result, rerender } = renderHook(({ player }: { player: PlayerHit | null }) => usePlayerGames(player), {
+    initialProps: { player: LICHESS },
+  });
+  await waitFor(() => assert.deepEqual(result.current.games, [cached]));
+  await waitFor(() => assert.equal(calls.length, 1));
+  assert.deepEqual(read.mock.calls[0].arguments, ["magnus", "all:blitz,rapid,classical,correspondence"]);
+  assert.equal(calls[0].url.searchParams.get("since"), "2001");
+  rerender({ player: null });
+  assert.equal(calls[0].signal?.aborted, true);
+  assert.deepEqual(result.current.games, []);
 });

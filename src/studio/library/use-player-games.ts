@@ -5,6 +5,10 @@ import type { PlayerGame, PlayerGamesResponse, PlayerHit } from "@/src/lib/playe
 import { localPlayerGames } from "@/src/lib/players/local-files";
 import { useStudioStore } from "@/src/store/studio-store";
 
+import { DEFAULT_OVERVIEW_FILTERS, type OverviewFilters } from "@/src/lib/my-games/overview-filters";
+import { LICHESS_DOSSIER_LIMITS } from "@/src/lib/players/lichess-dossier";
+import { useLichessDossierGames } from "./dossier/use-lichess-dossier-games";
+
 export type PlayerGamesState = {
   games: PlayerGame[];
   loading: boolean;
@@ -24,6 +28,7 @@ export type PlayerGamesState = {
    */
   fromLoadedFiles: boolean;
   retry: () => void;
+  lichess?: { paused: boolean; hasMore: boolean };
 };
 
 type Remote = {
@@ -44,11 +49,14 @@ function isAbort(error: unknown): boolean {
 /**
  * SIG-1333: one hook for the games of any player, in the `PlayerGame` shape.
  * A `studio` player found in the loaded PGN files is read from memory (all
- * games, no request); every other player goes through `/api/players/games`
- * (Lichess, Chess.com, sample-book players). The request is aborted when the
- * player changes.
+ * games, no request). Lichess streams directly to the Library dossier,
+ * and other players go through `/api/players/games`.
  */
-export function usePlayerGames(player: PlayerHit | null): PlayerGamesState {
+export function usePlayerGames(
+  player: PlayerHit | null,
+  filters: OverviewFilters = DEFAULT_OVERVIEW_FILTERS,
+  limit: number = LICHESS_DOSSIER_LIMITS[0],
+): PlayerGamesState {
   const databases = useStudioStore((state) => state.files.databases);
   const [remote, setRemote] = useState<Remote | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -65,8 +73,13 @@ export function usePlayerGames(player: PlayerHit | null): PlayerGamesState {
   );
   const useLocal = local.length > 0;
 
+  const lichess = useLichessDossierGames(
+    source === "lichess" ? username?.toLowerCase() ?? null : null,
+    filters.color, filters.timeClass, limit, reloadToken,
+  );
+
   const key =
-    id !== null && source !== null && username !== null && !useLocal
+    id !== null && source !== null && source !== "lichess" && username !== null && !useLocal
       ? JSON.stringify([reloadToken, id, source, username, displayName, subtitle])
       : null;
 
@@ -118,6 +131,21 @@ export function usePlayerGames(player: PlayerHit | null): PlayerGamesState {
   }, [key, source, username, displayName, subtitle]);
 
   const retry = useCallback(() => setReloadToken((n) => n + 1), []);
+
+  if (source === "lichess") {
+    return {
+      games: lichess.games,
+      loading: lichess.loading,
+      error: lichess.error ? "lichess" : null,
+      noGames: !lichess.loading && !lichess.error && lichess.games.length === 0,
+      truncated: false,
+      partial: false,
+      notice: null,
+      fromLoadedFiles: false,
+      retry,
+      lichess: { paused: lichess.paused, hasMore: lichess.hasMore },
+    };
+  }
 
   if (useLocal) {
     return {

@@ -9,6 +9,7 @@ import { formatInteger } from "@/src/i18n/format";
 import { tLibrary, type LibraryStringKey } from "@/src/i18n/library-strings";
 import { filterGames, overviewKpis } from "@/src/lib/my-games/overview-filters";
 import { timeClassOptions } from "@/src/lib/my-games/opening-rows";
+import { LICHESS_DOSSIER_PERFS } from "@/src/lib/players/lichess-dossier";
 import type { PlayerGame, PlayerSource } from "@/src/lib/player-types";
 import { useStudioStore } from "@/src/store/studio-store";
 import { MyStatsFilterBar, MyStatsKpiCards } from "../../MyStatsOverviewHeader";
@@ -64,13 +65,19 @@ export function LibraryPlayerDossier() {
   const filters = useDossierStore((state) => state.filters);
   const setFilters = useDossierStore((state) => state.setFilters);
   const closePlayer = useDossierStore((state) => state.closePlayer);
-  const games = usePlayerGames(player);
+  const gameLimit = useDossierStore((state) => state.gameLimit);
+  const loadMore = useDossierStore((state) => state.loadMore);
+  const games = usePlayerGames(player, filters, gameLimit);
 
   /* eslint-disable react-hooks/purity -- `now` is the memo's intentional clock read (same grain as MyStatsPanel). */
   const filtered = useMemo(() => filterGames(games.games, filters, Date.now()), [games.games, filters]);
   /* eslint-enable react-hooks/purity */
   const kpis = useMemo(() => overviewKpis(filtered), [filtered]);
-  const timeClasses = useMemo(() => timeClassOptions(games.games), [games.games]);
+  const isLichessDownload = games.lichess !== undefined;
+  const timeClasses = useMemo(
+    () => isLichessDownload ? LICHESS_DOSSIER_PERFS : timeClassOptions(games.games),
+    [games.games, isLichessDownload],
+  );
   const period = useMemo(() => playerYearRange(games.games), [games.games]);
   const notice =
     games.notice ?? (games.partial || games.truncated ? tLibrary(locale, "library.dossier.partial") : null);
@@ -154,12 +161,21 @@ export function LibraryPlayerDossier() {
             />
             {games.loading ? (
               <p role="status" className="text-dense text-studio-faint">
-                {tLibrary(locale, "library.dossier.loading")}
+                {games.lichess?.paused
+                  ? tLibrary(locale, "library.dossier.lichessPause")
+                  : games.lichess
+                    ? tLibrary(locale, "library.dossier.lichessProgress", {
+                        count: formatInteger(locale, games.games.length),
+                        total: formatInteger(locale, gameLimit),
+                      })
+                    : tLibrary(locale, "library.dossier.loading")}
               </p>
             ) : games.error ? (
               <div role="alert" className="flex flex-col items-start gap-2">
                 <p className="text-dense text-studio-fg">
-                  {tLibrary(locale, "library.dossier.error", { message: games.error })}
+                  {games.lichess
+                    ? tLibrary(locale, "library.dossier.lichessError")
+                    : tLibrary(locale, "library.dossier.error", { message: games.error })}
                 </p>
                 <Button size="sm" variant="secondary" onClick={games.retry}>
                   {tLibrary(locale, "library.dossier.retry")}
@@ -169,7 +185,13 @@ export function LibraryPlayerDossier() {
               <p role="status" className="text-dense text-studio-muted">
                 {tLibrary(locale, "library.dossier.noGames")}
               </p>
-            ) : (
+            ) : null}
+            {!games.loading && !games.error && !games.noGames && games.lichess?.hasMore ? (
+              <Button size="sm" variant="secondary" className="self-start" onClick={loadMore}>
+                {tLibrary(locale, "library.dossier.loadMore")}
+              </Button>
+            ) : null}
+            {(!games.loading && !games.error && !games.noGames) || games.games.length > 0 ? (
               <>
                 {notice ? (
                   <p
@@ -192,7 +214,7 @@ export function LibraryPlayerDossier() {
                   <DossierGames games={filtered} />
                 </div>
               </>
-            )}
+            ) : null}
           </div>
         </div>
       )}
