@@ -46,6 +46,9 @@ const ROW: DossierOpeningRow = {
   losses: 4,
   scorePct: 33,
   lastYear: 2024,
+  performancePct: null,
+  recency: null,
+  predictability: null,
   line: ["e4", "e5", "Nf3"],
 };
 
