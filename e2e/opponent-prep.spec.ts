@@ -118,3 +118,48 @@ test("two Studio player panels follow the board and restore their independent fi
   await expect(first.getByText("First opponent")).toBeVisible();
   await expect(second.getByText("No games reached this position.")).toBeVisible();
 });
+
+test("the Chess.com dossier loads 500 games directly and extends the window", async ({ page }) => {
+  const player = { id: "chesscom:hikaru", source: "chesscom", username: "Hikaru", displayName: "Hikaru", subtitle: "Chess.com" };
+  const base = "https://api.chess.com/pub/player/hikaru/games";
+  const archive = `${base}/2025/01`;
+  const requests: string[] = [];
+  await page.route("**/api/players/search*", (route) => route.fulfill({ json: { players: [player] } }));
+  await page.route("**/api/players/games*", async (route) => {
+    requests.push("server");
+    await route.fulfill({ json: { games: [] } });
+  });
+  await page.route(`${base}/**`, async (route) => {
+    const url = route.request().url();
+    requests.push(url);
+    await route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: url === `${base}/archives` ? { archives: [archive] } : {
+        games: Array.from({ length: 1_001 }, (_, index) => ({
+          url: `https://www.chess.com/game/live/${index}`,
+          pgn: "1. e4 e5 1-0",
+          white: { username: "Hikaru", result: "win" },
+          black: { username: "Opponent" },
+          time_class: "blitz",
+          end_time: 1_735_689_600 + index,
+        })),
+      },
+    });
+  });
+
+  await page.goto("/studio");
+  await page.getByRole("button", { name: "Library" }).first().click();
+  await page.getByRole("tab", { name: "Players" }).click();
+  await page.getByPlaceholder("Lichess, Chess.com, FIDE, or book…").fill("Hikaru");
+  await page.getByRole("button", { name: /Hikaru/ }).first().click();
+
+  const dossier = page.getByTestId("library-player-dossier");
+  const loadMore = dossier.getByRole("button", { name: "Load more", exact: true });
+  await expect(dossier.getByTestId("dossier-player-meta")).toContainText("500 games");
+  await loadMore.click();
+  await expect(dossier.getByTestId("dossier-player-meta")).toContainText("1,000 games");
+  await loadMore.click();
+  await expect(dossier.getByTestId("dossier-player-meta")).toContainText("1,001 games");
+  await expect(loadMore).toHaveCount(0);
+  expect(requests).toEqual([`${base}/archives`, archive]);
+});

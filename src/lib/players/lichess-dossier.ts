@@ -1,27 +1,11 @@
 import type { PlayerGame } from "@/src/lib/player-types";
 import { mapLichessGame, type LichessGameJson } from "./lichess-game";
+import { DOSSIER_PAUSE_MS, waitForDossierRetry } from "./dossier-download";
 
 export const LICHESS_DOSSIER_PERFS = ["blitz", "rapid", "classical", "correspondence"] as const;
-export const LICHESS_DOSSIER_LIMITS = [500, 1_000, 2_000] as const;
 
-const PAUSE_MS = 60_000;
 let downloadQueue: Promise<unknown> = Promise.resolve();
 let resumeAt = 0;
-
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }, ms);
-    function abort() {
-      clearTimeout(timer);
-      reject(signal.reason);
-    }
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
 
 export function mergeDossierGames(previous: PlayerGame[], incoming: PlayerGame[], limit: number): PlayerGame[] {
   const byId = new Map(previous.map((game) => [game.id, game]));
@@ -122,7 +106,7 @@ export function downloadLichessDossierGames(options: DownloadOptions): Promise<n
       const pause = resumeAt - Date.now();
       if (pause > 0) {
         onPause(true);
-        await wait(pause, signal);
+        await waitForDossierRetry(pause, signal);
         onPause(false);
       }
       const response = await fetch(url, {
@@ -131,7 +115,7 @@ export function downloadLichessDossierGames(options: DownloadOptions): Promise<n
         signal,
       });
       if (response.status === 429) {
-        resumeAt = Date.now() + PAUSE_MS;
+        resumeAt = Date.now() + DOSSIER_PAUSE_MS;
         await response.body?.cancel().catch(() => {});
         continue;
       }
