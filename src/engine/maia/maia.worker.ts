@@ -15,7 +15,7 @@ env.wasm.wasmPaths = {
 let session: Promise<InferenceSession> | undefined;
 
 const run: RunMaiaModel = async (tokens, elo) => {
-  session ??= InferenceSession.create("/engine/maia/maia3-5m.onnx", { executionProviders: ["wasm"] });
+  session ??= InferenceSession.create("/engine/maia/maia3-23m-int8-v1.onnx", { executionProviders: ["wasm"] });
   const model = await session;
   const rating = new Tensor("int64", BigInt64Array.of(BigInt(elo)), [1]);
   const result = await model.run({

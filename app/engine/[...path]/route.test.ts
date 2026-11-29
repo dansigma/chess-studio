@@ -91,13 +91,17 @@ test("defaults to octet-stream for non-wasm assets without metadata", async () =
 });
 
 test("serves the Maia model as immutable binary data", async () => {
-  const key = "engine/maia/maia3-5m.onnx";
-  setCloudflareEnv({
-    ENGINE: fakeEngineBucket({ [key]: { body: "model", contentType: "text/plain" } }),
-  });
-  const res = await GET(new Request(`http://app.test/${key}`), params(["maia", "maia3-5m.onnx"]));
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get("Content-Type"), "application/octet-stream");
-  assert.equal(res.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
-  assert.equal(res.headers.get("Cross-Origin-Resource-Policy"), "same-origin");
+  for (const filename of ["maia3-5m.onnx", "maia3-23m-int8-v1.onnx"]) {
+    const key = `engine/maia/${filename}`;
+    setCloudflareEnv({
+      ENGINE: fakeEngineBucket({ [key]: { body: "model", contentType: "text/plain" } }),
+    });
+    const res = await GET(new Request(`http://app.test/${key}`), params(["maia", filename]));
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Content-Type"), "application/octet-stream");
+    assert.equal(res.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+    assert.equal(res.headers.get("Cross-Origin-Opener-Policy"), "same-origin");
+    assert.equal(res.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
+    assert.equal(res.headers.get("Cross-Origin-Resource-Policy"), "same-origin");
+  }
 });

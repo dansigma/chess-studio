@@ -123,7 +123,7 @@ test("MaiaLines uses combined chances at depth >= 14 when engine is active, and 
   act(() => {
     useStudioStore.getState().putEvalCache(DEFAULT_POSITION, { pawns: 0.3, label: "+0.30", depth: 14 });
   });
-  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 11%, draw 82%, Black 7%" }));
+  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 9%, draw 85%, Black 6%" }));
   assert.equal(postCount, 1);
 
   // Pausing/stopping the engine falls back without rerunning Maia.

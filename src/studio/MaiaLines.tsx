@@ -5,7 +5,7 @@ import { Chess } from "chess.js";
 import { formatSanAtPly } from "@/src/chess/move-notation";
 import { fenKey } from "@/src/chess/tree";
 import { resolveMaiaChances, resolveMaiaRun } from "@/src/engine/maia/calibration";
-import { MAIA_CLASSICAL_RERANK } from "@/src/engine/maia/classical-rerank";
+import { resolveMaiaClassicalRerank } from "@/src/engine/maia/classical-rerank";
 import { HISTORY_LENGTH } from "@/src/engine/maia/encode";
 import { MaiaClient } from "@/src/engine/maia/maia-client";
 import { MAIA_ELOS, type MaiaChances, type MaiaChancesMode, type MaiaMove, type MaiaPosition } from "@/src/engine/maia/protocol";
@@ -101,7 +101,7 @@ export function MaiaLines({ onPlay }: { onPlay: (moves: string[]) => void }) {
             rerankEngine.current?.stopSearch();
             return;
           }
-          const cfg = MAIA_CLASSICAL_RERANK.base;
+          const cfg = resolveMaiaClassicalRerank(elo);
           const searchMoves = moves.slice(0, cfg.k).map((m) => m.uci).join(" ");
           rerankEngine.current ??= new StockfishEngine("lite", { workerUrl: REVIEW_WORKER_URL });
           const engine = rerankEngine.current;
@@ -133,7 +133,7 @@ export function MaiaLines({ onPlay }: { onPlay: (moves: string[]) => void }) {
       unsubRerank?.();
       rerankEngine.current?.stopSearch();
     };
-  }, [position, mode]);
+  }, [position, mode, elo]);
 
   // Only a result for exactly this position (same FENs, rating, mode and count) is shown.
   const current = analysis?.position === position ? analysis : undefined;
