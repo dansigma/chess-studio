@@ -1,7 +1,6 @@
-import { MAIA_CLASSICAL_CALIBRATION } from "./classical-calibration";
-import { MAIA_COMBINED_CALIBRATION } from "./classical-combined";
+import { MAIA_CLASSICAL_CALIBRATION_23M_FT, MAIA_COMBINED_CALIBRATION_23M_FT } from "./classical-23m-ft";
 import { materialPhase } from "./phase";
-import { clampMaiaElo, type MaiaChances, type MaiaChancesMode } from "./protocol";
+import { clampMaiaElo, type MaiaChances, type MaiaChancesMode, type MaiaModel } from "./protocol";
 
 /** Minimum Stockfish search depth required before combining with Maia chances. */
 export const MIN_COMBINED_DEPTH = 14;
@@ -13,16 +12,16 @@ const COMBINED_CP_SCALE = 400;
 export type MaiaEvalInput = { pawns: number; depth: number };
 
 type DrawCalibration = { drawBias: number; drawSlope: number };
-type MaiaRun = DrawCalibration & { modelElo: number };
+type MaiaRun = DrawCalibration & { modelElo: number; model: MaiaModel };
 
 export function resolveMaiaRun(elo: number, mode: MaiaChancesMode): MaiaRun {
-  if (mode === "online") return { modelElo: elo, drawBias: 0, drawSlope: 0 };
+  if (mode === "online") return { model: "base", modelElo: elo, drawBias: 0, drawSlope: 0 };
 
   const band = clampMaiaElo(elo);
-  const row = MAIA_CLASSICAL_CALIBRATION.find((entry) => entry.elo === band);
+  const row = MAIA_CLASSICAL_CALIBRATION_23M_FT.find((entry) => entry.elo === band);
   if (!row) throw new Error(`Missing classical Maia calibration for ${band}`);
-  const { modelElo, drawBias, drawSlope } = row;
-  return { modelElo, drawBias, drawSlope };
+  const { drawBias, drawSlope } = row;
+  return { model: "ft", modelElo: elo, drawBias, drawSlope };
 }
 
 export function calibrateChances(
@@ -60,7 +59,7 @@ export function combinedChances(
   band: number,
 ): MaiaChances {
   const clampedBand = clampMaiaElo(band);
-  const row = MAIA_COMBINED_CALIBRATION.find((entry) => entry.elo === clampedBand);
+  const row = MAIA_COMBINED_CALIBRATION_23M_FT.find((entry) => entry.elo === clampedBand);
   if (!row) throw new Error(`Missing combined Maia calibration for ${clampedBand}`);
 
   const logD = Math.log(clampProb(maiaRaw.draw));

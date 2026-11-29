@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import type { MaiaResponse } from "@/src/engine/maia/protocol";
+import type { MaiaPosition, MaiaResponse } from "@/src/engine/maia/protocol";
 import type { EngineInfo } from "@/src/engine/stockfish-client";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 
@@ -122,20 +122,28 @@ test("Maia is lazy, renders human moves alongside Stockfish, and isolates failur
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let workerCount = 0;
   let terminated = 0;
-  let posted: { fens: readonly string[]; elo: number; lines: number } | undefined;
+  let posted: MaiaPosition | undefined;
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   let reply: ((data: MaiaResponse) => void) | undefined;
   let fail: (() => void) | undefined;
 
   class MockWorker {
     onmessage: ((event: { data: MaiaResponse }) => void) | undefined;
     onerror: (() => void) | undefined;
-    constructor() {
+    private readonly isStockfish: boolean;
+    constructor(url: string | URL) {
+      this.isStockfish = String(url).includes("stockfish");
+      if (this.isStockfish) return;
       reply = (data) => this.onmessage?.({ data });
       fail = () => this.onerror?.();
       workerCount++;
     }
-    postMessage(position: typeof posted) { posted = position; }
-    terminate() { terminated++; }
+    postMessage(position: MaiaPosition | string) {
+      if (typeof position !== "string") posted = position;
+    }
+    terminate() {
+      if (!this.isStockfish) terminated++;
+    }
   }
 
   const previousWorker = Object.getOwnPropertyDescriptor(globalThis, "Worker");
@@ -164,22 +172,22 @@ test("Maia is lazy, renders human moves alongside Stockfish, and isolates failur
   assert.ok(view.getByText("Loading Maia…"));
   act(() => t.mock.timers.tick(150));
   assert.equal(workerCount, 1);
-  assert.deepEqual(posted, { fens: [currentFen], elo: 2500, lines: 3 });
+  assert.deepEqual(posted, { fens: [currentFen], elo: 2000, model: "ft", lines: 3 });
   await act(async () => reply?.({ result }));
   // Stockfish is active at depth 20 (+0.30), so classical mode uses the combined model.
-  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 9%, draw 85%, Black 6%" }));
+  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 29%, draw 51%, Black 20%" }));
 
   // Pausing Stockfish falls back to Maia-only classical calibration without rerunning Maia.
   fireEvent.click(view.getByRole("button", { name: "Pause engine" }));
-  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 3%, draw 95%, Black 2%" }));
+  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 15%, draw 73%, Black 11%" }));
   fireEvent.click(view.getByRole("button", { name: "Start engine" }));
-  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 9%, draw 85%, Black 6%" }));
+  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 29%, draw 51%, Black 20%" }));
   assert.equal(workerCount, 1);
 
   fireEvent.change(view.getByRole("combobox", { name: "Maia chances" }), { target: { value: "online" } });
   assert.equal(view.queryByRole("img"), null);
   act(() => t.mock.timers.tick(150));
-  assert.deepEqual(posted, { fens: [currentFen], elo: 2000, lines: 3 });
+  assert.deepEqual(posted, { fens: [currentFen], elo: 2000, model: "base", lines: 3 });
   await act(async () => reply?.({ result }));
   assert.ok(view.getByRole("button", { name: "38% d4" }));
   assert.ok(view.getByRole("img", { name: "Chances of this position in an online game between two 2000 players: White 15%, draw 74%, Black 11%" }));
