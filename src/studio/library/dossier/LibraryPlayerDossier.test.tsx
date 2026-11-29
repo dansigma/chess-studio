@@ -15,7 +15,16 @@ mock.module("@/src/studio/library/use-player-games", {
   },
 });
 
-const { LibraryPlayerDossier, playerYearRange } = await import("./LibraryPlayerDossier.tsx");
+mock.module("./use-my-games-for-dossier", {
+  namedExports: {
+    useMyGamesForDossier: () => ({ status: "ready", games: ownGames }),
+  },
+});
+
+let ownGames: PlayerGame[] = [];
+
+const { MyStatsFilterBar } = await import("../../MyStatsOverviewHeader.tsx");
+const { LibraryPlayerDossier, dominantColor, playerYearRange } = await import("./LibraryPlayerDossier.tsx");
 const { useDossierStore } = await import("./dossier-store.ts");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
@@ -71,6 +80,7 @@ before(() => setupDom());
 after(() => teardownDom());
 beforeEach(() => {
   retryCalls = 0;
+  ownGames = [];
   state = gamesState();
   useStudioStore.setState({
     workspaceView: "library",
@@ -143,47 +153,92 @@ test("Ritmo is hidden when no game has a time class", () => {
   assert.ok(filterBarWithTimeClasses.getByLabelText("Time control"));
 });
 
-test("cards follow the filters, omit accuracy and sit above the two areas", () => {
+test("the matchup drives the summary, openings, tree, repertoires, own results and games list", () => {
   state = gamesState({
     games: [
-      game("w1", { year: 2026, playedAt: Date.now() - DAY }),
-      game("w2", { year: 2026, playedAt: Date.now() - 2 * DAY }),
+      game("w1", { moves: "e4 e5", blackName: "First opponent" }),
+      game("w2", { moves: "e4 e5", blackName: "Second opponent" }),
       game("b1", {
+        whiteName: "Third opponent",
+        blackName: "Magnus",
         year: 2025,
         playedAt: Date.now() - 400 * DAY,
         color: "black",
         playerResult: "loss",
         timeClass: "rapid",
+        opening: "Queen's Gambit",
+        moves: "d4 d5 c4",
       }),
     ],
   });
+  ownGames = [
+    game("own-b", { color: "black", moves: "e4 e5", playerResult: "loss" }),
+    game("own-w", { color: "white", moves: "d4 d5 c4", playerResult: "win" }),
+  ];
   open();
-  assert.equal(screen.getByTestId("dossier-player-meta").textContent, "Lichess · 3 games · 2025–2026");
-  assert.equal(screen.getByTestId("kpi-games").textContent, "3");
-  assert.equal(screen.getByTestId("kpi-score").textContent, "67%");
-  assert.equal(screen.queryByTestId("kpi-accuracy"), null);
-  assert.ok(screen.getByTestId("dossier-openings"));
-  assert.ok(screen.getByTestId("dossier-games"));
-  assert.equal(screen.getAllByTestId("dossier-opening-card").length, 1);
-  assert.match(screen.getAllByTestId("dossier-opening-card")[0]!.textContent ?? "", /Italian Game/);
-  assert.equal(screen.getAllByTestId("dossier-game-row").length, 3);
-  assert.ok(screen.getByTestId("dossier-openings").parentElement?.className.includes("@min-[720px]:grid-cols-2"));
-  // SIG-1405: the top colour bar is the only colour control; with "all" the
-  // openings pick a side and say so instead of rendering their own tabs.
-  assert.equal(screen.queryByTestId("dossier-openings-color-tabs"), null);
-  assert.match(screen.getByTestId("dossier-openings-side").textContent ?? "", /Showing White openings/);
+  const control = within(screen.getByRole("group", { name: "I play:" }));
+  const white = control.getByRole("button", { name: "White" });
+  const black = control.getByRole("button", { name: "Black" });
+  const tree = within(screen.getByRole("region", { name: "Move-by-move lines" }));
 
-  fireEvent.click(screen.getByRole("button", { name: "White" }));
+  assert.equal(screen.getByTestId("dossier-player-meta").textContent, "Lichess · 3 games · 2025–2026");
+  assert.equal(screen.queryByRole("group", { name: "Color" }), null);
+  assert.equal(black.getAttribute("aria-pressed"), "true");
+  assert.equal(screen.getByTestId("dossier-matchup").textContent, "You as Black against Magnus as White · 2 games");
   assert.equal(screen.getByTestId("kpi-games").textContent, "2");
   assert.equal(screen.getByTestId("kpi-score").textContent, "100%");
+  assert.equal(screen.queryByTestId("kpi-accuracy"), null);
+  assert.ok(screen.getByRole("button", { name: "Italian Game" }));
+  assert.ok(tree.getByText("1. e4"));
+  assert.match(screen.getByTestId("dossier-repertoire-gaps-no-repertoire").textContent ?? "", /your Black repertoire/);
+  assert.match(screen.getByTestId("dossier-own-line").textContent ?? "", /0%/);
   assert.equal(screen.getAllByTestId("dossier-game-row").length, 2);
-  assert.equal(screen.queryByTestId("dossier-openings-side"), null);
+  fireEvent.click(screen.getByRole("button", { name: "Italian Game" }));
+  assert.ok(screen.getByTestId("dossier-opening-chip"));
+
+  fireEvent.click(white);
+  assert.equal(useDossierStore.getState().filters.color, "black");
+  assert.equal(white.getAttribute("aria-pressed"), "true");
+  assert.equal(screen.getByTestId("dossier-matchup").textContent, "You as White against Magnus as Black · 1 game");
+  assert.equal(screen.getByTestId("kpi-games").textContent, "1");
+  assert.equal(screen.getByTestId("kpi-score").textContent, "0%");
+  assert.ok(screen.getByRole("button", { name: "Queen's Gambit" }));
+  assert.equal(tree.queryByText("1. e4"), null);
+  assert.ok(tree.getByText("1. d4"));
+  assert.match(screen.getByTestId("dossier-repertoire-gaps-no-repertoire").textContent ?? "", /your White repertoire/);
+  assert.match(screen.getByTestId("dossier-own-line").textContent ?? "", /100%/);
+  assert.equal(screen.queryByTestId("dossier-opening-chip"), null);
+  assert.match(screen.getByTestId("dossier-game-row").textContent ?? "", /Third opponent/);
+
+  fireEvent.click(black);
+  assert.equal(useDossierStore.getState().filters.color, "white");
+  assert.equal(screen.getByTestId("kpi-games").textContent, "2");
+});
+
+test("dominantColor returns the side the player used most", () => {
+  assert.equal(dominantColor([]), "white");
+  assert.equal(dominantColor([game("a")]), "white");
+  assert.equal(dominantColor([game("a"), game("b", { color: "black" })]), "white");
+  assert.equal(
+    dominantColor([game("a"), game("b", { color: "black" }), game("c", { color: "black" })]),
+    "black",
+  );
+});
+
+test("My Stats still offers all three colour choices", () => {
+  const onChange = mock.fn();
+  render(<MyStatsFilterBar locale="en" filters={DEFAULT_OVERVIEW_FILTERS} onChange={onChange} timeClasses={[]} />);
+  const color = within(screen.getByRole("group", { name: "Color" }));
+  assert.equal(color.getByRole("button", { name: "All" }).getAttribute("aria-pressed"), "true");
+  assert.ok(color.getByRole("button", { name: "White" }));
+  fireEvent.click(color.getByRole("button", { name: "Black" }));
+  assert.deepEqual(onChange.mock.calls[0]?.arguments, [{ ...DEFAULT_OVERVIEW_FILTERS, color: "black" }]);
 });
 
 test("Open in Studio runs the online-player flow with the filters' colour", () => {
   state = gamesState({ games: [game("g1")] });
   open();
-  fireEvent.click(screen.getByRole("button", { name: "Black" }));
+  fireEvent.click(screen.getByRole("button", { name: "White" }));
   fireEvent.click(screen.getByRole("button", { name: "Open in Studio" }));
   assert.equal(useStudioStore.getState().playerProfile?.id, HIT.id);
   assert.equal(useStudioStore.getState().playerColorFilter, "black");
@@ -216,6 +271,8 @@ test("a local player keeps a path to the Games tab; online players have none", a
   useLibraryStore.setState({ mode: "players" });
   useDossierStore.getState().openPlayer(local, "black");
   render(<LibraryPlayerDossier />);
+  assert.equal(within(screen.getByRole("group", { name: "I play:" }))
+    .getByRole("button", { name: "White" }).getAttribute("aria-pressed"), "true");
   // SIG-1405: the Studio cannot load a local-only player, so its handoff is
   // absent and the Games tab is the only route.
   assert.equal(screen.queryByRole("button", { name: "Open in Studio" }), null);

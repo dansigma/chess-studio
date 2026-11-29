@@ -1,4 +1,4 @@
-// SIG-1341: the dossier's openings area — cards, colour tabs, selection and
+// SIG-1341: the dossier's openings area — cards, selection and
 // the "Prepare line" flow (board oriented to the user's side + Studio view).
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
@@ -11,11 +11,10 @@ const openExplorerPanel = mock.fn();
 const openStudioPanel = mock.fn();
 mock.module("../../dock-api", { namedExports: { openBoardPanel, openExplorerPanel, openStudioPanel } });
 
-const { DossierOpenings, dominantColor } = await import("./DossierOpenings.tsx");
+const { DossierOpenings } = await import("./DossierOpenings.tsx");
 const { useDossierStore } = await import("./dossier-store.ts");
 const { useStudioStore, selectActiveBoard } = await import("@/src/store/studio-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
-const { DEFAULT_OVERVIEW_FILTERS } = await import("@/src/lib/my-games/overview-filters.ts");
 
 const realImportPlayerGame = useStudioStore.getState().importPlayerGame;
 const realFlip = useStudioStore.getState().flip;
@@ -42,14 +41,6 @@ function game(id: string, overrides: Partial<PlayerGame> = {}): PlayerGame {
   };
 }
 
-function setColor(color: "all" | "white" | "black") {
-  useDossierStore.setState({
-    filters: { ...DEFAULT_OVERVIEW_FILTERS, color },
-    selectedOpening: null,
-    selectedLine: null,
-  });
-}
-
 function prepareButtons() {
   return screen.getAllByTestId("dossier-opening-card").map((card) => within(card).getByTestId("dossier-opening-prepare"));
 }
@@ -71,13 +62,13 @@ beforeEach(() => {
       board.id === active.id ? { ...board, orientation: "white" as const } : board,
     ),
   });
-  setColor("all");
+  useDossierStore.getState().clearOpening();
 });
 
 test("renders one card per opening for the filtered colour", () => {
-  setColor("white");
   render(
     <DossierOpenings
+      opponentColor="white"
       games={[
         game("i1"),
         game("i2", { playedAt: Date.UTC(2024, 2, 1) }),
@@ -94,51 +85,8 @@ test("renders one card per opening for the filtered colour", () => {
   assert.ok(screen.getByText("Move-by-move lines"));
 });
 
-test("the dossier colour filter is the only side control; all picks the most played side", () => {
-  render(
-    <DossierOpenings
-      games={[
-        game("i1"),
-        game("i2", { playedAt: Date.UTC(2024, 2, 1) }),
-        game("f1", { color: "black", opening: "French Defense", moves: "e4 e6" }),
-      ]}
-    />,
-  );
-  // SIG-1405: no local Brancas/Pretas tabs; with "all" the openings pick the
-  // side the player used most and the hint points at the top colour filter.
-  assert.equal(screen.queryByTestId("dossier-openings-color-tabs"), null);
-  assert.match(screen.getByTestId("dossier-openings-side").textContent ?? "", /Showing White openings/);
-  const cards = screen.getAllByTestId("dossier-opening-card");
-  assert.equal(cards.length, 1);
-  assert.match(cards[0]!.textContent ?? "", /Italian Game/);
-
-  cleanup();
-  setColor("black");
-  render(
-    <DossierOpenings
-      games={[game("i1"), game("f1", { color: "black", opening: "French Defense", moves: "e4 e6" })]}
-    />,
-  );
-  assert.equal(screen.queryByTestId("dossier-openings-color-tabs"), null);
-  assert.equal(screen.queryByTestId("dossier-openings-side"), null);
-  const blackCards = screen.getAllByTestId("dossier-opening-card");
-  assert.equal(blackCards.length, 1);
-  assert.match(blackCards[0]!.textContent ?? "", /French Defense/);
-});
-
-test("dominantColor returns the side the player used most", () => {
-  assert.equal(dominantColor([]), "white");
-  assert.equal(dominantColor([game("a")]), "white");
-  assert.equal(dominantColor([game("a"), game("b", { color: "black" })]), "white");
-  assert.equal(
-    dominantColor([game("a"), game("b", { color: "black" }), game("c", { color: "black" })]),
-    "black",
-  );
-});
-
 test("clicking a card toggles the dossier's opening selection", () => {
-  setColor("white");
-  render(<DossierOpenings games={[game("i1")]} />);
+  render(<DossierOpenings opponentColor="white" games={[game("i1")]} />);
   const card = screen.getByTestId("dossier-opening-card");
   fireEvent.click(card);
   assert.equal(useDossierStore.getState().selectedOpening, "italian game");
@@ -155,8 +103,7 @@ test("Prepare line opens the line for the user's side and switches to the Studio
   const importPlayerGame = mock.fn();
   const flip = mock.fn();
   useStudioStore.setState({ importPlayerGame: importPlayerGame as never, flip: flip as never });
-  setColor("white");
-  render(<DossierOpenings games={[game("i1")]} />);
+  render(<DossierOpenings opponentColor="white" games={[game("i1")]} />);
 
   fireEvent.click(prepareButtons()[0]!);
   assert.equal(importPlayerGame.mock.callCount(), 1);
@@ -182,9 +129,9 @@ test("Prepare line for a black opponent's line imports it as White", () => {
   const importPlayerGame = mock.fn();
   const flip = mock.fn();
   useStudioStore.setState({ importPlayerGame: importPlayerGame as never, flip: flip as never });
-  setColor("black");
   render(
     <DossierOpenings
+      opponentColor="black"
       games={[game("f1", { color: "black", opening: "French Defense", eco: "C00", moves: "e4 e6 d4" })]}
     />,
   );
@@ -199,16 +146,15 @@ test("Prepare line for a black opponent's line imports it as White", () => {
 });
 
 test("shows the empty state when no opening passes the filters", () => {
-  setColor("white");
-  render(<DossierOpenings games={[game("f1", { color: "black", opening: "French Defense" })]} />);
+  render(<DossierOpenings opponentColor="white" games={[game("f1", { color: "black", opening: "French Defense" })]} />);
   assert.equal(screen.getByTestId("dossier-openings-empty").textContent, "No openings with these filters");
   assert.equal(screen.queryAllByTestId("dossier-opening-card").length, 0);
 });
 
 test("sort and min games follow the My Stats controls", () => {
-  setColor("white");
   render(
     <DossierOpenings
+      opponentColor="white"
       games={[
         game("i1", { playerResult: "loss" }),
         game("i2", { playerResult: "loss" }),

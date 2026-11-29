@@ -20,6 +20,7 @@ import {
 } from "@/src/lib/my-games/opening-rows";
 import type { OpeningSort } from "@/src/lib/my-games/stats";
 import type { PlayerGame } from "@/src/lib/player-types";
+import type { PrepSide } from "@/src/lib/prep/repertoire-coverage";
 import { dossierOpenings, type DossierOpeningRow } from "@/src/lib/prep/dossier-openings";
 import { sanMovesForGame } from "@/src/lib/prep/game-sans";
 import { useStudioStore } from "@/src/store/studio-store";
@@ -46,24 +47,6 @@ function sortRows(rows: readonly DossierOpeningRow[], sort: OpeningSort): Dossie
     }
     return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
   });
-}
-
-/**
- * SIG-1405: the side the openings area follows when the dossier's colour
- * filter is "all". Openings always need one side, so show the one the player
- * used most (white on a tie) instead of offering a second colour control.
- */
-export function dominantColor(games: readonly PlayerGame[]): "white" | "black" {
-  let white = 0;
-  let black = 0;
-  for (const game of games) {
-    if (game.color === "white") {
-      white += 1;
-    } else {
-      black += 1;
-    }
-  }
-  return black > white ? "black" : "white";
 }
 
 function openingName(row: DossierOpeningRow, locale: SiteLocale): string {
@@ -164,9 +147,8 @@ function OpeningCard({
   );
 }
 
-export function DossierOpenings({ games }: { games: PlayerGame[] }) {
+export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[]; opponentColor: PrepSide }) {
   const locale = useStudioStore((state) => state.settings.locale);
-  const filters = useDossierStore((state) => state.filters);
   const selectedOpening = useDossierStore((state) => state.selectedOpening);
   const selectOpening = useDossierStore((state) => state.selectOpening);
   const clearOpening = useDossierStore((state) => state.clearOpening);
@@ -179,11 +161,6 @@ export function DossierOpenings({ games }: { games: PlayerGame[] }) {
   });
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
 
-  // SIG-1405: the dossier's top colour filter is the single colour control.
-  // "All" still needs one side here, so the openings fall back to the side the
-  // player used most; the hint under the heading says how to switch sides.
-  const mainColor = useMemo(() => dominantColor(games), [games]);
-  const opponentColor = filters.color === "all" ? mainColor : filters.color;
   const rows = useMemo(
     () => sortRows(dossierOpenings(games, opponentColor, { minGames }), sort),
     [games, opponentColor, minGames, sort],
@@ -255,13 +232,6 @@ export function DossierOpenings({ games }: { games: PlayerGame[] }) {
         <h4 id="dossier-main-openings" className="text-caption font-semibold text-studio-muted">
           {tLibrary(locale, "library.dossier.mainOpenings")}
         </h4>
-        {filters.color === "all" ? (
-          <p data-testid="dossier-openings-side" className="text-caption text-studio-faint">
-            {tLibrary(locale, "library.dossier.openingsSideHint", {
-              side: tMyGames(locale, opponentColor === "white" ? "myGames.statsWhite" : "myGames.statsBlack"),
-            })}
-          </p>
-        ) : null}
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-caption text-studio-muted">
           <div role="group" aria-label={tMyGames(locale, "myGames.statsSortBy")} className="flex items-center gap-1">
             <span>{tMyGames(locale, "myGames.statsSortBy")}</span>
