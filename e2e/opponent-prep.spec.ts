@@ -18,6 +18,11 @@ async function mockPlayerApis(page: Page): Promise<void> {
   await page.route("**/api/players/search*", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ players: [PLAYER] }) });
   });
+  await page.route("https://lichess.org/api/games/user/**", async (route) => {
+    await route.fulfill({
+      status: 200, contentType: "application/x-ndjson", headers: { "access-control-allow-origin": "*" }, body: "",
+    });
+  });
   await page.route("**/api/players/games*", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ games: [] }) });
   });
