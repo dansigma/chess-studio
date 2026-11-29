@@ -78,8 +78,8 @@ def rerank_topk(
 
     w_eff = w
     if phase is not None and w_phase != 0.0:
-        # material_phase ranges roughly [0, 24]; center at 12.
-        w_eff = w + w_phase * ((phase - 12.0) / 12.0)
+        # material_phase() returns [0, 1]; center at 0.5.
+        w_eff = w + w_phase * (phase - 0.5)
 
     s_topk = sum(p for _, p in topk_probs)
     log_u: dict[str, float] = {}
