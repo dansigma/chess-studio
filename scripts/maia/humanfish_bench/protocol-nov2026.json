@@ -81,6 +81,7 @@
   },
   "win_criterion": {
     "baseline_model": "toby2_accurate",
+    "retrospective": true,
     "delta_top1_gt": 0.0,
     "tournament_ci95_excludes_zero": true,
     "mean_log_prob_not_worse": true,

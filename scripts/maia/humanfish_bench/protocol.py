@@ -28,6 +28,27 @@ REQUIRED_TOP_KEYS = {
 }
 
 
+FIXED_ELIGIBILITY: dict[str, Any] = {
+    "require_both_elos": True,
+    "require_any_clock": True,
+    "variant_must_be_standard": True,
+    "disallow_non_starting_fen": True,
+    "deduplicate": True,
+    "dedup_key": ["date", "white_norm", "black_norm", "moves_uci"],
+}
+
+REQUIRED_PATH_KEYS = {
+    "raw_dir",
+    "positions",
+    "summary",
+    "pgn_source",
+    "contamination",
+    "preds_dir",
+    "metrics_json",
+    "report",
+}
+
+
 def iso_to_pgn_date(iso_date: str) -> str:
     """Convert YYYY-MM-DD to PGN YYYY.MM.DD format."""
     if not ISO_DATE_RE.match(iso_date):
@@ -96,6 +117,13 @@ def validate_protocol(proto: dict[str, Any]) -> None:
         raise ValueError("Protocol eligibility.min_clock_frac must be in [0, 1]")
     if not isinstance(elig["engine_or_variant_keywords"], list):
         raise ValueError("Protocol eligibility.engine_or_variant_keywords must be a list")
+    # build_positions.py hard-codes these behaviours. A pre-registered protocol must
+    # state them exactly, so the file cannot drift from what the code really does.
+    for key, expected in FIXED_ELIGIBILITY.items():
+        if elig.get(key) != expected:
+            raise ValueError(
+                f"Protocol eligibility.{key} must be {expected!r} (fixed in build_positions.py), got {elig.get(key)!r}"
+            )
 
     target = proto["target"]
     _require_keys(target, {"min_tournaments", "min_games", "shortfall_policy", "tournaments"}, "target")
@@ -154,6 +182,13 @@ def validate_protocol(proto: dict[str, Any]) -> None:
         raise ValueError("Protocol win_criterion.tournament_ci95_excludes_zero must be bool")
     if not isinstance(win["mean_log_prob_not_worse"], bool):
         raise ValueError("Protocol win_criterion.mean_log_prob_not_worse must be bool")
+    # analyze_results.py computes paired deltas against statistics.baseline_model only,
+    # so a prospective protocol must use the win criterion's baseline there too.
+    if not win.get("retrospective", False) and stats["baseline_model"] != win["baseline_model"]:
+        raise ValueError(
+            "Protocol statistics.baseline_model must equal win_criterion.baseline_model "
+            f"({stats['baseline_model']!r} != {win['baseline_model']!r}) unless win_criterion.retrospective is true"
+        )
 
     reports = proto["reports"]
     if not isinstance(reports, list) or not {"board_only", "broadcast_with_time_control"}.issubset(set(reports)):
@@ -179,6 +214,12 @@ def validate_protocol(proto: dict[str, Any]) -> None:
 
     if not isinstance(proto["paths"], dict):
         raise ValueError("Protocol paths must be an object")
+    # Consumers fall back to the November defaults when a key is missing, so every
+    # path must be explicit to avoid reading or writing the wrong set.
+    _require_keys(proto["paths"], REQUIRED_PATH_KEYS, "paths")
+    for key in REQUIRED_PATH_KEYS:
+        if not isinstance(proto["paths"][key], str) or not proto["paths"][key]:
+            raise ValueError(f"Protocol paths.{key} must be a non-empty string")
 
 
 def load_protocol(path: Path) -> dict[str, Any]:

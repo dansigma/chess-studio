@@ -229,6 +229,29 @@ class HumanFishBenchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_protocol(bad_win)
 
+        # Fixed eligibility behaviours must be stated exactly as build_positions.py applies them.
+        bad_elig = json.loads(json.dumps(dec))
+        bad_elig["eligibility"]["require_any_clock"] = False
+        with self.assertRaises(ValueError):
+            validate_protocol(bad_elig)
+        bad_dedup = json.loads(json.dumps(dec))
+        bad_dedup["eligibility"]["dedup_key"] = "date"
+        with self.assertRaises(ValueError):
+            validate_protocol(bad_dedup)
+
+        # A prospective protocol must compute its paired deltas against the win baseline.
+        bad_baseline = json.loads(json.dumps(dec))
+        bad_baseline["statistics"]["baseline_model"] = "5m_classical"
+        with self.assertRaises(ValueError):
+            validate_protocol(bad_baseline)
+        self.assertTrue(nov["win_criterion"]["retrospective"])
+
+        # Every path must be explicit, so no script falls back to the November defaults.
+        bad_paths = json.loads(json.dumps(dec))
+        del bad_paths["paths"]["raw_dir"]
+        with self.assertRaises(ValueError):
+            validate_protocol(bad_paths)
+
     def test_november_protocol_reproduces_positions_exactly(self) -> None:
         if not NOV_RAW_DIR.exists() or not NOV_POSITIONS.exists():
             self.skipTest("November raw PGNs or reference positions.jsonl not present")
