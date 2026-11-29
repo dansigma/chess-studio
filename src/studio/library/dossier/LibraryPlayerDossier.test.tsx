@@ -8,10 +8,29 @@ import type { PlayerGamesState } from "../use-player-games";
 
 let state: PlayerGamesState;
 let retryCalls = 0;
+let searchHits: PlayerHit[] = [];
+let lastJoinedPlayers: PlayerHit[] = [];
 
 mock.module("@/src/studio/library/use-player-games", {
   namedExports: {
     usePlayerGames: () => state,
+    useJoinedPlayerGames: (players: readonly PlayerHit[]) => {
+      lastJoinedPlayers = [...players];
+      return state;
+    },
+  },
+});
+
+mock.module("@/src/studio/library/use-player-search", {
+  namedExports: {
+    usePlayerSearch: () => ({
+      query: "gm",
+      setQuery: () => {},
+      searching: true,
+      hits: searchHits,
+      loading: false,
+      failedSources: [],
+    }),
   },
 });
 
@@ -81,6 +100,9 @@ after(() => teardownDom());
 beforeEach(() => {
   retryCalls = 0;
   ownGames = [];
+  searchHits = [];
+  lastJoinedPlayers = [];
+  window.localStorage.clear();
   state = gamesState();
   useStudioStore.setState({
     workspaceView: "library",
@@ -90,6 +112,8 @@ beforeEach(() => {
   });
   useDossierStore.setState({
     player: null,
+    joinedAccounts: [],
+    sourceFilter: "all",
     filters: DEFAULT_OVERVIEW_FILTERS,
     selectedLine: null,
     selectedOpening: null,
@@ -316,4 +340,125 @@ test("a studio player whose games come from the server keeps Open in Studio", ()
   render(<LibraryPlayerDossier />);
   assert.ok(screen.getByRole("button", { name: "Open in Studio" }));
   assert.equal(screen.queryByRole("button", { name: "View in Games tab" }), null);
+});
+
+test("adds and removes joined accounts in the header, keeping primary unremovable", () => {
+  const xdHit: PlayerHit = {
+    id: "xadrez-digital:10-1",
+    source: "xadrez-digital",
+    username: "10-1",
+    displayName: "Magnus Carlsen",
+    subtitle: "Base Xadrez Digital",
+  };
+  const chesscomHit: PlayerHit = {
+    id: "chesscom:magnuscarlsen",
+    source: "chesscom",
+    username: "magnuscarlsen",
+    displayName: "MagnusCarlsen",
+    subtitle: "Chess.com",
+  };
+  searchHits = [xdHit, chesscomHit];
+  state = gamesState({ games: [game("g1", { source: "lichess" })] });
+  open();
+
+  fireEvent.click(screen.getByTestId("dossier-add-account"));
+  const picker = screen.getByTestId("dossier-account-picker");
+  fireEvent.click(within(picker).getByRole("button", { name: /Magnus Carlsen/ }));
+
+  assert.deepEqual(lastJoinedPlayers.map((p) => p.id), [HIT.id, xdHit.id]);
+  const joinedList = screen.getByTestId("dossier-joined-accounts");
+  assert.ok(within(joinedList).getByText("Magnus"));
+  assert.ok(within(joinedList).getByText("Magnus Carlsen"));
+  // Primary cannot be removed; joined account can be removed.
+  assert.equal(within(joinedList).queryByRole("button", { name: "Remove Magnus" }), null);
+  fireEvent.click(within(joinedList).getByRole("button", { name: "Remove Magnus Carlsen" }));
+  assert.equal(screen.queryByTestId("dossier-joined-accounts"), null);
+  assert.deepEqual(lastJoinedPlayers.map((p) => p.id), [HIT.id]);
+});
+
+test("Source filter narrows KPIs, openings and games list, and OTB games get the OTB/Presencial chip", () => {
+  const xdHit: PlayerHit = {
+    id: "xadrez-digital:10-1",
+    source: "xadrez-digital",
+    username: "10-1",
+    displayName: "Magnus Carlsen",
+    subtitle: "Base Xadrez Digital",
+  };
+  state = gamesState({
+    games: [
+      game("lichess:g1", { source: "lichess", opening: "Italian Game", timeClass: "blitz" }),
+      game("xadrez-digital:g2", { source: "xadrez-digital", opening: "Sicilian Defence", eco: "B20", timeClass: null }),
+    ],
+  });
+  useDossierStore.getState().openPlayer(HIT);
+  useDossierStore.getState().addJoinedAccount(xdHit);
+  render(<LibraryPlayerDossier />);
+
+  // Union of both sources is shown initially.
+  assert.equal(screen.getByTestId("kpi-games").textContent, "2");
+  assert.equal(screen.getAllByTestId("dossier-game-row").length, 2);
+  assert.equal(screen.getAllByTestId("dossier-opening-card").length, 2);
+  const sources = screen.getAllByTestId("dossier-game-source").map((el) => el.textContent);
+  assert.deepEqual(sources, ["Lichess", "Base XD"]);
+
+  // OTB / Presencial chip is present in the time-class filter.
+  const overview = within(screen.getByRole("group", { name: "Overview" }));
+  const timeSelect = overview.getByLabelText("Time control");
+  assert.ok(overview.getByRole("option", { name: "OTB" }));
+  fireEvent.change(timeSelect, { target: { value: "presencial" } });
+  assert.equal(screen.getByTestId("kpi-games").textContent, "1");
+  assert.equal(screen.getAllByTestId("dossier-game-row").length, 1);
+  assert.equal(screen.getByTestId("dossier-game-source").textContent, "Base XD");
+
+  // Reset time class and narrow by Source filter.
+  fireEvent.change(timeSelect, { target: { value: "all" } });
+  const sourceGroup = within(screen.getByTestId("dossier-source-filter"));
+  fireEvent.click(sourceGroup.getByRole("button", { name: "Lichess" }));
+  assert.equal(screen.getByTestId("kpi-games").textContent, "1");
+  assert.equal(screen.getAllByTestId("dossier-game-row").length, 1);
+  assert.equal(screen.getByTestId("dossier-game-source").textContent, "Lichess");
+  assert.equal(screen.getAllByTestId("dossier-opening-card").length, 1);
+});
+
+test("reopening a joined account restores the joined dossier and storage failure leaves a working dossier", () => {
+  const xdHit: PlayerHit = {
+    id: "xadrez-digital:10-1",
+    source: "xadrez-digital",
+    username: "10-1",
+    displayName: "Magnus Carlsen",
+    subtitle: "Base Xadrez Digital",
+  };
+  useDossierStore.getState().openPlayer(HIT);
+  useDossierStore.getState().addJoinedAccount(xdHit);
+  useDossierStore.getState().closePlayer();
+
+  // Reopen via the joined account id.
+  useDossierStore.getState().openPlayer(xdHit);
+  assert.equal(useDossierStore.getState().player?.id, HIT.id);
+  assert.deepEqual(useDossierStore.getState().joinedAccounts.map((a) => a.id), [xdHit.id]);
+
+  // Storage failure during add/open does not break the dossier.
+  const original = window.localStorage;
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+      getItem() {
+        throw new Error("blocked");
+      },
+      setItem() {
+        throw new Error("quota");
+      },
+      clear() {},
+    },
+  });
+  try {
+    useDossierStore.getState().openPlayer(HIT);
+    useDossierStore.getState().addJoinedAccount(xdHit);
+    state = gamesState({ games: [game("g1", { source: "lichess" })] });
+    render(<LibraryPlayerDossier />);
+    assert.equal(screen.getByTestId("kpi-games").textContent, "1");
+    assert.equal(useDossierStore.getState().joinedAccounts.length, 1);
+  } finally {
+    Object.defineProperty(window, "localStorage", { configurable: true, value: original });
+  }
 });

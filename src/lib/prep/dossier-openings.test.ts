@@ -225,4 +225,18 @@ describe("dossier opening signals", () => {
     assert.equal(rows([...reached.slice(0, 4), ...other])?.predictability, null);
     assert.equal(rows(Array(5).fill("e4 e5"))?.predictability, null); // White to move.
   });
+
+  it("computes performancePct per game so FIDE and online ratings never mix in one expectation", () => {
+    // 3 FIDE games where player (2200) beats 2600 (+0.909 expected diff each)
+    // and 2 online games where player (2900) loses to 2500 (-0.909 expected diff each).
+    // If ratings were averaged first (mean player 2480 vs mean opp 2560), expected
+    // would be ~0.39 and actual 0.60 -> +21. Per-game expectation cancels out:
+    // 3 * (1 - 1/(1+10^1)) + 2 * (0 - 1/(1+10^-1)) = 3*0.9091 - 2*0.9091 = +0.9091 -> +18.18%.
+    const fideWin = () => game({ opening: "Ruy Lopez", whiteRating: 2200, blackRating: 2600, playerResult: "win" });
+    const onlineLoss = () => game({ opening: "Ruy Lopez", whiteRating: 2900, blackRating: 2500, playerResult: "loss" });
+    const row = dossierOpenings([fideWin(), fideWin(), fideWin(), onlineLoss(), onlineLoss()], "white")[0];
+    assert.ok(row?.performancePct !== null);
+    const expectedMean = (100 * (3 * (1 - 1 / 11) + 2 * (0 - 10 / 11))) / 5;
+    assert.ok(Math.abs(row.performancePct - expectedMean) < 1e-6);
+  });
 });
