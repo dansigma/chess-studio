@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { describe, it } from "node:test";
 import { PT_BR_OPENING_NAMES, localizeOpeningName, resolveOpeningName } from "./opening-names.ts";
+import { findEnglishGenericSurvivors } from "./opening-names-pt-br.ts";
 
 test("B20 resolves to Defesa Siciliana in PT-BR", () => {
   assert.equal(resolveOpeningName("B20", "Sicilian Defense", "pt-br"), "Defesa Siciliana");
@@ -58,10 +59,32 @@ describe("localizeOpeningName", () => {
   });
 
   it("matches a colon-less Chess.com style name by family prefix", () => {
-    assert.equal(localizeOpeningName("Italian Game Two Knights Defense", "pt-br"), "Abertura Italiana Defesa dos Dois Cavalos");
-    assert.equal(localizeOpeningName("  Sicilian   Defence Moscow Variation", "pt-br"), "Defesa Siciliana Variante Moscou");
+    assert.equal(localizeOpeningName("Italian Game Two Knights Defense", "pt-br"), "Abertura Italiana: Defesa dos Dois Cavalos");
+    assert.equal(localizeOpeningName("  Sicilian   Defence Moscow Variation", "pt-br"), "Defesa Siciliana: Variante Moscou");
+    // Not in the catalog: falls back to the family prefix + part translation.
+    assert.equal(localizeOpeningName("Sicilian Defense Foo Variation", "pt-br"), "Defesa Siciliana Variante Foo");
     assert.equal(localizeOpeningName("French Defense O’Example,   Foo", "pt-br"), "Defesa Francesa O’Example,   Foo");
     assert.equal(localizeOpeningName("French Defense: O’Example Variation", "pt-br"), "Defesa Francesa: Variante O’Example");
+    assert.equal(localizeOpeningName("Queen's Pawn Opening Chigorin Variation", "pt-br"), "Abertura do Peão da Dama Variante Chigorin");
+    assert.equal(localizeOpeningName("Dutch Defense Raphael Variation", "pt-br"), "Defesa Holandesa: Variante Raphael");
+  });
+
+  it("translates hyphen-folded and Chess.com-only opening families", () => {
+    assert.equal(localizeOpeningName("Caro Kann Defense", "pt-br"), "Defesa Caro-Kann");
+    assert.equal(localizeOpeningName("Caro Kann Defense Exchange Variation", "pt-br", "B13"), "Defesa Caro-Kann: Variante das Trocas");
+    assert.equal(localizeOpeningName("Caro-Kann Defense: Exchange Variation", "pt-br"), "Defesa Caro-Kann: Variante das Trocas");
+    const advance = localizeOpeningName("Caro Kann Defense Advance Botvinnik Carls Defense", "pt-br", "B12");
+    assert.equal(advance, "Defesa Caro-Kann: Variante do Avanço, Defesa Botvinnik-Carls");
+    assert.deepEqual(findEnglishGenericSurvivors(advance), []);
+    assert.equal(localizeOpeningName("Caro Kann Defense Panov Attack", "pt-br"), "Defesa Caro-Kann: Ataque Panov");
+    assert.equal(localizeOpeningName("Old Benoni Defense", "pt-br"), "Defesa Benoni Antiga");
+    assert.equal(localizeOpeningName("Indian Game", "pt-br"), "Defesa Índia");
+    assert.equal(localizeOpeningName("Indian Game Spielmann Indian", "pt-br"), "Defesa Índia Spielmann Índio");
+    assert.equal(localizeOpeningName("Semi Slav Defense", "pt-br"), "Defesa Semieslava");
+    assert.equal(localizeOpeningName("Nimzo Indian Defense", "pt-br"), "Defesa Nimzoíndia");
+    assert.equal(localizeOpeningName("Bogo Indian Defense", "pt-br"), "Defesa Bogo-Índia");
+    assert.equal(localizeOpeningName("Neo Grunfeld Defense", "pt-br"), "Defesa Neo-Grünfeld");
+    assert.equal(localizeOpeningName("Rapport Jobava System", "pt-br"), "Sistema Rapport-Jobava");
   });
 
   it("returns unknown names unchanged", () => {

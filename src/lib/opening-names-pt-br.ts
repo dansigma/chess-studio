@@ -46,10 +46,21 @@ function normaliseFamily(value: string): string {
     .trim();
 }
 
+// Chess.com slugs turn hyphens into spaces ("Caro Kann Defense"), so the
+// fallback compares both sides with the same normalisation plus a hyphen fold.
+function foldHyphens(key: string): string {
+  return key.replace(/-/g, " ").replace(/\s+/g, " ").trim();
+}
+
+const FAMILIES_HYPHEN_FOLDED = new Map(
+  Object.entries(FAMILIES).map(([family, pt]) => [foldHyphens(normaliseFamily(family)), pt]),
+);
+
 /** PT-BR family name from the glossary, or the English family verbatim. */
 export function translateFamily(family: string): string {
   const key = normaliseFamily(family);
-  return Object.hasOwn(FAMILIES, key) ? FAMILIES[key] : family;
+  if (Object.hasOwn(FAMILIES, key)) return FAMILIES[key];
+  return FAMILIES_HYPHEN_FOLDED.get(foldHyphens(key)) ?? family;
 }
 
 type Word = Readonly<{ text: string; entry: PtBrGlossaryEntry | null }>;
