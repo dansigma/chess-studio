@@ -2,6 +2,7 @@
 // no UI, no book access. An exact `ECO|English name` composite can distinguish
 // openings that share a code (A13 = English + Reti in-book).
 import type { SiteLocale } from "../i18n/locale.ts";
+import catalogJson from "../data/openings-catalog.json" with { type: "json" };
 import { translateFamily, translateOpeningPart } from "./opening-names-pt-br.ts";
 
 export const PT_BR_OPENING_NAMES: Record<string, string> = {
@@ -139,6 +140,15 @@ export function localizeOpeningName(name: string, locale: SiteLocale, eco?: stri
     return family;
   }
 
+  // SIG-1549: Chess.com slugs lose the colon, commas and inner hyphens. Restore
+  // the Lichess catalog name when exactly one matches, then localize that.
+  if (!name.includes(",")) {
+    const restored = restoreCatalogName(name, eco);
+    if (restored) {
+      return localizeOpeningName(restored, locale, eco);
+    }
+  }
+
   // Chess.com omits the colon. Try the longest family prefix first, slicing at
   // word boundaries in the original so normalization cannot shift the suffix.
   for (const { index, 0: space } of Array.from(name.matchAll(/\s+(?=\S)/g)).reverse()) {
@@ -149,4 +159,53 @@ export function localizeOpeningName(name: string, locale: SiteLocale, eco?: stri
     }
   }
   return name;
+}
+
+type CatalogNameRow = Readonly<{ eco: string; name: string }>;
+
+// Slug-style key: accents, punctuation and the word "Variation" (Chess.com
+// often drops it, e.g. "Advance Botvinnik Carls Defense") do not count.
+function slugKey(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['’‘`´]/g, "")
+    .replace(/\bdefence\b/g, "defense")
+    .replace(/[^a-z0-9]+/g, " ")
+    .split(" ")
+    .filter((word) => word && word !== "variation")
+    .join(" ");
+}
+
+let catalogIndex: Map<string, Set<string>> | null = null;
+
+function catalogNames(key: string): ReadonlySet<string> | undefined {
+  if (!catalogIndex) {
+    catalogIndex = new Map();
+    for (const { eco, name } of catalogJson as readonly CatalogNameRow[]) {
+      const slug = slugKey(name);
+      for (const indexKey of [slug, `${eco.toUpperCase()}|${slug}`]) {
+        const names = catalogIndex.get(indexKey) ?? new Set<string>();
+        names.add(name);
+        catalogIndex.set(indexKey, names);
+      }
+    }
+  }
+  return catalogIndex.get(key);
+}
+
+/** Unique catalog name for a colon-less, slug-derived name, or null. */
+function restoreCatalogName(name: string, eco?: string | null): string | null {
+  const slug = slugKey(name);
+  if (!slug) {
+    return null;
+  }
+  const code = eco?.trim().toUpperCase();
+  const names = (code ? catalogNames(`${code}|${slug}`) : undefined) ?? catalogNames(slug);
+  if (!names || names.size !== 1) {
+    return null;
+  }
+  const [restored] = names;
+  return restored !== name ? restored : null;
 }
