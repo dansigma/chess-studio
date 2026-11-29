@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-"use strict";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import readline from "node:readline";
 
-const fs = require("fs");
-const path = require("path");
-const readline = require("readline");
+// stockfish.js is a UMD build that expects a CommonJS wrapper.
+const require = createRequire(import.meta.url);
 
 const sfPath = process.argv[2];
 const wasmPath = process.argv[3];
 
 if (!sfPath || !wasmPath) {
-  console.error("Usage: sf_worker.cjs <stockfish.js> <stockfish.wasm>");
+  console.error("Usage: sf_worker.mjs <stockfish.js> <stockfish.wasm>");
   process.exit(2);
 }
 

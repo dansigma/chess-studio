@@ -15,7 +15,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SF_WORKER = Path(__file__).resolve().parent / "sf_worker.cjs"
+SF_WORKER = Path(__file__).resolve().parent / "sf_worker.mjs"
 LITE_JS = REPO_ROOT / "public/engine/stockfish.js"
 LITE_WASM = REPO_ROOT / "public/engine/stockfish.wasm"
 NATIVE_SF = Path("/home/danilo/data/stockfish/stockfish-19")
