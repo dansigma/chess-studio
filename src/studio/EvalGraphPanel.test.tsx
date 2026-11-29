@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test, mock } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 
 mock.module("@/src/engine/shared-engine", {
   namedExports: {
@@ -14,11 +14,18 @@ mock.module("@/src/engine/shared-engine", {
   },
 });
 
-const { EvalGraphPanel, EvalSparkline } = await import("./EvalGraphPanel.tsx");
+const {
+  EvalGraphPanel,
+  EvalSparkline,
+  formatGraphMoveLabel,
+  computeAxisTicks,
+} = await import("./EvalGraphPanel.tsx");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 const { importPgn } = await import("@/src/chess/pgn.ts");
-const { fenKey, variationPoints } = await import("@/src/chess/tree.ts");
+const { START_FEN, fenKey, moveNumberForPath, plyColor, variationPoints } = await import(
+  "@/src/chess/tree.ts"
+);
 
 function seedLineWithMixedEvals(): void {
   const imported = importPgn(`[Event "MixedEval"]\n\n1. e4 e5 2. Nf3 *`);
@@ -115,4 +122,160 @@ test("SIG-1399: EvalGraphPanel and EvalSparkline generate distinct clipPath ids 
   assert.equal(clipPaths.length, 4, "two clipPaths per chart");
   const uniqueIds = new Set(clipPaths.map((node) => node.getAttribute("id")));
   assert.equal(uniqueIds.size, 4, "all four clipPath ids are unique across mounted charts");
+});
+
+test("SIG-1548: formatGraphMoveLabel formats start, White/Black moves, custom FEN, variations, and Black unicode glyphs", () => {
+  assert.equal(
+    formatGraphMoveLabel(START_FEN, { path: [], san: null }, "english", "en"),
+    "Start",
+  );
+  assert.equal(
+    formatGraphMoveLabel(START_FEN, { path: [], san: null }, "english", "pt-br"),
+    "Início",
+  );
+  assert.equal(
+    formatGraphMoveLabel(START_FEN, { path: [0], san: "e4" }, "english", "en"),
+    "1. e4",
+  );
+  assert.equal(
+    formatGraphMoveLabel(START_FEN, { path: [0, 0], san: "e5" }, "english", "en"),
+    "1... e5",
+  );
+
+  // Black move in unicode figurine notation uses Black knight glyph (♞), not White (♘).
+  assert.equal(
+    formatGraphMoveLabel(START_FEN, { path: [0, 0, 0, 0], san: "Nf6" }, "unicode", "en"),
+    "2... ♞f6",
+  );
+
+  // Custom FEN starting on Black's move 13.
+  const customFen = "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R b KQkq - 0 13";
+  assert.equal(
+    formatGraphMoveLabel(customFen, { path: [0], san: "O-O" }, "english", "en"),
+    "13... O-O",
+  );
+  assert.equal(
+    formatGraphMoveLabel(customFen, { path: [0, 0, 0, 0, 0], san: "Bxd5" }, "english", "en"),
+    "15... Bxd5",
+  );
+  assert.equal(
+    formatGraphMoveLabel(
+      customFen,
+      { path: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], san: "Qe2" },
+      "english",
+      "en",
+    ),
+    `${moveNumberForPath(customFen, 14)}${plyColor(customFen, 14) === "w" ? "." : "..."} Qe2`,
+  );
+
+  // Variation path after move 2 (e.g. [0, 0, 0, 1] is 2... Nc6 alternative).
+  const varPath = [0, 0, 0, 1];
+  assert.equal(
+    formatGraphMoveLabel(START_FEN, { path: varPath, san: "Bc5" }, "english", "en"),
+    `${moveNumberForPath(START_FEN, varPath.length)}${plyColor(START_FEN, varPath.length) === "w" ? "." : "..."} Bc5`,
+  );
+});
+
+test("SIG-1548: computeAxisTicks places ticks every 5 moves and widens when spacing < 48px", () => {
+  const customFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 13";
+  // 16 plies starting with Black at move 13: 13.., 14., 14.., 15., 15.., ...
+  const points: Array<{ path: number[]; fen: string; san: string | null }> = [
+    { path: [], fen: customFen, san: null },
+  ];
+  for (let ply = 1; ply <= 16; ply += 1) {
+    points.push({ path: Array(ply).fill(0), fen: customFen, san: "e4" });
+  }
+  const wideXs = points.map((_, i) => 28 + i * 40);
+  const wideTicks = computeAxisTicks(customFen, points, wideXs);
+  assert.deepEqual(
+    wideTicks.map((t) => t.move),
+    [15, 20],
+  );
+  // ply 1 = 13..., 2 = 14., 3 = 14..., 4 = 15. -> move 15 starts at index 4.
+  assert.equal(wideTicks[0].x, wideXs[4]);
+
+  // Narrow width where 5-move ticks are < 48px apart -> widens to 10-move ticks.
+  const narrowXs = points.map((_, i) => 28 + i * 2);
+  const narrowTicks = computeAxisTicks(customFen, points, narrowXs);
+  assert.deepEqual(
+    narrowTicks.map((t) => t.move),
+    [20],
+  );
+});
+
+test("SIG-1548: EvalGraphPanel and EvalSparkline show move number and side in tooltip, aria-valuetext, cursor label, and axis ticks", () => {
+  const imported = importPgn(
+    `[Event "Longer"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 *`,
+  );
+  const points = variationPoints(imported.tree, imported.path);
+  const evalByFen: Record<string, { pawns: number; label: string; depth: number }> = {};
+  points.forEach((point, index) => {
+    const pawns = (index - 3) * 0.25;
+    evalByFen[fenKey(point.fen)] = {
+      pawns,
+      label: pawns >= 0 ? `+${pawns.toFixed(2)}` : pawns.toFixed(2),
+      depth: 12,
+    };
+  });
+  // Place cursor on 2. Nf3 (path [0, 0, 0], index 3).
+  useStudioStore.setState({
+    boards: [
+      {
+        id: "eval-board-long",
+        remoteId: null,
+        title: imported.title,
+        tree: imported.tree,
+        path: [0, 0, 0],
+        headers: imported.headers,
+        orientation: "white" as const,
+        repertoireColor: null,
+        dirty: false,
+        preview: false,
+      },
+    ],
+    activeBoardId: "eval-board-long",
+    settings: { ...DEFAULT_SETTINGS, locale: "en", moveNotation: "english" },
+    evalByFen,
+    setupMode: false,
+    workspaceView: "studio",
+  });
+
+  const panel = render(<EvalGraphPanel />);
+  const slider = panel.getByRole("slider");
+  assert.equal(slider.getAttribute("aria-valuetext"), "2. Nf3, +0.00");
+
+  // Persistent cursor label on full panel.
+  const cursorLabel = panel.getByTestId("eval-graph-cursor-label");
+  assert.equal(cursorLabel.textContent, "2. Nf3");
+
+  // Axis ticks on full panel include move 5.
+  const axisGroup = panel.getByTestId("eval-graph-axis-ticks");
+  assert.equal(axisGroup.textContent, "5");
+
+  // Keyboard navigation updates aria-valuetext and tooltip to 2... Nc6.
+  fireEvent.focus(slider);
+  fireEvent.keyDown(slider, { key: "ArrowRight" });
+  assert.equal(slider.getAttribute("aria-valuetext"), "2... Nc6, +0.25");
+  assert.equal(panel.getByTestId("eval-graph-tooltip").textContent?.trim(), "2... Nc6 +0.25");
+
+  // Home goes to Start.
+  fireEvent.keyDown(slider, { key: "Home" });
+  assert.equal(slider.getAttribute("aria-valuetext"), "Start, -0.75");
+
+  // Click navigates.
+  fireEvent.keyDown(slider, { key: "End" });
+  fireEvent.keyDown(slider, { key: "Enter" });
+  assert.deepEqual(useStudioStore.getState().boards[0]?.path, points[points.length - 1]?.path);
+
+  panel.unmount();
+
+  // Sparkline: tooltip has move label, but no persistent cursor label and no axis ticks.
+  const spark = render(<EvalSparkline walk={false} />);
+  const sparkSlider = spark.getByRole("slider");
+  fireEvent.focus(sparkSlider);
+  fireEvent.keyDown(sparkSlider, { key: "Home" });
+  fireEvent.keyDown(sparkSlider, { key: "ArrowRight" });
+  assert.equal(spark.getByTestId("eval-graph-tooltip").textContent?.trim(), "1. e4 -0.50");
+  assert.equal(spark.queryByTestId("eval-graph-cursor-label"), null);
+  assert.equal(spark.queryByTestId("eval-graph-axis-ticks"), null);
 });
