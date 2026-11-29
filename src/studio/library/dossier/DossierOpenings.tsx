@@ -21,6 +21,8 @@ import type { OpeningSort } from "@/src/lib/my-games/stats";
 import type { PlayerGame } from "@/src/lib/player-types";
 import type { PrepSide } from "@/src/lib/prep/repertoire-coverage";
 import { dossierOpenings, type DossierOpeningRow } from "@/src/lib/prep/dossier-openings";
+import { openingGroupKey } from "@/src/lib/prep/opening-group";
+import { preparationDepth } from "@/src/lib/prep/preparation-depth";
 import { sanMovesForGame } from "@/src/lib/prep/game-sans";
 import { useStudioStore } from "@/src/store/studio-store";
 import { OpeningLinesTree } from "../../stats/OpeningLinesTree";
@@ -32,6 +34,7 @@ import { DossierOpeningsNotice } from "./DossierOpeningsNotice";
 import { DossierRepertoireGaps } from "./DossierRepertoireGaps";
 import { useDossierStore } from "./dossier-store";
 import { prepareLine } from "./prepare-line";
+import { useCountsBook } from "./use-counts-book";
 
 const MIN_GAMES_OPTIONS = [1, 3, 5, 10] as const;
 const OPENING_SORT_OPTIONS = ["games", "score", "exploitable"] as const;
@@ -62,12 +65,14 @@ function OpeningCard({
   locale,
   opponentColor,
   selected,
+  depth,
   onToggle,
 }: {
   row: DossierOpeningRow;
   locale: SiteLocale;
   opponentColor: "white" | "black";
   selected: boolean;
+  depth: ReturnType<typeof preparationDepth>;
   onToggle: () => void;
 }) {
   const name = openingName(row, locale);
@@ -171,6 +176,19 @@ function OpeningCard({
           )}
         </div>
       ) : null}
+      {depth && (
+        <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-caption tabular-nums text-studio-muted">
+          {depth.theoryMove !== null && (
+            <span>{tLibrary(locale, "library.dossier.theoryDepth", { move: formatInteger(locale, depth.theoryMove) })}</span>
+          )}
+          {depth.consistencyPct !== null && (
+            <span>{tLibrary(locale, "library.dossier.lineConsistency", { share: formatInteger(locale, depth.consistencyPct) })}</span>
+          )}
+          {depth.firstLongThinkMove !== null && (
+            <span>{tLibrary(locale, "library.dossier.firstLongThink", { move: formatInteger(locale, depth.firstLongThinkMove) })}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -196,6 +214,34 @@ export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[];
   );
   /* eslint-enable react-hooks/purity */
   const rows = useMemo(() => sortRows(openingRowsForSide, sort), [openingRowsForSide, sort]);
+
+  const book = useCountsBook();
+  const depths = useMemo(() => {
+    const result = new Map<string, ReturnType<typeof preparationDepth>>();
+    if (!book) {
+      return result;
+    }
+    const groups = new Map<string, PlayerGame[]>();
+    for (const game of games) {
+      if (game.color !== opponentColor) {
+        continue;
+      }
+      const key = openingGroupKey(game);
+      if (key === "") {
+        continue;
+      }
+      const group = groups.get(key);
+      if (group) {
+        group.push(game);
+      } else {
+        groups.set(key, [game]);
+      }
+    }
+    for (const [key, group] of groups) {
+      result.set(key, preparationDepth(group, book, opponentColor));
+    }
+    return result;
+  }, [games, book, opponentColor]);
 
   const timeClasses = useMemo(() => timeClassOptions(games), [games]);
   // The tree follows the same side and keeps its own (separate) filters.
@@ -308,6 +354,7 @@ export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[];
               <li key={row.key} className="min-w-0">
                 <OpeningCard
                   row={row}
+                  depth={depths.get(row.key) ?? null}
                   locale={locale}
                   opponentColor={opponentColor}
                   selected={selectedOpening === row.key}
