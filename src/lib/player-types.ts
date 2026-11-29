@@ -23,6 +23,7 @@ export type PlayerHit = {
 
 export type PlayerGame = {
   id: string;
+  source?: PlayerSource;
   winner: "white" | "black" | "draw" | null;
   whiteName: string;
   whiteRating: number | null;

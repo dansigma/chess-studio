@@ -31,6 +31,7 @@ export function MyStatsFilterBar({
   filters,
   onChange,
   timeClasses,
+  timeClassLabel,
   hideTimeClass = false,
   hideColor = false,
 }: {
@@ -38,6 +39,7 @@ export function MyStatsFilterBar({
   filters: OverviewFilters;
   onChange: (filters: OverviewFilters) => void;
   timeClasses: readonly string[];
+  timeClassLabel?: (timeClass: string) => string;
   /** SIG-1338: the dossier hides "Ritmo" when no game has a time class. */
   hideTimeClass?: boolean;
   hideColor?: boolean;
@@ -71,7 +73,7 @@ export function MyStatsFilterBar({
             <option value="all">{tMyGames(locale, "myGames.openingsAll")}</option>
             {timeClasses.map((timeClass) => (
               <option key={timeClass} value={timeClass}>
-                {timeClass}
+                {timeClassLabel ? timeClassLabel(timeClass) : timeClass}
               </option>
             ))}
           </select>

@@ -7,6 +7,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 
 import { DEFAULT_OVERVIEW_FILTERS, type OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import { DOSSIER_GAME_LIMITS } from "@/src/lib/players/dossier-download";
+import { PRESENCIAL_TIME_CLASS } from "@/src/lib/players/joined-players";
 import { useChesscomDossierGames } from "./dossier/use-chesscom-dossier-games";
 import { useLichessDossierGames } from "./dossier/use-lichess-dossier-games";
 import { useXdDossierGames } from "./dossier/use-xd-dossier-games";
@@ -193,5 +194,108 @@ export function usePlayerGames(
     notice: remote.notice,
     fromLoadedFiles: false,
     retry,
+  };
+}
+
+/**
+ * Loads games for up to 4 joined accounts (primary + 3) by calling `usePlayerGames`
+ * in fixed slots, tagging each game with its `source` and prefixing ids when
+ * multiple accounts are joined to avoid collisions.
+ */
+export function useJoinedPlayerGames(
+  players: readonly PlayerHit[],
+  filters: OverviewFilters = DEFAULT_OVERVIEW_FILTERS,
+  limit: number = DOSSIER_GAME_LIMITS[0],
+): PlayerGamesState {
+  // Online sources do not have a "presencial" perf/timeClass; fetch unfiltered
+  // and let the dossier's `filterGames` drop non-OTB games client-side.
+  const queryFilters = useMemo(
+    () => (filters.timeClass === PRESENCIAL_TIME_CLASS ? { ...filters, timeClass: "all" } : filters),
+    [filters],
+  );
+
+  const s0 = usePlayerGames(players[0] ?? null, queryFilters, limit);
+  const s1 = usePlayerGames(players[1] ?? null, queryFilters, limit);
+  const s2 = usePlayerGames(players[2] ?? null, queryFilters, limit);
+  const s3 = usePlayerGames(players[3] ?? null, queryFilters, limit);
+
+  const multi = players.length > 1;
+  const slots = useMemo(
+    () =>
+      [
+        { player: players[0], state: s0 },
+        { player: players[1], state: s1 },
+        { player: players[2], state: s2 },
+        { player: players[3], state: s3 },
+      ].filter((slot): slot is { player: PlayerHit; state: PlayerGamesState } => slot.player !== undefined),
+    [players, s0, s1, s2, s3],
+  );
+
+  const games = useMemo(() => {
+    if (slots.length === 0) {
+      return NO_GAMES;
+    }
+    const out: PlayerGame[] = [];
+    for (const { player, state } of slots) {
+      for (const game of state.games) {
+        const source = game.source ?? player.source;
+        out.push({
+          ...game,
+          source,
+          id: multi ? `${player.id}:${game.id}` : game.id,
+        });
+      }
+    }
+    return out;
+  }, [slots, multi]);
+
+  const retry = useCallback(() => {
+    for (const { state } of slots) {
+      state.retry();
+    }
+  }, [slots]);
+
+  if (slots.length === 0) {
+    return {
+      games: NO_GAMES,
+      loading: false,
+      error: null,
+      noGames: false,
+      truncated: false,
+      partial: false,
+      notice: null,
+      fromLoadedFiles: false,
+      retry,
+    };
+  }
+
+  const loading = slots.some(({ state }) => state.loading);
+  const firstError = slots.find(({ state }) => state.error !== null)?.state.error ?? null;
+  const error = games.length === 0 && !loading ? firstError : null;
+  const noGames = !loading && error === null && games.length === 0;
+  const truncated = slots.some(({ state }) => state.truncated);
+  const partial = slots.some(({ state }) => state.partial) || (games.length > 0 && firstError !== null);
+  const notice = slots.find(({ state }) => state.notice !== null)?.state.notice ?? null;
+  const downloads = slots.map(({ state }) => state.download).filter((d) => d !== undefined);
+  const download = downloads.length > 0
+    ? {
+        paused: downloads.some((d) => d.paused),
+        hasMore: downloads.some((d) => d.hasMore),
+      }
+    : undefined;
+
+  return {
+    games,
+    loading,
+    error,
+    noGames,
+    truncated,
+    total: slots.length === 1 ? slots[0]!.state.total : undefined,
+    displayName: slots[0]!.state.displayName,
+    partial,
+    notice,
+    fromLoadedFiles: slots.every(({ state }) => state.fromLoadedFiles),
+    retry,
+    download,
   };
 }

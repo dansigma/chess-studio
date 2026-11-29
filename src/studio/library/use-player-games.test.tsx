@@ -7,7 +7,7 @@ import type { PlayerGame, PlayerGamesResponse, PlayerHit } from "@/src/lib/playe
 import { lichessDossierCache } from "@/src/lib/players/lichess-dossier-cache";
 import type { FileDatabase } from "@/src/lib/user-files";
 
-const { usePlayerGames } = await import("./use-player-games.ts");
+const { usePlayerGames, useJoinedPlayerGames } = await import("./use-player-games.ts");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 const { EMPTY_FILES } = await import("@/src/lib/user-files.ts");
 
@@ -242,4 +242,40 @@ test("a cached Lichess dossier renders before the refresh responds and closing a
   rerender({ player: null });
   assert.equal(calls[0].signal?.aborted, true);
   assert.deepEqual(result.current.games, []);
+});
+
+test("useJoinedPlayerGames combines accounts, tags sources, prefixes ids and keeps online perf unfiltered for presencial", async () => {
+  const { result } = renderHook(() =>
+    useJoinedPlayerGames([LOCAL, XD], { preset: "all", timeClass: "presencial", color: "all" }),
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url.pathname, "/api/xd-database/players/3-7/lines");
+  await act(async () => calls[0].respond(Response.json({
+    name: "Lima, Lucas",
+    total: 1,
+    games: [{
+      id: 1,
+      white: "Lima, Lucas",
+      black: "Other",
+      whiteElo: 2400,
+      blackElo: 2300,
+      result: "1-0",
+      date: "2025.01.01",
+      event: "Brasileiro",
+      eco: "C50",
+      opening: "Italian Game",
+      moves: "e4 e5",
+      color: "white",
+      playerResult: "win",
+    }],
+  })));
+
+  assert.equal(result.current.loading, false);
+  assert.equal(result.current.games.length, 2);
+  assert.deepEqual(
+    result.current.games.map((g) => g.source),
+    ["studio", "xadrez-digital"],
+  );
+  assert.ok(result.current.games[0]!.id.startsWith(`${LOCAL.id}:`));
+  assert.ok(result.current.games[1]!.id.startsWith(`${XD.id}:`));
 });
