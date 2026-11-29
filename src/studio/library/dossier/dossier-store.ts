@@ -2,7 +2,7 @@
 // `library-store` (and not persisted): the dossier survives switching Library
 // modes, and the open player is mirrored in the URL by `use-workspace-view-url`
 // (SIG-1346). The other filters stay out of the address bar and localStorage.
-import { LICHESS_DOSSIER_LIMITS } from "@/src/lib/players/lichess-dossier";
+import { DOSSIER_GAME_LIMITS } from "@/src/lib/players/dossier-download";
 import { create } from "zustand";
 import { DEFAULT_OVERVIEW_FILTERS, type OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import type { PlayerColorFilter, PlayerHit } from "@/src/lib/player-types";
@@ -27,7 +27,7 @@ export type DossierState = {
 export const useDossierStore = create<DossierState>((set) => ({
   player: null,
   filters: DEFAULT_OVERVIEW_FILTERS,
-  gameLimit: LICHESS_DOSSIER_LIMITS[0],
+  gameLimit: DOSSIER_GAME_LIMITS[0],
   selectedLine: null,
   selectedOpening: null,
   // A W/B chip on a search result opens the dossier already filtered by side.
@@ -35,7 +35,7 @@ export const useDossierStore = create<DossierState>((set) => ({
     set({
       player,
       filters: { ...DEFAULT_OVERVIEW_FILTERS, color },
-      gameLimit: LICHESS_DOSSIER_LIMITS[0],
+      gameLimit: DOSSIER_GAME_LIMITS[0],
       selectedLine: null,
       selectedOpening: null,
     }),
@@ -43,18 +43,18 @@ export const useDossierStore = create<DossierState>((set) => ({
     set({
       player: null,
       filters: DEFAULT_OVERVIEW_FILTERS,
-      gameLimit: LICHESS_DOSSIER_LIMITS[0],
+      gameLimit: DOSSIER_GAME_LIMITS[0],
       selectedLine: null,
       selectedOpening: null,
     }),
   setFilters: (filters) => set((state) => ({
     filters,
     gameLimit: filters.color !== state.filters.color || filters.timeClass !== state.filters.timeClass
-      ? LICHESS_DOSSIER_LIMITS[0]
+      ? DOSSIER_GAME_LIMITS[0]
       : state.gameLimit,
   })),
   loadMore: () => set((state) => ({
-    gameLimit: LICHESS_DOSSIER_LIMITS.find((limit) => limit > state.gameLimit) ?? state.gameLimit,
+    gameLimit: DOSSIER_GAME_LIMITS.find((limit) => limit > state.gameLimit) ?? state.gameLimit,
   })),
   selectOpening: (key, line) => set({ selectedOpening: key, selectedLine: line }),
   clearOpening: () => set({ selectedOpening: null, selectedLine: null }),

@@ -6,6 +6,7 @@ import { tLibrary, type LibraryStringKey } from "@/src/i18n/library-strings";
 import { tPanels } from "@/src/i18n/studio-panel-strings";
 import { filterGames, overviewKpis } from "@/src/lib/my-games/overview-filters";
 import { timeClassOptions } from "@/src/lib/my-games/opening-rows";
+import { CHESSCOM_DOSSIER_TIME_CLASSES } from "@/src/lib/players/chesscom-dossier";
 import { LICHESS_DOSSIER_PERFS } from "@/src/lib/players/lichess-dossier";
 import type { PlayerGame, PlayerSource } from "@/src/lib/player-types";
 import { oppositeSide, type PrepSide } from "@/src/lib/prep/repertoire-coverage";
@@ -94,11 +95,14 @@ export function LibraryPlayerDossier() {
     [games.games, filters, opponentColor]);
   /* eslint-enable react-hooks/purity */
   const kpis = useMemo(() => overviewKpis(filtered), [filtered]);
-  const isLichessDownload = games.lichess !== undefined;
-  const timeClasses = useMemo(
-    () => isLichessDownload ? LICHESS_DOSSIER_PERFS : timeClassOptions(games.games),
-    [games.games, isLichessDownload],
-  );
+  const source = player?.source;
+  const downloadingFrom = games.download ? source : null;
+  const timeClasses = useMemo(() => {
+    if (downloadingFrom === "lichess") return LICHESS_DOSSIER_PERFS;
+    if (downloadingFrom === "chesscom") return CHESSCOM_DOSSIER_TIME_CLASSES;
+    return timeClassOptions(games.games);
+  }, [games.games, downloadingFrom]);
+  const provider = source === "chesscom" ? "Chess.com" : "Lichess";
   const period = useMemo(() => playerYearRange(games.games), [games.games]);
   const displayName = games.displayName ?? player?.displayName;
   const recentGamesNotice = games.truncated && games.total !== undefined
@@ -232,10 +236,10 @@ export function LibraryPlayerDossier() {
             />
             {games.loading ? (
               <p role="status" className="text-dense text-studio-faint">
-                {games.lichess?.paused
-                  ? tLibrary(locale, "library.dossier.lichessPause")
-                  : games.lichess
-                    ? tLibrary(locale, "library.dossier.lichessProgress", {
+                {games.download?.paused
+                  ? tLibrary(locale, "library.dossier.downloadPause", { provider })
+                  : games.download
+                    ? tLibrary(locale, "library.dossier.downloadProgress", {
                         count: formatInteger(locale, games.games.length),
                         total: formatInteger(locale, gameLimit),
                       })
@@ -244,8 +248,8 @@ export function LibraryPlayerDossier() {
             ) : games.error ? (
               <div role="alert" className="flex flex-col items-start gap-2">
                 <p className="text-dense text-studio-fg">
-                  {games.lichess
-                    ? tLibrary(locale, "library.dossier.lichessError")
+                  {games.download
+                    ? tLibrary(locale, "library.dossier.downloadError", { provider })
                     : tLibrary(locale, "library.dossier.error", { message: games.error })}
                 </p>
                 <Button size="sm" variant="secondary" onClick={games.retry}>
@@ -257,22 +261,22 @@ export function LibraryPlayerDossier() {
                 {tLibrary(locale, "library.dossier.noGames")}
               </p>
             ) : null}
-            {!games.loading && !games.error && !games.noGames && games.lichess?.hasMore ? (
+            {!games.loading && !games.error && !games.noGames && games.download?.hasMore ? (
               <Button size="sm" variant="secondary" className="self-start" onClick={loadMore}>
                 {tLibrary(locale, "library.dossier.loadMore")}
               </Button>
             ) : null}
+            {notice ? (
+              <p
+                role="status"
+                className="rounded bg-studio-hover/60 px-2 py-1 text-caption text-studio-muted"
+                data-testid="dossier-partial"
+              >
+                {notice}
+              </p>
+            ) : null}
             {(!games.loading && !games.error && !games.noGames) || games.games.length > 0 ? (
               <>
-                {notice ? (
-                  <p
-                    role="status"
-                    className="rounded bg-studio-hover/60 px-2 py-1 text-caption text-studio-muted"
-                    data-testid="dossier-partial"
-                  >
-                    {notice}
-                  </p>
-                ) : null}
                 {filtered.length === 0 ? (
                   <p role="status" className="text-dense text-studio-muted" data-testid="dossier-filter-empty">
                     {tLibrary(locale, "library.dossier.noMatch")}

@@ -6,7 +6,8 @@ import { localPlayerGames } from "@/src/lib/players/local-files";
 import { useStudioStore } from "@/src/store/studio-store";
 
 import { DEFAULT_OVERVIEW_FILTERS, type OverviewFilters } from "@/src/lib/my-games/overview-filters";
-import { LICHESS_DOSSIER_LIMITS } from "@/src/lib/players/lichess-dossier";
+import { DOSSIER_GAME_LIMITS } from "@/src/lib/players/dossier-download";
+import { useChesscomDossierGames } from "./dossier/use-chesscom-dossier-games";
 import { useLichessDossierGames } from "./dossier/use-lichess-dossier-games";
 import { useXdDossierGames } from "./dossier/use-xd-dossier-games";
 
@@ -32,7 +33,7 @@ export type PlayerGamesState = {
    */
   fromLoadedFiles: boolean;
   retry: () => void;
-  lichess?: { paused: boolean; hasMore: boolean };
+  download?: { paused: boolean; hasMore: boolean };
 };
 
 type Remote = {
@@ -53,14 +54,14 @@ function isAbort(error: unknown): boolean {
 /**
  * SIG-1333: one hook for the games of any player, in the `PlayerGame` shape.
  * A `studio` player found in the loaded PGN files is read from memory (all
- * games, no request). Lichess streams directly to the Library dossier.
+ * games, no request). Lichess and Chess.com stream directly to the Library dossier.
  * Base Xadrez Digital uses its lines endpoint. Other players load from
  * `/api/players/games`.
  */
 export function usePlayerGames(
   player: PlayerHit | null,
   filters: OverviewFilters = DEFAULT_OVERVIEW_FILTERS,
-  limit: number = LICHESS_DOSSIER_LIMITS[0],
+  limit: number = DOSSIER_GAME_LIMITS[0],
 ): PlayerGamesState {
   const databases = useStudioStore((state) => state.files.databases);
   const [remote, setRemote] = useState<Remote | null>(null);
@@ -84,8 +85,14 @@ export function usePlayerGames(
   );
   const xd = useXdDossierGames(source === "xadrez-digital" ? player : null, reloadToken);
 
+  const chesscom = useChesscomDossierGames(
+    source === "chesscom" ? username?.toLowerCase() ?? null : null,
+    filters.color, filters.timeClass, limit, reloadToken,
+  );
+  const download = source === "lichess" ? lichess : source === "chesscom" ? chesscom : null;
+
   const key =
-    id !== null && source !== null && source !== "lichess" && source !== "xadrez-digital" && username !== null && !useLocal
+    id !== null && source !== null && !download && source !== "xadrez-digital" && username !== null && !useLocal
       ? JSON.stringify([reloadToken, id, source, username, displayName, subtitle])
       : null;
 
@@ -142,18 +149,18 @@ export function usePlayerGames(
     return { ...xd, retry };
   }
 
-  if (source === "lichess") {
+  if (download) {
     return {
-      games: lichess.games,
-      loading: lichess.loading,
-      error: lichess.error ? "lichess" : null,
-      noGames: !lichess.loading && !lichess.error && lichess.games.length === 0,
+      games: download.games,
+      loading: download.loading,
+      error: download.error ? source : null,
+      noGames: !download.loading && !download.error && download.games.length === 0,
       truncated: false,
-      partial: false,
+      partial: source === "chesscom" && chesscom.partial,
       notice: null,
       fromLoadedFiles: false,
       retry,
-      lichess: { paused: lichess.paused, hasMore: lichess.hasMore },
+      download: { paused: download.paused, hasMore: download.hasMore },
     };
   }
 

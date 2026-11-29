@@ -1,14 +1,14 @@
+import { DOSSIER_GAME_LIMITS } from "@/src/lib/players/dossier-download";
 import { useEffect, useRef, useState } from "react";
 import type { OverviewColor } from "@/src/lib/my-games/overview-filters";
 import { lichessDossierCache, type DossierCacheEntry } from "@/src/lib/players/lichess-dossier-cache";
 import {
   downloadLichessDossierGames,
-  LICHESS_DOSSIER_LIMITS,
   LICHESS_DOSSIER_PERFS,
   mergeDossierGames,
 } from "@/src/lib/players/lichess-dossier";
 
-const MAX_GAMES = LICHESS_DOSSIER_LIMITS[2];
+const MAX_GAMES = DOSSIER_GAME_LIMITS[2];
 const EMPTY: DossierCacheEntry = { games: [], exhausted: false };
 
 type Session = {

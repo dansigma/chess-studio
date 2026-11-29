@@ -63,7 +63,7 @@ export function buildCsp({ isDev = false, supabaseUrl }: CspOptions = {}): strin
     ["img-src", ["'self'", "blob:", "data:", "https:"]],
     ["font-src", ["'self'", "data:"]],
     // html-to-image re-fetches piece SVGs (CDN) when exporting the board.
-    ["connect-src", list("'self'", PIECE_IMAGE_HOSTS, LICHESS_API_HOSTS, supabase, supabaseWs, isDev ? ["ws:", "http:"] : null)],
+    ["connect-src", list("'self'", PIECE_IMAGE_HOSTS, LICHESS_API_HOSTS, "https://api.chess.com", supabase, supabaseWs, isDev ? ["ws:", "http:"] : null)],
     // Lesson videos of kind "file" (`courseVideo`: any https .mp4/.webm) play in <video>, which
     // media-src governs (not frame-src); https: also covers redirects to another https host.
     ["media-src", ["'self'", "blob:", "https:"]],
