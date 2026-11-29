@@ -45,7 +45,14 @@ export async function readLichessDossierStream(
   function consume(lines: string[]) {
     for (const line of lines) {
       if (!line.trim()) continue;
-      const raw = JSON.parse(line) as LichessGameJson;
+      let raw: LichessGameJson;
+      try {
+        raw = JSON.parse(line) as LichessGameJson;
+      } catch {
+        // Same rule as the server loader: one malformed line never fails the download.
+        console.warn("Skipping malformed NDJSON line in Lichess export");
+        continue;
+      }
       batch.push(mapLichessGame(raw, username, count++));
     }
   }

@@ -88,3 +88,13 @@ test("HTTP 429 pauses for a full minute and retries only once", async (t) => {
   assert.equal(fetch.mock.callCount(), 2);
   assert.deepEqual(pauses, [true, false]);
 });
+
+test("a malformed NDJSON line is skipped instead of failing the download", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const text = [JSON.stringify({ id: "a", moves: "e4" }), "{not json", JSON.stringify({ id: "b", moves: "d4" })].join("\n");
+  const body = new Response(text).body as ReadableStream<Uint8Array>;
+  const games: PlayerGame[] = [];
+  const count = await readLichessDossierStream(body, "someone", new AbortController().signal, (batch) => games.push(...batch));
+  assert.equal(count, 2);
+  assert.deepEqual(games.map((game) => game.id), ["a", "b"]);
+});
