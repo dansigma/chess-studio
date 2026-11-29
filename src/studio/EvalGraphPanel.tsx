@@ -507,7 +507,7 @@ function EvalChart({
         {currentLabel && currentIndex >= 0 ? (
           <div
             data-testid="eval-graph-cursor-label"
-            className="pointer-events-none absolute top-9 rounded bg-studio-elevated/90 px-1.5 py-0.5 text-caption tabular-nums text-studio-fg shadow-sm"
+            className="pointer-events-none absolute top-9 whitespace-nowrap rounded bg-studio-elevated/90 px-1.5 py-0.5 text-caption tabular-nums text-studio-fg shadow-sm"
             style={
               xs[currentIndex] >= width * 0.75
                 ? { right: `${Math.max(8, width - xs[currentIndex] + 6)}px` }
