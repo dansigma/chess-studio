@@ -33,10 +33,6 @@ const OVERRIDES = glossary.overrides;
 
 const TERMS_LOWER = new Map(Object.entries(TERMS).map(([word, entry]) => [word.toLowerCase(), entry]));
 const PLACES_LOWER = new Map(Object.entries(PLACES).map(([word, entry]) => [word.toLowerCase(), entry]));
-// Fallback map for Chess.com-style names whose hyphens were turned into spaces.
-const FAMILIES_HYPHEN_FOLDED = new Map(
-  Object.entries(FAMILIES).map(([family, pt]) => [family.replace(/-/g, " ").replace(/\s+/g, " "), pt]),
-);
 
 // The families map is keyed by lowercase accent-stripped English with straight apostrophes.
 function normaliseFamily(value: string): string {
@@ -50,11 +46,21 @@ function normaliseFamily(value: string): string {
     .trim();
 }
 
+// Chess.com slugs turn hyphens into spaces ("Caro Kann Defense"), so the
+// fallback compares both sides with the same normalisation plus a hyphen fold.
+function foldHyphens(key: string): string {
+  return key.replace(/-/g, " ").replace(/\s+/g, " ").trim();
+}
+
+const FAMILIES_HYPHEN_FOLDED = new Map(
+  Object.entries(FAMILIES).map(([family, pt]) => [foldHyphens(normaliseFamily(family)), pt]),
+);
+
 /** PT-BR family name from the glossary, or the English family verbatim. */
 export function translateFamily(family: string): string {
   const key = normaliseFamily(family);
   if (Object.hasOwn(FAMILIES, key)) return FAMILIES[key];
-  return FAMILIES_HYPHEN_FOLDED.get(key.replace(/-/g, " ").replace(/\s+/g, " ")) ?? family;
+  return FAMILIES_HYPHEN_FOLDED.get(foldHyphens(key)) ?? family;
 }
 
 type Word = Readonly<{ text: string; entry: PtBrGlossaryEntry | null }>;
