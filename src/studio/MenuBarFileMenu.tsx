@@ -11,6 +11,7 @@ import { closeBoardAndPanel, openBoardPanel, openStudioPanel } from "./dock-api"
 import { MenuDivider as Divider, MenuItem as Item } from "./ui/Menu";
 import { downloadTextFile } from "@/src/lib/download-file";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
+import { openSharedLinks, shareActiveBoardLink } from "./shared-board-actions";
 import { pasteMovesFromClipboard } from "./paste-moves";
 import { saveActiveBoard, saveActiveBoardAs, suggestedActivePgnFilename } from "./save-board";
 
@@ -178,6 +179,8 @@ export function FileMenuItems({
         onClick={run(() => useStudioStore.getState().setAddToDatabaseOpen(true))}
       />
       <Item label={tStudioChrome(locale, "chrome.file.exportPgn")} onClick={() => downloadPgn(suggestedActivePgnFilename())} />
+      <Item label={tStudioChrome(locale, "chrome.file.shareLink")} onClick={run(() => void shareActiveBoardLink())} />
+      <Item label={tStudioChrome(locale, "chrome.file.sharedLinks")} onClick={run(openSharedLinks)} />
       <Divider />
       <Item label={tStudioChrome(locale, "chrome.file.copyPgn")} onClick={() => void copyPgn()} />
       <Item label={tStudioChrome(locale, "chrome.file.copyFen")} onClick={() => void copyFen()} />

@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test";
+
+const token = "a".repeat(64);
+const title = "Opening prep";
+const pgn = '{Prep notes} 1. e4 $1 {Control the centre} (1. d4 d5) e5 *';
+
+test("a visitor can read a shared board and keep an independent guest copy", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  let revoked = false;
+  await page.route(`**/api/shared-boards/view/${token}`, (route) =>
+    revoked ? route.fulfill({ status: 404 }) : route.fulfill({ json: { title, pgn, orientation: "black" } }));
+  await page.goto(`/shared/${token}`);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.locator("#shared-board-board")).toBeVisible();
+  await expect(page.getByText(/1\. e4 .*Control the centre/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Open in my Studio" }).click();
+  await expect(page).toHaveURL(/\/studio$/);
+  await expect(page.getByRole("tab", { name: title, exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("studio-clone-guest-boards")))
+    .toContain(title);
+
+  revoked = true;
+  await page.goto(`/shared/${token}`);
+  await expect(page.getByRole("status")).toHaveText("This link is no longer available");
+  await page.goto("/studio");
+  await expect(page.getByRole("tab", { name: title, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Copy PGN", exact: true }).click();
+  const copy = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copy).toContain("{Prep notes}");
+  expect(copy).toContain("e4 $1 {Control the centre}");
+});

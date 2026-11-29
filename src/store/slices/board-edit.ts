@@ -213,7 +213,7 @@ export const createBoardEditSlice: StateCreator<StudioState, [], [], BoardEditSl
         ...emptyBoard(content.title),
         ...content,
         preview: false,
-        dirty: false,
+        dirty: Boolean(args.saveNewBoard && state.user),
       };
       return {
         enginePreview: null,

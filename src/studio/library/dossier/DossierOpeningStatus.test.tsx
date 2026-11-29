@@ -45,6 +45,9 @@ function row(line: string): DossierOpeningRow {
     losses: 1,
     scorePct: 67,
     lastYear: 2024,
+    performancePct: null,
+    recency: null,
+    predictability: null,
     line: line.split(" "),
   };
 }

@@ -171,3 +171,58 @@ describe("dossierOpenings", () => {
     );
   });
 });
+
+describe("dossier opening signals", () => {
+  it("computes actual minus expected for the player's colour using only games with both ratings", () => {
+    const games: PlayerGame[] = [
+      game({ whiteRating: 2400, blackRating: 2000, playerResult: "win" }),
+      game({ whiteRating: 2400, blackRating: 2000, playerResult: "draw" }),
+      game({ whiteRating: 1600, blackRating: 2000, playerResult: "loss" }),
+      game({ whiteRating: 2000, blackRating: 2000, playerResult: "loss" }),
+      game({ whiteRating: null, blackRating: 2000, playerResult: "win" }),
+    ].map((entry) => ({ ...entry, opening: "French Defense", color: "black" as const }));
+    assert.equal(dossierOpenings(games, "black")[0]?.performancePct, null);
+
+    games.push(game({
+      opening: "French Defense", color: "black", whiteRating: 2000, blackRating: 2000, playerResult: "loss",
+    }));
+    // Actual: 1.5 points. Expected: 1/11 + 1/11 + 10/11 + 1/2 + 1/2.
+    const expectedDelta = (1.5 - (12 / 11 + 1)) * 20;
+    const performance = dossierOpenings(games, "black")[0]?.performancePct;
+    assert.ok(performance != null && Math.abs(performance - expectedDelta) < 1e-10);
+  });
+
+  it("uses inclusive UTC recency windows and counts only dated games", () => {
+    const now = Date.UTC(2024, 1, 29);
+    const recent = Date.UTC(2023, 1, 28);
+    const stale = Date.UTC(2022, 1, 28);
+    const tag = (...dates: (number | null)[]) =>
+      dossierOpenings(dates.map((playedAt) => game({ opening: "Italian", playedAt })), "white", { now })[0]?.recency;
+
+    assert.equal(tag(recent, recent + 1, now, null), "new");
+    assert.equal(tag(recent, now, null), "active");
+    assert.equal(tag(recent - 1, recent, now), "active");
+    assert.equal(tag(recent - 1), null);
+    assert.equal(tag(stale - 1, stale - 1, stale - 1, stale - 1, stale), null);
+    assert.equal(tag(stale - 1, stale - 1, stale - 1, stale - 1, stale - 1, null), "abandoned");
+    assert.equal(tag(stale - 1, stale - 1, stale - 1, stale - 1, null), null);
+    assert.equal(tag(null), null);
+    assert.equal(tag(now + 1), null);
+
+    const partial = game({ opening: "Italian", year: 2023, month: 3 });
+    assert.equal(dossierOpenings([partial], "white", { now })[0]?.recency, "active");
+  });
+
+  it("counts only games that reached the exact main line and requires five games", () => {
+    const rows = (moves: string[]) => dossierOpenings(
+      moves.map((line) => game({ opening: "Sicilian", color: "black", moves: line })),
+      "black",
+    )[0];
+    const reached = ["e4 e5", "e4 e5", "e4 e5", "e4 c5", "e4"];
+    const other = ["d4 e5", "d4 e5"];
+    assert.deepEqual(rows([...reached, ...other])?.line, ["e4"]);
+    assert.deepEqual(rows([...reached, ...other])?.predictability, { move: "1...e5", sharePct: 60 });
+    assert.equal(rows([...reached.slice(0, 4), ...other])?.predictability, null);
+    assert.equal(rows(Array(5).fill("e4 e5"))?.predictability, null); // White to move.
+  });
+});

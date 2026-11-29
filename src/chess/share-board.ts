@@ -22,7 +22,7 @@ export type CourseStudyImport = {
   pgn: string;
   atFen?: string;
   // SIG-1236: who handed the board over; absent means a course.
-  kind?: "puzzle";
+  kind?: "puzzle" | "shared";
   // SIG-1247: side that should sit at the bottom of the new board. Set by
   // puzzle handoffs (the side to move); absent for courses, which keep the
   // default White-at-the-bottom orientation.
@@ -81,7 +81,8 @@ export function readCourseStudyImport(): CourseStudyImport | null {
       ...(atFen === undefined ? {} : { atFen }),
       ...(orientation ? { orientation } : {}),
     };
-    return record.kind === "puzzle" ? { ...base, kind: "puzzle" } : base;
+    const { kind } = record;
+    return kind === "puzzle" || kind === "shared" ? { ...base, kind } : base;
   } catch {
     return null;
   }

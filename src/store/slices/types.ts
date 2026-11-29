@@ -235,6 +235,7 @@ export type StudioState = {
   // MenuBar and mobile sheet share the flag; StudioShell renders it).
   shortcutsOpen: boolean;
   saveAsOpen: boolean;
+  sharedLinksDialog: { kind: "list" } | { kind: "copy"; url: string } | null;
   addToDatabaseOpen: boolean;
   addToDatabasePgn: string | null;
   settingsDialog: SettingsDialogState;
@@ -363,6 +364,7 @@ export type StudioState = {
     // SIG-910: opt-in side-by-side open. When set, the game loads on a new
     // independent board (preview: false) instead of reusing the preview board.
     openInNewBoard?: boolean;
+    saveNewBoard?: boolean;
     // SIG-1247: side at the bottom of the opened board; omitted keeps the default.
     orientation?: BoardOrientation;
     // SIG-1406: broadcast (roundId, gameId) link when opened from Live.

@@ -45,6 +45,7 @@ export function applyStudioEntryImport(search: string): Promise<void> {
         pgn: courseImport.pgn,
         atFen: courseImport.atFen,
         openInNewBoard: true,
+        saveNewBoard: courseImport.kind === "shared",
         orientation: courseImport.orientation,
       });
       // SIG-1247: give the new board its own dock tab (named after the import).
@@ -54,7 +55,9 @@ export function applyStudioEntryImport(search: string): Promise<void> {
       const active = next.active();
       openBoardPanel(active.id, boardTitle(next.settings.locale, active.title));
     } catch {
-      const failedKey = courseImport.kind === "puzzle" ? "chrome.shell.puzzleLineFailed" : "chrome.shell.courseLineFailed";
+      const failedKey = courseImport.kind === "shared"
+        ? "chrome.shared.openFailed"
+        : courseImport.kind === "puzzle" ? "chrome.shell.puzzleLineFailed" : "chrome.shell.courseLineFailed";
       useStudioStore.setState({ statusMessage: tStudioChrome(useStudioStore.getState().settings.locale, failedKey) });
     }
     return Promise.resolve();
