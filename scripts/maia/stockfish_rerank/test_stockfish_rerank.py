@@ -106,6 +106,21 @@ class StockfishRerankTests(unittest.TestCase):
         self.assertFalse(is_date_before_cutoff("????.??.??"))
         self.assertFalse(is_date_before_cutoff(""))
 
+    def test_phase_centering_unit_interval(self) -> None:
+        topk = [("e2e4", 0.50), ("d2d4", 0.30)]
+        sf_scores = {"e2e4": ("cp", 0), "d2d4": ("cp", 100)}
+        p_mid = rerank_topk(topk, sf_scores, w=-2.0, transform="tanh", scale=100.0, phase=0.5, w_phase=1.0)
+        p_no_phase = rerank_topk(topk, sf_scores, w=-2.0, transform="tanh", scale=100.0)
+        self.assertAlmostEqual(p_mid["e2e4"], p_no_phase["e2e4"], places=12)
+
+        p_open = rerank_topk(topk, sf_scores, w=-2.0, transform="tanh", scale=100.0, phase=1.0, w_phase=1.0)
+        p_open_ref = rerank_topk(topk, sf_scores, w=-1.0, transform="tanh", scale=100.0)
+        self.assertAlmostEqual(p_open["e2e4"], p_open_ref["e2e4"], places=12)
+
+        p_end = rerank_topk(topk, sf_scores, w=-2.0, transform="tanh", scale=100.0, phase=0.0, w_phase=1.0)
+        p_end_ref = rerank_topk(topk, sf_scores, w=-3.0, transform="tanh", scale=100.0)
+        self.assertAlmostEqual(p_end["e2e4"], p_end_ref["e2e4"], places=12)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
