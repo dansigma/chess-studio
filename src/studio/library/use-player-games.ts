@@ -8,6 +8,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { DEFAULT_OVERVIEW_FILTERS, type OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import { LICHESS_DOSSIER_LIMITS } from "@/src/lib/players/lichess-dossier";
 import { useLichessDossierGames } from "./dossier/use-lichess-dossier-games";
+import { useXdDossierGames } from "./dossier/use-xd-dossier-games";
 
 export type PlayerGamesState = {
   games: PlayerGame[];
@@ -18,6 +19,9 @@ export type PlayerGamesState = {
   noGames: boolean;
   /** The source returned only part of the player's games (a cap was hit). */
   truncated: boolean;
+  /** Full source count when available, before capping the download. */
+  total?: number;
+  displayName?: string;
   /** Some upstream months were skipped or cut short. */
   partial: boolean;
   notice: string | null;
@@ -49,8 +53,9 @@ function isAbort(error: unknown): boolean {
 /**
  * SIG-1333: one hook for the games of any player, in the `PlayerGame` shape.
  * A `studio` player found in the loaded PGN files is read from memory (all
- * games, no request). Lichess streams directly to the Library dossier,
- * and other players go through `/api/players/games`.
+ * games, no request). Lichess streams directly to the Library dossier.
+ * Base Xadrez Digital uses its lines endpoint. Other players load from
+ * `/api/players/games`.
  */
 export function usePlayerGames(
   player: PlayerHit | null,
@@ -77,9 +82,10 @@ export function usePlayerGames(
     source === "lichess" ? username?.toLowerCase() ?? null : null,
     filters.color, filters.timeClass, limit, reloadToken,
   );
+  const xd = useXdDossierGames(source === "xadrez-digital" ? player : null, reloadToken);
 
   const key =
-    id !== null && source !== null && source !== "lichess" && username !== null && !useLocal
+    id !== null && source !== null && source !== "lichess" && source !== "xadrez-digital" && username !== null && !useLocal
       ? JSON.stringify([reloadToken, id, source, username, displayName, subtitle])
       : null;
 
@@ -131,6 +137,10 @@ export function usePlayerGames(
   }, [key, source, username, displayName, subtitle]);
 
   const retry = useCallback(() => setReloadToken((n) => n + 1), []);
+
+  if (source === "xadrez-digital") {
+    return { ...xd, retry };
+  }
 
   if (source === "lichess") {
     return {

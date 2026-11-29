@@ -3,7 +3,7 @@
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { PlayerHit } from "@/src/lib/player-types";
 
 const { LibraryPlayers } = await import("./LibraryPlayers.tsx");
@@ -17,6 +17,7 @@ const { clearLibrarySources } = await import("@/src/lib/library/sources.ts");
 
 const HIT: PlayerHit = { id: "lichess:magnus", source: "lichess", username: "magnus", displayName: "Magnus", subtitle: "2800 blitz", title: "GM" };
 const CHESSCOM: PlayerHit = { id: "chesscom:hikaru", source: "chesscom", username: "hikaru", displayName: "Hikaru", subtitle: "Chess.com" };
+const XD = { id: "3-7", name: "Lima, Lucas", count: 1234, firstYear: 2003, lastYear: 2025 };
 const LOCAL: PlayerHit = {
   id: "studio:Sant'Anna, Eddie",
   source: "studio",
@@ -26,6 +27,7 @@ const LOCAL: PlayerHit = {
   inDatabases: true,
 };
 const realFetch = globalThis.fetch;
+const openListedGame = useStudioStore.getState().openListedGame;
 const urls: string[] = [];
 
 const pgn = (white: string, black: string) =>
@@ -76,7 +78,7 @@ beforeEach(() => {
   urls.length = 0;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     urls.push(String(input));
-    return new Response(JSON.stringify({ players: [HIT] }), { status: 200 });
+    return Response.json({ players: String(input).startsWith("/api/xd-database/") ? [] : [HIT] });
   }) as typeof fetch;
   act(() => {
     useStudioStore.setState({ workspaceView: "library", settings: { ...DEFAULT_SETTINGS, locale: "en" }, playerProfile: null, bookmarks: [], files: { folders: [], databases: [] } });
@@ -88,6 +90,7 @@ afterEach(() => {
   cleanup();
   clearLibrarySources();
   globalThis.fetch = realFetch;
+  useStudioStore.setState({ openListedGame });
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,
@@ -100,7 +103,7 @@ async function searchFor(value: string, text: string | RegExp = "Magnus") {
   return screen.findByText(text, {}, { timeout: 2000 });
 }
 
-test("debounces, fetches once and lists results; opening a player opens the dossier in place", async () => {
+test("debounces both source requests and opens the dossier in place", async () => {
   render(<LibraryPlayers />);
   assert.ok(screen.getByText(/Type at least two letters/));
   assert.equal(screen.queryByTestId("library-players-bookmarked"), null);
@@ -110,7 +113,7 @@ test("debounces, fetches once and lists results; opening a player opens the doss
   fireEvent.change(input, { target: { value: "mag" } });
   assert.equal(urls.length, 0);
   assert.ok(await screen.findByText("Magnus", {}, { timeout: 2000 }));
-  assert.deepEqual(urls, ["/api/players/search?q=mag"]);
+  assert.deepEqual(urls, ["/api/players/search?q=mag", "/api/xd-database/players?q=mag"]);
   assert.ok(screen.getByText(/exact username/));
   fireEvent.click(screen.getByText("Magnus"));
   assert.equal(useDossierStore.getState().player?.id, HIT.id);
@@ -120,6 +123,58 @@ test("debounces, fetches once and lists results; opening a player opens the doss
   const dossier = screen.getByTestId("library-player-dossier");
   assert.ok(within(dossier).getByRole("heading", { name: "Magnus" }));
   assert.match(within(dossier).getByTestId("dossier-player-meta").textContent ?? "", /Lichess/);
+});
+
+test("an XD search hit opens the capped dossier and its games open in preview and on the board", async () => {
+  const fullPgn = '[White "Lima, Lucas"]\n[Black "Other"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0';
+  const opened: string[] = [];
+  useStudioStore.setState({ openListedGame: ({ pgn }) => { if (pgn) opened.push(pgn); } });
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    urls.push(url);
+    if (url === "/api/xd-database/players?q=lima") return Response.json({ players: [XD] });
+    if (url === "/api/xd-database/players/3-7/lines") {
+      return Response.json({
+        name: XD.name,
+        total: XD.count,
+        games: Array.from({ length: 200 }, (_, id) => ({
+          id, white: XD.name, black: "Other", whiteElo: null, blackElo: null, result: "1-0",
+          date: "2025.01.01", event: null, eco: "C20", opening: "King's Pawn Game",
+          moves: "e4 e5", color: "white", playerResult: "win",
+        })),
+      });
+    }
+    if (url === "/api/xd-database/game/0") return new Response(fullPgn);
+    return Response.json({ players: [] });
+  }) as typeof fetch;
+
+  render(<LibraryPlayers />);
+  const hit = await searchFor("lima", XD.name);
+  assert.ok(screen.getByText("Base Xadrez Digital · 1,234 games · 2003–2025"));
+  fireEvent.click(hit);
+
+  const dossier = within(screen.getByTestId("library-player-dossier"));
+  assert.match(dossier.getByTestId("dossier-player-meta").textContent ?? "", /^Base Xadrez Digital/);
+  assert.equal((await dossier.findByTestId("dossier-partial")).textContent, "Last 200 of 1,234 games");
+  assert.equal(urls.filter((url) => url.includes("/lines")).length, 1);
+  assert.ok(urls.every((url) => !url.startsWith("/api/players/games")));
+
+  fireEvent.click(dossier.getAllByTestId("dossier-game-row")[0]);
+  const preview = within(dossier.getByTestId("library-preview"));
+  fireEvent.click(preview.getByRole("button", { name: "Open in Studio" }));
+  await waitFor(() => assert.deepEqual(opened, [fullPgn]));
+});
+
+test("an unavailable XD search is reported alongside the other results", async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) =>
+    String(input).startsWith("/api/xd-database/")
+      ? new Response(null, { status: 503 })
+      : Response.json({ players: [HIT, CHESSCOM] })) as typeof fetch;
+  render(<LibraryPlayers />);
+  await searchFor("ma");
+  assert.ok(await screen.findByText("Base Xadrez Digital could not be searched. Other sources are shown."));
+  assert.ok(screen.getByText("Magnus"));
+  assert.ok(screen.getByText("Hikaru"));
 });
 
 test("shows the empty state when nothing matches", async () => {
@@ -145,7 +200,8 @@ test("the mode switch toggles between Games and Players", async () => {
 });
 
 test("a player from the user's databases opens the dossier without touching Library filters", async () => {
-  globalThis.fetch = (async () => new Response(JSON.stringify({ players: [LOCAL] }), { status: 200 })) as typeof fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) =>
+    Response.json({ players: String(input).startsWith("/api/xd-database/") ? [] : [LOCAL] })) as typeof fetch;
   act(() => useLibraryStore.setState({ mode: "players", filters: { ...DEFAULT_LIBRARY_FILTERS, query: "old" } }));
   render(<LibraryPlayers />);
   fireEvent.click(await searchFor("sant", "Sant'Anna, Eddie"));
@@ -161,7 +217,8 @@ test("a player from the user's databases opens the dossier without touching Libr
 });
 
 test("the dossier header names the origin for Lichess, Chess.com and the local database", async () => {
-  globalThis.fetch = (async () => new Response(JSON.stringify({ players: [HIT, CHESSCOM, LOCAL] }), { status: 200 })) as typeof fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) =>
+    Response.json({ players: String(input).startsWith("/api/xd-database/") ? [] : [HIT, CHESSCOM, LOCAL] })) as typeof fetch;
   render(<LibraryPlayers />);
   await searchFor("ma");
   const list = () => screen.getByTestId("library-players-list");

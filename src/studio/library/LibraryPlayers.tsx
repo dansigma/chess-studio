@@ -5,6 +5,7 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { bookmarkKey } from "@/src/lib/player-bookmarks";
 import type { PlayerColorFilter, PlayerHit } from "@/src/lib/player-types";
 import { tLibrary } from "@/src/i18n/library-strings";
+import { tPanels } from "@/src/i18n/studio-panel-strings";
 import { useStudioStore } from "@/src/store/studio-store";
 import { PlayerHitRow } from "../PlayerHitRow";
 import { SearchInput } from "../ui/Controls";
@@ -20,9 +21,8 @@ const NOTE = "px-3 py-2 text-dense leading-5 text-studio-faint";
 const SECTION = "px-2 pb-0.5 pt-1 text-caption uppercase tracking-wider text-studio-faint";
 
 // SIG-1318: the Library's Players mode (was the Search side panel).
-// SIG-1338: it is now a master-detail view. Selecting any player (local,
-// Lichess or Chess.com) opens the preparation dossier on the right without
-// leaving the tab; "Open in Studio" keeps the old online-player flow.
+// SIG-1338: it is now a master-detail view. Selecting any player opens the
+// preparation dossier on the right without leaving the tab.
 export function LibraryPlayers() {
   const isMobile = useIsMobile();
   const locale = useStudioStore((state) => state.settings.locale);
@@ -30,7 +30,7 @@ export function LibraryPlayers() {
   const bookmarks = useStudioStore((state) => state.bookmarks);
   const dossierPlayer = useDossierStore((state) => state.player);
   const openDossierPlayer = useDossierStore((state) => state.openPlayer);
-  const { query, setQuery, searching, hits, loading } = usePlayerSearch();
+  const { query, setQuery, searching, hits, loading, failedSources } = usePlayerSearch({ includeXd: true });
   const [collapsed, setCollapsed] = useState(false);
 
   const bookmarkedKeys = useMemo(() => new Set(bookmarks.map((item) => bookmarkKey(item))), [bookmarks]);
@@ -76,7 +76,7 @@ export function LibraryPlayers() {
         active={isActive(player)}
         bookmarked={bookmarkedKeys.has(bookmarkKey(player))}
         onOpen={(color) => open(player, color)}
-        onToggleBookmark={() => togglePlayerBookmark(player)}
+        onToggleBookmark={player.source === "xadrez-digital" ? undefined : () => togglePlayerBookmark(player)}
       />
     );
   }
@@ -136,6 +136,13 @@ export function LibraryPlayers() {
                 </p>
               ) : null}
               {!loading && searching && hits.length === 0 ? <p className={NOTE}>{tLibrary(locale, "library.players.none")}</p> : null}
+              {failedSources.includes("xadrez-digital") ? (
+                <p role="status" className="px-3 py-1.5 text-caption text-studio-warning-fg">
+                  {tPanels(locale, "players.searchUnavailable", {
+                    source: tPanels(locale, "explorer.source.xadrez-digital"),
+                  })}
+                </p>
+              ) : null}
               {hits.map((player) => renderHit(player))}
               {!loading && searching && !hits.some((player) => player.source === "chesscom") ? (
                 // SIG-1210: Chess.com only matches exact usernames.

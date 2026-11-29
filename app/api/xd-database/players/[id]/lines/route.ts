@@ -5,6 +5,6 @@ export async function GET(request: Request, { params }: IdParams) {
   return serve(request, async (reader) => {
     const player = await reader.playerById(id);
     if (!player) return error("Player not found", 404);
-    return Response.json(await playerLines(reader, player));
+    return Response.json({ name: player.name, ...await playerLines(reader, player) });
   });
 }

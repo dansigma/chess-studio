@@ -129,6 +129,26 @@ test("loading a URL with a player opens Players with that dossier and color", ()
   assert.equal(window.location.search, `${CHESSCOM_URL}&color=black`);
 });
 
+test("an XD dossier keeps its player ID and side when restored from the URL", () => {
+  navigateTo(`/studio${PLAYERS_URL}`);
+  const { unmount } = render(<Harness />);
+  const player: PlayerHit = {
+    id: "xadrez-digital:3-7", source: "xadrez-digital", username: "3-7", displayName: "Lima, Lucas", subtitle: "",
+  };
+  act(() => useDossierStore.getState().openPlayer(player, "black"));
+  const search = `${PLAYERS_URL}&player=xadrez-digital%3A3-7&color=black`;
+  assert.equal(window.location.search, search);
+  unmount();
+  act(() => useDossierStore.getState().closePlayer());
+
+  render(<Harness />);
+  const dossier = useDossierStore.getState();
+  assert.equal(dossier.player?.id, player.id);
+  assert.equal(dossier.player?.username, player.username);
+  assert.equal(dossier.filters.color, "black");
+  assert.equal(window.location.search, search);
+});
+
 test("opening players pushes history entries and closing returns to the plain search", () => {
   render(<Harness />);
   act(() => useStudioStore.getState().setWorkspaceView("library"));

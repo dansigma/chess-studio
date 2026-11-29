@@ -254,21 +254,28 @@ export function GamePreview({
   const resultMark = winner === null ? "*" : (resultCaptionForWinner(winner, locale)?.mark ?? result);
   const displayOpening = [eco, opening && localizeOpeningName(opening, locale, eco)].filter(Boolean).join(" · ") || headers.Opening || headers.ECO || null;
 
-  const openGameInStudio = () => {
-    openListedGame({
-      title: `${white} vs ${black}`,
-      pgn,
-      atFen: fen,
-      openInNewBoard: true,
-    });
-    const active = selectActiveBoard(useStudioStore.getState());
-    setWorkspaceView("studio");
-    openBoardPanel(active.id, active.title);
+  const openGameInStudio = (afterOpen?: () => void) => {
+    const open = (fullPgn: string) => {
+      openListedGame({
+        title: `${white} vs ${black}`,
+        pgn: fullPgn,
+        atFen: fen,
+        openInNewBoard: true,
+      });
+      const active = selectActiveBoard(useStudioStore.getState());
+      setWorkspaceView("studio");
+      openBoardPanel(active.id, active.title);
+      afterOpen?.();
+    };
+    if (!loadFullPgn) {
+      open(pgn);
+      return;
+    }
+    void loadFullPgn().then(open, () =>
+      useStudioStore.getState().setStatus(tLibrary(locale, "library.table.openFailed", { message: "PGN" })),
+    );
   };
-  const trainLine = () => {
-    openGameInStudio();
-    startTraining();
-  };
+  const trainLine = () => openGameInStudio(startTraining);
   const atLastMove = goForward(tree, path) === path;
   const trainDisabledReason =
     tree.children.length === 0
@@ -402,7 +409,7 @@ export function GamePreview({
         >
           {tLibrary(locale, "library.saveToDatabase")}
         </Button>
-        <Button variant="primary" size="sm" onClick={openGameInStudio}>
+        <Button variant="primary" size="sm" onClick={() => openGameInStudio()}>
           {tLibrary(locale, "library.preview.open")}
         </Button>
       </div>

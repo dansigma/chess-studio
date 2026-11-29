@@ -22,7 +22,7 @@ const PLAYER_COLOR_PARAM = "color";
 const LIVE_ROUND_PARAM = "live";
 const LIVE_GAMES_PARAM = "games";
 const LIVE_FOCUS_PARAM = "focus";
-const PLAYER_SOURCES: PlayerSource[] = ["lichess", "chesscom", "studio"];
+const PLAYER_SOURCES: PlayerSource[] = ["lichess", "chesscom", "studio", "xadrez-digital"];
 
 export type LiveGameRef = { roundId: string; gameId: string };
 export type LiveUrlState = {
@@ -80,8 +80,10 @@ function parseLibraryPlayerId(value: string | null): PlayerHit | null {
     return null;
   }
   // A studio name comes from PGN headers, so it may contain spaces, commas and
-  // colons; the online sources keep their stricter username rules.
-  const valid = source === "studio" ? isStudioPlayerName(name) : isPlayerUsername(name);
+  // colons. XD uses the directory's page-slot ID.
+  const valid = source === "studio" ? isStudioPlayerName(name)
+    : source === "xadrez-digital" ? /^\d{1,10}-\d{1,10}$/.test(name)
+    : isPlayerUsername(name);
   if (!valid) {
     return null;
   }

@@ -68,7 +68,7 @@ export function PlayerHitRow({
   active: boolean;
   bookmarked: boolean;
   onOpen: (color?: PlayerColorFilter) => void;
-  onToggleBookmark: () => void;
+  onToggleBookmark?: () => void;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
   return (
@@ -78,11 +78,13 @@ export function PlayerHitRow({
       }`}
     >
       {active ? <span className="absolute inset-y-2 left-0 w-0.5 rounded bg-studio-accent" /> : null}
-      <BookmarkStar
-        active={bookmarked}
-        title={tSidebar(locale, bookmarked ? "sidebar.player.removeBookmark" : "sidebar.player.bookmark")}
-        onClick={onToggleBookmark}
-      />
+      {onToggleBookmark ? (
+        <BookmarkStar
+          active={bookmarked}
+          title={tSidebar(locale, bookmarked ? "sidebar.player.removeBookmark" : "sidebar.player.bookmark")}
+          onClick={onToggleBookmark}
+        />
+      ) : null}
       <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpen()}>
         <div className="truncate text-body text-studio-fg">{player.displayName}</div>
         <div className="truncate text-caption text-studio-faint">{player.subtitle}</div>

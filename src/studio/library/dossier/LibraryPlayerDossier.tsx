@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { formatInteger } from "@/src/i18n/format";
 import { tLibrary, type LibraryStringKey } from "@/src/i18n/library-strings";
+import { tPanels } from "@/src/i18n/studio-panel-strings";
 import { filterGames, overviewKpis } from "@/src/lib/my-games/overview-filters";
 import { timeClassOptions } from "@/src/lib/my-games/opening-rows";
 import { LICHESS_DOSSIER_PERFS } from "@/src/lib/players/lichess-dossier";
@@ -24,8 +25,7 @@ const ORIGIN_KEYS: Record<PlayerSource, LibraryStringKey> = {
   studio: "library.dossier.origin.local",
   lichess: "library.dossier.origin.lichess",
   chesscom: "library.dossier.origin.chesscom",
-  // Base Xadrez Digital players are not listed in the Library (SIG-1468).
-  "xadrez-digital": "library.dossier.origin.local",
+  "xadrez-digital": "library.dossier.origin.xadrezDigital",
 };
 
 const SIDE_LABELS = {
@@ -100,8 +100,15 @@ export function LibraryPlayerDossier() {
     [games.games, isLichessDownload],
   );
   const period = useMemo(() => playerYearRange(games.games), [games.games]);
-  const notice =
-    games.notice ?? (games.partial || games.truncated ? tLibrary(locale, "library.dossier.partial") : null);
+  const displayName = games.displayName ?? player?.displayName;
+  const recentGamesNotice = games.truncated && games.total !== undefined
+    ? tPanels(locale, "players.xd.recent", {
+        shown: formatInteger(locale, games.games.length),
+        total: formatInteger(locale, games.total),
+      })
+    : null;
+  const notice = games.notice ?? recentGamesNotice
+    ?? (games.partial || games.truncated ? tLibrary(locale, "library.dossier.partial") : null);
 
   function chooseSide(side: PrepSide) {
     const color = oppositeSide(side);
@@ -115,7 +122,7 @@ export function LibraryPlayerDossier() {
     if (!player) {
       return;
     }
-    openPlayerView(player, opponentColor);
+    openPlayerView({ ...player, displayName: games.displayName ?? player.displayName }, opponentColor);
     setWorkspaceView("studio");
   }
 
@@ -148,7 +155,7 @@ export function LibraryPlayerDossier() {
               ) : null}
               <div className="min-w-0 flex-1">
                 <h2 className="truncate text-body font-semibold text-studio-fg" data-testid="dossier-player-name">
-                  {player.displayName}
+                  {displayName}
                 </h2>
                 <p className="text-caption text-studio-faint" data-testid="dossier-player-meta">
                   {tLibrary(locale, ORIGIN_KEYS[player.source])} ·{" "}

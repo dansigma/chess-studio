@@ -22,12 +22,13 @@ export type XdLinesGame = {
   date: string | null;
   event: string | null;
   eco: string | null;
+  opening?: string | null;
   moves: string;
   color: "white" | "black";
   playerResult: "win" | "loss" | "draw";
 };
 
-export type XdLines = { total: number; games: XdLinesGame[] };
+export type XdLines = { name?: string; total: number; games: XdLinesGame[] };
 
 /** The most recent games the lines endpoint returns (see `LINES_GAMES` in the route's shared module). */
 export const XD_LINES_GAMES = 200;
@@ -65,7 +66,7 @@ export function xdLinesGame(game: XdLinesGame): PlayerGame {
     month,
     event: game.event,
     eco: game.eco,
-    opening: null,
+    opening: game.opening ?? null,
     moves: game.moves,
     color: game.color,
     playerResult: game.playerResult,
@@ -73,11 +74,11 @@ export function xdLinesGame(game: XdLinesGame): PlayerGame {
   };
 }
 
-export async function loadXdPlayerGames(player: PlayerHit, fetchImpl?: typeof fetch): Promise<PlayerGamesResponse> {
-  const response = await fetchXdDatabase(`players/${encodeURIComponent(player.username)}/lines`, undefined, fetchImpl);
-  const { total, games }: XdLines = await response.json();
+export async function loadXdPlayerGames(player: PlayerHit, fetchImpl?: typeof fetch, signal?: AbortSignal): Promise<PlayerGamesResponse> {
+  const response = await fetchXdDatabase(`players/${encodeURIComponent(player.username)}/lines`, signal, fetchImpl);
+  const { name, total, games }: XdLines = await response.json();
   return {
-    player,
+    player: name ? { ...player, displayName: name } : player,
     games: games.map(xdLinesGame),
     truncated: total > games.length,
     total,

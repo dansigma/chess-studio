@@ -235,19 +235,27 @@ export function DossierGames({ games }: { games: PlayerGame[] }) {
 
   const openInStudioGame = useCallback(
     (game: PlayerGame) => {
-      const pgn = dossierGamePgn(game);
-      const imported = importPgn(pgn);
-      openListedGame({
-        title: `${game.whiteName} vs ${game.blackName}`,
-        pgn,
-        atFen: imported.tree.startFen,
-        openInNewBoard: true,
-      });
-      const active = selectActiveBoard(useStudioStore.getState());
-      setWorkspaceView("studio");
-      openBoardPanel(active.id, active.title);
+      const open = (pgn: string) => {
+        const imported = importPgn(pgn);
+        openListedGame({
+          title: `${game.whiteName} vs ${game.blackName}`,
+          pgn,
+          atFen: imported.tree.startFen,
+          openInNewBoard: true,
+        });
+        const active = selectActiveBoard(useStudioStore.getState());
+        setWorkspaceView("studio");
+        openBoardPanel(active.id, active.title);
+      };
+      if (game.xdId === undefined) {
+        open(dossierGamePgn(game));
+        return;
+      }
+      void loadXdGamePgn(String(game.xdId)).then(open, () =>
+        useStudioStore.getState().setStatus(tLibrary(locale, "library.table.openFailed", { message: "PGN" })),
+      );
     },
-    [openListedGame, setWorkspaceView],
+    [locale, openListedGame, setWorkspaceView],
   );
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
