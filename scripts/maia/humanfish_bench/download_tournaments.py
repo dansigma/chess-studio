@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from protocol import load_protocol, resolve_protocol_path
+
 TOURNAMENTS = [
     ("1. Bundesliga Austria 2026/2027", ["1. Bundesliga Austria 2026/2027", "Bundesliga Austria 2026"]),
     ("17th Hainan Danzhou GM Tournament 2026 | Blitz", ["17th Hainan Danzhou GM Tournament 2026", "Hainan Danzhou 2026"]),
@@ -112,7 +114,10 @@ def count_pgn_games(pgn_text: str) -> int:
     return sum(1 for line in pgn_text.splitlines() if line.startswith("[Event "))
 
 
-def load_existing_by_query(out_dir: Path) -> dict[str, dict]:
+def load_existing_by_query(
+    out_dir: Path,
+    tournaments: list[tuple[str, list[str]]] = TOURNAMENTS,
+) -> dict[str, dict]:
     manifest_path = out_dir / "manifest.json"
     by_query: dict[str, dict] = {}
     if manifest_path.exists():
@@ -131,7 +136,7 @@ def load_existing_by_query(out_dir: Path) -> dict[str, dict]:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         tour = meta.get("tour", {})
         name = tour.get("name", "")
-        for target_name, _ in TOURNAMENTS:
+        for target_name, _ in tournaments:
             if target_name in by_query and by_query[target_name].get("status") == "downloaded":
                 continue
             if pick_best_match(target_name, [{"tour": tour}]) is not None:
@@ -151,11 +156,15 @@ def load_existing_by_query(out_dir: Path) -> dict[str, dict]:
     return by_query
 
 
-def save_manifest(out_dir: Path, by_query: dict[str, dict]) -> None:
-    entries = [by_query[t[0]] for t in TOURNAMENTS if t[0] in by_query]
+def save_manifest(
+    out_dir: Path,
+    by_query: dict[str, dict],
+    tournaments: list[tuple[str, list[str]]] = TOURNAMENTS,
+) -> None:
+    entries = [by_query[t[0]] for t in tournaments if t[0] in by_query]
     missing = [e["query_name"] for e in entries if e["status"] == "missing"]
     manifest = {
-        "total_requested": len(TOURNAMENTS),
+        "total_requested": len(tournaments),
         "downloaded": sum(1 for e in entries if e["status"] == "downloaded"),
         "missing": missing,
         "tournaments": entries,
@@ -167,19 +176,39 @@ def save_manifest(out_dir: Path, by_query: dict[str, dict]) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Download November 2026 Lichess broadcast PGNs")
-    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser = argparse.ArgumentParser(description="Download Lichess broadcast PGNs for HumanFish benchmark")
+    parser.add_argument("--protocol", type=Path, default=None, help="Path to protocol JSON")
+    parser.add_argument("--out-dir", type=Path, default=None)
     parser.add_argument("--start", type=int, default=0)
-    parser.add_argument("--count", type=int, default=len(TOURNAMENTS))
+    parser.add_argument("--count", type=int, default=None)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
 
-    out_dir: Path = args.out_dir
+    proto = load_protocol(args.protocol) if args.protocol is not None else None
+    if proto is not None:
+        raw_tours = proto["target"]["tournaments"]
+        tournaments: list[tuple[str, list[str]]] = [(t[0], list(t[1])) for t in raw_tours]
+        if not tournaments:
+            raise SystemExit(
+                f"Protocol {args.protocol} has an empty target.tournaments list; "
+                "populate it after the broadcast window closes before downloading."
+            )
+        default_out = (
+            resolve_protocol_path(proto["paths"]["raw_dir"])
+            if "raw_dir" in proto["paths"]
+            else DEFAULT_OUT_DIR
+        )
+    else:
+        tournaments = TOURNAMENTS
+        default_out = DEFAULT_OUT_DIR
+
+    out_dir: Path = args.out_dir if args.out_dir is not None else default_out
+    count: int = args.count if args.count is not None else len(tournaments)
     out_dir.mkdir(parents=True, exist_ok=True)
     # Always start from the existing manifest so a --start/--count subset keeps the other entries.
-    by_query = load_existing_by_query(out_dir)
+    by_query = load_existing_by_query(out_dir, tournaments)
 
-    subset = TOURNAMENTS[args.start : args.start + args.count]
+    subset = tournaments[args.start : args.start + count]
     for target_name, queries in subset:
         existing = by_query.get(target_name)
         if not args.force and existing and existing.get("status") == "downloaded":
@@ -204,7 +233,7 @@ def main() -> None:
                 "pgn_file": None,
                 "status": "missing",
             }
-            save_manifest(out_dir, by_query)
+            save_manifest(out_dir, by_query, tournaments)
             continue
 
         tour_id = tour["id"]
@@ -258,9 +287,9 @@ def main() -> None:
             "pgn_file": pgn_path.name,
             "status": "downloaded",
         }
-        save_manifest(out_dir, by_query)
+        save_manifest(out_dir, by_query, tournaments)
 
-    save_manifest(out_dir, by_query)
+    save_manifest(out_dir, by_query, tournaments)
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     print(f"Manifest updated: {manifest['downloaded']}/{manifest['total_requested']} downloaded, missing={manifest['missing']}")
 
