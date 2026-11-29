@@ -22,8 +22,8 @@ function fakeModel(): { run: RunMaiaModel; calls: () => number } {
 const ratingCases = [
   { name: "base with one rating", ratings: { elo: 1500 }, self: 1500n, opponent: 1500n },
   { name: "fine-tuned with one rating", ratings: { model: "ft", elo: 2137 }, self: 2137n, opponent: 2137n },
-  { name: "base with two ratings", ratings: { elo: 2099, oppoElo: 2300 }, self: 2000n, opponent: 2400n },
-  { name: "base with out-of-range ratings", ratings: { model: "base", elo: 1500, oppoElo: 3000 }, self: 1800n, opponent: 2600n },
+  { name: "base with two ratings", ratings: { elo: 1200, oppoElo: 2300 }, self: 1200n, opponent: 2300n },
+  { name: "base with out-of-range ratings", ratings: { model: "base", elo: 1499.6, oppoElo: 9000 }, self: 1500n, opponent: 5000n },
   { name: "fine-tuned with two ratings", ratings: { model: "ft", elo: 2137, oppoElo: 2741 }, self: 2137n, opponent: 2741n },
   { name: "fine-tuned with out-of-range ratings", ratings: { model: "ft", elo: 6000, oppoElo: -100 }, self: 5000n, opponent: 0n },
 ] satisfies { name: string; ratings: Omit<MaiaPosition, "fens" | "lines">; self: bigint; opponent: bigint }[];

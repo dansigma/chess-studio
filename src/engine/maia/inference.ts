@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import { encodeHistory, legalMoves } from "./encode";
-import { clampMaiaElo, MAIA_DEFAULT_ELO, type MaiaChances, type MaiaPosition, type MaiaResult } from "./protocol";
+import { MAIA_DEFAULT_ELO, type MaiaChances, type MaiaPosition, type MaiaResult } from "./protocol";
 
 /** One forward pass on a single position: move logits over the vocabulary, and the value head's
  * [loss, draw, win] logits for the side to move. */
@@ -24,8 +24,10 @@ export function chancesFromValue(valueLogits: Float32Array, sideToMove: "w" | "b
   return sideToMove === "w" ? { white: win, draw, black: loss } : { white: loss, draw, black: win };
 }
 
-// The fine-tuned ONNX model clips integer Elo to this range.
-function clampFineTunedElo(elo: number): number {
+// Both ONNX models take raw integer Elo (the base model was trained on the full Lichess range),
+// so two-rating requests are only made finite and integer here: the UI bands of `clampMaiaElo`
+// would turn an opponent at 1200 into 1800.
+function clampRawElo(elo: number): number {
   return Number.isFinite(elo) ? Math.max(0, Math.min(5000, Math.round(elo))) : MAIA_DEFAULT_ELO;
 }
 
@@ -38,11 +40,10 @@ export async function analyzeMaia({ fens, elo, oppoElo, lines, model }: MaiaPosi
   const legal = legalMoves(board);
   if (legal.length === 0) return { moves: [], chances: null };
   const tokens = encodeHistory(fens);
-  const clampRating = model === "ft" ? clampFineTunedElo : clampMaiaElo;
   // Existing callers already select their model Elo.
   const { moveLogits: logits, valueLogits } = await (oppoElo === undefined
     ? run(tokens, elo)
-    : run(tokens, clampRating(elo), clampRating(oppoElo)));
+    : run(tokens, clampRawElo(elo), clampRawElo(oppoElo)));
   if (legal.some(({ index }) => !(index < logits.length))) {
     throw new Error("Maia move vocabulary does not match the model output");
   }
