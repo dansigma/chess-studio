@@ -200,9 +200,10 @@ test("Lichess streams straight to the dossier, then extends the older game windo
 test("a cached Lichess dossier renders before the refresh responds and closing aborts it", async (t) => {
   const cached = { ...remoteGame("cached"), playedAt: 2000 };
   const read = t.mock.method(lichessDossierCache, "read", async () => ({ games: [cached], exhausted: true }));
-  const { result, rerender } = renderHook(({ player }: { player: PlayerHit | null }) => usePlayerGames(player), {
-    initialProps: { player: LICHESS },
-  });
+  const { result, rerender } = renderHook<ReturnType<typeof usePlayerGames>, { player: PlayerHit | null }>(
+    ({ player }) => usePlayerGames(player),
+    { initialProps: { player: LICHESS } },
+  );
   await waitFor(() => assert.deepEqual(result.current.games, [cached]));
   await waitFor(() => assert.equal(calls.length, 1));
   assert.deepEqual(read.mock.calls[0].arguments, ["magnus", "all:blitz,rapid,classical,correspondence"]);
