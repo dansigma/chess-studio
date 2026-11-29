@@ -7,7 +7,7 @@ import { shareBoardUrl } from "@/src/chess/share-board";
 import { isLegalSetupFen } from "@/src/chess/setup-fen";
 import { boardPngBlob, copyPngToClipboard, downloadPng } from "@/src/chess/copy-board-image";
 import { printActiveBoard } from "./print-board";
-import { closeBoardPanel, openBoardPanel, openStudioPanel } from "./dock-api";
+import { closeBoardAndPanel, openBoardPanel, openStudioPanel } from "./dock-api";
 import { MenuDivider as Divider, MenuItem as Item } from "./ui/Menu";
 import { downloadTextFile } from "@/src/lib/download-file";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
@@ -58,16 +58,10 @@ export function FileMenuItems({
     openBoardPanel(active.id, active.title);
   }
 
+  // SIG-915/1542: same close path as the tab X — neighbor focus, and the
+  // last board's replacement keeps its group so the layout stays put.
   function handleCloseBoard(): void {
-    const before = useStudioStore.getState();
-    const target = before.activeBoardId;
-    before.closeBoard();
-    closeBoardPanel(target);
-    // SIG-915: closing the active tab focuses the store-chosen neighbor
-    // (previous else next), so its tab gets focus after removal. The last
-    // board reseeds a fresh session whose panel we open explicitly.
-    const active = selectActiveBoard(useStudioStore.getState());
-    openBoardPanel(active.id, active.title);
+    closeBoardAndPanel(useStudioStore.getState().activeBoardId);
   }
 
   async function copyPgn() {

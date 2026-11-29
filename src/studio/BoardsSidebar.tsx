@@ -7,7 +7,7 @@ import {
   selectActiveBoard,
   useStudioStore,
 } from "@/src/store/studio-store";
-import { boardTitle, closeBoardPanel, openBoardPanel } from "./dock-api";
+import { boardTitle, closeBoardAndPanel, openBoardPanel } from "./dock-api";
 import { tSidebar } from "@/src/i18n/studio-sidebar-strings";
 import { IconButton } from "./ui/Button";
 import { isSyncPending } from "@/src/store/slices/selectors";
@@ -69,28 +69,10 @@ export function BoardsSidebar({
     setEditingId(null);
   }
 
-  // SIG-907: store→dock close sync. closeBoardPanel is tracked so the dock
-  // remove handler skips the echo; closing the last board seeds a fresh
-  // session whose panel we open explicitly.
-  // SIG-915: activate the store-chosen neighbor (previous else next) so its
-  // tab gets focus after the closed panel is removed.
+  // SIG-907/915/1542: closeBoardAndPanel keeps store and dock in sync, focuses
+  // the store-chosen neighbor and keeps the layout when the last board closes.
   function handleCloseBoard(boardId: string): void {
-    const before = useStudioStore.getState();
-    const wasLast = before.boards.length === 1 && before.boards[0].id === boardId;
-    const wasActive = before.activeBoardId === boardId;
-    before.closeBoard(boardId);
-    closeBoardPanel(boardId);
-    if (wasLast) {
-      const after = useStudioStore.getState();
-      const active = selectActiveBoard(after);
-      openBoardPanel(active.id, active.title);
-      return;
-    }
-    if (wasActive) {
-      const after = useStudioStore.getState();
-      const active = selectActiveBoard(after);
-      openBoardPanel(active.id, active.title);
-    }
+    closeBoardAndPanel(boardId);
   }
 
   const actionButtonSize = mobile ? "min-h-[44px] min-w-[44px]" : "h-6 w-6";

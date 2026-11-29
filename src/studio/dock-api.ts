@@ -1,5 +1,5 @@
 import type { DockviewApi } from "dockview-react";
-import { persistDockLayout, useStudioStore } from "@/src/store/studio-store";
+import { persistDockLayout, selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
 import type { SiteLocale } from "@/src/i18n/locale.ts";
 import { tPanels, type StudioPanelStringKey } from "@/src/i18n/studio-panel-strings.ts";
 import {
@@ -355,20 +355,20 @@ export const DOCK_PRESET_SEEDS: Record<
 // SIG-915: one board tab group. New boards open in the SAME group as the
 // existing board tab (reference without direction — the evalGraph/review
 // pattern) so exactly one board is visible at a time, browser-tab style.
-export function openBoardPanel(boardId: string, title?: string): void {
-  if (!dockApi) {
+export function openBoardPanel(boardId: string, title?: string, api: DockviewApi | null = dockApi): void {
+  if (!api) {
     return;
   }
   const id = boardPanelId(boardId);
-  const existing = dockApi.getPanel(id);
+  const existing = api.getPanel(id);
   if (existing) {
     existing.api.setActive();
     return;
   }
   const locale = currentLocale();
-  const sibling = firstBoardPanel(dockApi);
+  const sibling = firstBoardPanel(api);
   if (sibling) {
-    dockApi.addPanel({
+    api.addPanel({
       id,
       component: "board",
       title: title || BOARD_TITLE[locale],
@@ -377,8 +377,8 @@ export function openBoardPanel(boardId: string, title?: string): void {
     });
     return;
   }
-  const reference = dockApi.getPanel("notation") ?? dockApi.getPanel("engine");
-  dockApi.addPanel({
+  const reference = api.getPanel("notation") ?? api.getPanel("engine");
+  api.addPanel({
     id,
     component: "board",
     title: title || BOARD_TITLE[locale],
@@ -415,8 +415,8 @@ export function reconcileBoardPanels(): void {
   api.getPanel(boardPanelId(state.active().id))?.api.setActive();
 }
 
-export function closeBoardPanel(boardId: string): void {
-  const panel = dockApi?.getPanel(boardPanelId(boardId));
+export function closeBoardPanel(boardId: string, api: DockviewApi | null = dockApi): void {
+  const panel = api?.getPanel(boardPanelId(boardId));
   if (!panel) {
     return;
   }
@@ -425,6 +425,45 @@ export function closeBoardPanel(boardId: string): void {
     panel.api.close();
   } finally {
     programmaticBoardCloses.delete(boardId);
+  }
+}
+
+// SIG-1542: the single "close a board" path for the tab X / middle-click,
+// the Boards sidebar and File → Close board. It closes the board in the store
+// first, then, if the board the store activates next has no panel yet (the
+// last board reseeds a fresh one), adds that panel into the closing panel's
+// group BEFORE the old panel goes away. The group never empties, so dockview
+// keeps the grid as it was instead of adding a new column next to Notation.
+// The old panel is closed programmatically so onDidRemovePanel skips the echo;
+// focusing the store-chosen board keeps the SIG-915 neighbor behavior.
+export function closeBoardAndPanel(boardId: string, api: DockviewApi | null = dockApi): void {
+  const state = useStudioStore.getState();
+  if (state.boards.some((board) => board.id === boardId)) {
+    state.closeBoard(boardId);
+  }
+  const next = useStudioStore.getState();
+  const active = selectActiveBoard(next);
+  if (!api) {
+    return;
+  }
+  const title = boardTitle(next.settings.locale, active.title);
+  const closingPanel = api.getPanel(boardPanelId(boardId));
+  const nextPanelId = boardPanelId(active.id);
+  if (closingPanel && active.id !== boardId && !api.getPanel(nextPanelId)) {
+    api.addPanel({
+      id: nextPanelId,
+      component: "board",
+      title,
+      params: { boardId: active.id },
+      position: { referencePanel: closingPanel.id },
+    });
+  }
+  closeBoardPanel(boardId, api);
+  const nextPanel = api.getPanel(nextPanelId);
+  if (nextPanel) {
+    nextPanel.api.setActive();
+  } else {
+    openBoardPanel(active.id, title, api);
   }
 }
 
