@@ -72,3 +72,6 @@ public/engine/full/stockfish-19.wasm
 /public/engine/maia/ort/
 *.onnx
 *.pt
+
+# Python tooling bytecode
+__pycache__/

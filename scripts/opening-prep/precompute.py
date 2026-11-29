@@ -13,7 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
-from threading import local
+from threading import Lock, local
 from time import monotonic
 import zlib
 
@@ -22,7 +22,7 @@ import chess.engine
 import numpy as np
 import onnxruntime as ort
 
-from book import read_book, select_paths
+from book import merge_path_graph, read_book, select_paths
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/maia"))
@@ -136,8 +136,11 @@ def history_check(models, positions):
             log_fen, _ = single[band]
             scores[band][0] += int(np.argmax(log_path) == np.argmax(log_fen))
             scores[band][1] += float(np.dot(np.exp(log_path), log_path - log_fen))
+    comparisons = len(positions) * len(scores)
     return {
         "positions": len(positions),
+        "top1_agreement": sum(hits for hits, _ in scores.values()) / comparisons,
+        "mean_kl_path_to_fen": sum(kl for _, kl in scores.values()) / comparisons,
         "per_band": {
             band: {"top1_agreement": hits / len(positions), "mean_kl_path_to_fen": kl / len(positions)}
             for band, (hits, kl) in scores.items()
@@ -181,13 +184,18 @@ def build_locked(args, models, header, positions, work):
     done = len(positions) - sum(len(rows) for _, rows in pending)
     print(f"Selected {len(positions)} positions, resuming with {done} already complete", flush=True)
 
+    started = monotonic()
     state = local()
+    engine_lock = Lock()
     with ExitStack() as engines:
+        def init_worker():
+            engine = chess.engine.SimpleEngine.popen_uci(str(args.stockfish))
+            with engine_lock:
+                state.engine = engines.enter_context(engine)
+            state.engine.configure({"Threads": 1, "Hash": HASH_MB, "UCI_ShowWDL": True})
+            state.maia = Maia(models)
+
         def write_chunk(target, rows):
-            if not hasattr(state, "engine"):
-                state.engine = engines.enter_context(chess.engine.SimpleEngine.popen_uci(str(args.stockfish)))
-                state.engine.configure({"Threads": 1, "Hash": HASH_MB, "UCI_ShowWDL": True})
-                state.maia = Maia(models)
             with atomic_output(target) as stream:
                 for key, path in rows:
                     board, history = replay(path)
@@ -201,11 +209,17 @@ def build_locked(args, models, header, positions, work):
             return len(rows)
 
         if pending:
-            with ThreadPoolExecutor(max_workers=args.workers) as executor:
+            with ThreadPoolExecutor(max_workers=args.workers, initializer=init_worker) as executor:
                 jobs = [executor.submit(write_chunk, path, rows) for path, rows in pending]
-                for job in as_completed(jobs):
-                    done += job.result()
-                    print(f"Progress {done}/{len(positions)}", flush=True)
+                try:
+                    for job in as_completed(jobs):
+                        done += job.result()
+                        print(f"Progress {done}/{len(positions)}", flush=True)
+                finally:
+                    for job in jobs:
+                        job.cancel()
+
+    print(f"Inference and checkpointing: {monotonic() - started:.2f}s", flush=True)
 
     with atomic_output(args.output, compressed=True) as stream:
         stream.write(header_bytes)
@@ -224,6 +238,8 @@ def positive(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--book", required=True, type=Path)
+    parser.add_argument("--theory-book", type=Path, help="deployed theory book for supplementary paths")
+    parser.add_argument("--allow-unreachable", action="store_true", help="explicitly permit a partial full run")
     parser.add_argument("--base-model", required=True, type=Path)
     parser.add_argument("--ft-model", required=True, type=Path)
     parser.add_argument("--stockfish", type=Path)
@@ -234,6 +250,8 @@ def main():
     parser.add_argument("--limit", type=positive)
     parser.add_argument("--history-check", type=positive)
     args = parser.parse_args()
+    if args.history_check and any(value is not None for value in (args.output, args.stockfish, args.limit)):
+        parser.error("--history-check is a standalone mode")
     if not args.history_check and (args.output is None or args.stockfish is None):
         parser.error("table generation requires --stockfish and --output")
 
@@ -242,8 +260,21 @@ def main():
     verify_encoder()
     max_ply, positions = read_book(args.book)
     paths = select_paths(positions, max_ply)
+    fallback = 0
+    if args.theory_book and len(positions) != len(paths):
+        theory_max_ply, theory = read_book(args.theory_book, theory=True)
+        if theory_max_ply != max_ply:
+            parser.error("counts and theory books have different max ply")
+        combined = select_paths(merge_path_graph(positions, theory), max_ply)
+        recovered = {key: combined[key] for key in positions.keys() - paths.keys() if key in combined}
+        fallback = len(recovered)
+        paths.update(recovered)
+        print(f"Theory recovered {fallback} counts paths from {len(theory)} theory keys", flush=True)
     missing = len(positions) - len(paths)
     print(f"Book: {len(positions)} keys, max ply {max_ply}, {missing} unreachable", flush=True)
+    if missing and not (args.limit or args.history_check or args.allow_unreachable):
+        parser.error("some counts keys lack a book path; provide --theory-book or allow partial output with --allow-unreachable")
+
     rows = sorted(paths.items())
     if args.history_check:
         if len(rows) < args.history_check:
@@ -263,7 +294,8 @@ def main():
             "book": {
                 "file": counts_file, "sha256": digest(args.book), "max_ply": max_ply,
                 "manifest_version": int(re.search(r'"version": (\d+)', manifest)[1]),
-                "keys": len(positions), "unreachable": missing,
+                "keys": len(positions), "unreachable": missing, "theory_paths": fallback,
+                "theory_sha256": digest(args.theory_book) if args.theory_book else None,
             },
             "records": len(rows),
             "stockfish": {

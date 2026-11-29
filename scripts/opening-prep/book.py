@@ -14,10 +14,11 @@ class Position:
     moves: tuple[tuple[chess.Move, int], ...]
 
 
-def read_book(path: Path) -> tuple[int, dict[int, Position]]:
+def read_book(path: Path, *, theory: bool = False) -> tuple[int, dict[int, Position]]:
     data = gzip.decompress(path.read_bytes())
-    if len(data) < 16 or data[:5] != b"XDOC\x01":
-        raise ValueError("Expected an XDOC v1 counts book")
+    magic = b"XDOB" if theory else b"XDOC"
+    if len(data) < 16 or data[:5] != magic + b"\x01":
+        raise ValueError(f"Expected a {magic.decode()} v1 book")
     max_ply = data[5]
     key_count, move_count = struct.unpack_from("<II", data, 8)
     offset = 16
@@ -40,7 +41,7 @@ def read_book(path: Path) -> tuple[int, dict[int, Position]]:
     moves_read = 0
     for _ in range(key_count):
         key += varint((1 << 64) - 1 - key)
-        total = varint((1 << 53) - 1)
+        total = 0 if theory else varint((1 << 53) - 1)
         count = data[offset]
         offset += 1
         if key in positions or not count:
@@ -51,8 +52,8 @@ def read_book(path: Path) -> tuple[int, dict[int, Position]]:
         for _ in range(count):
             code, = struct.unpack_from("<H", data, offset)
             offset += 2
-            games = varint(remaining)
-            if not last_code < code <= 0x4FFF or not games:
+            games = 0 if theory else varint(remaining)
+            if not last_code < code <= 0x4FFF or (not theory and not games):
                 raise ValueError("Invalid XDOC move")
             promotion = (None, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)[code >> 12]
             moves.append((chess.Move(code & 63, (code >> 6) & 63, promotion), games))
@@ -100,3 +101,17 @@ def select_paths(positions: dict[int, Position], max_ply: int) -> dict[int, tupl
             break
         paths.update({key: path for key, ((_, path), _) in candidates.items()})
     return paths
+
+
+def merge_path_graph(counts: dict[int, Position], theory: dict[int, Position]) -> dict[int, Position]:
+    graph = dict(counts)
+    for key, theory_pos in theory.items():
+        if key not in counts:
+            graph[key] = theory_pos
+            continue
+        pos = counts[key]
+        counted = {move for move, _ in pos.moves}
+        extra = tuple(pair for pair in theory_pos.moves if pair[0] not in counted)
+        if extra:
+            graph[key] = Position(pos.total, pos.moves + extra)
+    return graph
