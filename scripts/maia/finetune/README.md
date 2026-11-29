@@ -44,6 +44,11 @@ Outputs go to `~/maia-ft/data/shards` (`train/`, `val/`, `test_events.json`, `me
 
 Outputs go to `~/maia-ft/runs/<name>/` (`config.json`, `metrics.jsonl`, `best.pt`, `last.pt`, `step_*.pt`). At `batch-size 2048` with `bf16` autocast on RTX 3090 (~7k+ pos/s), 10k steps takes ~45–50 minutes; 50k steps takes ~4 hours.
 
+The 5M commands retain their training defaults, including `--lambda-value 1.0`. Best
+checkpoint selection and patience now use validation policy CE by default. Set
+`--select-metric loss` to use the previous combined policy and value loss. Resuming
+with a different selection metric resets the best score and patience counter.
+
 Short LR sweep (e.g. 2,000 steps each):
 
 ```bash
@@ -83,6 +88,48 @@ Resume from a checkpoint:
   --resume ~/maia-ft/runs/maia3-5m-otb-v1/last.pt
 ```
 
+### 23M on a rented GPU (SIG-1539)
+
+On the RTX 5090, benchmark the v2 shards with the full training recipe first.
+Set `CHECKPOINT` to the local `maia3-23m.pt` file.
+
+```bash
+CHECKPOINT="/path/to/maia3-23m.pt"
+python scripts/maia/finetune/train.py \
+  --data-dir ~/maia-ft/data/shards --out-dir ~/maia-ft/runs/maia3-23m-otb \
+  --model maia3-23m --checkpoint "$CHECKPOINT" \
+  --lr 1.5e-5 --lambda-value 0.25 --select-metric policy_ce \
+  --elo-floor 1800 --early-ply-cutoff 10 --early-ply-keep 0.2 --max-plies-per-game 28 \
+  --upsample-elo 2200 --upsample-factor 2 --same-elo-frac 0.3 --kl-base 0.05 \
+  --warmup-steps 1000 --min-lr-ratio 0.1 --batch-size 2048 --num-workers 16 \
+  --keep-step-checkpoints 3 --bench-steps 200
+```
+
+The benchmark reports mean positions per second over its final 100 optimizer
+steps and skips validation and checkpointing. Compute `MAX_STEPS` as the
+measured positions per second times the training seconds available, divided by
+the effective batch size. Leave time for validation and checkpoint writes within
+the four-hour budget. The effective batch size is `batch-size × grad-accum`.
+By default `--grad-accum 1` gives 2048 positions per optimizer step in this recipe.
+Use the same accumulation and `--compile` settings in both commands if you change them.
+
+```bash
+python scripts/maia/finetune/train.py \
+  --data-dir ~/maia-ft/data/shards --out-dir ~/maia-ft/runs/maia3-23m-otb \
+  --model maia3-23m --checkpoint "$CHECKPOINT" \
+  --lr 1.5e-5 --lambda-value 0.25 --select-metric policy_ce \
+  --elo-floor 1800 --early-ply-cutoff 10 --early-ply-keep 0.2 --max-plies-per-game 28 \
+  --upsample-elo 2200 --upsample-factor 2 --same-elo-frac 0.3 --kl-base 0.05 \
+  --warmup-steps 1000 --min-lr-ratio 0.1 --batch-size 2048 --num-workers 16 \
+  --keep-step-checkpoints 3 --max-steps "${MAX_STEPS:?set from the benchmark}"
+```
+
+The learning rate warms up for 1,000 optimizer steps and then decays by cosine
+to 0.1 of the peak. Validation applies the Elo floor only. Step checkpoint
+rotation retains the three newest step checkpoints and preserves step 10,000
+(`step_010000.pt`) for quantisation. To resume, use the same recipe and add
+`--resume path/to/last.pt`. Pass `--device cpu` for a CPU smoke run.
+
 ## 4. ONNX Export & Parity Check
 
 ```bash
@@ -91,6 +138,9 @@ Resume from a checkpoint:
   --checkpoint ~/maia-ft/runs/maia3-5m-otb-v1/best.pt \
   --fixtures ~/maia-ft/repo/src/engine/maia/fixtures/encoder.json
 ```
+
+For 23M export, pass `--model maia3-23m`. The exporter can also read the
+architecture from the fine-tuned checkpoint's saved arguments.
 
 ## 5. Held-Out Evaluation (SIG-1518)
 

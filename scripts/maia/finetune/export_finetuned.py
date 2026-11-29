@@ -1,4 +1,4 @@
-"""Export a fine-tuned (or base) Maia-3 5M checkpoint to ONNX and verify parity."""
+"""Export a fine-tuned (or base) Maia-3 checkpoint to ONNX and verify parity."""
 
 from __future__ import annotations
 
@@ -6,59 +6,20 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from types import MethodType
 
 import chess
 import numpy as np
-import onnx
 import onnxruntime as ort
 import torch
-
-from maia3.model_registry import resolve_checkpoint_path, resolve_model_spec
-from maia3.models import MAIA3Model
-from maia3.uci import parse_args as parse_maia_args
 
 THIS_DIR = Path(__file__).resolve().parent
 ROOT = THIS_DIR.parents[2]
 sys.path.insert(0, str(THIS_DIR))
 sys.path.insert(0, str(THIS_DIR.parent))
 
-import calibrate  # noqa: E402
 from encoding import boards_to_tokens_np, board_to_uint8  # noqa: E402
-
-
-class PolicyAndValue(torch.nn.Module):
-    def __init__(self, model):
-        super().__init__()
-        self.model = model
-
-    def forward(self, tokens, self_elo, oppo_elo):
-        move_logits, value_logits, _ = self.model(tokens, self_elo, oppo_elo)
-        return move_logits, value_logits
-
-
-def exportable_rms_norm(layer, inputs):
-    # Opset 17 has no RMSNormalization operator. Decompose the FP32 inference
-    # expression while preserving the learned scale and PyTorch epsilon.
-    eps = layer.eps if layer.eps is not None else torch.finfo(inputs.dtype).eps
-    normalized = inputs * torch.rsqrt(inputs.square().mean(dim=-1, keepdim=True) + eps)
-    return normalized * layer.weight
-
-
-def load_pt_model(checkpoint: Path | None) -> MAIA3Model:
-    cfg = parse_maia_args(["--model", "maia3-5m", "--device", "cpu"])
-    ckpt_path = checkpoint or getattr(cfg, "checkpoint_path", None) or resolve_checkpoint_path(
-        resolve_model_spec("maia3-5m")
-    )
-    model = MAIA3Model(cfg).eval()
-    state = torch.load(ckpt_path, map_location="cpu", weights_only=True)
-    if isinstance(state, dict) and "model_state_dict" in state:
-        state = state["model_state_dict"]
-    remapped = {k.replace("smolgen", "gab"): v for k, v in state.items()}
-    missing, unexpected = model.load_state_dict(remapped, strict=False)
-    if missing or unexpected:
-        raise RuntimeError(f"Checkpoint mismatch: missing={missing}, unexpected={unexpected}")
-    return model
+from export_onnx import PolicyAndValue, export_model  # noqa: E402
+from train import MODEL_NAMES, load_model  # noqa: E402
 
 
 def build_fixture_inputs(fixtures_path: Path) -> np.ndarray:
@@ -160,6 +121,10 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--checkpoint", default=None, type=Path)
     parser.add_argument(
+        "--model", choices=MODEL_NAMES,
+        help="Architecture preset (defaults to the checkpoint's model, or maia3-5m)",
+    )
+    parser.add_argument(
         "--fixtures",
         default=ROOT / "src/engine/maia/fixtures/encoder.json",
         type=Path,
@@ -170,28 +135,9 @@ def main():
     args = parser.parse_args()
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    pt_inner = load_pt_model(args.checkpoint)
+    pt_inner = load_model(args.checkpoint, "cpu", args.model).eval()
     pt_model = PolicyAndValue(pt_inner).eval()
-    for layer in pt_model.modules():
-        if isinstance(layer, torch.nn.RMSNorm):
-            layer.forward = MethodType(exportable_rms_norm, layer)
-
-    inputs = ["tokens", "self_elo", "oppo_elo"]
-    outputs = ["move_logits", "value_logits"]
-    torch.backends.mha.set_fastpath_enabled(False)
-    torch.set_num_threads(1)
-    ratings = torch.full((2,), 1500, dtype=torch.long)
-    torch.onnx.export(
-        pt_model,
-        (torch.zeros(2, 64, 12 * pt_inner.cfg.history + 1), ratings, ratings),
-        args.output,
-        input_names=inputs,
-        output_names=outputs,
-        dynamic_axes={name: {0: "batch"} for name in inputs + outputs},
-        opset_version=17,
-        dynamo=False,
-    )
-    onnx.checker.check_model(args.output)
+    export_model(pt_model, args.output, pt_inner.cfg.history)
     print(f"Exported ONNX to {args.output}", flush=True)
 
     if not args.no_verify:

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-import chess
+from typing import TYPE_CHECKING
+
 import numpy as np
+
+if TYPE_CHECKING:
+    import chess
 
 HISTORY = 8
 WIDTH = HISTORY * 12 + 1  # 97
@@ -31,6 +35,8 @@ TOKEN_LUT_NP = np.stack(
 
 def board_to_uint8(board: chess.Board) -> np.ndarray:
     """Encode a chess.Board in absolute orientation as uint8[64] with codes 0..12."""
+    import chess
+
     arr = np.zeros(64, dtype=np.uint8)
     for sq, piece in board.piece_map().items():
         arr[sq] = piece.piece_type + (0 if piece.color == chess.WHITE else 6)

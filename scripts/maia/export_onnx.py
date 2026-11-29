@@ -1,4 +1,4 @@
-"""Export the pinned Maia-3 5M model for ONNX Runtime Web."""
+"""Export a Maia-3 model for ONNX Runtime Web."""
 
 import argparse
 from pathlib import Path
@@ -28,17 +28,7 @@ def exportable_rms_norm(layer, inputs):
     return normalized * layer.weight
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--model", default="maia3-5m")
-    parser.add_argument("--checkpoint", type=Path)
-    args = parser.parse_args()
-
-    spec = resolve_model_spec(args.model)
-    checkpoint = args.checkpoint or resolve_checkpoint_path(spec)
-    cfg = SimpleNamespace(**spec.config, device="cpu", checkpoint_path=checkpoint)
-    model = PolicyAndValue(load_model(cfg)).eval()
+def export_model(model: PolicyAndValue, output: Path, history: int) -> None:
     for layer in model.modules():
         if isinstance(layer, torch.nn.RMSNorm):
             layer.forward = MethodType(exportable_rms_norm, layer)
@@ -49,15 +39,28 @@ def main():
     ratings = torch.full((2,), 1500, dtype=torch.long)
     torch.onnx.export(
         model,
-        (torch.zeros(2, 64, 12 * cfg.history + 1), ratings, ratings),
-        args.output,
+        (torch.zeros(2, 64, 12 * history + 1), ratings, ratings),
+        output,
         input_names=inputs,
         output_names=outputs,
         dynamic_axes={name: {0: "batch"} for name in inputs + outputs},
         opset_version=17,
         dynamo=False,
     )
-    onnx.checker.check_model(args.output)
+    onnx.checker.check_model(output)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--model", default="maia3-5m")
+    parser.add_argument("--checkpoint", type=Path)
+    args = parser.parse_args()
+
+    spec = resolve_model_spec(args.model)
+    checkpoint = args.checkpoint or resolve_checkpoint_path(spec)
+    cfg = SimpleNamespace(**spec.config, device="cpu", checkpoint_path=checkpoint)
+    export_model(PolicyAndValue(load_model(cfg)).eval(), args.output, cfg.history)
 
 
 if __name__ == "__main__":
