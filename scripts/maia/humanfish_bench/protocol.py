@@ -68,6 +68,11 @@ def _require_keys(obj: dict[str, Any], keys: set[str], ctx: str) -> None:
         raise ValueError(f"Protocol {ctx} missing required keys: {sorted(missing)}")
 
 
+def _is_int(val: Any) -> bool:
+    """True for a real int (bool is an int subclass in Python, so reject it)."""
+    return isinstance(val, int) and not isinstance(val, bool)
+
+
 def _require_iso_date(val: Any, ctx: str) -> None:
     if not isinstance(val, str) or not ISO_DATE_RE.match(val):
         raise ValueError(f"Protocol {ctx} must be YYYY-MM-DD, got {val!r}")
@@ -107,13 +112,13 @@ def validate_protocol(proto: dict[str, Any]) -> None:
         },
         "eligibility",
     )
-    if not (isinstance(elig["min_elo"], int) and isinstance(elig["max_elo"], int)):
+    if not (_is_int(elig["min_elo"]) and _is_int(elig["max_elo"])):
         raise ValueError("Protocol eligibility min_elo/max_elo must be ints")
     if not (0 < elig["min_elo"] <= elig["max_elo"]):
         raise ValueError("Protocol eligibility requires 0 < min_elo <= max_elo")
-    if not isinstance(elig["min_plies"], int) or elig["min_plies"] < 1:
+    if not _is_int(elig["min_plies"]) or elig["min_plies"] < 1:
         raise ValueError("Protocol eligibility.min_plies must be >= 1")
-    if not isinstance(elig["min_clock_frac"], (int, float)) or not (0.0 <= elig["min_clock_frac"] <= 1.0):
+    if isinstance(elig["min_clock_frac"], bool) or not isinstance(elig["min_clock_frac"], (int, float)) or not (0.0 <= elig["min_clock_frac"] <= 1.0):
         raise ValueError("Protocol eligibility.min_clock_frac must be in [0, 1]")
     if not isinstance(elig["engine_or_variant_keywords"], list):
         raise ValueError("Protocol eligibility.engine_or_variant_keywords must be a list")
@@ -127,22 +132,31 @@ def validate_protocol(proto: dict[str, Any]) -> None:
 
     target = proto["target"]
     _require_keys(target, {"min_tournaments", "min_games", "shortfall_policy", "tournaments"}, "target")
-    if not isinstance(target["min_tournaments"], int) or target["min_tournaments"] < 1:
+    if not _is_int(target["min_tournaments"]) or target["min_tournaments"] < 1:
         raise ValueError("Protocol target.min_tournaments must be >= 1")
-    if not isinstance(target["min_games"], int) or target["min_games"] < 1:
+    if not _is_int(target["min_games"]) or target["min_games"] < 1:
         raise ValueError("Protocol target.min_games must be >= 1")
     if not isinstance(target["shortfall_policy"], str) or not target["shortfall_policy"]:
         raise ValueError("Protocol target.shortfall_policy must be a non-empty string")
     if not isinstance(target["tournaments"], list):
         raise ValueError("Protocol target.tournaments must be a list")
+    for entry in target["tournaments"]:
+        if not (
+            isinstance(entry, list)
+            and len(entry) == 2
+            and isinstance(entry[0], str)
+            and isinstance(entry[1], list)
+            and all(isinstance(q, str) for q in entry[1])
+        ):
+            raise ValueError(f"Protocol target.tournaments entries must be [name, [queries...]], got {entry!r}")
 
     sampler = proto["sampler"]
     _require_keys(sampler, {"method", "start_ply", "n_buckets", "seed"}, "sampler")
     if sampler["method"] != "uniform_bucketed_plies":
         raise ValueError(f"Unsupported sampler.method: {sampler['method']!r}")
-    if not isinstance(sampler["start_ply"], int) or sampler["start_ply"] < 0:
+    if not _is_int(sampler["start_ply"]) or sampler["start_ply"] < 0:
         raise ValueError("Protocol sampler.start_ply must be >= 0")
-    if not isinstance(sampler["n_buckets"], int) or sampler["n_buckets"] < 1:
+    if not _is_int(sampler["n_buckets"]) or sampler["n_buckets"] < 1:
         raise ValueError("Protocol sampler.n_buckets must be >= 1")
     if not isinstance(sampler["seed"], int) or isinstance(sampler["seed"], bool):
         raise ValueError("Protocol sampler.seed must be an int")
@@ -165,18 +179,21 @@ def validate_protocol(proto: dict[str, Any]) -> None:
         _require_keys(boot, {"cluster_by", "n_boot", "seed", "ci_level"}, f"statistics.{b_key}")
         if boot["cluster_by"] not in ("tournament", "game"):
             raise ValueError(f"Protocol statistics.{b_key}.cluster_by must be 'tournament' or 'game'")
-        if not isinstance(boot["n_boot"], int) or boot["n_boot"] < 1:
+        if not _is_int(boot["n_boot"]) or boot["n_boot"] < 1:
             raise ValueError(f"Protocol statistics.{b_key}.n_boot must be >= 1")
         if not isinstance(boot["seed"], int) or isinstance(boot["seed"], bool):
             raise ValueError(f"Protocol statistics.{b_key}.seed must be an int")
-        if not isinstance(boot["ci_level"], (int, float)) or not (0.0 < boot["ci_level"] < 1.0):
-            raise ValueError(f"Protocol statistics.{b_key}.ci_level must be in (0, 1)")
+        # analyze_results.py reports 2.5/97.5 percentiles only.
+        if boot["ci_level"] != 0.95:
+            raise ValueError(f"Protocol statistics.{b_key}.ci_level must be 0.95 (the only level analyze_results.py computes)")
+    if stats["primary_bootstrap"]["cluster_by"] == stats["reference_bootstrap"]["cluster_by"]:
+        raise ValueError("Protocol primary_bootstrap and reference_bootstrap must cluster by different units")
 
     win = proto["win_criterion"]
     _require_keys(win, {"baseline_model", "delta_top1_gt", "tournament_ci95_excludes_zero", "mean_log_prob_not_worse"}, "win_criterion")
     if not isinstance(win["baseline_model"], str) or not win["baseline_model"]:
         raise ValueError("Protocol win_criterion.baseline_model must be a non-empty string")
-    if not isinstance(win["delta_top1_gt"], (int, float)):
+    if isinstance(win["delta_top1_gt"], bool) or not isinstance(win["delta_top1_gt"], (int, float)):
         raise ValueError("Protocol win_criterion.delta_top1_gt must be numeric")
     if not isinstance(win["tournament_ci95_excludes_zero"], bool):
         raise ValueError("Protocol win_criterion.tournament_ci95_excludes_zero must be bool")
@@ -197,6 +214,10 @@ def validate_protocol(proto: dict[str, Any]) -> None:
     contam = proto["contamination"]
     _require_keys(contam, {"cutoff_date", "rule", "checker"}, "contamination")
     _require_iso_date(contam["cutoff_date"], "contamination.cutoff_date")
+    # The fast contamination scan keys on the test window, so training data between the
+    # cutoff and the window start would slip through if the cutoff came later.
+    if contam["cutoff_date"] > window["start_date"]:
+        raise ValueError("Protocol contamination.cutoff_date must be on or before window.start_date")
     if not isinstance(contam["rule"], str) or not contam["rule"]:
         raise ValueError("Protocol contamination.rule must be a non-empty string")
     if not isinstance(contam["checker"], str) or not contam["checker"]:
@@ -204,7 +225,7 @@ def validate_protocol(proto: dict[str, Any]) -> None:
 
     fin = proto["finalists"]
     _require_keys(fin, {"max_finalists", "identification", "max_evaluations", "post_evaluation_status"}, "finalists")
-    if not isinstance(fin["max_finalists"], int) or not (1 <= fin["max_finalists"] <= 2):
+    if not _is_int(fin["max_finalists"]) or not (1 <= fin["max_finalists"] <= 2):
         raise ValueError("Protocol finalists.max_finalists must be in [1, 2]")
     if fin["max_evaluations"] != 1:
         raise ValueError("Protocol finalists.max_evaluations must be 1")

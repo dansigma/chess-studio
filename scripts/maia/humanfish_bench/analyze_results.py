@@ -121,6 +121,8 @@ def run_bootstrap_slices(
     seed: int,
     model_keys: list[str],
 ) -> dict[str, dict]:
+    if cluster_by not in ("game", "tournament"):
+        raise ValueError(f"Unsupported cluster_by: {cluster_by!r}")
     cluster_field = "game_id" if cluster_by == "game" else "tournament"
     results: dict[str, dict] = {}
     for tc in TC_CLASSES:
@@ -234,6 +236,14 @@ def main() -> None:
         seed = args.seed if args.seed is not None else primary_boot["seed"]
         baseline_key = proto["statistics"]["baseline_model"]
         primary_cluster = primary_boot["cluster_by"]
+        # Each bootstrap uses the settings the protocol registered for its cluster type.
+        boot_settings = {
+            b["cluster_by"]: (
+                args.n_boot if args.n_boot is not None else b["n_boot"],
+                args.seed if args.seed is not None else b["seed"],
+            )
+            for b in (primary_boot, proto["statistics"]["reference_bootstrap"])
+        }
     else:
         positions_path = args.positions or DEFAULT_POSITIONS
         summary_path = args.summary or DEFAULT_SUMMARY
@@ -246,6 +256,7 @@ def main() -> None:
         seed = args.seed if args.seed is not None else 1503
         baseline_key = "5m_classical"
         primary_cluster = "game"
+        boot_settings = {"game": (n_boot, seed), "tournament": (n_boot, seed)}
 
     positions = [json.loads(line) for line in positions_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     pos_ids = [p["id"] for p in positions]
@@ -315,15 +326,21 @@ def main() -> None:
         raise SystemExit(f"No positions found in {positions_path}")
 
     results_by_slice = run_bootstrap_slices(
-        positions, arrays, cluster_by="game", baseline_key=baseline_key, n_boot=n_boot, seed=seed, model_keys=model_keys
+        positions,
+        arrays,
+        cluster_by="game",
+        baseline_key=baseline_key,
+        n_boot=boot_settings["game"][0],
+        seed=boot_settings["game"][1],
+        model_keys=model_keys,
     )
     results_by_slice_tournament = run_bootstrap_slices(
         positions,
         arrays,
         cluster_by="tournament",
         baseline_key=baseline_key,
-        n_boot=n_boot,
-        seed=seed,
+        n_boot=boot_settings["tournament"][0],
+        seed=boot_settings["tournament"][1],
         model_keys=model_keys,
     )
 

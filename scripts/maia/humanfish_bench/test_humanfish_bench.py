@@ -247,6 +247,19 @@ class HumanFishBenchTests(unittest.TestCase):
         self.assertTrue(nov["win_criterion"]["retrospective"])
 
         # Every path must be explicit, so no script falls back to the November defaults.
+        bad_bool = json.loads(json.dumps(dec))
+        bad_bool["eligibility"]["min_plies"] = True
+        with self.assertRaises(ValueError):
+            validate_protocol(bad_bool)
+        bad_cutoff = json.loads(json.dumps(dec))
+        bad_cutoff["contamination"]["cutoff_date"] = "2026-12-15"
+        with self.assertRaises(ValueError):
+            validate_protocol(bad_cutoff)
+        bad_tours = json.loads(json.dumps(dec))
+        bad_tours["target"]["tournaments"] = [["only-a-name"]]
+        with self.assertRaises(ValueError):
+            validate_protocol(bad_tours)
+
         bad_paths = json.loads(json.dumps(dec))
         del bad_paths["paths"]["raw_dir"]
         with self.assertRaises(ValueError):
@@ -310,6 +323,11 @@ class HumanFishBenchTests(unittest.TestCase):
         self.assertTrue(may_be_in_test_window("2026.12.??", "2026.12.01", "2026.12.31"))
         self.assertFalse(may_be_in_test_window("2026.11.30", "2026.12.01", "2026.12.31"))
         self.assertFalse(may_be_in_test_window("2027.01.01", "2026.12.01", "2026.12.31"))
+        # A window extended into January (the shortfall policy) still catches partial dates.
+        self.assertTrue(may_be_in_test_window("2026.??.??", "2026.12.01", "2027.01.31"))
+        self.assertTrue(may_be_in_test_window("2027.01.??", "2026.12.01", "2027.01.31"))
+        self.assertTrue(may_be_in_test_window("????.??.??", "2026.12.01", "2027.01.31"))
+        self.assertFalse(may_be_in_test_window("2026.11.??", "2026.12.01", "2027.01.31"))
 
 
 if __name__ == "__main__":
