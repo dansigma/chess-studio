@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, afterEach, before, beforeEach, test, type TestContext } from "node:test";
 import { act, cleanup, render } from "@testing-library/react";
 import { DEFAULT_POSITION } from "chess.js";
-import type { MaiaResponse } from "@/src/engine/maia/protocol";
+import type { MaiaPosition, MaiaResponse } from "@/src/engine/maia/protocol";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 
 const { MaiaLines } = await import("./MaiaLines.tsx");
@@ -16,6 +17,8 @@ afterEach(() => cleanup());
 
 let reply: ((data: MaiaResponse) => void) | undefined;
 let postCount = 0;
+let request: MaiaPosition | undefined;
+let weightsFetches = 0;
 let sfWorkers: Array<{
   url: string;
   commands: string[];
@@ -26,6 +29,12 @@ let sfWorkers: Array<{
 
 function installMockWorker(t: TestContext) {
   postCount = 0;
+  request = undefined;
+  weightsFetches = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    weightsFetches++;
+    return new Response(null, { status: 503 });
+  });
   reply = undefined;
   sfWorkers = [];
 
@@ -55,6 +64,7 @@ function installMockWorker(t: TestContext) {
       if (this.isSf) {
         this.sfRecord?.commands.push(String(cmd));
       } else {
+        request = cmd as MaiaPosition;
         postCount++;
       }
     }
@@ -108,29 +118,31 @@ test("MaiaLines uses combined chances at depth >= 14 when engine is active, and 
   assert.equal(postCount, 1);
 
   await act(async () => reply?.({ result: rawResult }));
-  // Engine inactive and no eval: falls back to Maia-only classical calibration (3% / 95% / 2%).
-  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 3%, draw 95%, Black 2%" }));
+  assert.equal(request?.model, "ft");
+  assert.equal(request?.elo, 2000);
+  // Engine inactive and no eval: uses the fine-tuned Maia-only draw calibration.
+  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 15%, draw 73%, Black 11%" }));
 
   // Depth < 14 with active engine still falls back.
   act(() => {
     useStudioStore.getState().setEngineActive(true);
     useStudioStore.getState().putEvalCache(DEFAULT_POSITION, { pawns: 0.3, label: "+0.30", depth: 13 });
   });
-  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 3%, draw 95%, Black 2%" }));
+  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 15%, draw 73%, Black 11%" }));
   assert.equal(postCount, 1);
 
   // Depth >= 14 with active engine switches to combined model without rerunning Maia.
   act(() => {
     useStudioStore.getState().putEvalCache(DEFAULT_POSITION, { pawns: 0.3, label: "+0.30", depth: 14 });
   });
-  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 9%, draw 85%, Black 6%" }));
+  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 29%, draw 51%, Black 20%" }));
   assert.equal(postCount, 1);
 
   // Pausing/stopping the engine falls back without rerunning Maia.
   act(() => {
     useStudioStore.getState().setEngineActive(false);
   });
-  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 3%, draw 95%, Black 2%" }));
+  assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 15%, draw 73%, Black 11%" }));
   assert.equal(postCount, 1);
 });
 
@@ -150,7 +162,9 @@ test("MaiaLines keeps raw chances in online mode even with active deep Stockfish
 
   await act(async () => reply?.({ result: rawResult }));
   assert.ok(view.getByRole("img", { name: "Chances of this position in an online game between two 2000 players: White 15%, draw 74%, Black 11%" }));
+  assert.equal(request?.model, "base");
   assert.equal(sfWorkers.length, 0);
+  assert.equal(weightsFetches, 0);
 });
 
 const fiveMovesResult = {
@@ -164,7 +178,7 @@ const fiveMovesResult = {
   chances: { white: 0.15, draw: 0.74, black: 0.11 },
 };
 
-test("MaiaLines shows raw moves immediately, then swaps to re-ranked moves in classical mode", async (t) => {
+test("MaiaLines uses the per-band re-rank if the v2 weights fetch fails", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   installMockWorker(t);
 
@@ -188,6 +202,9 @@ test("MaiaLines shows raw moves immediately, then swaps to re-ranked moves in cl
     sf.emit("readyok");
     sf.emit("readyok");
   });
+  assert.ok(sf.commands.includes("go depth 10"));
+  await act(async () => sf.emit("bestmove g1f3"));
+  await act(async () => sf.emit("readyok"));
   assert.ok(sf.commands.some((c) => c === "go depth 10 searchmoves e2e4 d2d4 c2c4 g1f3 b1c3"));
 
   await act(async () => {
@@ -261,4 +278,80 @@ test("MaiaLines silently keeps raw Maia moves if Stockfish worker fails", async 
   const buttons = view.getAllByRole("button");
   assert.deepEqual(buttons.map((b) => b.textContent?.replace(/^\d+%/, "")), ["e4", "d4", "c4"]);
   assert.equal(view.queryByRole("status"), null);
+});
+
+test("MaiaLines runs the per-band search when the unconstrained search has no best move", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  installMockWorker(t);
+  const view = render(<MaiaLines onPlay={() => undefined} />);
+  act(() => t.mock.timers.tick(150));
+  await act(async () => reply?.({ result: fiveMovesResult }));
+  const sf = sfWorkers[0];
+  await act(async () => {
+    sf.emit("uciok");
+    sf.emit("readyok");
+    sf.emit("readyok");
+    sf.emit("bestmove (none)");
+  });
+  await act(async () => sf.emit("readyok"));
+  assert.ok(sf.commands.includes("ucinewgame"));
+  assert.ok(sf.commands.includes("go depth 10 searchmoves e2e4 d2d4 c2c4 g1f3 b1c3"));
+
+  await act(async () => {
+    sf.emit("info depth 10 multipv 1 score cp 40 pv g1f3");
+    sf.emit("info depth 10 multipv 2 score cp 20 pv d2d4");
+    sf.emit("info depth 10 multipv 3 score cp 10 pv c2c4");
+    sf.emit("info depth 10 multipv 4 score cp -250 pv e2e4");
+    sf.emit("info depth 10 multipv 5 score cp -300 pv b1c3");
+    sf.emit("bestmove g1f3");
+  });
+
+  assert.deepEqual(
+    view.getAllByRole("button").map((button) => button.textContent?.replace(/^\d+%/, "")),
+    ["d4", "Nf3", "c4"],
+  );
+});
+
+test("MaiaLines admits a sixth candidate from the unconstrained search and keeps the hash warm", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  installMockWorker(t);
+  const { weights } = JSON.parse(readFileSync(new URL("../engine/maia/fixtures/rerank-v2.json", import.meta.url), "utf8"));
+  t.mock.method(globalThis, "fetch", async () => Response.json(weights));
+
+  const view = render(<MaiaLines onPlay={() => undefined} />);
+  act(() => t.mock.timers.tick(150));
+  await act(async () => reply?.({
+    result: { ...fiveMovesResult, moves: [...fiveMovesResult.moves, { uci: "e2e3", prob: 0.01 }] },
+  }));
+  const sf = sfWorkers[0];
+  await act(async () => {
+    sf.emit("uciok");
+    sf.emit("readyok");
+    sf.emit("readyok");
+    sf.emit("info depth 4 score cp 15 pv d2d4");
+    sf.emit("info depth 6 score cp 10 pv g1f3");
+    sf.emit("bestmove e2e3");
+  });
+  await act(async () => sf.emit("readyok"));
+
+  assert.deepEqual(sf.commands.filter((cmd) => cmd.startsWith("go")), [
+    "go depth 10",
+    "go depth 10 searchmoves e2e4 d2d4 c2c4 g1f3 b1c3 e2e3",
+  ]);
+  assert.ok(sf.commands.includes("setoption name MultiPV value 6"));
+  assert.equal(sf.commands.filter((cmd) => cmd.startsWith("setoption name Hash")).length, 1);
+  assert.ok(!sf.commands.includes("ucinewgame"));
+
+  await act(async () => {
+    const moves = ["e2e3", "d2d4", "c2c4", "g1f3", "e2e4", "b1c3"];
+    for (const depth of [4, 6, 10]) {
+      moves.forEach((move, index) => sf.emit(
+        `info depth ${depth} multipv ${index + 1} score cp ${index === 0 ? 300 : -100 * index} pv ${move}`,
+      ));
+    }
+    sf.emit("bestmove e2e3");
+  });
+  assert.equal(sf.commands.filter((cmd) => cmd.startsWith("go")).length, 2);
+  assert.equal(view.getAllByRole("button").length, 3);
+  assert.notEqual(view.getAllByRole("button")[0].textContent, "42%e4");
 });

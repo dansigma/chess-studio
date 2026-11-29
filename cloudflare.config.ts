@@ -21,6 +21,8 @@ export default defineConfig({
         "/engine/stockfish-19-single.wasm",
         "/engine/maia/maia3-5m.onnx",
         "/engine/maia/maia3-23m-int8-v1.onnx",
+        "/engine/maia/maia3-23m-ft-int8-v1.onnx",
+        "/engine/maia/rerank-v2-23mft-mlp-v1.json",
       ],
     },
     domains: ["xadrez.digital", "www.xadrez.digital"],

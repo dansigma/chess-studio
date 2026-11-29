@@ -60,6 +60,12 @@ export type EngineInfo = {
   fen: string;
 };
 
+export type EngineSearchObserver = {
+  onStart: () => void;
+  onLine: (line: Omit<EngineLine, "pvSan">) => void;
+  onBestMove: (move: string | undefined) => void;
+};
+
 type Listener = (info: EngineInfo) => void;
 
 export function maxHardwareThreads(): number {
@@ -201,7 +207,7 @@ export class StockfishEngine {
   // `pending`, an in-flight search is only described by the scalar fields;
   // this record lets handleWorkerError() rebuild `pending` so the automatic
   // retry re-issues a search that was already running.
-  private lastRequest: { searchMoves?: string; fresh: boolean } = { fresh: true };
+  private lastRequest: { searchMoves?: string; fresh: boolean; observer?: EngineSearchObserver } = { fresh: true };
   private pendingSent = false;
   private barrierTerminator = false;
   /**
@@ -215,6 +221,8 @@ export class StockfishEngine {
   private pvSanCache = new Map<string, string[]>();
   readonly threaded: boolean;
   private readonly workerUrl: string | null;
+  private readonly includePvSan: boolean;
+  private hashConfigured = false;
   // SIG-1081: one automatic retry after the first worker error. The retry
   // counter is reset by explicit user intent (start/analyze with a live
   // worker) and by restart(); a second consecutive error sets failed=true.
@@ -226,9 +234,10 @@ export class StockfishEngine {
    * `workerUrl` pins the worker script (SIG-1223: the review pool passes
    * `REVIEW_WORKER_URL`); a pinned worker is always single-threaded.
    */
-  constructor(build: EngineBuild = "lite", options: { workerUrl?: string } = {}) {
+  constructor(build: EngineBuild = "lite", options: { workerUrl?: string; includePvSan?: boolean } = {}) {
     this.build = build;
     this.workerUrl = options.workerUrl ?? null;
+    this.includePvSan = options.includePvSan ?? true;
     this.threaded = this.workerUrl === null && supportsEngineThreads();
   }
 
@@ -244,6 +253,7 @@ export class StockfishEngine {
   }
 
   private detachWorker(): void {
+    this.hashConfigured = false;
     if (this.worker) {
       this.worker.onmessage = null;
       this.worker.onerror = null;
@@ -394,13 +404,14 @@ export class StockfishEngine {
     };
   }
 
-  analyze(fen: string, depth: number, multiPv: number, threads: number, searchMoves?: string, fresh = true): void {
+  analyze(fen: string, depth: number, multiPv: number, threads: number, searchMoves?: string, fresh = true, observer?: EngineSearchObserver): void {
     this.start();
     this.generation += 1;
     this.searching = false;
     this.fen = fen;
     this.depthTarget = clampDepth(depth);
-    this.multiPv = clampLines(multiPv);
+    // Maia can add one Stockfish candidate to its top five.
+    this.multiPv = observer && multiPv === MAX_LINES + 1 ? multiPv : clampLines(multiPv);
     this.threads = this.threaded ? clampThreads(threads) : 1;
     this.lines = [];
     this.pvSanCache.clear();
@@ -408,7 +419,7 @@ export class StockfishEngine {
     this.nps = 0;
     this.nodes = 0;
     this.running = true;
-    this.lastRequest = { searchMoves, fresh };
+    this.lastRequest = { searchMoves, fresh, observer };
     this.pending = {
       gen: this.generation,
       fen,
@@ -441,13 +452,19 @@ export class StockfishEngine {
     this.pendingSent = false;
     this.readyokForCycle = false;
     if (p.gen === this.generation && this.worker) {
-      this.send(`setoption name Hash value ${ENGINE_HASH_MB}`);
-      this.send(`setoption name Threads value ${p.threads}`);
+      const observer = this.lastRequest.observer;
+      // Keep the hash warm between Maia's unconstrained and candidate searches.
+      if (!observer || !this.hashConfigured) {
+        this.send(`setoption name Hash value ${ENGINE_HASH_MB}`);
+        this.hashConfigured = true;
+      }
+      if (!observer || this.threaded) this.send(`setoption name Threads value ${p.threads}`);
       this.send(`setoption name MultiPV value ${p.multiPv}`);
       if (p.fresh) {
         this.send("ucinewgame");
       }
       this.send(`position fen ${p.fen}`);
+      observer?.onStart();
       this.send(`go depth ${p.depthTarget}${p.searchMoves ? ` searchmoves ${p.searchMoves}` : ""}`);
       this.outstandingSearches += 1;
       this.searching = true;
@@ -493,7 +510,9 @@ export class StockfishEngine {
       if (!this.searching) {
         return;
       }
+      this.searching = false;
       this.running = false;
+      this.lastRequest.observer?.onBestMove(/^bestmove ([a-h][1-8][a-h][1-8][qrbn]?)(?: |$)/.exec(message)?.[1]);
       this.emit();
       return;
     }
@@ -515,6 +534,7 @@ export class StockfishEngine {
       }
       return;
     }
+    this.lastRequest.observer?.onLine(parsed);
     const existing = this.lines.find((line) => line.multipv === parsed.multipv);
     if (existing && existing.bound === null && parsed.bound !== null) {
       this.depth = Math.max(this.depth, parsed.depth);
@@ -550,7 +570,7 @@ export class StockfishEngine {
       running: this.running,
       ready: this.ready,
       failed: this.failed,
-      lines: this.lines.map((line) => ({ ...line, pvSan: this.resolvePvSan(line.pvUci) })),
+      lines: this.lines.map((line) => ({ ...line, pvSan: this.includePvSan ? this.resolvePvSan(line.pvUci) : [] })),
       nps: this.nps,
       nodes: this.nodes,
       threaded: this.threaded,

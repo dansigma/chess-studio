@@ -64,3 +64,13 @@ test("Maia returns the position chances from the same pass as the moves", async 
   assert.ok(chances);
   assert.ok(Math.abs(chances.white - 0.15) < 1e-6 && Math.abs(chances.black - 0.11) < 1e-6);
 });
+
+test("fine-tuned Maia returns the entire legal policy and forwards the selected Elo", async () => {
+  const { run } = fakeModel();
+  const { moves } = await analyzeMaia({ fens: [START], elo: 2000, lines: 3, model: "ft" }, (tokens, elo) => {
+    assert.equal(elo, 2000);
+    return run(tokens, elo);
+  });
+  assert.equal(moves.length, 20);
+  assert.ok(Math.abs(moves.reduce((total, move) => total + move.prob, 0) - 1) < 1e-12);
+});

@@ -3,19 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { formatSanAtPly } from "@/src/chess/move-notation";
-import { fenKey } from "@/src/chess/tree";
+import { fenKey, getNodeAt } from "@/src/chess/tree";
 import { resolveMaiaChances, resolveMaiaRun } from "@/src/engine/maia/calibration";
-import { resolveMaiaClassicalRerank } from "@/src/engine/maia/classical-rerank";
+import { rerankClassicalPosition, searchClassicalBest } from "@/src/engine/maia/classical-search";
 import { HISTORY_LENGTH } from "@/src/engine/maia/encode";
 import { MaiaClient } from "@/src/engine/maia/maia-client";
 import { MAIA_ELOS, type MaiaChances, type MaiaChancesMode, type MaiaMove, type MaiaPosition } from "@/src/engine/maia/protocol";
-import { extractSfScores, rerankMoves } from "@/src/engine/maia/rerank";
+import { loadRerankV2Weights } from "@/src/engine/maia/rerank-v2";
 import { REVIEW_WORKER_URL, StockfishEngine } from "@/src/engine/stockfish-client";
 import { tPanels, type StudioPanelStringKey } from "@/src/i18n/studio-panel-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { ResultBar } from "./ui/ResultBar";
 import { useActiveLineFens } from "@/src/store/hooks";
-import { useStudioStore } from "@/src/store/studio-store";
+import { selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
 
 /** Waits for quick navigation through a line to settle before asking the worker. */
 const DEBOUNCE_MS = 120;
@@ -67,9 +67,13 @@ export function MaiaLines({ onPlay }: { onPlay: (moves: string[]) => void }) {
   const lines = useStudioStore((state) => state.settings.maiaLines);
   const setElo = useStudioStore((state) => state.setMaiaElo);
   const fens = useActiveLineFens();
+  const previousUci = useStudioStore((state) => {
+    const { tree, path } = selectActiveBoard(state);
+    return getNodeAt(tree, path)?.uci;
+  });
   const run = useMemo(() => resolveMaiaRun(elo, mode), [elo, mode]);
   const position = useMemo<MaiaPosition>(
-    () => ({ fens: fens.slice(-HISTORY_LENGTH), elo: run.modelElo, lines }),
+    () => ({ fens: fens.slice(-HISTORY_LENGTH), elo: run.modelElo, model: run.model, lines }),
     [fens, run, lines],
   );
   const currentFen = position.fens.at(-1);
@@ -88,52 +92,59 @@ export function MaiaLines({ onPlay }: { onPlay: (moves: string[]) => void }) {
   }, []);
 
   useEffect(() => {
-    let stale = false;
-    let unsubRerank: (() => void) | undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
     const timer = setTimeout(() => {
       client.current ??= new MaiaClient();
-      client.current.analyze(position).then(
-        ({ moves, chances }) => {
-          if (stale) return;
+      const maia = client.current.analyze(position);
+      const classicalFen = position.model === "ft" ? position.fens.at(-1) : undefined;
+      let bestSearch: Promise<Awaited<ReturnType<typeof searchClassicalBest>> | null> = Promise.resolve(null);
+      let weights: Promise<Awaited<ReturnType<typeof loadRerankV2Weights>> | null> = Promise.resolve(null);
+      if (classicalFen) {
+        rerankEngine.current ??= new StockfishEngine("lite", { workerUrl: REVIEW_WORKER_URL, includePvSan: false });
+        const start = process.env.NODE_ENV === "development" ? performance.now() : undefined;
+        bestSearch = searchClassicalBest(rerankEngine.current, signal, classicalFen, 10)
+          .finally(() => {
+            if (start !== undefined && !signal.aborted) {
+              console.debug("[Maia timing] Unconstrained Stockfish (ms)", { fen: classicalFen, elo, ms: performance.now() - start });
+            }
+          })
+          .catch(() => null);
+        weights = loadRerankV2Weights().catch(() => null);
+      }
+      maia.then(
+        async (result) => {
+          if (signal.aborted) return;
+          const { moves, chances } = result;
           setAnalysis({ position, moves, chances });
-          const fen = position.fens.at(-1);
-          if (mode !== "classical" || !fen || moves.length <= 1) {
+          if (!classicalFen || !rerankEngine.current || moves.length <= 1) {
+            controller.abort();
             rerankEngine.current?.stopSearch();
             return;
           }
-          const cfg = resolveMaiaClassicalRerank(elo);
-          const searchMoves = moves.slice(0, cfg.k).map((m) => m.uci).join(" ");
-          rerankEngine.current ??= new StockfishEngine("lite", { workerUrl: REVIEW_WORKER_URL });
-          const engine = rerankEngine.current;
-          engine.analyze(fen, cfg.depth, cfg.k, 1, searchMoves);
-          unsubRerank = engine.subscribe((info) => {
-            if (stale || info.running || info.fen !== fen) return;
-            unsubRerank?.();
-            unsubRerank = undefined;
-            if (info.failed || info.lines.length === 0) return;
-            const sfScores = extractSfScores(info.lines);
-            if (Object.keys(sfScores).length === 0) return;
-            const rerankedMoves = rerankMoves(moves, sfScores, cfg, cfg.k);
-            setAnalysis((prev) =>
-              prev && prev.position === position && !("failed" in prev)
-                ? { ...prev, rerankedMoves }
-                : prev,
+          try {
+            const rerankedMoves = await rerankClassicalPosition(
+              rerankEngine.current, signal, classicalFen, elo, previousUci, result, bestSearch, weights,
             );
-          });
+            if (!signal.aborted) setAnalysis({ position, moves, chances, rerankedMoves });
+          } catch {
+            // Raw Maia moves are already displayed when Stockfish is unavailable.
+          }
         },
         () => {
+          if (signal.aborted) return;
+          controller.abort();
           rerankEngine.current?.stopSearch();
-          if (!stale) setAnalysis({ position, failed: true });
+          setAnalysis({ position, failed: true });
         },
       );
     }, DEBOUNCE_MS);
     return () => {
-      stale = true;
+      controller.abort();
       clearTimeout(timer);
-      unsubRerank?.();
       rerankEngine.current?.stopSearch();
     };
-  }, [position, mode, elo]);
+  }, [position, elo, previousUci]);
 
   // Only a result for exactly this position (same FENs, rating, mode and count) is shown.
   const current = analysis?.position === position ? analysis : undefined;

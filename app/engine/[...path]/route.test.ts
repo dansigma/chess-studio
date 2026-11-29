@@ -91,7 +91,7 @@ test("defaults to octet-stream for non-wasm assets without metadata", async () =
 });
 
 test("serves the Maia model as immutable binary data", async () => {
-  for (const filename of ["maia3-5m.onnx", "maia3-23m-int8-v1.onnx"]) {
+  for (const filename of ["maia3-5m.onnx", "maia3-23m-int8-v1.onnx", "maia3-23m-ft-int8-v1.onnx"]) {
     const key = `engine/maia/${filename}`;
     setCloudflareEnv({
       ENGINE: fakeEngineBucket({ [key]: { body: "model", contentType: "text/plain" } }),
