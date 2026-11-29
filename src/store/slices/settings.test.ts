@@ -541,3 +541,24 @@ test("Maia settings restore from local persistence and default for older records
     resetSettings();
   }
 });
+
+test("xdIdentity saves, restores from local persistence, and sanitizes invalid values", async () => {
+  const { persistSettingsRecord } = await import("../../lib/studio-persistence.ts");
+  try {
+    storage.set(SETTINGS_KEY, JSON.stringify({ xdIdentity: { id: " ", name: "Me" } }));
+    actions().hydrateLocalSettings();
+    assert.equal(useStudioStore.getState().settings.xdIdentity, null);
+
+    actions().setXdIdentity({ id: "42", name: "Silva, Danilo" });
+    await persistSettingsRecord(useStudioStore.getState().settings, null);
+    resetSettings();
+    actions().hydrateLocalSettings();
+    assert.deepEqual(useStudioStore.getState().settings.xdIdentity, { id: "42", name: "Silva, Danilo" });
+
+    actions().hydrateSettings({ xdIdentity: null });
+    assert.equal(useStudioStore.getState().settings.xdIdentity, null);
+  } finally {
+    storage.delete(SETTINGS_KEY);
+    resetSettings();
+  }
+});

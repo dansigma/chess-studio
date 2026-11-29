@@ -161,6 +161,8 @@ export function DossierGames({ games }: { games: PlayerGame[] }) {
   const player = useDossierStore((state) => state.player);
   const selectedOpening = useDossierStore((state) => state.selectedOpening);
   const clearOpening = useDossierStore((state) => state.clearOpening);
+  const previewGame = useDossierStore((state) => state.previewGame);
+  const setPreviewGame = useDossierStore((state) => state.setPreviewGame);
 
   const sorted = useMemo(() => [...games].sort(compareDossierGames), [games]);
   const filtered = useMemo(
@@ -193,6 +195,7 @@ export function DossierGames({ games }: { games: PlayerGame[] }) {
       : -1;
   const selectedIndex = storedIndex < shownCount ? storedIndex : -1;
   const selectedGame = selectedIndex >= 0 ? filtered[selectedIndex] ?? null : null;
+  const activePreviewGame = selectedGame ?? previewGame;
 
   // Drop a selection the player change or the filters left out of the list.
   useEffect(() => {
@@ -216,21 +219,22 @@ export function DossierGames({ games }: { games: PlayerGame[] }) {
   }, [selectedId]);
 
   const preview = useMemo(() => {
-    if (!selectedGame) {
+    if (!activePreviewGame) {
       return null;
     }
-    const pgn = dossierGamePgn(selectedGame);
+    const pgn = dossierGamePgn(activePreviewGame);
     return { pgn, game: importPgn(pgn) };
-  }, [selectedGame]);
+  }, [activePreviewGame]);
 
   const selectGame = useCallback(
     (game: PlayerGame) => {
       if (playerId === null) {
         return;
       }
+      setPreviewGame(null);
       setSelection({ playerId, gameId: game.id });
     },
-    [playerId],
+    [playerId, setPreviewGame],
   );
 
   const openInStudioGame = useCallback(
@@ -353,32 +357,35 @@ export function DossierGames({ games }: { games: PlayerGame[] }) {
               {tLibrary(locale, "library.loadMore")} ({formatInteger(locale, filtered.length - shownCount)})
             </Button>
           ) : null}
-          {selectedGame && preview ? (
-            <div className="min-h-0 min-w-0 flex-1 border-t border-studio-border-subtle pt-2">
-              <GamePreview
-                key={selectedGame.id}
-                white={selectedGame.whiteName}
-                black={selectedGame.blackName}
-                whiteElo={selectedGame.whiteRating}
-                blackElo={selectedGame.blackRating}
-                result={resultToken(selectedGame.winner)}
-                eco={selectedGame.eco}
-                opening={selectedGame.opening}
-                event={selectedGame.event}
-                date={selectedGame.year != null ? String(selectedGame.year) : null}
-                pgn={preview.pgn}
-                game={preview.game}
-                orientation={selectedGame.color}
-                loadFullPgn={
-                  selectedGame.xdId !== undefined
-                    ? () => loadXdGamePgn(String(selectedGame.xdId))
-                    : undefined
-                }
-              />
-            </div>
-          ) : null}
         </>
       )}
+      {activePreviewGame && preview ? (
+        <div
+          data-testid="dossier-game-preview"
+          className="min-h-0 min-w-0 flex-1 border-t border-studio-border-subtle pt-2"
+        >
+          <GamePreview
+            key={activePreviewGame.id}
+            white={activePreviewGame.whiteName}
+            black={activePreviewGame.blackName}
+            whiteElo={activePreviewGame.whiteRating}
+            blackElo={activePreviewGame.blackRating}
+            result={resultToken(activePreviewGame.winner)}
+            eco={activePreviewGame.eco}
+            opening={activePreviewGame.opening}
+            event={activePreviewGame.event}
+            date={activePreviewGame.year != null ? String(activePreviewGame.year) : null}
+            pgn={preview.pgn}
+            game={preview.game}
+            orientation={activePreviewGame.color}
+            loadFullPgn={
+              activePreviewGame.xdId !== undefined
+                ? () => loadXdGamePgn(String(activePreviewGame.xdId))
+                : undefined
+            }
+          />
+        </div>
+      ) : null}
     </Panel>
   );
 }

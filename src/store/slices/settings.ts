@@ -26,6 +26,7 @@ import {
 } from "@/src/lib/explorer-filters";
 import { DEFAULT_ASK_MASTER_LEVEL, isAskMasterLevel } from "@/src/lib/ask-master/level";
 import { isTextSize } from "@/src/studio/text-size";
+import type { XdIdentity } from "@/src/lib/prep/head-to-head";
 import type { StudioSettings, StudioState } from "./types";
 
 export const SETTINGS_KEY = "studio-clone-settings";
@@ -62,6 +63,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   maiaChancesMode: "classical",
   maiaLines: MAIA_DEFAULT_LINES,
   locale: DEFAULT_SITE_LOCALE,
+  xdIdentity: null,
 };
 
 function readScope(value: unknown): Scope | undefined {
@@ -83,6 +85,15 @@ function readTrainingScope(value: unknown): StudioSettings["trainingScope"] {
   const white = readScope("white" in value ? value.white : undefined);
   const black = readScope("black" in value ? value.black : undefined);
   return { ...(white && { white }), ...(black && { black }) };
+}
+
+function readXdIdentity(value: unknown): XdIdentity | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== "string" || typeof record.name !== "string") return null;
+  const id = record.id.trim();
+  const name = record.name.trim();
+  return id && name ? { id, name } : null;
 }
 
 export function loadLocalSettings(): StudioSettings {
@@ -170,6 +181,7 @@ export function loadLocalSettings(): StudioSettings {
         : DEFAULT_SETTINGS.maiaChancesMode,
       maiaLines: clampMaiaLines(parsed.maiaLines),
       locale: isSiteLocale(parsed.locale) ? parsed.locale : siteLocaleFromLanguage(window.navigator?.language),
+      xdIdentity: readXdIdentity(parsed.xdIdentity),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -210,6 +222,7 @@ export type SettingsSlice = Pick<
   | "setSidebarWidth"
   | "setExplorerFilters"
   | "setAskMasterLevel"
+  | "setXdIdentity"
   | "hydrateLocalSettings"
   | "hydrateSettings"
 >;
@@ -392,6 +405,9 @@ export const createSettingsSlice: StateCreator<StudioState, [], [], SettingsSlic
   setAskMasterLevel: (askMasterLevel) => {
     set((state) => ({ settings: { ...state.settings, askMasterLevel } }));
   },
+  setXdIdentity: (xdIdentity) => {
+    set((state) => ({ settings: { ...state.settings, xdIdentity: readXdIdentity(xdIdentity) } }));
+  },
   hydrateLocalSettings: () => {
     set({ settings: loadLocalSettings() });
   },
@@ -421,6 +437,7 @@ export const createSettingsSlice: StateCreator<StudioState, [], [], SettingsSlic
         ...(partial.sidebarWidth !== undefined
           ? { sidebarWidth: clampSidebarWidth(partial.sidebarWidth) }
           : {}),
+        ...(partial.xdIdentity !== undefined ? { xdIdentity: readXdIdentity(partial.xdIdentity) } : {}),
       },
     }));
   },

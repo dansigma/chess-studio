@@ -132,6 +132,7 @@ export function myGamesRowToPlayerGame(row: MyGamesRow): PlayerGame | null {
   const date = playedAt === null ? null : new Date(playedAt);
   return {
     id: row.external_id,
+    source: row.source,
     // The row id is the batch-review write-back key (see PlayerGame.rowId).
     rowId: row.id,
     winner,

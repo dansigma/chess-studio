@@ -17,6 +17,7 @@ import { Panel } from "../../ui/Panel";
 import { useIsMobile } from "../../use-is-mobile";
 import { usePlayerGames } from "../use-player-games";
 import { DossierGames } from "./DossierGames";
+import { DossierHeadToHead } from "./DossierHeadToHead";
 import { DossierOpenings } from "./DossierOpenings";
 import { useDossierStore } from "./dossier-store";
 import { showPlayerInLibrary } from "./show-in-library";
@@ -234,6 +235,7 @@ export function LibraryPlayerDossier() {
               hideColor
               hideTimeClass={timeClasses.length === 0}
             />
+            <DossierHeadToHead player={player} opponentGames={games.games} gamesLoading={games.loading} />
             {games.loading ? (
               <p role="status" className="text-dense text-studio-faint">
                 {games.download?.paused
