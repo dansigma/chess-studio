@@ -355,20 +355,20 @@ export const DOCK_PRESET_SEEDS: Record<
 // SIG-915: one board tab group. New boards open in the SAME group as the
 // existing board tab (reference without direction — the evalGraph/review
 // pattern) so exactly one board is visible at a time, browser-tab style.
-export function openBoardPanel(boardId: string, title?: string): void {
-  if (!dockApi) {
+export function openBoardPanel(boardId: string, title?: string, api: DockviewApi | null = dockApi): void {
+  if (!api) {
     return;
   }
   const id = boardPanelId(boardId);
-  const existing = dockApi.getPanel(id);
+  const existing = api.getPanel(id);
   if (existing) {
     existing.api.setActive();
     return;
   }
   const locale = currentLocale();
-  const sibling = firstBoardPanel(dockApi);
+  const sibling = firstBoardPanel(api);
   if (sibling) {
-    dockApi.addPanel({
+    api.addPanel({
       id,
       component: "board",
       title: title || BOARD_TITLE[locale],
@@ -377,8 +377,8 @@ export function openBoardPanel(boardId: string, title?: string): void {
     });
     return;
   }
-  const reference = dockApi.getPanel("notation") ?? dockApi.getPanel("engine");
-  dockApi.addPanel({
+  const reference = api.getPanel("notation") ?? api.getPanel("engine");
+  api.addPanel({
     id,
     component: "board",
     title: title || BOARD_TITLE[locale],
@@ -463,7 +463,7 @@ export function closeBoardAndPanel(boardId: string, api: DockviewApi | null = do
   if (nextPanel) {
     nextPanel.api.setActive();
   } else {
-    openBoardPanel(active.id, title);
+    openBoardPanel(active.id, title, api);
   }
 }
 
