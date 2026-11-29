@@ -69,8 +69,17 @@ export function computeAxisTicks(
       lastMove = move;
     }
   }
+  if (moveStarts.length === 0) {
+    return [];
+  }
+  let sparsest: Array<{ move: number; x: number }> = [];
   for (const step of AXIS_TICK_STEPS) {
     const candidates = moveStarts.filter((tick) => tick.move % step === 0);
+    if (candidates.length === 0) {
+      // Larger steps only have fewer multiples; stop here.
+      break;
+    }
+    sparsest = candidates;
     const fits = candidates.every(
       (tick, index) => index === 0 || tick.x - candidates[index - 1].x >= MIN_AXIS_TICK_GAP,
     );
@@ -78,9 +87,9 @@ export function computeAxisTicks(
       return candidates;
     }
   }
-  return moveStarts.filter(
-    (tick) => tick.move % AXIS_TICK_STEPS[AXIS_TICK_STEPS.length - 1] === 0,
-  );
+  // Short lines with no multiple of 5 get one tick on their first move;
+  // lines too dense for every step keep a single tick.
+  return sparsest.length > 0 ? sparsest.slice(0, 1) : moveStarts.slice(0, 1);
 }
 
 // SIG-1196: one engine walk at a time. The full panel and the engine-row

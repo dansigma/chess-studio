@@ -203,6 +203,22 @@ test("SIG-1548: computeAxisTicks places ticks every 5 moves and widens when spac
   );
 });
 
+test("SIG-1548: computeAxisTicks keeps one tick on short lines without a multiple of 5", () => {
+  const points: Array<{ path: number[]; fen: string; san: string | null }> = [
+    { path: [], fen: START_FEN, san: null },
+  ];
+  for (let ply = 1; ply <= 6; ply += 1) {
+    points.push({ path: Array(ply).fill(0), fen: START_FEN, san: "e4" });
+  }
+  const xs = points.map((_, i) => 28 + i * 40);
+  assert.deepEqual(computeAxisTicks(START_FEN, points, xs), [{ move: 1, x: xs[1] }]);
+
+  const lateFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 16";
+  const latePoints = points.map((point) => ({ ...point, fen: lateFen }));
+  assert.deepEqual(computeAxisTicks(lateFen, latePoints, xs), [{ move: 16, x: xs[1] }]);
+  assert.deepEqual(computeAxisTicks(START_FEN, [points[0]], [28]), []);
+});
+
 test("SIG-1548: EvalGraphPanel and EvalSparkline show move number and side in tooltip, aria-valuetext, cursor label, and axis ticks", () => {
   const imported = importPgn(
     `[Event "Longer"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 *`,
