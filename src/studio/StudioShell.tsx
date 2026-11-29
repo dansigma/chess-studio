@@ -54,6 +54,7 @@ import { VariationChoiceDialog } from "./VariationChoiceDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { AddToDatabaseDialog } from "./AddToDatabaseDialog";
 import { SaveAsDialog } from "./SaveAsDialog";
+import { SharedLinksDialog } from "./SharedLinksDialog";
 import { saveActiveBoard, saveActiveBoardAs } from "./save-board";
 import { Dialog } from "./ui/Dialog";
 import { LayoutDialogs } from "./LayoutDialogs";
@@ -651,6 +652,7 @@ export function StudioShell() {
       {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
       {addToDatabaseOpen ? <AddToDatabaseDialog onClose={() => setAddToDatabaseOpen(false)} /> : null}
       {saveAsOpen ? <SaveAsDialog onClose={() => setSaveAsOpen(false)} /> : null}
+      <SharedLinksDialog />
       {variationChoice ? <VariationChoiceDialog /> : null}
       <LayoutDialogs />
     </div>
