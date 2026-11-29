@@ -17,6 +17,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts/maia"))
 sys.path.insert(0, str(REPO_ROOT / "scripts/maia/humanfish_bench"))
 
 import calibrate  # noqa: E402
+import calibrate_combined  # noqa: E402
 import eval_onnx  # noqa: E402
 import move_match  # noqa: E402
 
@@ -32,6 +33,9 @@ def run_maia_on_positions(
     out_path: Path,
     top_n: int = 10,
     batch_size: int = 64,
+    use_classical_map: bool = False,
+    use_band_elo: bool = False,
+    classical_table: dict[int, tuple[int, float, float]] | None = None,
 ) -> dict:
     session = ort.InferenceSession(
         str(model_path), ort.SessionOptions(), providers=["CPUExecutionProvider"]
@@ -53,10 +57,16 @@ def run_maia_on_positions(
             self_elos = []
             oppo_elos = []
             for pos in batch_pos:
-                if pos["side_to_move"] == "white":
+                if use_band_elo and "band" in pos:
+                    s_elo = o_elo = pos["band"]
+                elif pos["side_to_move"] == "white":
                     s_elo, o_elo = pos["white_elo"], pos["black_elo"]
                 else:
                     s_elo, o_elo = pos["black_elo"], pos["white_elo"]
+                if use_classical_map:
+                    assert classical_table is not None
+                    s_elo = eval_onnx.classical_map_elo(s_elo, classical_table)
+                    o_elo = eval_onnx.classical_map_elo(o_elo, classical_table)
                 self_elos.append(s_elo)
                 oppo_elos.append(o_elo)
 
@@ -95,7 +105,7 @@ def run_maia_on_positions(
                     "top3": t3,
                     "top_moves": [[u, float(p)] for u, p in sorted_moves[:top_n]],
                 }
-                for opt_key in ("time_control_class", "phase", "white_elo", "black_elo", "event_key"):
+                for opt_key in ("time_control_class", "phase", "white_elo", "black_elo", "event_key", "band"):
                     if opt_key in pos:
                         rec[opt_key] = pos[opt_key]
                 f.write(json.dumps(rec) + "\n")
@@ -114,31 +124,64 @@ def main() -> None:
     parser.add_argument("--nov-pos", type=Path, default=DEFAULT_NOV_POS)
     parser.add_argument("--fit-pos", type=Path, default=DEFAULT_FIT_POS)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
+    parser.add_argument("--positions", type=Path, default=None, help="Single positions JSONL to run instead of nov+fit.")
+    parser.add_argument("--out", type=Path, default=None, help="Output JSONL when --positions is specified.")
+    parser.add_argument("--classical-map", action="store_true", help="Apply classical_map_elo to self_elo and oppo_elo.")
+    parser.add_argument("--use-band-elo", action="store_true", help="Use pos['band'] for both self_elo and oppo_elo when present.")
     parser.add_argument("--skip-fit", action="store_true")
+    parser.add_argument("--skip-baseline-check", action="store_true")
     args = parser.parse_args()
 
     calibrate.verify_encoder()
     move_match.verify_policy_decoding()
+    classical_table = calibrate_combined.load_classical_calibration() if args.classical_map else None
+
+    if args.positions is not None:
+        if args.out is None:
+            raise SystemExit("--out is required when --positions is set")
+        positions = eval_onnx.load_positions(args.positions)
+        print(f"Running {args.model.name} on {args.positions} ({len(positions)} positions)...", flush=True)
+        summary = run_maia_on_positions(
+            args.model,
+            positions,
+            args.out,
+            use_classical_map=args.classical_map,
+            use_band_elo=args.use_band_elo,
+            classical_table=classical_table,
+        )
+        print(f"Summary: {json.dumps(summary)}", flush=True)
+        return
 
     nov_positions = eval_onnx.load_positions(args.nov_pos)
-    print(f"Running Maia 5M-finetuned on Nov 2026 ({len(nov_positions)} positions)...", flush=True)
+    print(f"Running Maia on Nov 2026 ({len(nov_positions)} positions)...", flush=True)
     nov_summary = run_maia_on_positions(
-        args.model, nov_positions, args.out_dir / "maia_nov2026.jsonl"
+        args.model,
+        nov_positions,
+        args.out_dir / "maia_nov2026.jsonl",
+        use_classical_map=args.classical_map,
+        use_band_elo=args.use_band_elo,
+        classical_table=classical_table,
     )
     print(f"Nov 2026 summary: {json.dumps(nov_summary)}", flush=True)
 
     # Verify exact SIG-1531 baseline reproduction
-    if abs(nov_summary["top1"] - 0.5528786) > 0.0005 or abs(nov_summary["top3"] - 0.839174) > 0.0005:
-        raise SystemExit(
-            f"Baseline mismatch! Expected 55.29% / 83.92%, got "
-            f"{nov_summary['top1']:.4%} / {nov_summary['top3']:.4%}"
-        )
+    if not args.skip_baseline_check:
+        if abs(nov_summary["top1"] - 0.5528786) > 0.0005 or abs(nov_summary["top3"] - 0.839174) > 0.0005:
+            raise SystemExit(
+                f"Baseline mismatch! Expected 55.29% / 83.92%, got "
+                f"{nov_summary['top1']:.4%} / {nov_summary['top3']:.4%}"
+            )
 
     if not args.skip_fit and args.fit_pos.exists():
         fit_positions = eval_onnx.load_positions(args.fit_pos)
-        print(f"Running Maia 5M-finetuned on Lumbra fit ({len(fit_positions)} positions)...", flush=True)
+        print(f"Running Maia on Lumbra fit ({len(fit_positions)} positions)...", flush=True)
         fit_summary = run_maia_on_positions(
-            args.model, fit_positions, args.out_dir / "maia_fit.jsonl"
+            args.model,
+            fit_positions,
+            args.out_dir / "maia_fit.jsonl",
+            use_classical_map=args.classical_map,
+            use_band_elo=args.use_band_elo,
+            classical_table=classical_table,
         )
         print(f"Fit summary: {json.dumps(fit_summary)}", flush=True)
 
