@@ -2,8 +2,9 @@
 // no UI, no book access. An exact `ECO|English name` composite can distinguish
 // openings that share a code (A13 = English + Reti in-book).
 // SIG-1549: reads the static Lichess catalog JSON (names only, index built
-// lazily on first colon-less name) to restore Chess.com slug names. Every
-// consumer lives in /studio, which already bundles that catalog.
+// lazily on first colon-less name) to restore Chess.com slug names. Every UI
+// consumer (directly or via game-header-info / openings-catalog) lives in
+// /studio, which already bundles that catalog.
 import type { SiteLocale } from "../i18n/locale.ts";
 import catalogJson from "../data/openings-catalog.json" with { type: "json" };
 import { translateFamily, translateOpeningPart } from "./opening-names-pt-br.ts";
@@ -117,6 +118,10 @@ export function translateOpeningParts(label: string): string {
 
 /** Localize a display name using the PT-BR glossary and exact ECO overrides. */
 export function localizeOpeningName(name: string, locale: SiteLocale, eco?: string | null): string {
+  return localizeName(name, locale, eco, true);
+}
+
+function localizeName(name: string, locale: SiteLocale, eco: string | null | undefined, restore: boolean): string {
   if (locale !== "pt-br") {
     return name;
   }
@@ -145,10 +150,11 @@ export function localizeOpeningName(name: string, locale: SiteLocale, eco?: stri
 
   // SIG-1549: Chess.com slugs lose the colon, commas and inner hyphens. Restore
   // the Lichess catalog name when exactly one matches, then localize that.
-  if (!name.includes(",")) {
+  // A restored name is localized once more with restoring off (one level).
+  if (restore && !name.includes(",")) {
     const restored = restoreCatalogName(name, eco);
     if (restored) {
-      return localizeOpeningName(restored, locale, eco);
+      return localizeName(restored, locale, eco, false);
     }
   }
 
@@ -167,7 +173,8 @@ export function localizeOpeningName(name: string, locale: SiteLocale, eco?: stri
 type CatalogNameRow = Readonly<{ eco: string; name: string }>;
 
 // Slug-style key: accents, punctuation and the word "Variation" (Chess.com
-// often drops it, e.g. "Advance Botvinnik Carls Defense") do not count.
+// often drops it, e.g. "Advance Botvinnik Carls Defense") do not count. Names
+// that collapse onto the same key are ambiguous and are never restored.
 function slugKey(value: string): string {
   return value
     .normalize("NFD")
