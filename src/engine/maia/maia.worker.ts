@@ -1,7 +1,7 @@
 import { dependencies } from "../../../package.json";
-import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
-import { BOARD_SQUARES, TOKEN_WIDTH } from "./encode";
+import { env, InferenceSession } from "onnxruntime-web/wasm";
 import { analyzeMaia, type RunMaiaModel } from "./inference";
+import { createMaiaFeeds } from "./model-feeds";
 import { createMaiaSessions } from "./model-sessions";
 import type { MaiaModel, MaiaPosition, MaiaResponse } from "./protocol";
 
@@ -15,15 +15,11 @@ env.wasm.wasmPaths = {
 
 const getSession = createMaiaSessions((url) => InferenceSession.create(url, { executionProviders: ["wasm"] }));
 
-const run = (variant: MaiaModel, timing: { inferenceMs?: number }): RunMaiaModel => async (tokens, elo) => {
+const run = (variant: MaiaModel, timing: { inferenceMs?: number }): RunMaiaModel => async (tokens, elo, oppoElo) => {
   const model = await getSession(variant);
-  const rating = new Tensor("int64", BigInt64Array.of(BigInt(elo)), [1]);
+  const feeds = createMaiaFeeds(tokens, elo, oppoElo);
   const start = process.env.NODE_ENV === "development" ? performance.now() : undefined;
-  const result = await model.run({
-    tokens: new Tensor("float32", tokens, [1, BOARD_SQUARES, TOKEN_WIDTH]),
-    self_elo: rating,
-    oppo_elo: rating,
-  }, ["move_logits", "value_logits"]);
+  const result = await model.run(feeds, ["move_logits", "value_logits"]);
   if (start !== undefined) timing.inferenceMs = performance.now() - start;
   return {
     moveLogits: result.move_logits.data as Float32Array,
