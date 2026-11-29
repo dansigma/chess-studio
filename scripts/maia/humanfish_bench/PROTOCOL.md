@@ -58,10 +58,22 @@ Confirm `contaminated_games_count == 0` and no training/fit source includes game
 
 ### 6. Score Toby 2 Accurate and Finalists (Once)
 
-Run both modes (`board_only` and `broadcast_with_time_control`) into separate prediction directories (e.g. `preds_board_only/` and `preds/`):
+Run both modes (`board_only` and `broadcast_with_time_control`) into separate prediction directories. `board_only` keeps the players' ratings and removes the time control and clocks, which is what Studio sees.
 
-- **Toby 2 Accurate:** Run `run_toby.py` (see `TOBY.md`) and convert with `convert_toby.py` (using `--positions`, `--toby`, `--out`). For `board_only`, strip/mask ratings, time control, and clocks.
-- **Maia finalists (<= 2):** Score each finalist once on `positions.jsonl` using the same `1e-9` log-prob floor and write `<finalist_key>.jsonl` into the prediction directory.
+`convert_toby.py` and `eval_onnx.py` do not read the protocol, and their defaults point at the **November** directory. Always pass the December paths explicitly:
+
+```bash
+D=/home/danilo/data/maia/humanfish-dec2026
+# Toby 2 Accurate (see TOBY.md for the desktop run)
+python scripts/maia/humanfish_bench/run_toby.py --input $D/positions.jsonl --output $D/toby_raw.jsonl --product Accurate
+python scripts/maia/humanfish_bench/convert_toby.py --positions $D/positions.jsonl --toby $D/toby_raw.jsonl --out $D/preds/toby2_accurate.jsonl
+# Maia finalists
+python scripts/maia/humanfish_bench/eval_onnx.py --positions $D/positions.jsonl --preds-dir $D/preds --models <finalist>
+```
+
+Before scoring, check that nothing was written under `humanfish-nov2026/` (`git status` and the file mtimes there).
+
+- **Maia finalists (<= 2):** score each finalist once on `positions.jsonl`, with the same `1e-9` log-prob floor, and write `<finalist_key>.jsonl` into the prediction directory.
 
 ### 7. Compute Tournament- & Game-Clustered Bootstrap CIs
 

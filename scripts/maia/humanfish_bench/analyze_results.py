@@ -424,7 +424,7 @@ def main() -> None:
     if primary_cluster == "tournament":
         render_bootstrap_section(
             lines,
-            f"4. Model Evaluation — Primary (95% Tournament-Clustered Bootstrap CIs, {n_boot:,} Resamples, Seed {seed})",
+            f"4. Model Evaluation — Primary (95% Tournament-Clustered Bootstrap CIs, {boot_settings['tournament'][0]:,} Resamples, Seed {boot_settings['tournament'][1]})",
             results_by_slice_tournament,
             model_order,
             baseline_key,
@@ -432,7 +432,7 @@ def main() -> None:
         )
         render_bootstrap_section(
             lines,
-            f"4b. Reference (95% Game-Clustered Bootstrap CIs, {n_boot:,} Resamples, Seed {seed})",
+            f"4b. Reference (95% Game-Clustered Bootstrap CIs, {boot_settings['game'][0]:,} Resamples, Seed {boot_settings['game'][1]})",
             results_by_slice,
             model_order,
             baseline_key,
@@ -441,7 +441,7 @@ def main() -> None:
     else:
         render_bootstrap_section(
             lines,
-            f"4. Model Evaluation (95% Game-Clustered Bootstrap CIs, {n_boot:,} Resamples, Seed {seed})",
+            f"4. Model Evaluation (95% Game-Clustered Bootstrap CIs, {boot_settings['game'][0]:,} Resamples, Seed {boot_settings['game'][1]})",
             results_by_slice,
             model_order,
             baseline_key,
@@ -449,7 +449,7 @@ def main() -> None:
         )
         render_bootstrap_section(
             lines,
-            f"4b. Reference (95% Tournament-Clustered Bootstrap CIs, {n_boot:,} Resamples, Seed {seed})",
+            f"4b. Reference (95% Tournament-Clustered Bootstrap CIs, {boot_settings['tournament'][0]:,} Resamples, Seed {boot_settings['tournament'][1]})",
             results_by_slice_tournament,
             model_order,
             baseline_key,
@@ -499,7 +499,7 @@ def main() -> None:
         "We therefore inferred `time_control_class` primarily from the PGN `TimeControl` tag, falling back to the initial `%clk` timestamp when `TimeControl` is `?`, "
         "and finally to tournament name / `fideTC`.\n"
         "- **Classical mapping for (a):** `classical-calibration.ts` maps FIDE bands `2400` and `2600+` to `2900`. As on the site, we applied this mapping to both players and passed the mapped rating as `self_elo` and `oppo_elo`.\n"
-        f"- **Confidence intervals:** We computed both game-clustered and tournament-clustered bootstrap ({n_boot:,} resamples, seed `{seed}`); HumanFish also noted that tournament-clustered intervals are wider than game-clustered intervals."
+        f"- **Confidence intervals:** We computed both game-clustered and tournament-clustered bootstrap (game: {boot_settings['game'][0]:,} resamples, seed `{boot_settings['game'][1]}`; tournament: {boot_settings['tournament'][0]:,} resamples, seed `{boot_settings['tournament'][1]}`); HumanFish also noted that tournament-clustered intervals are wider than game-clustered intervals."
     )
     lines.append(
         "- **Toby 2:** run unmodified as a UCI engine (Linux full release 2.0, `Toby 2 Product = Accurate`, FIDE ratings, "
