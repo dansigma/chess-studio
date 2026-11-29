@@ -105,6 +105,7 @@ describe("myGamesRowToPlayerGame", () => {
     const game = myGamesRowToPlayerGame(baseRow() as unknown as MyGamesRow);
     assert.deepEqual(game, {
       id: "game-1",
+      source: "lichess",
       rowId: "row-1",
       winner: "white",
       whiteName: "Magnus",

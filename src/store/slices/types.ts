@@ -30,6 +30,7 @@ import type { TextSize } from "@/src/studio/text-size";
 import type { DockPresetId } from "@/src/studio/dock-layout";
 import type { SavedDockLayout } from "@/src/studio/dock-layouts";
 import type { RetryState, RetryTarget } from "@/src/chess/retry";
+import type { XdIdentity } from "@/src/lib/prep/head-to-head";
 
 export type { NotationDensity } from "@/src/studio/notation-density";
 import type {
@@ -193,6 +194,8 @@ export type StudioSettings = {
   maiaLines: number;
   /** Site language; also drives Game Review explanations (SIG-971). */
   locale: SiteLocale;
+  /** SIG-1560: user's picked player in Base Xadrez Digital for head-to-head. */
+  xdIdentity: XdIdentity | null;
 };
 
 export type UserInfo = {
@@ -353,6 +356,7 @@ export type StudioState = {
   setSidebarWidth: (width: number) => void;
   setDatabaseSource: (source: ExplorerSource) => void;
   setAskMasterLevel: (level: AskMasterLevel) => void;
+  setXdIdentity: (identity: XdIdentity | null) => void;
   setExplorerFilters: (patch: Partial<ExplorerFilters>, source?: ExplorerSource) => void;
   importPgnText: (pgn: string, title?: string) => void;
   openListedGame: (args: {

@@ -10,7 +10,7 @@ import {
 } from "@/src/lib/players/joined-players";
 import { create } from "zustand";
 import { DEFAULT_OVERVIEW_FILTERS, type OverviewFilters } from "@/src/lib/my-games/overview-filters";
-import type { PlayerColorFilter, PlayerHit, PlayerSource } from "@/src/lib/player-types";
+import type { PlayerColorFilter, PlayerGame, PlayerHit, PlayerSource } from "@/src/lib/player-types";
 
 export type DossierState = {
   /** The primary player whose dossier is open; null shows the empty hint. */
@@ -26,6 +26,8 @@ export type DossierState = {
   selectedLine: string[] | null;
   /** `openingGroupKey` of the selected opening (filled by the openings issue). */
   selectedOpening: string | null;
+  /** Game opened from outside DossierGames (e.g. head-to-head list) in the shared preview. */
+  previewGame: PlayerGame | null;
   openPlayer: (player: PlayerHit, color?: PlayerColorFilter) => void;
   closePlayer: () => void;
   addJoinedAccount: (account: PlayerHit) => void;
@@ -34,6 +36,7 @@ export type DossierState = {
   setFilters: (filters: OverviewFilters) => void;
   selectOpening: (key: string, line: string[]) => void;
   clearOpening: () => void;
+  setPreviewGame: (game: PlayerGame | null) => void;
 };
 
 export const useDossierStore = create<DossierState>((set) => ({
@@ -44,6 +47,7 @@ export const useDossierStore = create<DossierState>((set) => ({
   gameLimit: DOSSIER_GAME_LIMITS[0],
   selectedLine: null,
   selectedOpening: null,
+  previewGame: null,
   // A W/B chip on a search result opens the dossier already filtered by side.
   openPlayer: (player, color = "all") => {
     const { primary, joined } = loadJoinedAccounts(player);
@@ -55,6 +59,7 @@ export const useDossierStore = create<DossierState>((set) => ({
       gameLimit: DOSSIER_GAME_LIMITS[0],
       selectedLine: null,
       selectedOpening: null,
+      previewGame: null,
     });
   },
   closePlayer: () =>
@@ -66,6 +71,7 @@ export const useDossierStore = create<DossierState>((set) => ({
       gameLimit: DOSSIER_GAME_LIMITS[0],
       selectedLine: null,
       selectedOpening: null,
+      previewGame: null,
     }),
   addJoinedAccount: (account) =>
     set((state) => {
@@ -113,4 +119,5 @@ export const useDossierStore = create<DossierState>((set) => ({
   })),
   selectOpening: (key, line) => set({ selectedOpening: key, selectedLine: line }),
   clearOpening: () => set({ selectedOpening: null, selectedLine: null }),
+  setPreviewGame: (previewGame) => set({ previewGame }),
 }));
