@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -12,6 +13,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_stockfish_v2 import UCIEngineV2  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "stockfish_rerank"))
+from run_stockfish import UCIEngine  # noqa: E402
 
 
 def main() -> None:
@@ -29,15 +33,14 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    rows = []
     with args.maia.open("r", encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                rows.append(json.loads(line))
-                if len(rows) >= args.limit:
-                    break
+        sample = random.Random(1540).sample([line for line in f if line.strip()], args.limit)
+    rows = [json.loads(line) for line in sample]
 
     engine = UCIEngineV2(engine_kind="lite", hash_mb=16)
+    baseline = UCIEngine(engine_kind="lite", hash_mb=16)
+    base_ms = []
+    base_nodes = []
     unc_ms = []
     cand_ms = []
     unc_nodes = []
@@ -47,9 +50,13 @@ def main() -> None:
         for r in rows[:3]:
             top5 = [u for u, _ in r["top_moves"][:5]]
             engine.eval_position(r["fen"], top5, depth=10)
+            baseline.eval_candidates(r["fen"], top5, depth=10)
 
         for r in rows:
             top5 = [u for u, _ in r["top_moves"][:5]]
+            _, elapsed, nodes = baseline.eval_candidates(r["fen"], top5, depth=10)
+            base_ms.append(elapsed * 1000.0)
+            base_nodes.append(nodes)
             res = engine.eval_position(r["fen"], top5, depth=10)
             unc_ms.append(res["unc_elapsed_s"] * 1000.0)
             cand_ms.append(res["cand_elapsed_s"] * 1000.0)
@@ -57,6 +64,7 @@ def main() -> None:
             cand_nodes.append(res["cand_nodes"])
     finally:
         engine.close()
+        baseline.close()
 
     unc_arr = np.array(unc_ms)
     cand_arr = np.array(cand_ms)
@@ -73,7 +81,12 @@ def main() -> None:
         "candidate_ms_p95": float(np.percentile(cand_arr, 95)),
         "total_ms_mean": float(tot_arr.mean()),
         "total_ms_median": float(np.median(tot_arr)),
-        "overhead_pct_mean": float(100.0 * unc_arr.mean() / max(cand_arr.mean(), 1e-6)),
+        "total_ms_p95": float(np.percentile(tot_arr, 95)),
+        "baseline_ms_mean": float(np.mean(base_ms)),
+        "baseline_ms_median": float(np.median(base_ms)),
+        "baseline_ms_p95": float(np.percentile(base_ms, 95)),
+        "baseline_nodes_mean": float(np.mean(base_nodes)),
+        "overhead_pct_mean": float(100.0 * (tot_arr.mean() / np.mean(base_ms) - 1.0)),
         "unconstrained_nodes_mean": float(np.mean(unc_nodes)),
         "candidate_nodes_mean": float(np.mean(cand_nodes)),
     }

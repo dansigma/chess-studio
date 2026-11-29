@@ -204,6 +204,10 @@ def main() -> None:
         default=[],
         help="Existing Stockfish cache JSONL(s) to reuse per-(id, move) scores from.",
     )
+    parser.add_argument(
+        "--exact-seed-candidates", action="store_true",
+        help="Reuse only complete matching candidate sets from --seed-cache",
+    )
     args = parser.parse_args()
 
     if (args.depth is None) == (args.nodes is None):
@@ -220,12 +224,17 @@ def main() -> None:
         rows = rows[: args.limit]
 
     seed_rows: dict[str, dict] = {}
+    exact_seeds = {}
     for sp in args.seed_cache:
         if sp.exists():
             with sp.open("r", encoding="utf-8") as sf:
                 for line in sf:
                     if line.strip():
                         row = json.loads(line)
+                        if args.exact_seed_candidates:
+                            key = row["id"], frozenset(row.get("scores", {}))
+                            exact_seeds.setdefault(key, row)
+                            continue
                         existing = seed_rows.get(row["id"])
                         if existing is None:
                             seed_rows[row["id"]] = {
@@ -243,7 +252,10 @@ def main() -> None:
         if r["id"] in done_ids:
             continue
         candidates = [m[0] for m in r["top_moves"][: args.top_k]]
-        seed = seed_rows.get(r["id"])
+        seed = (
+            exact_seeds.get((r["id"], frozenset(candidates)))
+            if args.exact_seed_candidates else seed_rows.get(r["id"])
+        )
         pre_scores = (
             {c: seed["scores"][c] for c in candidates if c in seed["scores"]}
             if seed is not None
@@ -255,8 +267,8 @@ def main() -> None:
                 {
                     "id": r["id"],
                     "scores": pre_scores,
-                    "elapsed_s": seed["elapsed_s"],
-                    "nodes": seed["nodes"],
+                    "elapsed_s": seed.get("elapsed_s", 0.0),
+                    "nodes": seed.get("nodes", 0),
                 }
             )
         else:

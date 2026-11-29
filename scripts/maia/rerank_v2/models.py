@@ -31,7 +31,7 @@ BASELINE_W_BY_BAND: dict[int, float] = {
 @dataclass
 class PackedBatch:
     """Padded [N, max_k, F] representation for fast vectorized training/inference."""
-    X: np.ndarray            # [N, max_k, F] float64
+    X: np.ndarray            # [N, max_k, F] float32 or float64
     cand_log_p: np.ndarray   # [N, max_k] float64
     mask: np.ndarray         # [N, max_k] bool
     other_log_p: np.ndarray  # [N] float64
@@ -44,13 +44,14 @@ def pack_positions(
     feature_indices: list[int] | None = None,
     mean: np.ndarray | None = None,
     std: np.ndarray | None = None,
+    dtype: type = np.float64,
 ) -> PackedBatch:
     n = len(positions)
     max_k = max((len(p.candidates) for p in positions), default=6)
     f_idx = feature_indices if feature_indices is not None else list(range(len(FEATURE_NAMES)))
     f_dim = len(f_idx)
 
-    X = np.zeros((n, max_k, f_dim), dtype=np.float64)
+    X = np.zeros((n, max_k, f_dim), dtype=dtype)
     cand_log_p = np.full((n, max_k), -1e9, dtype=np.float64)
     mask = np.zeros((n, max_k), dtype=bool)
     other_log_p = np.zeros(n, dtype=np.float64)
@@ -65,7 +66,9 @@ def pack_positions(
         target_idx[i] = p.target_idx if p.target_idx < k else max_k
 
     if mean is not None and std is not None:
-        X = np.where(mask[:, :, None], (X - mean) / std, 0.0)
+        X -= mean
+        X /= std
+        X[~mask] = 0.0
 
     return PackedBatch(
         X=X,
@@ -151,15 +154,11 @@ def evaluate_from_probs(
         combined.sort(key=lambda x: x[1], reverse=True)
 
         t1[i] = 1.0 if combined[0][0] == pos.played_uci else 0.0
-        t3[i] = 1.0 if pos.played_uci in (combined[0][0], combined[1][0], combined[2][0] if len(combined) > 2 else "") else 0.0
+        t3[i] = 1.0 if any(u == pos.played_uci for u, _ in combined[:3]) else 0.0
         if pos.target_idx < k:
             lp[i] = math.log(max(float(probs[i, pos.target_idx]), MIN_PROB))
         else:
-            lp[i] = (
-                math.log(max(p_other, MIN_PROB))
-                + math.log(max(pos.played_maia_p, MIN_PROB))
-                - math.log(max(pos.other_mass, MIN_PROB))
-            )
+            lp[i] = math.log(max(pos.played_maia_p * scale_other, MIN_PROB))
     return t1, t3, lp
 
 
@@ -168,14 +167,14 @@ def evaluate_baseline(
     sf_by_id: dict[str, dict],
     w_by_band: dict[int, float] = BASELINE_W_BY_BAND,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Evaluate SIG-1538 per-band baseline (k=5, tanh, scale=150)."""
+    """Evaluate the candidate-only d10 baseline (k=5, tanh, scale=150)."""
     n = len(positions)
     t1 = np.zeros(n, dtype=np.float64)
     t3 = np.zeros(n, dtype=np.float64)
     lp = np.zeros(n, dtype=np.float64)
     for i, pos in enumerate(positions):
         sr = sf_by_id[pos.pos_id]
-        sf_scores = {u: (v[0], int(v[1])) for u, v in sr["scores_d10"].items()}
+        sf_scores = {u: (v[0], int(v[1])) for u, v in sr["scores"].items()}
         w = w_by_band[pos.band]
         a, b, c = evaluate_position_rerank(
             played_uci=pos.played_uci,
@@ -294,15 +293,15 @@ def fit_mlp_reranker(
 ) -> MLPReranker:
     f_idx = feature_indices if feature_indices is not None else list(range(len(FEATURE_NAMES)))
     mean, std = compute_norm_stats(positions, f_idx)
-    batch = pack_positions(positions, f_idx, mean, std)
+    batch = pack_positions(positions, f_idx, mean, std, dtype=np.float32)
     n, max_k, f_dim = batch.X.shape
 
     rng = np.random.default_rng(seed)
-    W1 = rng.normal(0.0, math.sqrt(1.0 / f_dim), size=(f_dim, hidden))
-    b1 = np.zeros(hidden, dtype=np.float64)
-    W2 = rng.normal(0.0, math.sqrt(1.0 / hidden), size=(hidden, hidden))
-    b2 = np.zeros(hidden, dtype=np.float64)
-    W3 = np.zeros(hidden, dtype=np.float64)
+    W1 = rng.normal(0.0, math.sqrt(1.0 / f_dim), size=(f_dim, hidden)).astype(np.float32)
+    b1 = np.zeros(hidden, dtype=np.float32)
+    W2 = rng.normal(0.0, math.sqrt(1.0 / hidden), size=(hidden, hidden)).astype(np.float32)
+    b2 = np.zeros(hidden, dtype=np.float32)
+    W3 = np.zeros(hidden, dtype=np.float32)
     b3 = 0.0
 
     params = [W1, b1, W2, b2, W3]
@@ -334,7 +333,7 @@ def fit_mlp_reranker(
             grad_s = probs[:, :max_k].copy()
             in_cand = tgt_b < max_k
             grad_s[rows[in_cand], tgt_b[in_cand]] -= 1.0
-            grad_s = np.where(mask_b, grad_s / bs, 0.0).reshape(bs * max_k)
+            grad_s = np.where(mask_b, grad_s / bs, 0.0).astype(np.float32).reshape(bs * max_k)
 
             gW3 = h2.T @ grad_s + l2 * W3
             gb3 = float(np.sum(grad_s))

@@ -41,6 +41,7 @@ def run_maia_v2_on_positions(
     out_path: Path,
     use_band_elo: bool,
     classical_table: dict[int, tuple[int, float, float]],
+    raw_fide: bool = False,
     batch_size: int = 64,
     threads: int = 4,
     force: bool = False,
@@ -89,8 +90,12 @@ def run_maia_v2_on_positions(
                     s_raw, o_raw = int(pos["black_elo"]), int(pos["white_elo"])
                 band = int(pos["band"]) if "band" in pos else max(1800, min(2600, (s_raw // 200) * 200))
                 bands.append(band)
-                self_elos.append(eval_onnx.classical_map_elo(s_raw, classical_table))
-                oppo_elos.append(eval_onnx.classical_map_elo(o_raw, classical_table))
+                if raw_fide:
+                    self_elos.append(s_raw)
+                    oppo_elos.append(s_raw)
+                else:
+                    self_elos.append(eval_onnx.classical_map_elo(s_raw, classical_table))
+                    oppo_elos.append(eval_onnx.classical_map_elo(o_raw, classical_table))
 
             logits_move, logits_val = session.run(
                 ["move_logits", "value_logits"],
@@ -153,6 +158,9 @@ def run_maia_v2_on_positions(
                 }
                 if "event_key" in pos:
                     rec["event_key"] = pos["event_key"]
+                for field in ("tournament", "time_control_class"):
+                    if field in pos:
+                        rec[field] = pos[field]
                 f.write(json.dumps(rec) + "\n")
 
             if (start // batch_size) % 25 == 0 and start > 0:
@@ -170,6 +178,7 @@ def run_maia_v2_on_positions(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    parser.add_argument("--elo-mode", choices=["mapped", "raw-fide"], default="mapped")
     parser.add_argument("--fit-pos", type=Path, default=DEFAULT_FIT_POS)
     parser.add_argument("--eval-pos", type=Path, default=DEFAULT_EVAL_POS)
     parser.add_argument("--nov-pos", type=Path, default=DEFAULT_NOV_POS)
@@ -184,6 +193,8 @@ def main() -> None:
     move_match.verify_policy_decoding()
     classical_table = calibrate_combined.load_classical_calibration()
 
+    raw_fide = args.elo_mode == "raw-fide"
+    model_tag = "23mft" if raw_fide else "23m"
     datasets = [
         ("fit", args.fit_pos, True),
         ("eval", args.eval_pos, True),
@@ -193,12 +204,13 @@ def main() -> None:
         if args.only != "all" and args.only != name:
             continue
         positions = eval_onnx.load_positions(pos_path)
-        out_path = args.out_dir / f"maia_23m_int8_{name}_v2.jsonl"
+        out_path = args.out_dir / f"maia_{model_tag}_int8_{name}_v2.jsonl"
         summary = run_maia_v2_on_positions(
             model_path=args.model,
             positions=positions,
             out_path=out_path,
-            use_band_elo=use_band,
+            use_band_elo=use_band and (not raw_fide or name == "fit"),
+            raw_fide=raw_fide,
             classical_table=classical_table,
             batch_size=args.batch_size,
             threads=args.threads,

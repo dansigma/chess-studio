@@ -172,7 +172,7 @@ def export_model_json(model: LinearReranker | MLPReranker, out_path: Path) -> in
             "type": "linear",
             "features": [FEATURE_NAMES[i] for i in model.feature_indices],
             "mean": [round(float(x), 6) for x in model.mean],
-            "std": [round(float(x), 6) for x in model.std],
+            "std": [float(x) for x in model.std],
             "weights": [round(float(x), 6) for x in model.weights],
             "bias": round(float(model.bias), 6),
         }
@@ -182,7 +182,7 @@ def export_model_json(model: LinearReranker | MLPReranker, out_path: Path) -> in
             "activation": "tanh",
             "features": [FEATURE_NAMES[i] for i in model.feature_indices],
             "mean": [round(float(x), 6) for x in model.mean],
-            "std": [round(float(x), 6) for x in model.std],
+            "std": [float(x) for x in model.std],
             "W1": [[round(float(v), 6) for v in row] for row in model.W1],
             "b1": [round(float(v), 6) for v in model.b1],
             "W2": [[round(float(v), 6) for v in row] for row in model.W2],
@@ -199,6 +199,11 @@ def export_model_json(model: LinearReranker | MLPReranker, out_path: Path) -> in
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--model-tag", choices=["23m", "23mft"], default="23m")
+    parser.add_argument(
+        "--nov-positions", type=Path,
+        default=Path("/home/danilo/data/maia/humanfish-nov2026/positions.jsonl"),
+    )
     parser.add_argument("--n-boot", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=1540)
     parser.add_argument("--skip-lgbm", action="store_true")
@@ -206,12 +211,27 @@ def main() -> None:
 
     d = args.data_dir
     print("Loading fit, eval, nov2026 datasets...", flush=True)
-    fit_pos = load_dataset(d / "maia_23m_int8_fit_v2.jsonl", d / "sf_23m_int8_fit_v2.jsonl")
-    eval_pos = load_dataset(d / "maia_23m_int8_eval_v2.jsonl", d / "sf_23m_int8_eval_v2.jsonl")
-    nov_pos = load_dataset(d / "maia_23m_int8_nov2026_v2.jsonl", d / "sf_23m_int8_nov2026_v2.jsonl")
+    tag = args.model_tag
+    nov_metadata = {
+        row["id"]: {key: row[key] for key in ("tournament", "time_control_class")}
+        for row in load_sf_by_id(args.nov_positions).values()
+    }
 
-    sf_eval = load_sf_by_id(d / "sf_23m_int8_eval_v2.jsonl")
-    sf_nov = load_sf_by_id(d / "sf_23m_int8_nov2026_v2.jsonl")
+    def load_split(split: str, include_sf_best: bool = True) -> list[PositionData]:
+        return load_dataset(
+            d / f"maia_{tag}_int8_{split}_v2.jsonl",
+            d / f"sf_{tag}_int8_{split}_v2.jsonl",
+            include_sf_best=include_sf_best,
+            metadata=nov_metadata if split == "nov2026" else None,
+        )
+
+    fit_pos, eval_pos, nov_pos = (load_split(split) for split in ("fit", "eval", "nov2026"))
+    overlap = {p.cluster_id for p in fit_pos} & {p.cluster_id for p in eval_pos}
+    if overlap:
+        raise ValueError(f"Fit/eval events overlap: {sorted(overlap)[:5]}")
+    sf_eval = load_sf_by_id(d / f"sf_{tag}_int8_eval_baseline.jsonl")
+    sf_nov = load_sf_by_id(d / f"sf_{tag}_int8_nov2026_baseline.jsonl")
+    baseline_weights = dict.fromkeys(BANDS, -2.0816) if tag == "23mft" else BASELINE_W_BY_BAND
     print(f"Loaded: fit={len(fit_pos)}, eval={len(eval_pos)}, nov={len(nov_pos)}", flush=True)
 
     folds = grouped_kfold_indices([p.cluster_id for p in fit_pos], n_folds=5, seed=args.seed)
@@ -222,10 +242,7 @@ def main() -> None:
     lgbm_cv = None
     best_lgbm_cfg = None
     if not args.skip_lgbm:
-        try:
-            best_lgbm_cfg, lgbm_cv = cv_select_lgbm(fit_pos, folds)
-        except Exception as e:
-            print(f"LightGBM skipped due to error: {e}", flush=True)
+        best_lgbm_cfg, lgbm_cv = cv_select_lgbm(fit_pos, folds)
 
     print("Fitting final models on full fit set...", flush=True)
     m_lin = fit_linear_reranker(fit_pos, l2=best_l2)
@@ -237,8 +254,13 @@ def main() -> None:
     mlp_best_cv = mlp_cv["best"]["cv_log_prob"]
     chosen_browser_name = "mlp" if mlp_best_cv >= lin_best_cv else "linear"
     chosen_browser_model = m_mlp if chosen_browser_name == "mlp" else m_lin
-    weights_path = d / "rerank_v2_weights.json"
-    weights_bytes = export_model_json(chosen_browser_model, weights_path)
+    weights_paths = {name: d / f"rerank_v2_{tag}_{name}_weights.json" for name in ("linear", "mlp")}
+    weights_sizes = {
+        "linear": export_model_json(m_lin, weights_paths["linear"]),
+        "mlp": export_model_json(m_mlp, weights_paths["mlp"]),
+    }
+    weights_path = weights_paths[chosen_browser_name]
+    weights_bytes = weights_sizes[chosen_browser_name]
     print(
         f"Chosen browser model: {chosen_browser_name} (CV {max(lin_best_cv, mlp_best_cv):.5f}), "
         f"exported {weights_bytes} bytes -> {weights_path}",
@@ -252,7 +274,7 @@ def main() -> None:
             np.array([p.raw_top3 for p in positions], dtype=np.float64),
             np.array([p.raw_log_prob for p in positions], dtype=np.float64),
         )
-        base_arr = evaluate_baseline(positions, sf_map, BASELINE_W_BY_BAND)
+        base_arr = evaluate_baseline(positions, sf_map, baseline_weights)
         lin_arr = evaluate_from_probs(positions, m_lin.predict_probs(positions))
         mlp_arr = evaluate_from_probs(positions, m_mlp.predict_probs(positions))
         models_map: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {
@@ -276,6 +298,10 @@ def main() -> None:
         sub = [p for p in eval_pos if p.band == band]
         eval_by_band[str(band)] = eval_all_on(sub, sf_eval)
     nov_overall = eval_all_on(nov_pos, sf_nov)
+    nov_by_time_control = {
+        tc: eval_all_on([p for p in nov_pos if p.time_control == tc], sf_nov)
+        for tc in ("classical", "rapid", "blitz")
+    }
 
     # Feature group ablation on the chosen browser model
     print(f"Running feature group ablation on {chosen_browser_name}...", flush=True)
@@ -303,6 +329,25 @@ def main() -> None:
             ),
         }
 
+    print("Running Maia top-five-only candidate ablation...", flush=True)
+    fit_top5, eval_top5, nov_top5 = (
+        load_split(split, include_sf_best=False) for split in ("fit", "eval", "nov2026")
+    )
+    m_top5 = (
+        fit_mlp_reranker(fit_top5, **best_mlp_cfg) if chosen_browser_name == "mlp"
+        else fit_linear_reranker(fit_top5, l2=best_l2)
+    )
+    ablation["extra_sf_candidate"] = {
+        label: cluster_bootstrap_vs_ref(
+            cids, evaluate_from_probs(rows, m_top5.predict_probs(rows)), full,
+            n_boot=args.n_boot, seed=args.seed,
+        )
+        for label, cids, rows, full in (
+            ("eval", eval_cids, eval_top5, full_eval_arr),
+            ("nov", nov_cids, nov_top5, full_nov_arr),
+        )
+    }
+
     summary = {
         "n_fit": len(fit_pos),
         "n_eval": len(eval_pos),
@@ -310,13 +355,14 @@ def main() -> None:
         "cv": {"linear": lin_cv, "mlp": mlp_cv, "lgbm": lgbm_cv},
         "chosen_browser_model": chosen_browser_name,
         "weights_path": str(weights_path),
-        "weights_bytes": weights_bytes,
+        "weights_bytes": weights_sizes,
         "eval_overall": eval_overall,
         "eval_by_band": eval_by_band,
         "nov_overall": nov_overall,
+        "nov_by_time_control": nov_by_time_control,
         "ablation": ablation,
     }
-    out_json = d / "eval_summary.json"
+    out_json = d / f"eval_summary_{tag}.json"
     out_json.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {out_json}", flush=True)
 

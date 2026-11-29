@@ -64,13 +64,16 @@ FEATURE_NAMES = [
     "outside_top5_x_wp_loss",
     "sf_top2_gap_x_is_sf_best",
     "maia_sf_wp_diff_x_wp_loss",
+    "d_wp_d4_to_d10",
+    "best_move_changed_d4",
+    "is_capture",
 ]
 
 FEATURE_GROUPS: dict[str, list[str]] = {
     "maia_extras": ["maia_rank", "policy_entropy", "top1_top2_gap", "outside_top5", "outside_top5_x_wp_loss"],
     "sf_wp_and_sharpness": ["wp_loss", "wp_best", "abs_wp_best_m05", "abs_wp_best_m05_x_wp_loss", "sf_top2_wp_gap", "sf_top2_gap_x_is_sf_best"],
-    "shallow_vs_deep": ["d_wp_shallow_to_d10", "best_move_changed", "best_changed_x_wp_loss"],
-    "move_type": ["is_recapture", "capture_val", "is_check", "is_promotion", "is_king_move"],
+    "shallow_vs_deep": ["d_wp_shallow_to_d10", "best_move_changed", "best_changed_x_wp_loss", "d_wp_d4_to_d10", "best_move_changed_d4"],
+    "move_type": ["is_recapture", "capture_val", "is_check", "is_promotion", "is_king_move", "is_capture"],
     "context": ["band_norm", "phase_m05", "ply_norm", "maia_wp_minus_sf_wp", "band_x_wp_loss", "band_x_tanh100", "phase_x_wp_loss", "entropy_x_wp_loss", "maia_sf_wp_diff_x_wp_loss"],
 }
 
@@ -96,7 +99,7 @@ class PositionData:
     """Packed per-position data for listwise training & evaluation."""
     pos_id: str
     band: int
-    cluster_id: str  # event_key on Lumbra, game_id on Nov
+    cluster_id: str  # Lumbra event or HumanFish tournament
     candidates: list[str]
     cand_features: np.ndarray  # [K, F] float32
     cand_log_p: np.ndarray     # [K] float32
@@ -109,9 +112,10 @@ class PositionData:
     raw_top3: int
     raw_log_prob: float
     all_maia_moves: list[tuple[str, float]]  # sorted descending
+    time_control: str | None = None
 
 
-def extract_position_features(maia_rec: dict, sf_rec: dict) -> PositionData:
+def extract_position_features(maia_rec: dict, sf_rec: dict, include_sf_best: bool = True) -> PositionData:
     """Extract candidate feature matrix [K, F] and metadata for one position."""
     board = chess.Board(maia_rec["fen"])
     legal_probs: dict[str, float] = maia_rec["legal_probs"]
@@ -120,7 +124,9 @@ def extract_position_features(maia_rec: dict, sf_rec: dict) -> PositionData:
 
     top5 = [u for u, _ in sorted_maia[:5]]
     sf_best = sf_rec.get("sf_best")
-    candidates = list(dict.fromkeys(top5 + ([sf_best] if sf_best and sf_best in legal_probs else [])))
+    candidates = top5.copy()
+    if include_sf_best and sf_best in legal_probs and sf_best not in top5:
+        candidates.append(sf_best)
 
     scores_d10: dict[str, list] = sf_rec["scores_d10"]
     scores_d6: dict[str, list] = sf_rec.get("scores_d6", {})
@@ -182,12 +188,14 @@ def extract_position_features(maia_rec: dict, sf_rec: dict) -> PositionData:
         tanh100 = transform_dcp(dcp, "tanh", 100.0)
         tanh300 = transform_dcp(dcp, "tanh", 300.0)
 
-        wp_sh = _score_to_wp(scores_d6.get(uci)) or _score_to_wp(scores_d4.get(uci))
+        wp_sh = _score_to_wp(scores_d6.get(uci))
+        wp4 = _score_to_wp(scores_d4.get(uci))
         d_wp_sh = (wp10 - wp_sh) if wp_sh is not None else 0.0
 
         move = chess.Move.from_uci(uci)
-        is_recapture = 1.0 if (prev_to_sq is not None and move.to_square == prev_to_sq) else 0.0
-        if board.is_capture(move):
+        is_capture = board.is_capture(move)
+        is_recapture = float(is_capture and move.to_square == prev_to_sq)
+        if is_capture:
             if board.is_en_passant(move):
                 cap_val = 1.0 / 9.0
             else:
@@ -232,6 +240,9 @@ def extract_position_features(maia_rec: dict, sf_rec: dict) -> PositionData:
             outside_top5 * wp_loss,
             sf_top2_wp_gap * is_sf_best,
             maia_wp_minus_sf_wp * wp_loss,
+            wp10 - wp4 if wp4 is not None else 0.0,
+            float(bool(sf_best and sf_rec.get("sf_best_d4") and sf_best != sf_rec["sf_best_d4"])),
+            float(is_capture),
         ]
 
     cand_mass = sum(float(legal_probs.get(u, 0.0)) for u in candidates)
@@ -240,7 +251,7 @@ def extract_position_features(maia_rec: dict, sf_rec: dict) -> PositionData:
 
     played = maia_rec["played_uci"]
     target_idx = candidates.index(played) if played in candidates else k
-    cluster_id = maia_rec.get("event_key") or maia_rec["game_id"]
+    cluster_id = maia_rec.get("tournament") or maia_rec.get("event_key") or maia_rec["game_id"]
 
     return PositionData(
         pos_id=maia_rec["id"],
@@ -258,10 +269,14 @@ def extract_position_features(maia_rec: dict, sf_rec: dict) -> PositionData:
         raw_top3=int(maia_rec["top3"]),
         raw_log_prob=float(maia_rec["log_prob"]),
         all_maia_moves=sorted_maia,
+        time_control=maia_rec.get("time_control_class"),
     )
 
 
-def load_dataset(maia_path: Path, sf_path: Path, limit: int = 0) -> list[PositionData]:
+def load_dataset(
+    maia_path: Path, sf_path: Path, limit: int = 0, *,
+    include_sf_best: bool = True, metadata: dict[str, dict] | None = None,
+) -> list[PositionData]:
     """Load and join Maia v2 and Stockfish v2 JSONLs into PositionData list."""
     sf_by_id: dict[str, dict] = {}
     with sf_path.open("r", encoding="utf-8") as f:
@@ -278,8 +293,10 @@ def load_dataset(maia_path: Path, sf_path: Path, limit: int = 0) -> list[Positio
             mr = json.loads(line)
             sr = sf_by_id.get(mr["id"])
             if sr is None:
-                continue
-            out.append(extract_position_features(mr, sr))
+                raise ValueError(f"Stockfish cache {sf_path} missing {mr['id']}")
+            if metadata is not None:
+                mr.update(metadata[mr["id"]])
+            out.append(extract_position_features(mr, sr, include_sf_best=include_sf_best))
             if limit > 0 and len(out) >= limit:
                 break
     return out

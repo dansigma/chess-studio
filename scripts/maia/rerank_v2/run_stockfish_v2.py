@@ -166,7 +166,6 @@ class UCIEngineV2:
         t1 = time.monotonic()
         self._send(f"go depth {depth} searchmoves " + " ".join(candidates))
         cand_lines = self._wait_for("bestmove")
-        cand_elapsed = time.monotonic() - t1
 
         scores_d4, scores_d6, scores_d10, cand_nodes = _parse_info_scores(
             cand_lines, set(candidates)
@@ -195,7 +194,7 @@ class UCIEngineV2:
             "scores_d10": scores_d10,
             "unc_elapsed_s": unc_elapsed,
             "unc_nodes": unc_nodes,
-            "cand_elapsed_s": cand_elapsed,
+            "cand_elapsed_s": time.monotonic() - t1,
             "cand_nodes": cand_nodes,
         }
 
@@ -229,11 +228,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--maia", type=Path, required=True, help="Input Maia v2 JSONL")
     parser.add_argument("--out", type=Path, required=True, help="Output Stockfish v2 JSONL")
-    parser.add_argument("--engine", choices=["native", "lite"], default="native")
+    parser.add_argument("--engine", choices=["native", "lite"], default="lite")
     parser.add_argument("--depth", type=int, default=10)
     parser.add_argument("--hash-mb", type=int, default=16)
-    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2))
+    parser.add_argument("--workers", type=int, default=max(1, min(6, (os.cpu_count() or 4) - 2)))
     parser.add_argument("--limit", type=int, default=0, help="If >0, only process first N positions")
+    parser.add_argument("--seed-cache", type=Path, help="Same positions, engine, hash and depth with alternate Maia candidates")
     args = parser.parse_args()
 
     done_ids: set[str] = set()
@@ -243,7 +243,15 @@ def main() -> None:
                 if line.strip():
                     done_ids.add(json.loads(line)["id"])
 
+    seed_by_id = {}
+    if args.seed_cache:
+        with args.seed_cache.open(encoding="utf-8") as seed_file:
+            for line in seed_file:
+                row = json.loads(line)
+                seed_by_id[row["id"]] = row
+
     tasks: list[tuple[str, str, list[str]]] = []
+    reused = []
     with args.maia.open("r", encoding="utf-8") as f:
         for idx, line in enumerate(f):
             if args.limit > 0 and idx >= args.limit:
@@ -254,7 +262,22 @@ def main() -> None:
             if r["id"] in done_ids:
                 continue
             top5 = [u for u, _ in r["top_moves"][:5]]
-            tasks.append((r["id"], r["fen"], top5))
+            seed = seed_by_id.get(r["id"])
+            if (
+                seed and seed.get("sf_best")
+                and set(seed["candidates"]) == set(top5) | {seed["sf_best"]}
+                and seed["scores_d10"].keys() == set(seed["candidates"])
+            ):
+                reused.append(seed)
+            else:
+                tasks.append((r["id"], r["fen"], top5))
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    if reused:
+        with args.out.open("a", encoding="utf-8") as out_f:
+            for row in reused:
+                out_f.write(json.dumps(row) + "\n")
+        print(f"Reused {len(reused)} matching candidate sets", flush=True)
 
     print(
         f"Stockfish v2 ({args.engine}, d{args.depth}, workers={args.workers}): "

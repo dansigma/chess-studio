@@ -4,9 +4,6 @@
  * Run directly with `--bench <weights.json>` to time per-position inference in Node.
  */
 
-import fs from "node:fs";
-import path from "node:path";
-
 const MIN_PROB = 1e-9;
 
 /**
@@ -23,14 +20,18 @@ export function rerankV2Probs(model, candFeatures, candLogP, otherMass) {
   const { mean, std } = model;
 
   const logits = new Float64Array(k + 1);
+  const normalized = new Float64Array(fDim);
   for (let i = 0; i < k; i++) {
     const row = candFeatures[i];
+    for (let j = 0; j < fDim; j++) {
+      normalized[j] = (row[j] - mean[j]) / std[j];
+    }
     let score = 0;
     if (model.type === "linear") {
       score = model.bias;
       const w = model.weights;
       for (let j = 0; j < fDim; j++) {
-        score += ((row[j] - mean[j]) / std[j]) * w[j];
+        score += normalized[j] * w[j];
       }
     } else {
       const h1Dim = model.b1.length;
@@ -39,7 +40,7 @@ export function rerankV2Probs(model, candFeatures, candLogP, otherMass) {
       for (let h = 0; h < h1Dim; h++) {
         let acc = model.b1[h];
         for (let j = 0; j < fDim; j++) {
-          acc += ((row[j] - mean[j]) / std[j]) * model.W1[j][h];
+          acc += normalized[j] * model.W1[j][h];
         }
         h1[h] = Math.tanh(acc);
       }
@@ -80,7 +81,9 @@ export function rerankV2Probs(model, candFeatures, candLogP, otherMass) {
   return { candProbs, otherProb: exps[k] / sumExps };
 }
 
-function runBench(weightsPath, nIters = 20000) {
+async function runBench(weightsPath, nIters = 20000) {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
   const model = JSON.parse(fs.readFileSync(weightsPath, "utf8"));
   const fDim = model.features.length;
   const k = 6;
@@ -117,8 +120,8 @@ function runBench(weightsPath, nIters = 20000) {
   );
 }
 
-const args = process.argv.slice(2);
+const args = globalThis.process?.argv?.slice(2) ?? [];
 if (args[0] === "--bench" && args[1]) {
   const nIters = args[2] ? Number(args[2]) : 20000;
-  runBench(args[1], nIters);
+  await runBench(args[1], nIters);
 }

@@ -131,6 +131,28 @@ class RerankV2Tests(unittest.TestCase):
         _, _, lp = evaluate_from_probs([pd], probs)
         self.assertAlmostEqual(float(lp[0]), pd.raw_log_prob, places=5)
 
+    def test_top_five_ablation_moves_target_into_other_bucket(self) -> None:
+        legal = list(chess.Board().legal_moves)
+        played = legal[5].uci()
+        mr, sr = _make_synthetic_pos("p1", "ev1", 2200, chess.STARTING_FEN, played, sf_best=played)
+        full = extract_position_features(mr, sr)
+        top5 = extract_position_features(mr, sr, include_sf_best=False)
+        self.assertEqual(full.candidates[5], played)
+        self.assertEqual(full.target_idx, 5)
+        self.assertNotIn(played, top5.candidates)
+        self.assertEqual(top5.target_idx, len(top5.candidates))
+        self.assertAlmostEqual(top5.other_mass - full.other_mass, mr["p_played"])
+
+    def test_evaluating_a_forced_move(self) -> None:
+        fen = "8/8/8/8/8/8/r1k5/K7 w - - 0 1"
+        legal = list(chess.Board(fen).legal_moves)
+        self.assertEqual(len(legal), 1)
+        mr, sr = _make_synthetic_pos("p1", "ev1", 2200, fen, legal[0].uci())
+        position = extract_position_features(mr, sr)
+        top1, top3, _ = evaluate_from_probs([position], np.array([[1.0, 0.0]]))
+        self.assertEqual(top1[0], 1.0)
+        self.assertEqual(top3[0], 1.0)
+
     def test_grouped_kfold_disjoint(self) -> None:
         cids = [f"ev_{i // 3}" for i in range(30)]
         folds = grouped_kfold_indices(cids, n_folds=5, seed=42)

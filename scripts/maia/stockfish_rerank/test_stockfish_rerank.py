@@ -114,11 +114,11 @@ class StockfishRerankTests(unittest.TestCase):
         self.assertAlmostEqual(p_mid["e2e4"], p_no_phase["e2e4"], places=12)
 
         p_open = rerank_topk(topk, sf_scores, w=-2.0, transform="tanh", scale=100.0, phase=1.0, w_phase=1.0)
-        p_open_ref = rerank_topk(topk, sf_scores, w=-1.0, transform="tanh", scale=100.0)
+        p_open_ref = rerank_topk(topk, sf_scores, w=-1.5, transform="tanh", scale=100.0)
         self.assertAlmostEqual(p_open["e2e4"], p_open_ref["e2e4"], places=12)
 
         p_end = rerank_topk(topk, sf_scores, w=-2.0, transform="tanh", scale=100.0, phase=0.0, w_phase=1.0)
-        p_end_ref = rerank_topk(topk, sf_scores, w=-3.0, transform="tanh", scale=100.0)
+        p_end_ref = rerank_topk(topk, sf_scores, w=-2.5, transform="tanh", scale=100.0)
         self.assertAlmostEqual(p_end["e2e4"], p_end_ref["e2e4"], places=12)
 
 
