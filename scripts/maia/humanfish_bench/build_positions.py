@@ -13,6 +13,8 @@ from pathlib import Path
 import chess
 import chess.pgn
 
+from protocol import iso_to_pgn_date, load_protocol, resolve_protocol_path
+
 DEFAULT_RAW_DIR = Path("/home/danilo/data/maia/humanfish-nov2026/raw")
 DEFAULT_OUT = Path("/home/danilo/data/maia/humanfish-nov2026/positions.jsonl")
 DEFAULT_SUMMARY = Path("/home/danilo/data/maia/humanfish-nov2026/positions_summary.json")
@@ -38,8 +40,8 @@ def parse_elo(val: str | None) -> int | None:
     return int(val.strip()) if m else None
 
 
-def parse_date(headers: chess.pgn.Headers) -> str | None:
-    for key in ("Date", "UTCDate"):
+def parse_date(headers: chess.pgn.Headers, date_tags: tuple[str, ...] = ("Date", "UTCDate")) -> str | None:
+    for key in date_tags:
         raw = headers.get(key, "").strip()
         if re.match(r"^\d{4}\.\d{2}\.\d{2}$", raw):
             return raw
@@ -110,7 +112,10 @@ def sample_plies(total_plies: int, rng: random.Random, start_ply: int = 12, n_bu
     return sampled
 
 
-def is_engine_or_variant(headers: chess.pgn.Headers) -> bool:
+def is_engine_or_variant(
+    headers: chess.pgn.Headers,
+    keywords: tuple[str, ...] = ENGINE_OR_VARIANT_KEYWORDS,
+) -> bool:
     variant = headers.get("Variant", "").strip().lower()
     if variant and variant != "standard":
         return True
@@ -121,7 +126,7 @@ def is_engine_or_variant(headers: chess.pgn.Headers) -> bool:
     blob = " ".join(
         headers.get(k, "") for k in ("Event", "Site", "White", "Black")
     ).lower()
-    return any(kw in blob for kw in ENGINE_OR_VARIANT_KEYWORDS)
+    return any(kw in blob for kw in keywords)
 
 
 def extract_game_record(game: chess.pgn.Game) -> tuple[list[chess.Move], list[float | None], int]:
@@ -152,6 +157,12 @@ def build_positions(
     max_elo: int = 2900,
     min_plies: int = 16,
     min_clock_frac: float = 0.60,
+    start_ply: int = 12,
+    n_buckets: int = 6,
+    date_tags: tuple[str, ...] = ("Date", "UTCDate"),
+    keywords: tuple[str, ...] = ENGINE_OR_VARIANT_KEYWORDS,
+    exclude_variants_and_engines: bool = True,
+    deduplicate: bool = True,
 ) -> dict:
     manifest = json.loads((raw_dir / "manifest.json").read_text(encoding="utf-8"))
     rng = random.Random(seed)
@@ -187,11 +198,11 @@ def build_positions(
                     total_raw_games += 1
                     headers = game.headers
 
-                    if is_engine_or_variant(headers):
+                    if exclude_variants_and_engines and is_engine_or_variant(headers, keywords=keywords):
                         drops["variant_or_engine"] += 1
                         continue
 
-                    date_str = parse_date(headers)
+                    date_str = parse_date(headers, date_tags=date_tags)
                     if date_str is None or date_str < min_date or date_str > max_date:
                         drops["date_out_of_range"] += 1
                         continue
@@ -224,16 +235,17 @@ def build_positions(
                     white_name = headers.get("White", "").strip()
                     black_name = headers.get("Black", "").strip()
                     moves_uci_all = [m.uci() for m in moves]
-                    dedup_key = (
-                        date_str,
-                        re.sub(r"\s+", " ", white_name.lower()),
-                        re.sub(r"\s+", " ", black_name.lower()),
-                        tuple(moves_uci_all),
-                    )
-                    if dedup_key in seen_games:
-                        drops["duplicate"] += 1
-                        continue
-                    seen_games.add(dedup_key)
+                    if deduplicate:
+                        dedup_key = (
+                            date_str,
+                            re.sub(r"\s+", " ", white_name.lower()),
+                            re.sub(r"\s+", " ", black_name.lower()),
+                            tuple(moves_uci_all),
+                        )
+                        if dedup_key in seen_games:
+                            drops["duplicate"] += 1
+                            continue
+                        seen_games.add(dedup_key)
 
                     kept_games += 1
                     games_per_tournament[tour_name] += 1
@@ -247,7 +259,7 @@ def build_positions(
                     round_str = headers.get("Round", "").strip()
                     game_id = f"{tour_id}_{game_idx}"
 
-                    sampled = set(sample_plies(total_plies, rng))
+                    sampled = set(sample_plies(total_plies, rng, start_ply=start_ply, n_buckets=n_buckets))
                     board = game.board()
                     last_white_clk: float | None = None
                     last_black_clk: float | None = None
@@ -310,15 +322,69 @@ def build_positions(
     return summary
 
 
+def build_positions_from_protocol(
+    proto: dict,
+    raw_dir: Path | None = None,
+    out_path: Path | None = None,
+    summary_path: Path | None = None,
+    seed: int | None = None,
+) -> dict:
+    """Run build_positions using settings from a validated protocol dict."""
+    paths = proto.get("paths", {})
+    elig = proto["eligibility"]
+    win = proto["window"]
+    sampler = proto["sampler"]
+    resolved_raw = raw_dir or (resolve_protocol_path(paths["raw_dir"]) if "raw_dir" in paths else DEFAULT_RAW_DIR)
+    resolved_out = out_path or (resolve_protocol_path(paths["positions"]) if "positions" in paths else DEFAULT_OUT)
+    resolved_summary = summary_path or (
+        resolve_protocol_path(paths["summary"]) if "summary" in paths else DEFAULT_SUMMARY
+    )
+    resolved_seed = seed if seed is not None else sampler["seed"]
+    return build_positions(
+        raw_dir=resolved_raw,
+        out_path=resolved_out,
+        summary_path=resolved_summary,
+        seed=resolved_seed,
+        min_date=iso_to_pgn_date(win["start_date"]),
+        max_date=iso_to_pgn_date(win["end_date"]),
+        min_elo=elig["min_elo"],
+        max_elo=elig["max_elo"],
+        min_plies=elig["min_plies"],
+        min_clock_frac=elig["min_clock_frac"],
+        start_ply=sampler["start_ply"],
+        n_buckets=sampler["n_buckets"],
+        date_tags=tuple(win["date_tags"]),
+        keywords=tuple(elig["engine_or_variant_keywords"]),
+        exclude_variants_and_engines=elig["exclude_variants_and_engines"],
+        deduplicate=elig["deduplicate"],
+    )
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build HumanFish Nov 2026 positions.jsonl")
-    parser.add_argument("--raw-dir", type=Path, default=DEFAULT_RAW_DIR)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    parser.add_argument("--summary", type=Path, default=DEFAULT_SUMMARY)
-    parser.add_argument("--seed", type=int, default=1503)
+    parser = argparse.ArgumentParser(description="Build HumanFish benchmark positions.jsonl")
+    parser.add_argument("--protocol", type=Path, default=None, help="Path to protocol JSON")
+    parser.add_argument("--raw-dir", type=Path, default=None)
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--summary", type=Path, default=None)
+    parser.add_argument("--seed", type=int, default=None)
     args = parser.parse_args()
 
-    summary = build_positions(args.raw_dir, args.out, args.summary, seed=args.seed)
+    if args.protocol is not None:
+        proto = load_protocol(args.protocol)
+        summary = build_positions_from_protocol(
+            proto,
+            raw_dir=args.raw_dir,
+            out_path=args.out,
+            summary_path=args.summary,
+            seed=args.seed,
+        )
+    else:
+        summary = build_positions(
+            args.raw_dir if args.raw_dir is not None else DEFAULT_RAW_DIR,
+            args.out if args.out is not None else DEFAULT_OUT,
+            args.summary if args.summary is not None else DEFAULT_SUMMARY,
+            seed=args.seed if args.seed is not None else 1503,
+        )
     print(json.dumps(summary, indent=2, ensure_ascii=False))
 
 

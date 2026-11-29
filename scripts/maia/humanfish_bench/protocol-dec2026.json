@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.0",
+  "name": "humanfish-dec2026",
+  "description": "Pre-registered December 2026 prospective move-prediction benchmark (SIG-1541) comparing Maia-based finalists against Toby 2 Accurate.",
+  "pre_registered_at": "2026-11-29",
+  "window": {
+    "start_date": "2026-12-01",
+    "end_date": "2026-12-31",
+    "date_tags": ["Date", "UTCDate"]
+  },
+  "eligibility": {
+    "min_elo": 2400,
+    "max_elo": 2900,
+    "require_both_elos": true,
+    "min_plies": 16,
+    "min_clock_frac": 0.6,
+    "require_any_clock": true,
+    "exclude_variants_and_engines": true,
+    "variant_must_be_standard": true,
+    "disallow_non_starting_fen": true,
+    "engine_or_variant_keywords": [
+      "stockfish",
+      "leela",
+      "lc0",
+      "komodo",
+      "tcec",
+      "cccc",
+      "chess960",
+      "fischer random",
+      "fischerrandom",
+      "freestyle"
+    ],
+    "deduplicate": true,
+    "dedup_key": ["date", "white_norm", "black_norm", "moves_uci"]
+  },
+  "target": {
+    "min_tournaments": 20,
+    "min_games": 600,
+    "shortfall_policy": "extend_into_2027_01_with_same_rules_never_relax_filters",
+    "tournaments": []
+  },
+  "sampler": {
+    "method": "uniform_bucketed_plies",
+    "start_ply": 12,
+    "n_buckets": 6,
+    "seed": 20261201
+  },
+  "metrics": {
+    "primary": ["top1", "top3", "mean_log_prob"],
+    "log_prob_floor": 1e-9
+  },
+  "statistics": {
+    "paired_differences": true,
+    "baseline_model": "toby2_accurate",
+    "primary_bootstrap": {
+      "cluster_by": "tournament",
+      "n_boot": 1000,
+      "seed": 20261201,
+      "ci_level": 0.95
+    },
+    "reference_bootstrap": {
+      "cluster_by": "game",
+      "n_boot": 1000,
+      "seed": 20261201,
+      "ci_level": 0.95
+    }
+  },
+  "win_criterion": {
+    "baseline_model": "toby2_accurate",
+    "delta_top1_gt": 0.0,
+    "tournament_ci95_excludes_zero": true,
+    "mean_log_prob_not_worse": true,
+    "description": "Paired delta top-1 vs Toby 2 Accurate > 0 with 95% tournament-clustered CI excluding 0, and mean log-prob not worse."
+  },
+  "reports": [
+    "board_only",
+    "broadcast_with_time_control"
+  ],
+  "contamination": {
+    "cutoff_date": "2026-12-01",
+    "rule": "No training or fit data dated on or after 2026-12-01.",
+    "checker": "check_contamination.py"
+  },
+  "finalists": {
+    "max_finalists": 2,
+    "identification": "sha256_of_model_and_reranker_files",
+    "max_evaluations": 1,
+    "post_evaluation_status": "becomes_development_set"
+  },
+  "paths": {
+    "raw_dir": "/home/danilo/data/maia/humanfish-dec2026/raw",
+    "positions": "/home/danilo/data/maia/humanfish-dec2026/positions.jsonl",
+    "summary": "/home/danilo/data/maia/humanfish-dec2026/positions_summary.json",
+    "pgn_source": "/home/danilo/data/xd-database/source/LumbrasGigabase_OTB_Complete.pgn",
+    "contamination": "/home/danilo/data/maia/humanfish-dec2026/contamination.json",
+    "preds_dir": "/home/danilo/data/maia/humanfish-dec2026/preds",
+    "metrics_json": "/home/danilo/data/maia/humanfish-dec2026/metrics_summary.json",
+    "report": "scripts/maia/humanfish_bench/report-dec2026.md"
+  }
+}

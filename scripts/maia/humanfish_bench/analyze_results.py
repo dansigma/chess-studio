@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from protocol import load_protocol, resolve_protocol_path
+
 DEFAULT_POSITIONS = Path("/home/danilo/data/maia/humanfish-nov2026/positions.jsonl")
 DEFAULT_SUMMARY = Path("/home/danilo/data/maia/humanfish-nov2026/positions_summary.json")
 DEFAULT_MANIFEST = Path("/home/danilo/data/maia/humanfish-nov2026/raw/manifest.json")
@@ -41,60 +43,104 @@ def load_preds(path: Path) -> dict[str, dict]:
 
 
 def clustered_bootstrap(
-    rows_by_game: dict[str, list[int]],
+    rows_by_cluster: dict[str, list[int]],
     arrays: dict[str, np.ndarray],
     baseline_key: str,
     n_boot: int = 1000,
     seed: int = 1503,
+    model_keys: list[str] | None = None,
+    cluster_by: str = "game",
 ) -> dict:
-    game_ids = sorted(rows_by_game.keys())
-    g_count = len(game_ids)
-    counts = np.array([len(rows_by_game[g]) for g in game_ids], dtype=np.float64)
+    cluster_ids = sorted(rows_by_cluster.keys())
+    c_count = len(cluster_ids)
+    counts = np.array([len(rows_by_cluster[c]) for c in cluster_ids], dtype=np.float64)
 
-    # Aggregate per-game sums for each metric vector
-    game_sums: dict[str, np.ndarray] = {}
+    # Aggregate per-cluster sums for each metric vector
+    cluster_sums: dict[str, np.ndarray] = {}
     for name, vec in arrays.items():
-        gs = np.array([vec[rows_by_game[g]].sum() for g in game_ids], dtype=np.float64)
-        game_sums[name] = gs
+        cs = np.array([vec[rows_by_cluster[c]].sum() for c in cluster_ids], dtype=np.float64)
+        cluster_sums[name] = cs
 
     total_n = float(counts.sum())
-    point = {name: float(gs.sum() / total_n) for name, gs in game_sums.items()}
+    point = {name: float(cs.sum() / total_n) for name, cs in cluster_sums.items()}
 
     rng = np.random.default_rng(seed)
-    boot_indices = rng.integers(0, g_count, size=(n_boot, g_count))
+    boot_indices = rng.integers(0, c_count, size=(n_boot, c_count))
     boot_denoms = counts[boot_indices].sum(axis=1)
 
     ci = {}
     diff_ci = {}
     diff_point = {}
-    for name, gs in game_sums.items():
-        boot_vals = gs[boot_indices].sum(axis=1) / boot_denoms
+    for name, cs in cluster_sums.items():
+        boot_vals = cs[boot_indices].sum(axis=1) / boot_denoms
         ci[name] = [float(np.percentile(boot_vals, 2.5)), float(np.percentile(boot_vals, 97.5))]
 
+    keys_to_eval = model_keys if model_keys is not None else [k for k, _ in MODEL_ORDER]
     # Paired differences vs baseline_key for each metric
     for metric in ("top1", "top3", "log_prob"):
         base_name = f"{baseline_key}:{metric}"
-        base_gs = game_sums[base_name]
-        base_boot = base_gs[boot_indices].sum(axis=1) / boot_denoms
-        for model_key, _ in MODEL_ORDER:
+        if base_name not in cluster_sums:
+            continue
+        base_cs = cluster_sums[base_name]
+        base_boot = base_cs[boot_indices].sum(axis=1) / boot_denoms
+        for model_key in keys_to_eval:
             name = f"{model_key}:{metric}"
-            if name not in game_sums:
+            if name not in cluster_sums:
                 continue
             diff_point[name] = point[name] - point[base_name]
             if model_key == baseline_key:
                 diff_ci[name] = [0.0, 0.0]
             else:
-                m_boot = game_sums[name][boot_indices].sum(axis=1) / boot_denoms - base_boot
+                m_boot = cluster_sums[name][boot_indices].sum(axis=1) / boot_denoms - base_boot
                 diff_ci[name] = [float(np.percentile(m_boot, 2.5)), float(np.percentile(m_boot, 97.5))]
 
-    return {
+    out = {
         "n_positions": int(total_n),
-        "n_games": g_count,
+        "n_clusters": c_count,
+        "cluster_by": cluster_by,
         "point": point,
         "ci95": ci,
+        "diff_vs_baseline": diff_point,
+        "diff_vs_baseline_ci95": diff_ci,
         "diff_vs_a": diff_point,
         "diff_vs_a_ci95": diff_ci,
     }
+    if cluster_by == "game":
+        out["n_games"] = c_count
+    elif cluster_by == "tournament":
+        out["n_tournaments"] = c_count
+    return out
+
+
+def run_bootstrap_slices(
+    positions: list[dict],
+    arrays: dict[str, np.ndarray],
+    cluster_by: str,
+    baseline_key: str,
+    n_boot: int,
+    seed: int,
+    model_keys: list[str],
+) -> dict[str, dict]:
+    cluster_field = "game_id" if cluster_by == "game" else "tournament"
+    results: dict[str, dict] = {}
+    for tc in TC_CLASSES:
+        rows_by_cluster: dict[str, list[int]] = defaultdict(list)
+        for idx, p in enumerate(positions):
+            if tc == "overall" or p["time_control_class"] == tc:
+                rows_by_cluster[p[cluster_field]].append(idx)
+        if not rows_by_cluster:
+            print(f"Warning: no positions for slice {tc!r}; skipping", file=sys.stderr)
+            continue
+        results[tc] = clustered_bootstrap(
+            rows_by_cluster,
+            arrays,
+            baseline_key=baseline_key,
+            n_boot=n_boot,
+            seed=seed,
+            model_keys=model_keys,
+            cluster_by=cluster_by,
+        )
+    return results
 
 
 def fmt_pct(val: float, ci: list[float]) -> str:
@@ -113,36 +159,130 @@ def fmt_diff_lp(val: float, ci: list[float]) -> str:
     return f"{val:+.4f} [{ci[0]:+.4f}, {ci[1]:+.4f}]"
 
 
+def render_bootstrap_section(
+    lines: list[str],
+    title: str,
+    slices: dict[str, dict],
+    model_order: list[tuple[str, str]],
+    baseline_key: str,
+    cluster_label: str,
+) -> None:
+    lines.append(f"\n## {title}\n")
+    for tc in TC_CLASSES:
+        if tc not in slices:
+            continue
+        sl = slices[tc]
+        n_clusters = sl["n_clusters"]
+        lines.append(f"### {tc.capitalize()} (N = {sl['n_positions']} positions, {n_clusters} {cluster_label})\n")
+        lines.append(
+            f"| Model | Top-1 [95% CI] | Top-3 [95% CI] | Mean Log-Prob [95% CI] | Δ Top-1 vs {baseline_key} | Δ Log-Prob vs {baseline_key} |"
+        )
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        for key, label in model_order:
+            t1 = fmt_pct(sl["point"][f"{key}:top1"], sl["ci95"][f"{key}:top1"])
+            t3 = fmt_pct(sl["point"][f"{key}:top3"], sl["ci95"][f"{key}:top3"])
+            lp = fmt_lp(sl["point"][f"{key}:log_prob"], sl["ci95"][f"{key}:log_prob"])
+            if key == baseline_key:
+                dt1 = "—"
+                dlp = "—"
+            else:
+                dt1 = fmt_diff_pct(sl["diff_vs_baseline"][f"{key}:top1"], sl["diff_vs_baseline_ci95"][f"{key}:top1"])
+                dlp = fmt_diff_lp(sl["diff_vs_baseline"][f"{key}:log_prob"], sl["diff_vs_baseline_ci95"][f"{key}:log_prob"])
+            lines.append(f"| {label} | {t1} | {t3} | {lp} | {dt1} | {dlp} |")
+        lines.append("")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Analyze results and generate report.md")
-    parser.add_argument("--positions", type=Path, default=DEFAULT_POSITIONS)
-    parser.add_argument("--summary", type=Path, default=DEFAULT_SUMMARY)
-    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--contamination", type=Path, default=DEFAULT_CONTAMINATION)
-    parser.add_argument("--preds-dir", type=Path, default=DEFAULT_PREDS_DIR)
-    parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
-    parser.add_argument("--metrics-json", type=Path, default=DEFAULT_METRICS_JSON)
-    parser.add_argument("--n-boot", type=int, default=1000)
-    parser.add_argument("--seed", type=int, default=1503)
+    parser.add_argument("--protocol", type=Path, default=None, help="Path to protocol JSON")
+    parser.add_argument("--positions", type=Path, default=None)
+    parser.add_argument("--summary", type=Path, default=None)
+    parser.add_argument("--manifest", type=Path, default=None)
+    parser.add_argument("--contamination", type=Path, default=None)
+    parser.add_argument("--preds-dir", type=Path, default=None)
+    parser.add_argument("--report", type=Path, default=None)
+    parser.add_argument("--metrics-json", type=Path, default=None)
+    parser.add_argument("--n-boot", type=int, default=None)
+    parser.add_argument("--seed", type=int, default=None)
     args = parser.parse_args()
 
-    positions = [json.loads(line) for line in args.positions.read_text(encoding="utf-8").splitlines() if line.strip()]
-    pos_ids = [p["id"] for p in positions]
-    pos_summary = json.loads(args.summary.read_text(encoding="utf-8"))
-    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-    contamination = json.loads(args.contamination.read_text(encoding="utf-8"))
+    proto = load_protocol(args.protocol) if args.protocol is not None else None
+    if proto is not None:
+        paths = proto.get("paths", {})
+        positions_path = args.positions or (
+            resolve_protocol_path(paths["positions"]) if "positions" in paths else DEFAULT_POSITIONS
+        )
+        summary_path = args.summary or (
+            resolve_protocol_path(paths["summary"]) if "summary" in paths else DEFAULT_SUMMARY
+        )
+        raw_dir = resolve_protocol_path(paths["raw_dir"]) if "raw_dir" in paths else DEFAULT_MANIFEST.parent
+        manifest_path = args.manifest or (raw_dir / "manifest.json")
+        contamination_path = args.contamination or (
+            resolve_protocol_path(paths["contamination"]) if "contamination" in paths else DEFAULT_CONTAMINATION
+        )
+        preds_dir = args.preds_dir or (
+            resolve_protocol_path(paths["preds_dir"]) if "preds_dir" in paths else DEFAULT_PREDS_DIR
+        )
+        report_path = args.report or (
+            resolve_protocol_path(paths["report"]) if "report" in paths else DEFAULT_REPORT
+        )
+        metrics_json_path = args.metrics_json or (
+            resolve_protocol_path(paths["metrics_json"]) if "metrics_json" in paths else DEFAULT_METRICS_JSON
+        )
+        primary_boot = proto["statistics"]["primary_bootstrap"]
+        n_boot = args.n_boot if args.n_boot is not None else primary_boot["n_boot"]
+        seed = args.seed if args.seed is not None else primary_boot["seed"]
+        baseline_key = proto["statistics"]["baseline_model"]
+        primary_cluster = primary_boot["cluster_by"]
+    else:
+        positions_path = args.positions or DEFAULT_POSITIONS
+        summary_path = args.summary or DEFAULT_SUMMARY
+        manifest_path = args.manifest or DEFAULT_MANIFEST
+        contamination_path = args.contamination or DEFAULT_CONTAMINATION
+        preds_dir = args.preds_dir or DEFAULT_PREDS_DIR
+        report_path = args.report or DEFAULT_REPORT
+        metrics_json_path = args.metrics_json or DEFAULT_METRICS_JSON
+        n_boot = args.n_boot if args.n_boot is not None else 1000
+        seed = args.seed if args.seed is not None else 1503
+        baseline_key = "5m_classical"
+        primary_cluster = "game"
 
-    # Load all model predictions + optional 5m PyTorch parity predictions
+    positions = [json.loads(line) for line in positions_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    pos_ids = [p["id"] for p in positions]
+    pos_summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    contamination = json.loads(contamination_path.read_text(encoding="utf-8"))
+
+    # Load model predictions: use MODEL_ORDER when all 6 exist (or no --protocol), else discover *.jsonl
     loaded_preds: dict[str, dict[str, dict]] = {}
-    for key, _ in MODEL_ORDER:
-        p = args.preds_dir / f"{key}.jsonl"
-        if p.exists():
+    model_order: list[tuple[str, str]] = []
+    if proto is None:
+        for key, label in MODEL_ORDER:
+            p = preds_dir / f"{key}.jsonl"
+            if not p.exists():
+                raise FileNotFoundError(f"Missing predictions file: {p}")
             loaded_preds[key] = load_preds(p)
+            model_order.append((key, label))
+    else:
+        known_labels = dict(MODEL_ORDER)
+        if all((preds_dir / f"{key}.jsonl").exists() for key, _ in MODEL_ORDER):
+            for key, label in MODEL_ORDER:
+                loaded_preds[key] = load_preds(preds_dir / f"{key}.jsonl")
+                model_order.append((key, label))
         else:
-            raise FileNotFoundError(f"Missing predictions file: {p}")
+            for p in sorted(preds_dir.glob("*.jsonl")):
+                key = p.stem
+                if key == "maia3-5m" and (preds_dir / "5m_raw.jsonl").exists():
+                    continue
+                loaded_preds[key] = load_preds(p)
+                model_order.append((key, known_labels.get(key, key)))
+        if baseline_key not in loaded_preds:
+            raise FileNotFoundError(f"Missing baseline predictions file: {preds_dir / (baseline_key + '.jsonl')}")
+
+    model_keys = [k for k, _ in model_order]
 
     parity = None
-    pt_5m_path = args.preds_dir / "maia3-5m.jsonl"
+    pt_5m_path = preds_dir / "maia3-5m.jsonl"
     if pt_5m_path.exists() and "5m_raw" in loaded_preds:
         pt_5m = load_preds(pt_5m_path)
         onnx_5m = loaded_preds["5m_raw"]
@@ -165,40 +305,41 @@ def main() -> None:
 
     # Build aligned metric vectors
     arrays: dict[str, np.ndarray] = {}
-    for key, _ in MODEL_ORDER:
+    for key, _ in model_order:
         pmap = loaded_preds[key]
         arrays[f"{key}:top1"] = np.array([pmap[pid]["top1"] for pid in pos_ids], dtype=np.float64)
         arrays[f"{key}:top3"] = np.array([pmap[pid]["top3"] for pid in pos_ids], dtype=np.float64)
         arrays[f"{key}:log_prob"] = np.array([pmap[pid]["log_prob"] for pid in pos_ids], dtype=np.float64)
 
     if not positions:
-        raise SystemExit(f"No positions found in {args.positions}")
-    results_by_slice: dict[str, dict] = {}
-    for tc in TC_CLASSES:
-        rows_by_game: dict[str, list[int]] = defaultdict(list)
-        for idx, p in enumerate(positions):
-            if tc == "overall" or p["time_control_class"] == tc:
-                rows_by_game[p["game_id"]].append(idx)
-        if not rows_by_game:
-            print(f"Warning: no positions for slice {tc!r}; skipping", file=sys.stderr)
-            continue
-        results_by_slice[tc] = clustered_bootstrap(
-            rows_by_game,
-            arrays,
-            baseline_key="5m_classical",
-            n_boot=args.n_boot,
-            seed=args.seed,
-        )
+        raise SystemExit(f"No positions found in {positions_path}")
+
+    results_by_slice = run_bootstrap_slices(
+        positions, arrays, cluster_by="game", baseline_key=baseline_key, n_boot=n_boot, seed=seed, model_keys=model_keys
+    )
+    results_by_slice_tournament = run_bootstrap_slices(
+        positions,
+        arrays,
+        cluster_by="tournament",
+        baseline_key=baseline_key,
+        n_boot=n_boot,
+        seed=seed,
+        model_keys=model_keys,
+    )
 
     metrics_out = {
+        "protocol": proto["name"] if proto is not None else None,
+        "baseline_model": baseline_key,
+        "primary_cluster": primary_cluster,
         "parity_5m_onnx_vs_pytorch": parity,
         "slices": results_by_slice,
+        "slices_tournament": results_by_slice_tournament,
         "positions_summary": pos_summary,
         "contamination": contamination,
     }
-    args.metrics_json.parent.mkdir(parents=True, exist_ok=True)
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.metrics_json.write_text(json.dumps(metrics_out, indent=2), encoding="utf-8")
+    metrics_json_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    metrics_json_path.write_text(json.dumps(metrics_out, indent=2), encoding="utf-8")
 
     # Build Markdown report
     lines: list[str] = []
@@ -241,11 +382,13 @@ def main() -> None:
         pos_c = pos_summary["positions_per_tournament"].get(tname, 0)
         lines.append(f"| {tname} | `{tid}` | {raw_g} | {kept_g} | {pos_c} |")
 
+    games_ge_cutoff = contamination.get("games_date_ge_cutoff", contamination.get("games_date_ge_2026_11", 0))
+    cutoff_label = contamination.get("cutoff_date", "2026.11")
     lines.append("\n## 2. Contamination Check (`LumbrasGigabase_OTB_Complete.pgn`)\n")
     lines.append(
         f"- **Total games scanned:** {contamination['total_games_scanned']:,}\n"
         f"- **Max valid `YYYY.MM.DD` date in PGN:** `{contamination['max_valid_ymd']}` "
-        f"(games with `Date >= 2026.11`: {contamination['games_date_ge_2026_11']})\n"
+        f"(games with `Date >= {cutoff_label}`: {games_ge_cutoff})\n"
         f"- **Games with a partial date (`?`) that could fall in the test window:** "
         f"{contamination.get('games_partial_date_maybe_in_window', 0):,}; these were checked by players and moves too\n"
         f"- **Matched test games (players + compatible date + moves):** **{contamination['contaminated_games_count']}** / {contamination['test_games_checked']}"
@@ -261,56 +404,71 @@ def main() -> None:
             f"(mean |Δ|: {parity['mean_abs_log_prob_diff']:.2e}, max |Δ|: {parity['max_abs_log_prob_diff']:.2e})"
         )
 
-    lines.append(f"\n## 4. Model Evaluation (95% Game-Clustered Bootstrap CIs, {args.n_boot:,} Resamples, Seed {args.seed})\n")
-    for tc in TC_CLASSES:
-        if tc not in results_by_slice:
-            continue
-        sl = results_by_slice[tc]
-        lines.append(f"### {tc.capitalize()} (N = {sl['n_positions']} positions, {sl['n_games']} games)\n")
-        lines.append("| Model | Top-1 [95% CI] | Top-3 [95% CI] | Mean Log-Prob [95% CI] | Δ Top-1 vs (a) | Δ Log-Prob vs (a) |")
-        lines.append("| --- | --- | --- | --- | --- | --- |")
-        for key, label in MODEL_ORDER:
-            t1 = fmt_pct(sl["point"][f"{key}:top1"], sl["ci95"][f"{key}:top1"])
-            t3 = fmt_pct(sl["point"][f"{key}:top3"], sl["ci95"][f"{key}:top3"])
-            lp = fmt_lp(sl["point"][f"{key}:log_prob"], sl["ci95"][f"{key}:log_prob"])
-            if key == "5m_classical":
-                dt1 = "—"
-                dlp = "—"
-            else:
-                dt1 = fmt_diff_pct(sl["diff_vs_a"][f"{key}:top1"], sl["diff_vs_a_ci95"][f"{key}:top1"])
-                dlp = fmt_diff_lp(sl["diff_vs_a"][f"{key}:log_prob"], sl["diff_vs_a_ci95"][f"{key}:log_prob"])
-            lines.append(f"| {label} | {t1} | {t3} | {lp} | {dt1} | {dlp} |")
-        lines.append("")
+    if primary_cluster == "tournament":
+        render_bootstrap_section(
+            lines,
+            f"4. Model Evaluation — Primary (95% Tournament-Clustered Bootstrap CIs, {n_boot:,} Resamples, Seed {seed})",
+            results_by_slice_tournament,
+            model_order,
+            baseline_key,
+            "tournaments",
+        )
+        render_bootstrap_section(
+            lines,
+            f"4b. Reference (95% Game-Clustered Bootstrap CIs, {n_boot:,} Resamples, Seed {seed})",
+            results_by_slice,
+            model_order,
+            baseline_key,
+            "games",
+        )
+    else:
+        render_bootstrap_section(
+            lines,
+            f"4. Model Evaluation (95% Game-Clustered Bootstrap CIs, {n_boot:,} Resamples, Seed {seed})",
+            results_by_slice,
+            model_order,
+            baseline_key,
+            "games",
+        )
+        render_bootstrap_section(
+            lines,
+            f"4b. Reference (95% Tournament-Clustered Bootstrap CIs, {n_boot:,} Resamples, Seed {seed})",
+            results_by_slice_tournament,
+            model_order,
+            baseline_key,
+            "tournaments",
+        )
 
     ov = results_by_slice["overall"]["point"]
-    lines.append("## 5. Published Numbers vs Ours\n")
-    lines.append("| Model / System | Published Top-1 | Published Top-3 | Our Top-1 (All) | Our Top-3 (All) | Notes |")
-    lines.append("| --- | ---: | ---: | ---: | ---: | --- |")
-    lines.append("| HumanFish (Nov 2026, N=2,698) | 65.9% | — | — | — | Published on humanfish.vercel.app |")
-    lines.append("| DSC-150M (Nov 2026, N=2,698) | 63.0% | — | — | — | Published on humanfish.vercel.app |")
-    lines.append(
-        f"| Toby 2 Accurate (Nov 2026, N=3,136) | 67.5% | 92.6% | {ov['toby2_accurate:top1'] * 100:.2f}% | "
-        f"{ov['toby2_accurate:top3'] * 100:.2f}% | Published: 523 games, 12/13 tournaments; ours: run unmodified on the same positions |"
-    )
-    lines.append(
-        f"| Maia-3 79M (Raw FIDE) | 57.2% | — | {ov['maia3-79m:top1'] * 100:.2f}% | {ov['maia3-79m:top3'] * 100:.2f}% | "
-        f"Published: 5-fold tournament-recalibrated on N=2,698 |"
-    )
-    lines.append(
-        f"| Maia-3 23M (Raw FIDE) | 55.6% | — | {ov['maia3-23m:top1'] * 100:.2f}% | {ov['maia3-23m:top3'] * 100:.2f}% | "
-        f"Published: 5-fold tournament-recalibrated on N=2,698 |"
-    )
-    lines.append(
-        f"| Maia-3 5M ONNX (Classical 2900) | — | — | {ov['5m_classical:top1'] * 100:.2f}% | {ov['5m_classical:top3'] * 100:.2f}% | "
-        f"Both FIDE ratings mapped via classical-calibration.ts |"
-    )
-    lines.append(
-        f"| Maia-3 5M ONNX (Raw FIDE) | — | — | {ov['5m_raw:top1'] * 100:.2f}% | {ov['5m_raw:top3'] * 100:.2f}% | Uncalibrated FIDE |"
-    )
-    lines.append(
-        f"| Maia-3 5M Finetuned OTB-v1 ONNX | — | — | {ov['5m_finetuned:top1'] * 100:.2f}% | {ov['5m_finetuned:top3'] * 100:.2f}% | "
-        f"Fine-tuned on LumbrasGigabase OTB |"
-    )
+    if all(f"{k}:top1" in ov for k, _ in MODEL_ORDER):
+        lines.append("## 5. Published Numbers vs Ours\n")
+        lines.append("| Model / System | Published Top-1 | Published Top-3 | Our Top-1 (All) | Our Top-3 (All) | Notes |")
+        lines.append("| --- | ---: | ---: | ---: | ---: | --- |")
+        lines.append("| HumanFish (Nov 2026, N=2,698) | 65.9% | — | — | — | Published on humanfish.vercel.app |")
+        lines.append("| DSC-150M (Nov 2026, N=2,698) | 63.0% | — | — | — | Published on humanfish.vercel.app |")
+        lines.append(
+            f"| Toby 2 Accurate (Nov 2026, N=3,136) | 67.5% | 92.6% | {ov['toby2_accurate:top1'] * 100:.2f}% | "
+            f"{ov['toby2_accurate:top3'] * 100:.2f}% | Published: 523 games, 12/13 tournaments; ours: run unmodified on the same positions |"
+        )
+        lines.append(
+            f"| Maia-3 79M (Raw FIDE) | 57.2% | — | {ov['maia3-79m:top1'] * 100:.2f}% | {ov['maia3-79m:top3'] * 100:.2f}% | "
+            f"Published: 5-fold tournament-recalibrated on N=2,698 |"
+        )
+        lines.append(
+            f"| Maia-3 23M (Raw FIDE) | 55.6% | — | {ov['maia3-23m:top1'] * 100:.2f}% | {ov['maia3-23m:top3'] * 100:.2f}% | "
+            f"Published: 5-fold tournament-recalibrated on N=2,698 |"
+        )
+        lines.append(
+            f"| Maia-3 5M ONNX (Classical 2900) | — | — | {ov['5m_classical:top1'] * 100:.2f}% | {ov['5m_classical:top3'] * 100:.2f}% | "
+            f"Both FIDE ratings mapped via classical-calibration.ts |"
+        )
+        lines.append(
+            f"| Maia-3 5M ONNX (Raw FIDE) | — | — | {ov['5m_raw:top1'] * 100:.2f}% | {ov['5m_raw:top3'] * 100:.2f}% | Uncalibrated FIDE |"
+        )
+        lines.append(
+            f"| Maia-3 5M Finetuned OTB-v1 ONNX | — | — | {ov['5m_finetuned:top1'] * 100:.2f}% | {ov['5m_finetuned:top3'] * 100:.2f}% | "
+            f"Fine-tuned on LumbrasGigabase OTB |"
+        )
 
     lines.append("\n## 6. Methodological Differences & Caveats\n")
     lines.append(
@@ -324,7 +482,7 @@ def main() -> None:
         "We therefore inferred `time_control_class` primarily from the PGN `TimeControl` tag, falling back to the initial `%clk` timestamp when `TimeControl` is `?`, "
         "and finally to tournament name / `fideTC`.\n"
         "- **Classical mapping for (a):** `classical-calibration.ts` maps FIDE bands `2400` and `2600+` to `2900`. As on the site, we applied this mapping to both players and passed the mapped rating as `self_elo` and `oppo_elo`.\n"
-        f"- **Confidence intervals:** We used game-clustered bootstrap ({args.n_boot:,} resamples, seed `{args.seed}`); HumanFish also noted that tournament-clustered intervals are wider than game-clustered intervals."
+        f"- **Confidence intervals:** We computed both game-clustered and tournament-clustered bootstrap ({n_boot:,} resamples, seed `{seed}`); HumanFish also noted that tournament-clustered intervals are wider than game-clustered intervals."
     )
     lines.append(
         "- **Toby 2:** run unmodified as a UCI engine (Linux full release 2.0, `Toby 2 Product = Accurate`, FIDE ratings, "
@@ -365,8 +523,8 @@ def main() -> None:
     lines.append("/home/danilo/data/maia/venv-calib/bin/python scripts/maia/humanfish_bench/test_humanfish_bench.py")
     lines.append("```")
 
-    args.report.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"Wrote report to {args.report} and metrics to {args.metrics_json}")
+    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"Wrote report to {report_path} and metrics to {metrics_json_path}")
 
 
 if __name__ == "__main__":

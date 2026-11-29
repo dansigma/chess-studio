@@ -13,6 +13,8 @@ from pathlib import Path
 
 import chess.pgn
 
+from protocol import iso_to_pgn_date, load_protocol, resolve_protocol_path
+
 DEFAULT_POSITIONS = Path("/home/danilo/data/maia/humanfish-nov2026/positions.jsonl")
 DEFAULT_PGN = Path("/home/danilo/data/xd-database/source/LumbrasGigabase_OTB_Complete.pgn")
 DEFAULT_OUT = Path("/home/danilo/data/maia/humanfish-nov2026/contamination.json")
@@ -21,16 +23,17 @@ DATE_TAG_RE = re.compile(r'\[Date "([0-9?]{4}\.[0-9?]{2}\.[0-9?]{2})"\]')
 TAG_RE = re.compile(rb'^\[([A-Za-z0-9_]+)\s+"(.*)"\]\s*$')
 
 
-def may_be_in_test_window(date_str: str) -> bool:
-    """True if a PGN date is in 2026-11-01..26 or too partial (`?`) to rule that out."""
-    if len(date_str) != 10:
+def may_be_in_test_window(
+    date_str: str,
+    window_start: str = "2026.11.01",
+    window_end: str = "2026.11.26",
+) -> bool:
+    """True if a PGN date is in [window_start, window_end] or too partial (`?`) to rule that out."""
+    if len(date_str) != 10 or date_str[4] != "." or date_str[7] != ".":
         return True
-    for lo, hi, part in ((0, 4, "2026"), (5, 7, "11")):
-        field = date_str[lo:hi]
-        if "?" not in field and field != part:
-            return False
-    day = date_str[8:10]
-    return "?" in day or "01" <= day <= "26"
+    lo = date_str.replace("?", "0")
+    hi = date_str.replace("?", "9")
+    return lo <= window_end and hi >= window_start
 
 
 def norm_name(s: str) -> str:
@@ -65,8 +68,14 @@ def parse_game_moves_uci(pgn_bytes: bytes) -> list[str]:
     return [move.uci() for move in game.mainline_moves()]
 
 
-def scan_pgn_fast_rg(pgn_path: Path, games: dict[str, dict]) -> dict | None:
-    """Use ripgrep to count games, find max 2026+ date, and locate any 2026.11+ games in seconds."""
+def scan_pgn_fast_rg(
+    pgn_path: Path,
+    games: dict[str, dict],
+    window_start: str = "2026.11.01",
+    window_end: str = "2026.11.26",
+    cutoff_date: str = "2026.11.01",
+) -> dict | None:
+    """Use ripgrep to count games, find max 2026+ date, and locate any >= cutoff_date games in seconds."""
     rg_bin = shutil.which("rg")
     if rg_bin is None:
         return None
@@ -97,7 +106,7 @@ def scan_pgn_fast_rg(pgn_path: Path, games: dict[str, dict]) -> dict | None:
         )
     max_valid_ymd = ""
     max_date = ""
-    nov_lines = 0
+    cutoff_lines = 0
     for line in date_res.stdout.splitlines():
         match = DATE_TAG_RE.match(line)
         if match is None:
@@ -108,29 +117,39 @@ def scan_pgn_fast_rg(pgn_path: Path, games: dict[str, dict]) -> dict | None:
         if "?" not in val and len(val) == 10 and val[4] == "." and val[7] == ".":
             if val > max_valid_ymd:
                 max_valid_ymd = val
-            if val >= "2026.11":
-                nov_lines += 1
-        elif may_be_in_test_window(val):
-            nov_lines += 1  # partial date: only the full scan can rule it out
+            if val >= cutoff_date:
+                cutoff_lines += 1
+        elif may_be_in_test_window(val, window_start=window_start, window_end=window_end):
+            cutoff_lines += 1  # partial date: only the full scan can rule it out
 
-    if nov_lines == 0:
-        return {
+    if cutoff_lines == 0:
+        out = {
             "pgn_path": str(pgn_path),
             "scan_method": "ripgrep",
             "total_games_scanned": total_games,
             "max_valid_ymd": max_valid_ymd,
             "max_date_tag": max_date,
-            "games_date_ge_2026_11": 0,
+            "cutoff_date": cutoff_date,
+            "games_date_ge_cutoff": 0,
             "test_games_checked": len(games),
             "games_partial_date_maybe_in_window": 0,
             "player_pair_date_matches": 0,
             "contaminated_games_count": 0,
             "contaminated_games": [],
         }
-    return None  # Fall back to full Python scan if any 2026.11+ games exist
+        if cutoff_date.startswith("2026.11"):
+            out["games_date_ge_2026_11"] = 0
+        return out
+    return None  # Fall back to full Python scan if any >= cutoff_date games exist
 
 
-def scan_pgn_python(pgn_path: Path, games: dict[str, dict]) -> dict:
+def scan_pgn_python(
+    pgn_path: Path,
+    games: dict[str, dict],
+    window_start: str = "2026.11.01",
+    window_end: str = "2026.11.26",
+    cutoff_date: str = "2026.11.01",
+) -> dict:
     by_players: dict[tuple[str, str], list[dict]] = {}
     for g in games.values():
         by_players.setdefault((g["white_norm"], g["black_norm"]), []).append(g)
@@ -138,7 +157,7 @@ def scan_pgn_python(pgn_path: Path, games: dict[str, dict]) -> dict:
     total_games = 0
     max_date = ""
     max_valid_ymd = ""
-    date_ge_2026_11 = 0
+    date_ge_cutoff = 0
     partial_dates_in_window = 0
     player_pair_matches = 0
     matched_game_ids: set[str] = set()
@@ -150,7 +169,7 @@ def scan_pgn_python(pgn_path: Path, games: dict[str, dict]) -> dict:
     is_candidate = False
 
     def process_record() -> None:
-        nonlocal total_games, max_date, max_valid_ymd, date_ge_2026_11, partial_dates_in_window, player_pair_matches
+        nonlocal total_games, max_date, max_valid_ymd, date_ge_cutoff, partial_dates_in_window, player_pair_matches
         if not current_headers:
             return
         total_games += 1
@@ -158,14 +177,14 @@ def scan_pgn_python(pgn_path: Path, games: dict[str, dict]) -> dict:
         if date_str and "?" not in date_str and len(date_str) == 10 and date_str[4] == "." and date_str[7] == ".":
             if date_str > max_valid_ymd:
                 max_valid_ymd = date_str
-            if date_str >= "2026.11":
-                date_ge_2026_11 += 1
-        elif may_be_in_test_window(date_str):
+            if date_str >= cutoff_date:
+                date_ge_cutoff += 1
+        elif may_be_in_test_window(date_str, window_start=window_start, window_end=window_end):
             partial_dates_in_window += 1
         if date_str > max_date and len(date_str) >= 4 and date_str[:4].isdigit():
             max_date = date_str
 
-        if is_candidate and may_be_in_test_window(date_str):
+        if is_candidate and may_be_in_test_window(date_str, window_start=window_start, window_end=window_end):
             w = norm_name(current_headers.get("White", ""))
             b = norm_name(current_headers.get("Black", ""))
             candidates = by_players.get((w, b))
@@ -218,35 +237,75 @@ def scan_pgn_python(pgn_path: Path, games: dict[str, dict]) -> dict:
         if current_headers:
             process_record()
 
-    return {
+    out = {
         "pgn_path": str(pgn_path),
         "scan_method": "python_streaming",
         "total_games_scanned": total_games,
         "max_valid_ymd": max_valid_ymd,
         "max_date_tag": max_date,
-        "games_date_ge_2026_11": date_ge_2026_11,
+        "cutoff_date": cutoff_date,
+        "games_date_ge_cutoff": date_ge_cutoff,
         "games_partial_date_maybe_in_window": partial_dates_in_window,
         "test_games_checked": len(games),
         "player_pair_date_matches": player_pair_matches,
         "contaminated_games_count": len(matched_game_ids),
         "contaminated_games": matched_details,
     }
+    if cutoff_date.startswith("2026.11"):
+        out["games_date_ge_2026_11"] = date_ge_cutoff
+    return out
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Check test game contamination in LumbrasGigabase PGN")
-    parser.add_argument("--positions", type=Path, default=DEFAULT_POSITIONS)
-    parser.add_argument("--pgn", type=Path, default=DEFAULT_PGN)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--protocol", type=Path, default=None, help="Path to protocol JSON")
+    parser.add_argument("--positions", type=Path, default=None)
+    parser.add_argument("--pgn", type=Path, default=None)
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
 
-    games = load_test_games(args.positions)
-    print(f"Loaded {len(games)} unique test games from {args.positions}", flush=True)
-    result = scan_pgn_fast_rg(args.pgn, games)
+    proto = load_protocol(args.protocol) if args.protocol is not None else None
+    if proto is not None:
+        paths = proto.get("paths", {})
+        positions_path = args.positions or (
+            resolve_protocol_path(paths["positions"]) if "positions" in paths else DEFAULT_POSITIONS
+        )
+        pgn_path = args.pgn or (
+            resolve_protocol_path(paths["pgn_source"]) if "pgn_source" in paths else DEFAULT_PGN
+        )
+        out_path = args.out or (
+            resolve_protocol_path(paths["contamination"]) if "contamination" in paths else DEFAULT_OUT
+        )
+        window_start = iso_to_pgn_date(proto["window"]["start_date"])
+        window_end = iso_to_pgn_date(proto["window"]["end_date"])
+        cutoff_date = iso_to_pgn_date(proto["contamination"]["cutoff_date"])
+    else:
+        positions_path = args.positions or DEFAULT_POSITIONS
+        pgn_path = args.pgn or DEFAULT_PGN
+        out_path = args.out or DEFAULT_OUT
+        window_start = "2026.11.01"
+        window_end = "2026.11.26"
+        cutoff_date = "2026.11.01"
+
+    games = load_test_games(positions_path)
+    print(f"Loaded {len(games)} unique test games from {positions_path}", flush=True)
+    result = scan_pgn_fast_rg(
+        pgn_path,
+        games,
+        window_start=window_start,
+        window_end=window_end,
+        cutoff_date=cutoff_date,
+    )
     if result is None:
-        result = scan_pgn_python(args.pgn, games)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+        result = scan_pgn_python(
+            pgn_path,
+            games,
+            window_start=window_start,
+            window_end=window_end,
+            cutoff_date=cutoff_date,
+        )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 

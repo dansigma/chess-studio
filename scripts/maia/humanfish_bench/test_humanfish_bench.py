@@ -13,8 +13,14 @@ import chess
 
 import numpy as np
 
-from analyze_results import clustered_bootstrap
-from build_positions import build_positions, sample_plies
+from analyze_results import clustered_bootstrap, run_bootstrap_slices
+from build_positions import build_positions, build_positions_from_protocol, sample_plies
+from check_contamination import may_be_in_test_window
+from protocol import load_protocol, validate_protocol
+
+BENCH_DIR = Path(__file__).resolve().parent
+NOV_RAW_DIR = Path("/home/danilo/data/maia/humanfish-nov2026/raw")
+NOV_POSITIONS = Path("/home/danilo/data/maia/humanfish-nov2026/positions.jsonl")
 
 REQUIRED_KEYS = {
     "id",
@@ -199,6 +205,88 @@ class HumanFishBenchTests(unittest.TestCase):
         self.assertEqual(r1["ci95"], r2["ci95"])
         self.assertAlmostEqual(r1["point"]["m_a:top1"], 0.5)
         self.assertAlmostEqual(r1["point"]["m_b:top1"], 1.0)
+
+    def test_protocol_schema_validation(self) -> None:
+        nov = load_protocol(BENCH_DIR / "protocol-nov2026.json")
+        dec = load_protocol(BENCH_DIR / "protocol-dec2026.json")
+        self.assertEqual(nov["sampler"]["seed"], 1503)
+        self.assertNotEqual(dec["sampler"]["seed"], nov["sampler"]["seed"])
+        self.assertEqual(dec["window"]["start_date"], "2026-12-01")
+        self.assertEqual(dec["window"]["end_date"], "2026-12-31")
+        self.assertEqual(dec["target"]["min_tournaments"], 20)
+        self.assertEqual(dec["target"]["min_games"], 600)
+        self.assertEqual(dec["metrics"]["log_prob_floor"], 1e-9)
+        self.assertEqual(dec["statistics"]["primary_bootstrap"]["cluster_by"], "tournament")
+        self.assertEqual(dec["finalists"]["max_finalists"], 2)
+
+        bad = json.loads(json.dumps(dec))
+        bad["finalists"]["max_finalists"] = 3
+        with self.assertRaises(ValueError):
+            validate_protocol(bad)
+
+        bad_win = json.loads(json.dumps(dec))
+        bad_win["window"]["start_date"] = "2027-01-01"
+        with self.assertRaises(ValueError):
+            validate_protocol(bad_win)
+
+    def test_november_protocol_reproduces_positions_exactly(self) -> None:
+        if not NOV_RAW_DIR.exists() or not NOV_POSITIONS.exists():
+            self.skipTest("November raw PGNs or reference positions.jsonl not present")
+        proto = load_protocol(BENCH_DIR / "protocol-nov2026.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            out_jsonl = Path(tmp) / "positions.jsonl"
+            out_summary = Path(tmp) / "positions_summary.json"
+            summary = build_positions_from_protocol(
+                proto,
+                raw_dir=NOV_RAW_DIR,
+                out_path=out_jsonl,
+                summary_path=out_summary,
+            )
+            self.assertEqual(summary["kept_games"], 533)
+            self.assertEqual(summary["total_positions"], 3196)
+            self.assertEqual(out_jsonl.read_bytes(), NOV_POSITIONS.read_bytes())
+
+    def test_tournament_clustered_bootstrap_toy_example(self) -> None:
+        # 2 tournaments, 2 games each, 1 position per game
+        positions = [
+            {"id": "p0", "game_id": "g0", "tournament": "T1", "time_control_class": "classical"},
+            {"id": "p1", "game_id": "g1", "tournament": "T1", "time_control_class": "classical"},
+            {"id": "p2", "game_id": "g2", "tournament": "T2", "time_control_class": "classical"},
+            {"id": "p3", "game_id": "g3", "tournament": "T2", "time_control_class": "classical"},
+        ]
+        # T1: model_b=1.0, model_a=0.0 (diff=+1.0); T2: model_b=0.5, model_a=0.5 (diff=0.0)
+        arrays = {
+            "toby2_accurate:top1": np.array([0.0, 0.0, 1.0, 0.0]),
+            "toby2_accurate:top3": np.array([1.0, 1.0, 1.0, 1.0]),
+            "toby2_accurate:log_prob": np.array([-1.0, -1.0, -0.5, -1.5]),
+            "finalist_1:top1": np.array([1.0, 1.0, 1.0, 0.0]),
+            "finalist_1:top3": np.array([1.0, 1.0, 1.0, 1.0]),
+            "finalist_1:log_prob": np.array([-0.2, -0.2, -0.5, -1.5]),
+        }
+        slices_t = run_bootstrap_slices(
+            positions,
+            arrays,
+            cluster_by="tournament",
+            baseline_key="toby2_accurate",
+            n_boot=1000,
+            seed=20261201,
+            model_keys=["toby2_accurate", "finalist_1"],
+        )
+        ov = slices_t["overall"]
+        self.assertEqual(ov["cluster_by"], "tournament")
+        self.assertEqual(ov["n_tournaments"], 2)
+        self.assertEqual(ov["n_positions"], 4)
+        self.assertAlmostEqual(ov["point"]["toby2_accurate:top1"], 0.25)
+        self.assertAlmostEqual(ov["point"]["finalist_1:top1"], 0.75)
+        self.assertAlmostEqual(ov["diff_vs_baseline"]["finalist_1:top1"], 0.5)
+        # Resampling 2 equal-sized tournaments with diffs {1.0, 0.0} yields bootstrap diffs in {0.0, 0.5, 1.0}
+        self.assertEqual(ov["diff_vs_baseline_ci95"]["finalist_1:top1"], [0.0, 1.0])
+
+    def test_contamination_window_check(self) -> None:
+        self.assertTrue(may_be_in_test_window("2026.12.15", "2026.12.01", "2026.12.31"))
+        self.assertTrue(may_be_in_test_window("2026.12.??", "2026.12.01", "2026.12.31"))
+        self.assertFalse(may_be_in_test_window("2026.11.30", "2026.12.01", "2026.12.31"))
+        self.assertFalse(may_be_in_test_window("2027.01.01", "2026.12.01", "2026.12.31"))
 
 
 if __name__ == "__main__":
