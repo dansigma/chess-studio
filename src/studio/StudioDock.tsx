@@ -52,6 +52,7 @@ import {
   boardIdFromPanelId,
   boardPanelId,
   boardTitle,
+  closeBoardTab,
   dedupedBoardTitles,
   consumeProgrammaticBoardClose,
   explorerTitleForSource,
@@ -110,13 +111,17 @@ const TAB_ICONS: Record<string, LucideIcon> = {
 function StudioTab(props: IDockviewPanelHeaderProps) {
   // SIG-907: board panels are `board:<boardId>`; match by prefix.
   // SIG-908: same for `explorer:<uid>` panels.
+  const boardId = boardIdFromPanelId(props.api.id);
   const Icon =
     TAB_ICONS[props.api.id] ??
-    (isBoardPanelId(props.api.id) ? ChessboardIcon : isExplorerPanelId(props.api.id) ? BookOpen : isPlayerPanelId(props.api.id) ? UserSearch : undefined);
+    (boardId ? ChessboardIcon : isExplorerPanelId(props.api.id) ? BookOpen : isPlayerPanelId(props.api.id) ? UserSearch : undefined);
+  // SIG-1542: intercept board tab close so closing the last board seeds its
+  // replacement in the same group before the old panel (and group) is removed.
+  const closeActionOverride = boardId ? () => closeBoardTab(boardId, props.containerApi) : undefined;
   return (
     <div className="flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
       {Icon ? <Icon aria-hidden="true" className="dv-tab-context-icon ml-0.5 shrink-0 transition-opacity" size={13} /> : null}
-      <DockviewDefaultTab {...props} />
+      <DockviewDefaultTab {...props} closeActionOverride={closeActionOverride} />
     </div>
   );
 }

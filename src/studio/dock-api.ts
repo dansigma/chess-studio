@@ -1,5 +1,5 @@
 import type { DockviewApi } from "dockview-react";
-import { persistDockLayout, useStudioStore } from "@/src/store/studio-store";
+import { persistDockLayout, selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
 import type { SiteLocale } from "@/src/i18n/locale.ts";
 import { tPanels, type StudioPanelStringKey } from "@/src/i18n/studio-panel-strings.ts";
 import {
@@ -415,8 +415,8 @@ export function reconcileBoardPanels(): void {
   api.getPanel(boardPanelId(state.active().id))?.api.setActive();
 }
 
-export function closeBoardPanel(boardId: string): void {
-  const panel = dockApi?.getPanel(boardPanelId(boardId));
+export function closeBoardPanel(boardId: string, api: DockviewApi | null = dockApi): void {
+  const panel = api?.getPanel(boardPanelId(boardId));
   if (!panel) {
     return;
   }
@@ -426,6 +426,46 @@ export function closeBoardPanel(boardId: string): void {
   } finally {
     programmaticBoardCloses.delete(boardId);
   }
+}
+
+// SIG-1542: closing the last board panel in dockview would remove its group
+// before onDidRemovePanel fires, causing openBoardPanel to create a brand-new
+// column and reshuffle the layout. When this is the only remaining board panel,
+// seed the replacement board in the store and add its panel into the SAME
+// group first, then close the old panel programmatically so the group never
+// empties.
+export function closeBoardTab(boardId: string, api: DockviewApi | null = dockApi): void {
+  const targetApi = api ?? dockApi;
+  if (!targetApi) {
+    return;
+  }
+  const closingPanel = targetApi.getPanel(boardPanelId(boardId));
+  if (!closingPanel) {
+    return;
+  }
+  const boardPanels = targetApi.panels.filter((panel) => isBoardPanelId(panel.id));
+  if (boardPanels.length <= 1) {
+    const state = useStudioStore.getState();
+    if (state.boards.some((board) => board.id === boardId)) {
+      state.closeBoard(boardId);
+    }
+    const next = useStudioStore.getState();
+    const active = selectActiveBoard(next);
+    const nextPanelId = boardPanelId(active.id);
+    if (!targetApi.getPanel(nextPanelId)) {
+      targetApi.addPanel({
+        id: nextPanelId,
+        component: "board",
+        title: boardTitle(next.settings.locale, active.title),
+        params: { boardId: active.id },
+        position: { referencePanel: closingPanel.id },
+      });
+    }
+    closeBoardPanel(boardId, targetApi);
+    targetApi.getPanel(nextPanelId)?.api.setActive();
+    return;
+  }
+  closingPanel.api.close();
 }
 
 export function openStudioPanel(id: StudioPanelId): void {

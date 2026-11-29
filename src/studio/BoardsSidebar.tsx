@@ -79,13 +79,16 @@ export function BoardsSidebar({
     const wasLast = before.boards.length === 1 && before.boards[0].id === boardId;
     const wasActive = before.activeBoardId === boardId;
     before.closeBoard(boardId);
-    closeBoardPanel(boardId);
     if (wasLast) {
+      // SIG-1542: open the replacement board in the same group before closing
+      // the last panel so the group never empties and the layout stays put.
       const after = useStudioStore.getState();
       const active = selectActiveBoard(after);
-      openBoardPanel(active.id, active.title);
+      openBoardPanel(active.id, boardTitle(after.settings.locale, active.title));
+      closeBoardPanel(boardId);
       return;
     }
+    closeBoardPanel(boardId);
     if (wasActive) {
       const after = useStudioStore.getState();
       const active = selectActiveBoard(after);

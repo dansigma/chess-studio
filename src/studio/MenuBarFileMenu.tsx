@@ -7,7 +7,7 @@ import { shareBoardUrl } from "@/src/chess/share-board";
 import { isLegalSetupFen } from "@/src/chess/setup-fen";
 import { boardPngBlob, copyPngToClipboard, downloadPng } from "@/src/chess/copy-board-image";
 import { printActiveBoard } from "./print-board";
-import { closeBoardPanel, openBoardPanel, openStudioPanel } from "./dock-api";
+import { boardTitle, closeBoardPanel, openBoardPanel, openStudioPanel } from "./dock-api";
 import { MenuDivider as Divider, MenuItem as Item } from "./ui/Menu";
 import { downloadTextFile } from "@/src/lib/download-file";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
@@ -61,12 +61,20 @@ export function FileMenuItems({
   function handleCloseBoard(): void {
     const before = useStudioStore.getState();
     const target = before.activeBoardId;
+    const wasLast = before.boards.length === 1 && before.boards[0].id === target;
     before.closeBoard();
+    const after = useStudioStore.getState();
+    const active = selectActiveBoard(after);
+    if (wasLast) {
+      // SIG-1542: open the replacement board in the same group before closing
+      // the last panel so the group never empties and the layout stays put.
+      openBoardPanel(active.id, boardTitle(after.settings.locale, active.title));
+      closeBoardPanel(target);
+      return;
+    }
     closeBoardPanel(target);
     // SIG-915: closing the active tab focuses the store-chosen neighbor
-    // (previous else next), so its tab gets focus after removal. The last
-    // board reseeds a fresh session whose panel we open explicitly.
-    const active = selectActiveBoard(useStudioStore.getState());
+    // (previous else next), so its tab gets focus after removal.
     openBoardPanel(active.id, active.title);
   }
 
