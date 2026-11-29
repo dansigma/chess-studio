@@ -8,9 +8,10 @@ import { X } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
 import { numberSanLine } from "@/src/chess/pgn-clean";
 import { formatInteger } from "@/src/i18n/format";
-import { tLibrary } from "@/src/i18n/library-strings";
+import type { SiteLocale } from "@/src/i18n/locale";
+import { tLibrary, type LibraryStringKey } from "@/src/i18n/library-strings";
 import { openingGroupKey } from "@/src/lib/prep/opening-group";
-import type { PlayerGame } from "@/src/lib/player-types";
+import type { PlayerGame, PlayerSource } from "@/src/lib/player-types";
 import { selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
 import { openBoardPanel } from "../../dock-api";
 import { ResultMark } from "../../ResultMark";
@@ -28,7 +29,18 @@ const ROW_HEIGHT = 28;
 // a nested scrollbox. A page keeps the DOM small for players with thousands of
 // games and keeps the preview (rendered under the list) close to the rows.
 export const DOSSIER_GAMES_PAGE = 25;
-const GRID_TEMPLATE = "minmax(0,1fr) minmax(0,1fr) 36px 3ch 34px minmax(0,0.8fr)";
+const GRID_TEMPLATE = "minmax(0,1fr) minmax(0,1fr) 36px 3ch 34px minmax(0,0.8fr) auto";
+
+const SOURCE_KEYS: Record<PlayerSource, LibraryStringKey> = {
+  lichess: "library.dossier.source.lichess",
+  chesscom: "library.dossier.source.chesscom",
+  "xadrez-digital": "library.dossier.source.xadrez-digital",
+  studio: "library.dossier.source.studio",
+};
+
+const SOURCE_SHORT_LABELS: Partial<Record<PlayerSource, string>> = {
+  "xadrez-digital": "Base XD",
+};
 
 /** Newest first; undated games last, then by id so the order is stable. */
 export function compareDossierGames(a: PlayerGame, b: PlayerGame): number {
@@ -97,6 +109,7 @@ function openingFilterLabel(games: readonly PlayerGame[], key: string): string {
 
 type DossierGameRowProps = {
   game: PlayerGame;
+  locale: SiteLocale;
   index: number;
   total: number;
   selected: boolean;
@@ -118,6 +131,7 @@ function rowDomId(id: string): string {
 
 const DossierGameRow = memo(function DossierGameRow({
   game,
+  locale,
   index,
   total,
   selected,
@@ -126,6 +140,8 @@ const DossierGameRow = memo(function DossierGameRow({
   onOpen,
 }: DossierGameRowProps) {
   const year = gameYear(game);
+  const sourceLabel = game.source ? tLibrary(locale, SOURCE_KEYS[game.source]) : null;
+  const shortSource = game.source ? (SOURCE_SHORT_LABELS[game.source] ?? sourceLabel) : null;
   return (
     <div
       id={domId}
@@ -150,6 +166,17 @@ const DossierGameRow = memo(function DossierGameRow({
       <span className="truncate text-studio-muted" title={game.event ?? undefined}>
         {game.event ?? "—"}
       </span>
+      {shortSource ? (
+        <span
+          data-testid="dossier-game-source"
+          title={sourceLabel ?? undefined}
+          className="rounded bg-studio-hover px-1 py-0.5 text-caption text-studio-faint"
+        >
+          {shortSource}
+        </span>
+      ) : (
+        <span />
+      )}
     </div>
   );
 });
@@ -337,6 +364,7 @@ export function DossierGames({ games }: { games: PlayerGame[] }) {
               <DossierGameRow
                 key={game.id}
                 game={game}
+                locale={locale}
                 index={index}
                 total={filtered.length}
                 selected={game.id === selectedGame?.id}

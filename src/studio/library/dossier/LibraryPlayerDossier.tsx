@@ -1,12 +1,17 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { formatInteger } from "@/src/i18n/format";
 import { tLibrary, type LibraryStringKey } from "@/src/i18n/library-strings";
 import { tPanels } from "@/src/i18n/studio-panel-strings";
 import { filterGames, overviewKpis } from "@/src/lib/my-games/overview-filters";
 import { timeClassOptions } from "@/src/lib/my-games/opening-rows";
 import { CHESSCOM_DOSSIER_TIME_CLASSES } from "@/src/lib/players/chesscom-dossier";
+import {
+  MAX_JOINED_ACCOUNTS,
+  PRESENCIAL_TIME_CLASS,
+  withDossierTimeClass,
+} from "@/src/lib/players/joined-players";
 import { LICHESS_DOSSIER_PERFS } from "@/src/lib/players/lichess-dossier";
 import type { PlayerGame, PlayerSource } from "@/src/lib/player-types";
 import { oppositeSide, type PrepSide } from "@/src/lib/prep/repertoire-coverage";
@@ -15,19 +20,28 @@ import { MyStatsFilterBar, MyStatsKpiCards } from "../../MyStatsOverviewHeader";
 import { Button, IconButton } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
 import { useIsMobile } from "../../use-is-mobile";
-import { usePlayerGames } from "../use-player-games";
+import { useJoinedPlayerGames } from "../use-player-games";
+import { DossierAccountPicker } from "./DossierAccountPicker";
 import { DossierGames } from "./DossierGames";
 import { DossierHeadToHead } from "./DossierHeadToHead";
 import { DossierOpenings } from "./DossierOpenings";
 import { useDossierStore } from "./dossier-store";
 import { showPlayerInLibrary } from "./show-in-library";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, UserPlus, X } from "lucide-react";
 
 const ORIGIN_KEYS: Record<PlayerSource, LibraryStringKey> = {
   studio: "library.dossier.origin.local",
   lichess: "library.dossier.origin.lichess",
   chesscom: "library.dossier.origin.chesscom",
   "xadrez-digital": "library.dossier.origin.xadrezDigital",
+};
+
+const SOURCE_FILTER_ORDER: readonly PlayerSource[] = ["xadrez-digital", "lichess", "chesscom", "studio"];
+const SOURCE_FILTER_KEYS: Record<PlayerSource, LibraryStringKey> = {
+  "xadrez-digital": "library.dossier.source.xadrez-digital",
+  lichess: "library.dossier.source.lichess",
+  chesscom: "library.dossier.source.chesscom",
+  studio: "library.dossier.source.studio",
 };
 
 const SIDE_LABELS = {
@@ -79,36 +93,79 @@ export function LibraryPlayerDossier() {
   const openPlayerView = useStudioStore((state) => state.openPlayerView);
   const setWorkspaceView = useStudioStore((state) => state.setWorkspaceView);
   const player = useDossierStore((state) => state.player);
+  const joinedAccounts = useDossierStore((state) => state.joinedAccounts);
+  const sourceFilter = useDossierStore((state) => state.sourceFilter);
+  const addJoinedAccount = useDossierStore((state) => state.addJoinedAccount);
+  const removeJoinedAccount = useDossierStore((state) => state.removeJoinedAccount);
+  const setSourceFilter = useDossierStore((state) => state.setSourceFilter);
   const filters = useDossierStore((state) => state.filters);
   const setFilters = useDossierStore((state) => state.setFilters);
   const clearOpening = useDossierStore((state) => state.clearOpening);
   const closePlayer = useDossierStore((state) => state.closePlayer);
   const gameLimit = useDossierStore((state) => state.gameLimit);
   const loadMore = useDossierStore((state) => state.loadMore);
-  const games = usePlayerGames(player, filters, gameLimit);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
-  const defaultColor = useMemo(() => dominantColor(games.games), [games.games]);
+  const allAccounts = useMemo(() => (player ? [player, ...joinedAccounts] : []), [player, joinedAccounts]);
+  const joinedIds = useMemo(() => new Set(allAccounts.map((account) => account.id)), [allAccounts]);
+  const games = useJoinedPlayerGames(allAccounts, filters, gameLimit);
+  const normalizedGames = useMemo(
+    () => games.games.map((game) => withDossierTimeClass(game, player?.source)),
+    [games.games, player?.source],
+  );
+  const presentSources = useMemo(() => {
+    const present = new Set<PlayerSource>();
+    for (const account of allAccounts) {
+      present.add(account.source);
+    }
+    for (const game of normalizedGames) {
+      if (game.source) {
+        present.add(game.source);
+      }
+    }
+    return SOURCE_FILTER_ORDER.filter((source) => present.has(source));
+  }, [allAccounts, normalizedGames]);
+  const sourceGames = useMemo(
+    () => (sourceFilter === "all" ? normalizedGames : normalizedGames.filter((game) => game.source === sourceFilter)),
+    [normalizedGames, sourceFilter],
+  );
+
+  const defaultColor = useMemo(() => dominantColor(sourceGames), [sourceGames]);
   const opponentColor = filters.color === "all" ? defaultColor : filters.color;
   const userColor = oppositeSide(opponentColor);
 
   /* eslint-disable react-hooks/purity -- `now` is the memo's intentional clock read (same grain as MyStatsPanel). */
-  const filtered = useMemo(() => filterGames(games.games, { ...filters, color: opponentColor }, Date.now()),
-    [games.games, filters, opponentColor]);
+  const filtered = useMemo(() => filterGames(sourceGames, { ...filters, color: opponentColor }, Date.now()),
+    [sourceGames, filters, opponentColor]);
   /* eslint-enable react-hooks/purity */
   const kpis = useMemo(() => overviewKpis(filtered), [filtered]);
   const source = player?.source;
-  const downloadingFrom = games.download ? source : null;
   const timeClasses = useMemo(() => {
-    if (downloadingFrom === "lichess") return LICHESS_DOSSIER_PERFS;
-    if (downloadingFrom === "chesscom") return CHESSCOM_DOSSIER_TIME_CLASSES;
-    return timeClassOptions(games.games);
-  }, [games.games, downloadingFrom]);
+    const merged = new Set(timeClassOptions(sourceGames));
+    const hasLichess = (sourceFilter === "all" || sourceFilter === "lichess")
+      && allAccounts.some((account) => account.source === "lichess")
+      && Boolean(games.download);
+    const hasChesscom = (sourceFilter === "all" || sourceFilter === "chesscom")
+      && allAccounts.some((account) => account.source === "chesscom")
+      && Boolean(games.download);
+    if (hasLichess) {
+      for (const perf of LICHESS_DOSSIER_PERFS) {
+        merged.add(perf);
+      }
+    }
+    if (hasChesscom) {
+      for (const tc of CHESSCOM_DOSSIER_TIME_CLASSES) {
+        merged.add(tc);
+      }
+    }
+    return [...merged];
+  }, [sourceGames, sourceFilter, allAccounts, games.download]);
   const provider = source === "chesscom" ? "Chess.com" : "Lichess";
-  const period = useMemo(() => playerYearRange(games.games), [games.games]);
+  const period = useMemo(() => playerYearRange(sourceGames), [sourceGames]);
   const displayName = games.displayName ?? player?.displayName;
   const recentGamesNotice = games.truncated && games.total !== undefined
     ? tPanels(locale, "players.xd.recent", {
-        shown: formatInteger(locale, games.games.length),
+        shown: formatInteger(locale, sourceGames.length),
         total: formatInteger(locale, games.total),
       })
     : null;
@@ -166,11 +223,54 @@ export function LibraryPlayerDossier() {
                   {tLibrary(locale, ORIGIN_KEYS[player.source])} ·{" "}
                   {tLibrary(
                     locale,
-                    games.games.length === 1 ? "library.dossier.games.one" : "library.dossier.games.other",
-                    { count: formatInteger(locale, games.games.length) },
+                    sourceGames.length === 1 ? "library.dossier.games.one" : "library.dossier.games.other",
+                    { count: formatInteger(locale, sourceGames.length) },
                   )}
                   {period ? ` · ${period[0]}–${period[1]}` : ""}
                 </p>
+                {joinedAccounts.length > 0 ? (
+                  <div
+                    className="mt-1 flex flex-wrap items-center gap-1"
+                    data-testid="dossier-joined-accounts"
+                  >
+                    {allAccounts.map((account) => {
+                      const isPrimary = account.id === player.id;
+                      return (
+                        <span
+                          key={account.id}
+                          data-testid="dossier-joined-account"
+                          className="inline-flex items-center gap-1 rounded border border-studio-border-subtle bg-studio-hover/40 px-1.5 py-0.5 text-caption text-studio-fg"
+                        >
+                          <span>{account.displayName}</span>
+                          <span className="text-studio-faint">· {tLibrary(locale, ORIGIN_KEYS[account.source])}</span>
+                          {!isPrimary ? (
+                            <button
+                              type="button"
+                              aria-label={tLibrary(locale, "library.dossier.removeAccount", { name: account.displayName })}
+                              onClick={() => removeJoinedAccount(account.id)}
+                              className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-studio-faint hover:bg-studio-hover-strong hover:text-studio-fg"
+                            >
+                              <X size={10} />
+                            </button>
+                          ) : null}
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                {allAccounts.length < MAX_JOINED_ACCOUNTS ? (
+                  <div className="mt-1">
+                    <button
+                      type="button"
+                      data-testid="dossier-add-account"
+                      onClick={() => setPickerOpen((open) => !open)}
+                      className="inline-flex items-center gap-1 text-caption text-studio-accent-text hover:underline"
+                    >
+                      <UserPlus size={12} aria-hidden="true" />
+                      {tLibrary(locale, "library.dossier.addAccount")}
+                    </button>
+                  </div>
+                ) : null}
               </div>
               {games.fromLoadedFiles ? (
                 // SIG-1405: the Studio's player panels load a `studio` player
@@ -193,6 +293,42 @@ export function LibraryPlayerDossier() {
                 </IconButton>
               ) : null}
             </header>
+            {pickerOpen && allAccounts.length < MAX_JOINED_ACCOUNTS ? (
+              <DossierAccountPicker
+                joinedIds={joinedIds}
+                onSelect={addJoinedAccount}
+                onClose={() => setPickerOpen(false)}
+              />
+            ) : null}
+            {presentSources.length > 1 ? (
+              <div
+                role="group"
+                aria-label={tLibrary(locale, "library.dossier.sourceFilter")}
+                data-testid="dossier-source-filter"
+                className="flex flex-wrap items-center gap-1 text-caption text-studio-muted"
+              >
+                <span>{tLibrary(locale, "library.dossier.sourceFilter")}</span>
+                <button
+                  type="button"
+                  aria-pressed={sourceFilter === "all"}
+                  onClick={() => setSourceFilter("all")}
+                  className={`rounded px-2 py-0.5 text-caption ${sourceFilter === "all" ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
+                >
+                  {tLibrary(locale, "library.dossier.sourceAll")}
+                </button>
+                {presentSources.map((src) => (
+                  <button
+                    key={src}
+                    type="button"
+                    aria-pressed={sourceFilter === src}
+                    onClick={() => setSourceFilter(src)}
+                    className={`rounded px-2 py-0.5 text-caption ${sourceFilter === src ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
+                  >
+                    {tLibrary(locale, SOURCE_FILTER_KEYS[src])}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="flex flex-col gap-1">
               <div
                 role="group"
@@ -232,6 +368,9 @@ export function LibraryPlayerDossier() {
               filters={filters}
               onChange={setFilters}
               timeClasses={timeClasses}
+              timeClassLabel={(tc) =>
+                tc === PRESENCIAL_TIME_CLASS ? tLibrary(locale, "library.dossier.timeClass.presencial") : tc
+              }
               hideColor
               hideTimeClass={timeClasses.length === 0}
             />
