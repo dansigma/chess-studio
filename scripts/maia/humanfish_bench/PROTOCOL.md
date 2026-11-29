@@ -85,3 +85,7 @@ Before scoring, check that nothing was written under `humanfish-nov2026/` (`git 
 (Pass `--preds-dir` and `--report` / `--metrics-json` for the `board_only` pass.)
 
 Check the primary `slices_tournament.overall` table: a finalist beats Toby 2 Accurate iff `diff_vs_baseline["<key>:top1"] > 0`, `diff_vs_baseline_ci95["<key>:top1"][0] > 0`, and `diff_vs_baseline["<key>:log_prob"] >= 0`.
+
+## Before the January run
+
+`analyze_results.py` still writes some narrative text for November in the report: the header, the methodology section, the published-reference comparison and the reproduction commands. The tables and CIs do follow the protocol. Before generating `report-dec2026.md`, make that text come from the protocol (name, window, seed, baseline, sampler), or edit it by hand, and record that in the report.

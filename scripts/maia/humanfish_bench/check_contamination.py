@@ -119,8 +119,10 @@ def scan_pgn_fast_rg(
                 max_valid_ymd = val
             if val >= cutoff_date:
                 cutoff_lines += 1
-        elif may_be_in_test_window(val, window_start=window_start, window_end=window_end):
-            cutoff_lines += 1  # partial date: only the full scan can rule it out
+        elif val.replace("?", "9") >= cutoff_date or may_be_in_test_window(
+            val, window_start=window_start, window_end=window_end
+        ):
+            cutoff_lines += 1  # partial date that may be on/after the cutoff: only the full scan can rule it out
 
     if cutoff_lines == 0:
         out = {
