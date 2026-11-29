@@ -41,8 +41,8 @@ function formatGameDate(game: PlayerGame): string {
 }
 
 function resultBadgeClass(result: HeadToHeadGame["userResult"]): string {
-  if (result === "win") return "text-emerald-400";
-  if (result === "loss") return "text-rose-400";
+  if (result === "win") return "text-studio-success";
+  if (result === "loss") return "text-studio-danger";
   return "text-studio-muted";
 }
 
