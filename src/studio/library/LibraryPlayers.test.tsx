@@ -177,7 +177,7 @@ test("the dossier header names the origin for Lichess, Chess.com and the local d
   assert.match(within(dossier()).getByTestId("dossier-player-meta").textContent ?? "", /Local database/);
 });
 
-test("the W/B chips open the dossier with that colour preselected", async () => {
+test("the W/B chips preselect the opposite side in the matchup control", async () => {
   act(() => useLibraryStore.setState({ mode: "players" }));
   render(<LibraryPlayers />);
   await searchFor("ma");
@@ -185,11 +185,12 @@ test("the W/B chips open the dossier with that colour preselected", async () => 
   fireEvent.click(screen.getByTitle(/white/i));
   assert.equal(useDossierStore.getState().filters.color, "white");
   const dossier = screen.getByTestId("library-player-dossier");
-  assert.equal(within(dossier).getByRole("button", { name: "White" }).getAttribute("aria-pressed"), "true");
+  const matchup = within(within(dossier).getByRole("group", { name: "I play:" }));
+  assert.equal(matchup.getByRole("button", { name: "Black" }).getAttribute("aria-pressed"), "true");
 
   fireEvent.click(screen.getByTitle(/black/i));
   assert.equal(useDossierStore.getState().filters.color, "black");
-  assert.equal(within(dossier).getByRole("button", { name: "Black" }).getAttribute("aria-pressed"), "true");
+  assert.equal(matchup.getByRole("button", { name: "White" }).getAttribute("aria-pressed"), "true");
 });
 
 test("Open in Studio runs the old online-player flow with the filters' colour", async () => {

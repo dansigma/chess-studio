@@ -32,6 +32,7 @@ export function MyStatsFilterBar({
   onChange,
   timeClasses,
   hideTimeClass = false,
+  hideColor = false,
 }: {
   locale: SiteLocale;
   filters: OverviewFilters;
@@ -39,6 +40,7 @@ export function MyStatsFilterBar({
   timeClasses: readonly string[];
   /** SIG-1338: the dossier hides "Ritmo" when no game has a time class. */
   hideTimeClass?: boolean;
+  hideColor?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" role="group" aria-label={tMyGames(locale, "myGames.statsOverview")}>
@@ -75,20 +77,22 @@ export function MyStatsFilterBar({
           </select>
         </label>
       )}
-      <div role="group" aria-label={tMyGames(locale, "myGames.filterColor")} className="flex items-center gap-1 text-caption text-studio-muted">
-        <span>{tMyGames(locale, "myGames.filterColor")}</span>
-        {COLORS.map((color) => (
-          <button
-            key={color}
-            type="button"
-            aria-pressed={filters.color === color}
-            onClick={() => onChange({ ...filters, color })}
-            className={`rounded px-2 py-0.5 text-caption ${filters.color === color ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
-          >
-            {tMyGames(locale, COLOR_KEYS[color])}
-          </button>
-        ))}
-      </div>
+      {hideColor ? null : (
+        <div role="group" aria-label={tMyGames(locale, "myGames.filterColor")} className="flex items-center gap-1 text-caption text-studio-muted">
+          <span>{tMyGames(locale, "myGames.filterColor")}</span>
+          {COLORS.map((color) => (
+            <button
+              key={color}
+              type="button"
+              aria-pressed={filters.color === color}
+              onClick={() => onChange({ ...filters, color })}
+              className={`rounded px-2 py-0.5 text-caption ${filters.color === color ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
+            >
+              {tMyGames(locale, COLOR_KEYS[color])}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

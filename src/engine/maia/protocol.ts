@@ -1,5 +1,5 @@
 export type MaiaModel = "base" | "ft";
-export type MaiaPosition = { fens: readonly string[]; elo: number; lines: number; model?: MaiaModel };
+export type MaiaPosition = { fens: readonly string[]; elo: number; oppoElo?: number; lines: number; model?: MaiaModel };
 export type MaiaMove = { uci: string; prob: number };
 /** Chances of the position for two players of the chosen rating, White's and Black's view (sum 1). */
 export type MaiaChances = { white: number; draw: number; black: number };

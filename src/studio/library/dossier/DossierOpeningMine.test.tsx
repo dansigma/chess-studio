@@ -174,6 +174,7 @@ test("shows the sign-in line above the cards and leaves both actions available",
   setUser(false);
   render(
     <DossierOpenings
+      opponentColor="white"
       games={[
         game("p1", { color: "white", playerResult: "win", moves: "e4 e5 Nf3" }),
         game("p2", { color: "white", playerResult: "win", eco: "B20", opening: "Sicilian Defense", moves: "e4 c5" }),
@@ -196,6 +197,7 @@ test("shows the sign-in line above the cards and leaves both actions available",
 test("loads the user's games once for many cards and keeps Prepare with no games", async () => {
   render(
     <DossierOpenings
+      opponentColor="white"
       games={[
         game("p1", { color: "white", playerResult: "win", moves: "e4 e5 Nf3" }),
         game("p2", { color: "white", playerResult: "win", eco: "B20", opening: "Sicilian Defense", moves: "e4 c5" }),

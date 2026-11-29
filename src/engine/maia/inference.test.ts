@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { analyzeMaia, chancesFromValue, type RunMaiaModel } from "./inference.ts";
+import { createMaiaFeeds } from "./model-feeds.ts";
+import type { MaiaPosition } from "./protocol.ts";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -15,6 +17,28 @@ function fakeModel(): { run: RunMaiaModel; calls: () => number } {
     };
   };
   return { run, calls: () => calls };
+}
+
+const ratingCases = [
+  { name: "base with one rating", ratings: { elo: 1500 }, self: 1500n, opponent: 1500n },
+  { name: "fine-tuned with one rating", ratings: { model: "ft", elo: 2137 }, self: 2137n, opponent: 2137n },
+  { name: "base with two ratings", ratings: { elo: 1200, oppoElo: 2300 }, self: 1200n, opponent: 2300n },
+  { name: "base with out-of-range ratings", ratings: { model: "base", elo: 1499.6, oppoElo: 9000 }, self: 1500n, opponent: 5000n },
+  { name: "fine-tuned with two ratings", ratings: { model: "ft", elo: 2137, oppoElo: 2741 }, self: 2137n, opponent: 2741n },
+  { name: "fine-tuned with out-of-range ratings", ratings: { model: "ft", elo: 6000, oppoElo: -100 }, self: 5000n, opponent: 0n },
+] satisfies { name: string; ratings: Omit<MaiaPosition, "fens" | "lines">; self: bigint; opponent: bigint }[];
+
+for (const { name, ratings, self, opponent } of ratingCases) {
+  test(`Maia fills the ONNX rating inputs for ${name}`, async () => {
+    const { run, calls } = fakeModel();
+    await analyzeMaia({ fens: [START], lines: 3, ...ratings }, (tokens, elo, oppoElo) => {
+      const feeds = createMaiaFeeds(tokens, elo, oppoElo);
+      assert.deepEqual(feeds.self_elo.data, BigInt64Array.of(self));
+      assert.deepEqual(feeds.oppo_elo.data, BigInt64Array.of(opponent));
+      return run(tokens, elo, oppoElo);
+    });
+    assert.equal(calls(), 1);
+  });
 }
 
 for (const lines of [1, 3, 5]) {

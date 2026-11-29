@@ -1,9 +1,5 @@
 "use client";
 
-// SIG-1338: the Library player dossier. Selecting a player in the Players tab
-// keeps the search list on the left and opens this frame on the right: header,
-// the same quick filters as "My Stats", summary cards, and the two placeholders
-// later issues fill with the player's openings and games.
 import { useMemo } from "react";
 import { formatInteger } from "@/src/i18n/format";
 import { tLibrary, type LibraryStringKey } from "@/src/i18n/library-strings";
@@ -11,6 +7,7 @@ import { filterGames, overviewKpis } from "@/src/lib/my-games/overview-filters";
 import { timeClassOptions } from "@/src/lib/my-games/opening-rows";
 import { LICHESS_DOSSIER_PERFS } from "@/src/lib/players/lichess-dossier";
 import type { PlayerGame, PlayerSource } from "@/src/lib/player-types";
+import { oppositeSide, type PrepSide } from "@/src/lib/prep/repertoire-coverage";
 import { useStudioStore } from "@/src/store/studio-store";
 import { MyStatsFilterBar, MyStatsKpiCards } from "../../MyStatsOverviewHeader";
 import { Button, IconButton } from "../../ui/Button";
@@ -30,6 +27,24 @@ const ORIGIN_KEYS: Record<PlayerSource, LibraryStringKey> = {
   // Base Xadrez Digital players are not listed in the Library (SIG-1468).
   "xadrez-digital": "library.dossier.origin.local",
 };
+
+const SIDE_LABELS = {
+  white: "library.dossier.side.white",
+  black: "library.dossier.side.black",
+} as const;
+
+export function dominantColor(games: readonly PlayerGame[]): "white" | "black" {
+  let white = 0;
+  let black = 0;
+  for (const game of games) {
+    if (game.color === "white") {
+      white += 1;
+    } else {
+      black += 1;
+    }
+  }
+  return black > white ? "black" : "white";
+}
 
 function gameYear(game: PlayerGame): number | null {
   if (game.year != null) {
@@ -64,13 +79,19 @@ export function LibraryPlayerDossier() {
   const player = useDossierStore((state) => state.player);
   const filters = useDossierStore((state) => state.filters);
   const setFilters = useDossierStore((state) => state.setFilters);
+  const clearOpening = useDossierStore((state) => state.clearOpening);
   const closePlayer = useDossierStore((state) => state.closePlayer);
   const gameLimit = useDossierStore((state) => state.gameLimit);
   const loadMore = useDossierStore((state) => state.loadMore);
   const games = usePlayerGames(player, filters, gameLimit);
 
+  const defaultColor = useMemo(() => dominantColor(games.games), [games.games]);
+  const opponentColor = filters.color === "all" ? defaultColor : filters.color;
+  const userColor = oppositeSide(opponentColor);
+
   /* eslint-disable react-hooks/purity -- `now` is the memo's intentional clock read (same grain as MyStatsPanel). */
-  const filtered = useMemo(() => filterGames(games.games, filters, Date.now()), [games.games, filters]);
+  const filtered = useMemo(() => filterGames(games.games, { ...filters, color: opponentColor }, Date.now()),
+    [games.games, filters, opponentColor]);
   /* eslint-enable react-hooks/purity */
   const kpis = useMemo(() => overviewKpis(filtered), [filtered]);
   const isLichessDownload = games.lichess !== undefined;
@@ -82,11 +103,19 @@ export function LibraryPlayerDossier() {
   const notice =
     games.notice ?? (games.partial || games.truncated ? tLibrary(locale, "library.dossier.partial") : null);
 
+  function chooseSide(side: PrepSide) {
+    const color = oppositeSide(side);
+    if (color !== opponentColor) {
+      clearOpening();
+    }
+    setFilters({ ...filters, color });
+  }
+
   function openInStudio() {
     if (!player) {
       return;
     }
-    openPlayerView(player, filters.color);
+    openPlayerView(player, opponentColor);
     setWorkspaceView("studio");
   }
 
@@ -138,7 +167,7 @@ export function LibraryPlayerDossier() {
                 // the handoff follows where the dossier's games came from (not
                 // `inDatabases`, which server hits and URL players also carry):
                 // loaded files → Games tab, anything else → Studio.
-                <Button size="sm" variant="ghost" onClick={() => showPlayerInLibrary(player, filters.color)}>
+                <Button size="sm" variant="ghost" onClick={() => showPlayerInLibrary(player, opponentColor)}>
                   {tLibrary(locale, "library.dossier.viewGames")}
                 </Button>
               ) : (
@@ -152,11 +181,46 @@ export function LibraryPlayerDossier() {
                 </IconButton>
               ) : null}
             </header>
+            <div className="flex flex-col gap-1">
+              <div
+                role="group"
+                aria-label={tLibrary(locale, "library.dossier.iPlay")}
+                className="flex flex-wrap items-center gap-1 text-caption text-studio-muted"
+              >
+                <span>{tLibrary(locale, "library.dossier.iPlay")}</span>
+                {(["white", "black"] as const).map((side) => (
+                  <button
+                    key={side}
+                    type="button"
+                    aria-pressed={userColor === side}
+                    onClick={() => chooseSide(side)}
+                    className={`rounded px-2 py-0.5 text-caption ${userColor === side ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
+                  >
+                    {tLibrary(locale, SIDE_LABELS[side])}
+                  </button>
+                ))}
+              </div>
+              {!games.loading && !games.error ? (
+                <p className="text-caption text-studio-muted" data-testid="dossier-matchup">
+                  {tLibrary(locale, "library.dossier.matchup", {
+                    userSide: tLibrary(locale, SIDE_LABELS[userColor]),
+                    player: player.displayName,
+                    opponentSide: tLibrary(locale, SIDE_LABELS[opponentColor]),
+                    games: tLibrary(
+                      locale,
+                      filtered.length === 1 ? "library.dossier.games.one" : "library.dossier.games.other",
+                      { count: formatInteger(locale, filtered.length) },
+                    ),
+                  })}
+                </p>
+              ) : null}
+            </div>
             <MyStatsFilterBar
               locale={locale}
               filters={filters}
               onChange={setFilters}
               timeClasses={timeClasses}
+              hideColor
               hideTimeClass={timeClasses.length === 0}
             />
             {games.loading ? (
@@ -210,7 +274,7 @@ export function LibraryPlayerDossier() {
                   <MyStatsKpiCards locale={locale} kpis={kpis} hideAccuracy />
                 )}
                 <div className="grid min-w-0 grid-cols-1 gap-3 @min-[720px]:grid-cols-2">
-                  <DossierOpenings games={filtered} />
+                  <DossierOpenings games={filtered} opponentColor={opponentColor} />
                   <DossierGames games={filtered} />
                 </div>
               </>
