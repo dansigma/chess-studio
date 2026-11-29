@@ -628,6 +628,7 @@ def main():
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--stockfish", default=DEFAULT_STOCKFISH, type=Path)
     parser.add_argument("--cache-dir", default=DEFAULT_CACHE_DIR, type=Path)
+    parser.add_argument("--maia-cache", default="maia_cache.jsonl", help="Filename (or path) for the Maia cache JSONL inside --cache-dir")
     parser.add_argument("--seed", default=1503, type=int)
     parser.add_argument("--per-band", default=20000, type=int)
     parser.add_argument("--model-elos", type=calibrate.model_elos, default=DEFAULT_MODEL_ELOS)
@@ -693,6 +694,9 @@ def main():
     )
     sf_seconds = monotonic() - sf_started
 
+    maia_cache_path = Path(args.maia_cache)
+    if not maia_cache_path.is_absolute():
+        maia_cache_path = args.cache_dir / maia_cache_path
     maia_started = monotonic()
     with calibrate.Inference(args.model) as session:
         maia_workers = session.workers
@@ -700,7 +704,7 @@ def main():
             session,
             samples_by_band,
             args.model_elos,
-            args.cache_dir / "maia_cache.jsonl",
+            maia_cache_path,
         )
     maia_seconds = monotonic() - maia_started
 

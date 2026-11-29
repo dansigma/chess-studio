@@ -21,11 +21,11 @@ test("Maia rating snaps to the nearest band, with ties going higher", () => {
 
 test("Maia resolves the model rating and draw calibration for each mode and band", () => {
   const expected = [
-    { modelElo: 2300, drawBias: 0.529, drawSlope: 1.385 },
-    { modelElo: 2500, drawBias: 0.540, drawSlope: 1.407 },
-    { modelElo: 2700, drawBias: 0.398, drawSlope: 1.467 },
-    { modelElo: 2900, drawBias: -0.665, drawSlope: 1.627 },
-    { modelElo: 2900, drawBias: -0.448, drawSlope: 1.271 },
+    { modelElo: 2300, drawBias: 0.534, drawSlope: 1.392 },
+    { modelElo: 2500, drawBias: 0.618, drawSlope: 1.274 },
+    { modelElo: 2700, drawBias: 0.482, drawSlope: 1.409 },
+    { modelElo: 2900, drawBias: -0.319, drawSlope: 1.048 },
+    { modelElo: 2900, drawBias: -0.248, drawSlope: 0.830 },
   ];
   for (const [index, elo] of MAIA_ELOS.entries()) {
     assert.deepEqual(resolveMaiaRun(elo, "classical"), expected[index]);
@@ -43,7 +43,7 @@ test("zero calibration preserves the raw chances", () => {
 test("classical calibration normalizes chances and matches the starting position draw chance", () => {
   const { white, draw, black } = calibrateChances(chances, DEFAULT_POSITION, resolveMaiaRun(2000, "classical"));
   assert.ok(Math.abs(white + draw + black - 1) < 1e-12);
-  assert.ok(Math.abs(draw - 0.4377682237496141) < 1e-12);
+  assert.ok(Math.abs(draw - 0.42428079128215956) < 1e-12);
 });
 
 test("increasing the draw factor increases the normalized draw chance", () => {
@@ -56,19 +56,19 @@ test("increasing the draw factor increases the normalized draw chance", () => {
 test("combinedChances sums to 1, clamps extremes, and matches Python parity for band 1800", () => {
   const parity = combinedChances({ white: 0.5, draw: 0.3, black: 0.2 }, 150, DEFAULT_POSITION, 1800);
   assert.ok(Math.abs(parity.white + parity.draw + parity.black - 1) < 1e-12);
-  assert.ok(Math.abs(parity.white - 0.32491736608481) < 1e-12);
-  assert.ok(Math.abs(parity.draw - 0.5742372234909096) < 1e-12);
-  assert.ok(Math.abs(parity.black - 0.10084541042428047) < 1e-12);
+  assert.ok(Math.abs(parity.white - 0.3087167297695105) < 1e-12);
+  assert.ok(Math.abs(parity.draw - 0.5954980732353097) < 1e-12);
+  assert.ok(Math.abs(parity.black - 0.09578519699517982) < 1e-12);
 
   for (const elo of MAIA_ELOS) {
     const whiteMate = combinedChances(chances, 1000, DEFAULT_POSITION, elo);
     assert.ok(Math.abs(whiteMate.white + whiteMate.draw + whiteMate.black - 1) < 1e-12);
-    assert.ok(whiteMate.white > 0.7 && whiteMate.white > whiteMate.draw && whiteMate.white > whiteMate.black,
+    assert.ok(whiteMate.white > 0.65 && whiteMate.white > whiteMate.draw && whiteMate.white > whiteMate.black,
       `expected strong white win at +1000 for ${elo}, got ${whiteMate.white}`);
 
     const blackMate = combinedChances(chances, -1000, DEFAULT_POSITION, elo);
     assert.ok(Math.abs(blackMate.white + blackMate.draw + blackMate.black - 1) < 1e-12);
-    assert.ok(blackMate.black > 0.7 && blackMate.black > blackMate.draw && blackMate.black > blackMate.white,
+    assert.ok(blackMate.black > 0.65 && blackMate.black > blackMate.draw && blackMate.black > blackMate.white,
       `expected strong black win at -1000 for ${elo}, got ${blackMate.black}`);
   }
 

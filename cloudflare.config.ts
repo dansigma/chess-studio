@@ -20,6 +20,7 @@ export default defineConfig({
         "/engine/full/stockfish-19.wasm",
         "/engine/stockfish-19-single.wasm",
         "/engine/maia/maia3-5m.onnx",
+        "/engine/maia/maia3-23m-int8-v1.onnx",
       ],
     },
     domains: ["xadrez.digital", "www.xadrez.digital"],

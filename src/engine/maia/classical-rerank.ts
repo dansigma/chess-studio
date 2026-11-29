@@ -6,7 +6,10 @@
 //   log p'(m) = log max(p_maia(m), MIN_PROB) + w * transform(dcp(m), scale)
 //   renormalised to preserve the top-K probability mass sum.
 
-export type MaiaRerankModelKey = "base" | "finetuned";
+import { clampMaiaElo, type MAIA_ELOS } from "./protocol";
+
+export type MaiaRerankModelKey = "base" | "finetuned" | "base23mInt8";
+export type MaiaEloBand = (typeof MAIA_ELOS)[number];
 
 export type MaiaRerankConstants = {
   readonly k: number;
@@ -31,4 +34,27 @@ export const MAIA_CLASSICAL_RERANK = {
     scale: 150,
     w: -2.3836,
   },
+  // SIG-1537 fit on maia3-23m-int8-per-channel.onnx (Lumbra fit half, bands 1800-2600).
+  base23mInt8: {
+    k: 5,
+    depth: 10,
+    transform: "tanh",
+    scale: 150,
+    w: -2.2549,
+  },
 } as const satisfies Record<MaiaRerankModelKey, MaiaRerankConstants>;
+
+/** Per-band depth-10 re-rank constants for maia3-23m-int8-per-channel.onnx (Lumbra fit half, shared tanh scale 150). */
+export const MAIA_CLASSICAL_RERANK_23M_INT8_BY_BAND = {
+  1800: { k: 5, depth: 10, transform: "tanh", scale: 150, w: -1.4079 },
+  2000: { k: 5, depth: 10, transform: "tanh", scale: 150, w: -1.9477 },
+  2200: { k: 5, depth: 10, transform: "tanh", scale: 150, w: -2.3578 },
+  2400: { k: 5, depth: 10, transform: "tanh", scale: 150, w: -2.9833 },
+  2600: { k: 5, depth: 10, transform: "tanh", scale: 150, w: -3.0043 },
+} as const satisfies Record<MaiaEloBand, MaiaRerankConstants>;
+
+/** Resolve the 23M int8 classical re-rank constants for the selected rating. */
+export function resolveMaiaClassicalRerank(elo: number): MaiaRerankConstants {
+  const band = clampMaiaElo(elo) as MaiaEloBand;
+  return MAIA_CLASSICAL_RERANK_23M_INT8_BY_BAND[band];
+}

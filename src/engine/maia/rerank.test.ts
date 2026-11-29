@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EngineLine } from "@/src/engine/stockfish-client";
-import { MAIA_CLASSICAL_RERANK } from "./classical-rerank.ts";
+import {
+  MAIA_CLASSICAL_RERANK,
+  MAIA_CLASSICAL_RERANK_23M_INT8_BY_BAND,
+  resolveMaiaClassicalRerank,
+} from "./classical-rerank.ts";
+import { MAIA_ELOS } from "./protocol.ts";
 import {
   computeDcp,
   extractSfScores,
@@ -213,4 +218,14 @@ test("rerankTopK matches Python rerank_math.py outputs on cross-check fixtures",
       );
     }
   }
+});
+
+test("resolveMaiaClassicalRerank maps every band to its 23M int8 constants", () => {
+  for (const band of MAIA_ELOS) {
+    assert.equal(resolveMaiaClassicalRerank(band), MAIA_CLASSICAL_RERANK_23M_INT8_BY_BAND[band]);
+  }
+  assert.equal(resolveMaiaClassicalRerank(1500), MAIA_CLASSICAL_RERANK_23M_INT8_BY_BAND[1800]);
+  assert.equal(resolveMaiaClassicalRerank(2100), MAIA_CLASSICAL_RERANK_23M_INT8_BY_BAND[2200]);
+  assert.equal(resolveMaiaClassicalRerank(3000), MAIA_CLASSICAL_RERANK_23M_INT8_BY_BAND[2600]);
+  assert.equal(MAIA_CLASSICAL_RERANK.base23mInt8.w, -2.2549);
 });
