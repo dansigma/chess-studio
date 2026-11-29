@@ -8,7 +8,28 @@ import {
   resolveMaiaChances,
   resolveMaiaRun,
 } from "./calibration";
+import { MAIA_COMBINED_FEATURES } from "./classical-combined";
+import {
+  MAIA_CLASSICAL_CALIBRATION_23M_FT,
+  MAIA_COMBINED_CALIBRATION_23M_FT,
+} from "./classical-23m-ft";
 import { MAIA_ELOS, clampMaiaElo } from "./protocol";
+
+test("fine-tuned 23M calibration covers every Maia band with a symmetric raw FIDE rating", () => {
+  for (const table of [MAIA_CLASSICAL_CALIBRATION_23M_FT, MAIA_COMBINED_CALIBRATION_23M_FT]) {
+    assert.deepEqual(table.map(({ elo }) => elo), MAIA_ELOS);
+    for (const row of table) assert.equal(row.modelElo, row.elo);
+  }
+  for (const row of MAIA_CLASSICAL_CALIBRATION_23M_FT) {
+    assert.ok([row.drawBias, row.drawSlope].every(Number.isFinite));
+  }
+  for (const { white, black } of MAIA_COMBINED_CALIBRATION_23M_FT) {
+    for (const coefficients of [white, black]) {
+      assert.equal(coefficients.length, MAIA_COMBINED_FEATURES.length);
+      assert.ok(coefficients.every(Number.isFinite));
+    }
+  }
+});
 
 test("Maia rating snaps to the nearest band, with ties going higher", () => {
   assert.equal(clampMaiaElo(1500), 1800);
