@@ -150,18 +150,20 @@ def _init_worker(engine_kind: str, hash_mb: int, depth: int | None, nodes: int |
     _WORKER_NODES = nodes
 
 
-def _eval_one(task: tuple[str, str, list[str]]) -> dict:
+def _eval_one(task: tuple[str, str, list[str], dict[str, list]]) -> dict:
     assert _WORKER_ENGINE is not None
-    pos_id, fen, candidates = task
+    pos_id, fen, missing_candidates, pre_scores = task
     scores, elapsed, total_nodes = _WORKER_ENGINE.eval_candidates(
         fen=fen,
-        candidates=candidates,
+        candidates=missing_candidates,
         depth=_WORKER_DEPTH,
         nodes=_WORKER_NODES,
     )
+    merged = dict(pre_scores)
+    merged.update(scores)
     return {
         "id": pos_id,
-        "scores": scores,
+        "scores": merged,
         "elapsed_s": round(elapsed, 4),
         "nodes": total_nodes,
     }
@@ -195,6 +197,13 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 4))
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--shuffle-seed", type=int, default=None)
+    parser.add_argument(
+        "--seed-cache",
+        type=Path,
+        action="append",
+        default=[],
+        help="Existing Stockfish cache JSONL(s) to reuse per-(id, move) scores from.",
+    )
     args = parser.parse_args()
 
     if (args.depth is None) == (args.nodes is None):
@@ -210,21 +219,61 @@ def main() -> None:
     if args.limit is not None:
         rows = rows[: args.limit]
 
+    seed_rows: dict[str, dict] = {}
+    for sp in args.seed_cache:
+        if sp.exists():
+            with sp.open("r", encoding="utf-8") as sf:
+                for line in sf:
+                    if line.strip():
+                        row = json.loads(line)
+                        existing = seed_rows.get(row["id"])
+                        if existing is None:
+                            seed_rows[row["id"]] = {
+                                "scores": dict(row.get("scores", {})),
+                                "elapsed_s": row.get("elapsed_s", 0.0),
+                                "nodes": row.get("nodes", 0),
+                            }
+                        else:
+                            existing["scores"].update(row.get("scores", {}))
+
     done_ids = load_done_ids(args.out)
-    pending = [
-        (r["id"], r["fen"], [m[0] for m in r["top_moves"][: args.top_k]])
-        for r in rows
-        if r["id"] not in done_ids
-    ]
+    pending: list[tuple[str, str, list[str], dict[str, list]]] = []
+    reused_rows: list[dict] = []
+    for r in rows:
+        if r["id"] in done_ids:
+            continue
+        candidates = [m[0] for m in r["top_moves"][: args.top_k]]
+        seed = seed_rows.get(r["id"])
+        pre_scores = (
+            {c: seed["scores"][c] for c in candidates if c in seed["scores"]}
+            if seed is not None
+            else {}
+        )
+        missing = [c for c in candidates if c not in pre_scores]
+        if not missing and seed is not None:
+            reused_rows.append(
+                {
+                    "id": r["id"],
+                    "scores": pre_scores,
+                    "elapsed_s": seed["elapsed_s"],
+                    "nodes": seed["nodes"],
+                }
+            )
+        else:
+            pending.append((r["id"], r["fen"], missing, pre_scores))
+
     print(
-        f"[{args.out.name}] total={len(rows)} cached={len(done_ids)} pending={len(pending)} "
+        f"[{args.out.name}] total={len(rows)} cached={len(done_ids)} reused={len(reused_rows)} pending={len(pending)} "
         f"engine={args.engine} depth={args.depth} nodes={args.nodes} workers={args.workers}",
         flush=True,
     )
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    if reused_rows:
+        with args.out.open("a", encoding="utf-8") as out_f:
+            for row in reused_rows:
+                out_f.write(json.dumps(row) + "\n")
     if not pending:
         return
-
-    args.out.parent.mkdir(parents=True, exist_ok=True)
     t_start = time.monotonic()
     written = 0
 

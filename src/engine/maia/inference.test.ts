@@ -18,10 +18,10 @@ function fakeModel(): { run: RunMaiaModel; calls: () => number } {
 }
 
 for (const lines of [1, 3, 5]) {
-  test(`Maia returns the ${lines} most likely moves from one model pass`, async () => {
+  test(`Maia returns at least 5 (max(5, ${lines})) most likely moves from one model pass`, async () => {
     const { run, calls } = fakeModel();
     const { moves } = await analyzeMaia({ fens: [START], elo: 1500, lines }, run);
-    assert.equal(moves.length, lines);
+    assert.equal(moves.length, Math.max(5, lines));
     assert.equal(calls(), 1);
     assert.ok(moves.every((move, index) => index === 0 || moves[index - 1].prob >= move.prob));
   });

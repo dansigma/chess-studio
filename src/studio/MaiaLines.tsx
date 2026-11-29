@@ -5,9 +5,12 @@ import { Chess } from "chess.js";
 import { formatSanAtPly } from "@/src/chess/move-notation";
 import { fenKey } from "@/src/chess/tree";
 import { resolveMaiaChances, resolveMaiaRun } from "@/src/engine/maia/calibration";
+import { MAIA_CLASSICAL_RERANK } from "@/src/engine/maia/classical-rerank";
 import { HISTORY_LENGTH } from "@/src/engine/maia/encode";
 import { MaiaClient } from "@/src/engine/maia/maia-client";
 import { MAIA_ELOS, type MaiaChances, type MaiaChancesMode, type MaiaMove, type MaiaPosition } from "@/src/engine/maia/protocol";
+import { extractSfScores, rerankMoves } from "@/src/engine/maia/rerank";
+import { REVIEW_WORKER_URL, StockfishEngine } from "@/src/engine/stockfish-client";
 import { tPanels, type StudioPanelStringKey } from "@/src/i18n/studio-panel-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { ResultBar } from "./ui/ResultBar";
@@ -18,7 +21,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 const DEBOUNCE_MS = 120;
 
 type Analysis =
-  | { position: MaiaPosition; moves: MaiaMove[]; chances: MaiaChances | null }
+  | { position: MaiaPosition; moves: MaiaMove[]; rerankedMoves?: MaiaMove[]; chances: MaiaChances | null }
   | { position: MaiaPosition; failed: true };
 type ShownMove = MaiaMove & { label: string };
 
@@ -74,30 +77,63 @@ export function MaiaLines({ onPlay }: { onPlay: (moves: string[]) => void }) {
   const engineActive = useStudioStore((state) => state.engineActive);
   const rating = ratingLabel(elo);
   const client = useRef<MaiaClient | null>(null);
+  const rerankEngine = useRef<StockfishEngine | null>(null);
   const [analysis, setAnalysis] = useState<Analysis>();
 
   useEffect(() => () => {
     client.current?.dispose();
     client.current = null;
+    rerankEngine.current?.dispose();
+    rerankEngine.current = null;
   }, []);
 
   useEffect(() => {
     let stale = false;
+    let unsubRerank: (() => void) | undefined;
     const timer = setTimeout(() => {
       client.current ??= new MaiaClient();
       client.current.analyze(position).then(
         ({ moves, chances }) => {
           if (stale) return;
           setAnalysis({ position, moves, chances });
+          const fen = position.fens.at(-1);
+          if (mode !== "classical" || !fen || moves.length <= 1) {
+            rerankEngine.current?.stopSearch();
+            return;
+          }
+          const cfg = MAIA_CLASSICAL_RERANK.base;
+          const searchMoves = moves.slice(0, cfg.k).map((m) => m.uci).join(" ");
+          rerankEngine.current ??= new StockfishEngine("lite", { workerUrl: REVIEW_WORKER_URL });
+          const engine = rerankEngine.current;
+          engine.analyze(fen, cfg.depth, cfg.k, 1, searchMoves);
+          unsubRerank = engine.subscribe((info) => {
+            if (stale || info.running || info.fen !== fen) return;
+            unsubRerank?.();
+            unsubRerank = undefined;
+            if (info.failed || info.lines.length === 0) return;
+            const sfScores = extractSfScores(info.lines);
+            if (Object.keys(sfScores).length === 0) return;
+            const rerankedMoves = rerankMoves(moves, sfScores, cfg, cfg.k);
+            setAnalysis((prev) =>
+              prev && prev.position === position && !("failed" in prev)
+                ? { ...prev, rerankedMoves }
+                : prev,
+            );
+          });
         },
-        () => { if (!stale) setAnalysis({ position, failed: true }); },
+        () => {
+          rerankEngine.current?.stopSearch();
+          if (!stale) setAnalysis({ position, failed: true });
+        },
       );
     }, DEBOUNCE_MS);
     return () => {
       stale = true;
       clearTimeout(timer);
+      unsubRerank?.();
+      rerankEngine.current?.stopSearch();
     };
-  }, [position]);
+  }, [position, mode]);
 
   // Only a result for exactly this position (same FENs, rating, mode and count) is shown.
   const current = analysis?.position === position ? analysis : undefined;
@@ -110,10 +146,12 @@ export function MaiaLines({ onPlay }: { onPlay: (moves: string[]) => void }) {
   const shown = useMemo<ShownMove[]>(() => {
     const fen = position.fens.at(-1);
     if (!current || !("moves" in current) || !fen) return [];
+    const activeMoves = (mode === "classical" && current.rerankedMoves ? current.rerankedMoves : current.moves)
+      .slice(0, position.lines);
     try {
       const board = new Chess(fen);
       const side = board.turn();
-      return current.moves.flatMap((move) => {
+      return activeMoves.flatMap((move) => {
         const played = board.move(move.uci);
         board.undo();
         return [{ ...move, label: formatSanAtPly(played.san, moveNotation, side, 0) }];
@@ -121,7 +159,7 @@ export function MaiaLines({ onPlay }: { onPlay: (moves: string[]) => void }) {
     } catch {
       return [];
     }
-  }, [current, position, moveNotation]);
+  }, [current, position, mode, moveNotation]);
 
   return (
     <section className="border-t border-studio-border-strong">

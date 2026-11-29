@@ -68,7 +68,14 @@ def main() -> None:
     parser.add_argument("--per-band", type=int, default=20000)
     parser.add_argument("--seed", type=int, default=1503)
     parser.add_argument("--min-elo", type=int, default=2400)
+    parser.add_argument(
+        "--all-bands",
+        action="store_true",
+        help="Include all rating bands (1800..2600) and disable the 2400+ min-elo filter.",
+    )
     args = parser.parse_args()
+    min_band = 1800 if args.all_bands else 2400
+    min_elo = 0 if args.all_bands else args.min_elo
 
     print(f"Scanning PGN headers: {args.pgn}", flush=True)
     eligible, sampled = calibrate_combined.sample_games_with_events(
@@ -88,7 +95,7 @@ def main() -> None:
             # Advance rng identically to calibrate_combined.py / prepare_data.py
             calibrate_combined.parse_combined_samples(stream, fit_items, rng)
 
-            if band < 2400:
+            if band < min_band:
                 calibrate_combined.parse_combined_samples(stream, held_items, rng)
                 continue
 
@@ -132,8 +139,8 @@ def main() -> None:
                     continue
 
                 stats[f"band_{band}_held_games_before_elo_filter"] += 1
-                if w_elo < args.min_elo or b_elo < args.min_elo:
-                    stats[f"dropped_below_{args.min_elo}"] += 1
+                if w_elo < min_elo or b_elo < min_elo:
+                    stats[f"dropped_below_{min_elo}"] += 1
                     continue
 
                 stats[f"band_{band}_kept_games"] += 1

@@ -36,9 +36,11 @@ export async function analyzeMaia({ fens, elo, lines }: MaiaPosition, run: RunMa
     throw new Error("Maia move vocabulary does not match the model output");
   }
   const probabilities = softmax(legal.map(({ index }) => logits[index]));
+  // Return at least the top 5 candidates so classical mode can re-rank them
+  // with Stockfish before slicing to `lines` for display.
   const candidates = legal.map((move, index) => ({ ...move, prob: probabilities[index] }))
     .sort((a, b) => b.prob - a.prob)
-    .slice(0, lines);
+    .slice(0, Math.max(5, lines));
 
   // The value head comes from the same pass: the position's chances cost nothing extra.
   return {
