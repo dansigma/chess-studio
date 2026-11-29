@@ -38,9 +38,10 @@ export function readJoinedPlayersMap(): JoinedPlayersMap {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return {};
     }
-    const out: JoinedPlayersMap = {};
+    // A null-prototype map: a stored "__proto__" key stays a plain key.
+    const out: JoinedPlayersMap = Object.create(null) as JoinedPlayersMap;
     for (const [key, list] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!Array.isArray(list)) {
+      if (!Array.isArray(list) || key === "__proto__") {
         continue;
       }
       const valid = list.filter(isValidPlayerHit);

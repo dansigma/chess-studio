@@ -115,3 +115,12 @@ test("withDossierTimeClass maps OTB games without timeClass to presencial", () =
   const lichessWithoutTc = withDossierTimeClass(makeGame({ timeClass: null }), "lichess");
   assert.equal(lichessWithoutTc.timeClass, null);
 });
+
+test("a stored __proto__ key does not touch the map's prototype", () => {
+  window.localStorage.setItem(
+    JOINED_PLAYERS_STORAGE_KEY,
+    `{"__proto__": [${JSON.stringify(XD)}, ${JSON.stringify(LICHESS)}]}`,
+  );
+  assert.deepEqual(loadJoinedAccounts(XD), { primary: XD, joined: [] });
+  assert.equal(({} as Record<string, unknown>).id, undefined);
+});
