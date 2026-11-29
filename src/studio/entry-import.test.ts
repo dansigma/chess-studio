@@ -173,3 +173,33 @@ test("SIG-1247: the new board gets its own dock tab named after the import, afte
     registerStudioDock(null);
   }
 });
+
+test("SIG-1571: shared snapshots become independent boards for guests and signed-in users", () => {
+  for (const user of [null, { id: "receiver", email: null }]) {
+    reset();
+    if (user) signedInRestore();
+    useStudioStore.setState({ user });
+    const original = openedBoard();
+    const count = useStudioStore.getState().boards.length;
+    const pgn = '{Prep notes} 1. e4 $1 {Control the centre} (1. d4 d5) e5 *';
+    assert.ok(writeCourseStudyImport({ title: "Opening prep", pgn, kind: "shared", orientation: "black" }));
+
+    applyStudioEntryImport("");
+    applyStudioEntryImport("");
+
+    const copy = openedBoard();
+    assert.equal(useStudioStore.getState().boards.length, count + 1);
+    assert.ok(useStudioStore.getState().boards.includes(original));
+    assert.notEqual(copy.id, original.id);
+    assert.equal(copy.remoteId, null);
+    assert.equal(copy.dirty, Boolean(user));
+    assert.equal(copy.preview, false);
+    assert.equal(copy.title, "Opening prep");
+    assert.equal(copy.orientation, "black");
+    assert.equal(copy.tree.startComment, "Prep notes");
+    assert.equal(copy.tree.children[0].comment, "Control the centre");
+    assert.deepEqual(copy.tree.children[0].nags, [1]);
+    assert.equal(copy.tree.children[1].san, "d4");
+  }
+  useStudioStore.setState({ user: null });
+});
