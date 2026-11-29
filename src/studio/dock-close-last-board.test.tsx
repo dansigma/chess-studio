@@ -6,7 +6,7 @@ import {
   boardIdFromPanelId,
   boardPanelId,
   boardTitle,
-  closeBoardTab,
+  closeBoardAndPanel,
   consumeProgrammaticBoardClose,
   DOCK_PRESET_SEEDS,
   openBoardPanel,
@@ -113,7 +113,7 @@ test("SIG-1542: closing the last board tab keeps the same group and layout in ev
       }
       const gridBefore = normalizedGridShape(api.toJSON().grid.root);
 
-      closeBoardTab("b1", api);
+      closeBoardAndPanel("b1", api);
 
       const afterState = useStudioStore.getState();
       assert.equal(afterState.boards.length, 1, `${preset}: store still has 1 board`);
@@ -172,7 +172,7 @@ test("SIG-1542: closing the last board tab in a custom layout keeps its group an
     assert.ok(oldGroupId);
     const gridBefore = normalizedGridShape(api.toJSON().grid.root);
 
-    closeBoardTab("b1", api);
+    closeBoardAndPanel("b1", api);
 
     const nextBoardId = useStudioStore.getState().boards[0].id;
     assert.notEqual(nextBoardId, "b1");
@@ -202,7 +202,7 @@ test("SIG-1542: closing one of two boards keeps existing SIG-915 neighbor focus 
     const boardGroupId = api.getPanel("board:b1")?.group.id;
     assert.equal(api.getPanel("board:b2")?.group.id, boardGroupId);
 
-    closeBoardTab("b2", api);
+    closeBoardAndPanel("b2", api);
 
     const after = useStudioStore.getState();
     assert.deepEqual(after.boards.map((b) => b.id), ["b1"]);
@@ -210,6 +210,37 @@ test("SIG-1542: closing one of two boards keeps existing SIG-915 neighbor focus 
     assert.equal(api.getPanel("board:b2"), undefined);
     assert.equal(api.getPanel("board:b1")?.group.id, boardGroupId);
     assert.equal(api.activePanel?.id, "board:b1");
+  } finally {
+    sub.dispose();
+    registerStudioDock(null);
+    useStudioStore.setState(previous);
+    api.dispose();
+  }
+});
+
+test("SIG-1542: a lone board panel whose store still has another board hands its group to that board", () => {
+  const previous = useStudioStore.getState();
+  const api = makeApi();
+  registerStudioDock(api);
+  const sub = wireRemoveHandler(api);
+  try {
+    // Store and dock out of sync: two boards in the store, only b2 has a panel.
+    useStudioStore.setState({
+      boards: [emptyBoard("First", "b1"), emptyBoard("Second", "b2")],
+      activeBoardId: "b1",
+      boardsHydrated: true,
+    });
+    DOCK_PRESET_SEEDS.essential(api, "Second", "b2");
+    const groupId = api.getPanel("board:b2")?.group.id;
+    const gridBefore = normalizedGridShape(api.toJSON().grid.root);
+
+    closeBoardAndPanel("b2", api);
+
+    assert.deepEqual(useStudioStore.getState().boards.map((b) => b.id), ["b1"]);
+    assert.equal(api.getPanel("board:b2"), undefined);
+    assert.equal(api.getPanel("board:b1")?.group.id, groupId);
+    assert.equal(api.activePanel?.id, "board:b1");
+    assert.deepEqual(normalizedGridShape(api.toJSON().grid.root), gridBefore);
   } finally {
     sub.dispose();
     registerStudioDock(null);

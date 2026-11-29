@@ -52,7 +52,7 @@ import {
   boardIdFromPanelId,
   boardPanelId,
   boardTitle,
-  closeBoardTab,
+  closeBoardAndPanel,
   dedupedBoardTitles,
   consumeProgrammaticBoardClose,
   explorerTitleForSource,
@@ -112,12 +112,17 @@ function StudioTab(props: IDockviewPanelHeaderProps) {
   // SIG-907: board panels are `board:<boardId>`; match by prefix.
   // SIG-908: same for `explorer:<uid>` panels.
   const boardId = boardIdFromPanelId(props.api.id);
-  const Icon =
-    TAB_ICONS[props.api.id] ??
-    (boardId ? ChessboardIcon : isExplorerPanelId(props.api.id) ? BookOpen : isPlayerPanelId(props.api.id) ? UserSearch : undefined);
-  // SIG-1542: intercept board tab close so closing the last board seeds its
-  // replacement in the same group before the old panel (and group) is removed.
-  const closeActionOverride = boardId ? () => closeBoardTab(boardId, props.containerApi) : undefined;
+  let Icon: LucideIcon | undefined = TAB_ICONS[props.api.id];
+  if (!Icon && boardId) {
+    Icon = ChessboardIcon;
+  } else if (!Icon && isExplorerPanelId(props.api.id)) {
+    Icon = BookOpen;
+  } else if (!Icon && isPlayerPanelId(props.api.id)) {
+    Icon = UserSearch;
+  }
+  // SIG-1542: board tabs close through closeBoardAndPanel so the last board's
+  // replacement takes its group before the old panel (and group) is removed.
+  const closeActionOverride = boardId ? () => closeBoardAndPanel(boardId, props.containerApi) : undefined;
   return (
     <div className="flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
       {Icon ? <Icon aria-hidden="true" className="dv-tab-context-icon ml-0.5 shrink-0 transition-opacity" size={13} /> : null}

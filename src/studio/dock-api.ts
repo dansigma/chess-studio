@@ -428,44 +428,43 @@ export function closeBoardPanel(boardId: string, api: DockviewApi | null = dockA
   }
 }
 
-// SIG-1542: closing the last board panel in dockview would remove its group
-// before onDidRemovePanel fires, causing openBoardPanel to create a brand-new
-// column and reshuffle the layout. When this is the only remaining board panel,
-// seed the replacement board in the store and add its panel into the SAME
-// group first, then close the old panel programmatically so the group never
-// empties.
-export function closeBoardTab(boardId: string, api: DockviewApi | null = dockApi): void {
-  const targetApi = api ?? dockApi;
-  if (!targetApi) {
+// SIG-1542: the single "close a board" path for the tab X / middle-click,
+// the Boards sidebar and File → Close board. It closes the board in the store
+// first, then, if the board the store activates next has no panel yet (the
+// last board reseeds a fresh one), adds that panel into the closing panel's
+// group BEFORE the old panel goes away. The group never empties, so dockview
+// keeps the grid as it was instead of adding a new column next to Notation.
+// The old panel is closed programmatically so onDidRemovePanel skips the echo;
+// focusing the store-chosen board keeps the SIG-915 neighbor behavior.
+export function closeBoardAndPanel(boardId: string, api: DockviewApi | null = dockApi): void {
+  const state = useStudioStore.getState();
+  if (state.boards.some((board) => board.id === boardId)) {
+    state.closeBoard(boardId);
+  }
+  const next = useStudioStore.getState();
+  const active = selectActiveBoard(next);
+  if (!api) {
     return;
   }
-  const closingPanel = targetApi.getPanel(boardPanelId(boardId));
-  if (!closingPanel) {
-    return;
+  const title = boardTitle(next.settings.locale, active.title);
+  const closingPanel = api.getPanel(boardPanelId(boardId));
+  const nextPanelId = boardPanelId(active.id);
+  if (closingPanel && active.id !== boardId && !api.getPanel(nextPanelId)) {
+    api.addPanel({
+      id: nextPanelId,
+      component: "board",
+      title,
+      params: { boardId: active.id },
+      position: { referencePanel: closingPanel.id },
+    });
   }
-  const boardPanels = targetApi.panels.filter((panel) => isBoardPanelId(panel.id));
-  if (boardPanels.length <= 1) {
-    const state = useStudioStore.getState();
-    if (state.boards.some((board) => board.id === boardId)) {
-      state.closeBoard(boardId);
-    }
-    const next = useStudioStore.getState();
-    const active = selectActiveBoard(next);
-    const nextPanelId = boardPanelId(active.id);
-    if (!targetApi.getPanel(nextPanelId)) {
-      targetApi.addPanel({
-        id: nextPanelId,
-        component: "board",
-        title: boardTitle(next.settings.locale, active.title),
-        params: { boardId: active.id },
-        position: { referencePanel: closingPanel.id },
-      });
-    }
-    closeBoardPanel(boardId, targetApi);
-    targetApi.getPanel(nextPanelId)?.api.setActive();
-    return;
+  closeBoardPanel(boardId, api);
+  const nextPanel = api.getPanel(nextPanelId);
+  if (nextPanel) {
+    nextPanel.api.setActive();
+  } else {
+    openBoardPanel(active.id, title);
   }
-  closingPanel.api.close();
 }
 
 export function openStudioPanel(id: StudioPanelId): void {
