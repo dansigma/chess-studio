@@ -31,10 +31,11 @@ def exportable_rms_norm(layer, inputs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--model", default="maia3-5m")
     parser.add_argument("--checkpoint", type=Path)
     args = parser.parse_args()
 
-    spec = resolve_model_spec("maia3-5m")
+    spec = resolve_model_spec(args.model)
     checkpoint = args.checkpoint or resolve_checkpoint_path(spec)
     cfg = SimpleNamespace(**spec.config, device="cpu", checkpoint_path=checkpoint)
     model = PolicyAndValue(load_model(cfg)).eval()
