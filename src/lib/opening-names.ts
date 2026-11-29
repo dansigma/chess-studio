@@ -1,6 +1,9 @@
 // SIG-964: PT-BR opening family names keyed by ECO code. Pure data + lookup —
 // no UI, no book access. An exact `ECO|English name` composite can distinguish
 // openings that share a code (A13 = English + Reti in-book).
+// SIG-1549: reads the static Lichess catalog JSON (names only, index built
+// lazily on first colon-less name) to restore Chess.com slug names. Every
+// consumer lives in /studio, which already bundles that catalog.
 import type { SiteLocale } from "../i18n/locale.ts";
 import catalogJson from "../data/openings-catalog.json" with { type: "json" };
 import { translateFamily, translateOpeningPart } from "./opening-names-pt-br.ts";
