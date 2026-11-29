@@ -141,6 +141,34 @@ export type Database = {
         };
         Relationships: [];
       };
+      shared_boards: {
+        Row: {
+          id: string;
+          owner_id: string;
+          token_hash: string;
+          title: string;
+          pgn: string;
+          orientation: "white" | "black";
+          created_at: string;
+          expires_at: string;
+          revoked_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          token_hash: string;
+          title: string;
+          pgn: string;
+          orientation: "white" | "black";
+          created_at?: string;
+          expires_at?: string;
+          revoked_at?: string | null;
+        };
+        Update: {
+          revoked_at?: string | null;
+        };
+        Relationships: [];
+      };
       user_settings: {
         Row: {
           user_id: string;
@@ -922,6 +950,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      shared_board_by_token: {
+        Args: { p_token_hash: string };
+        Returns: Array<{ title: string; pgn: string; orientation: "white" | "black" }>;
+      };
       save_ask_master_conversation_turn: {
         Args: {
           p_id: string;
