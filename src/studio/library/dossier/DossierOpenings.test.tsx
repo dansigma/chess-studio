@@ -172,3 +172,41 @@ test("sort and min games follow the My Stats controls", () => {
   fireEvent.click(screen.getByRole("button", { name: "5" }));
   assert.ok(screen.getByTestId("dossier-openings-empty"));
 });
+
+test("renders opening signals and sorts the rated groups by lowest performance", () => {
+  const now = Date.now();
+  const games = [
+    ...Array.from({ length: 8 }, (_, i) => game(`u${i}`, { opening: "Unrated", eco: null, playedAt: null, year: null })),
+    ...Array.from({ length: 5 }, (_, i) => game(`b${i}`, {
+      opening: "Below Expected",
+      eco: null,
+      blackRating: 2000,
+      whiteRating: 2000,
+      playerResult: "loss",
+      playedAt: now,
+      moves: i < 3 ? "e4 e5 Nf3" : "e4 e5 Nc3",
+    })),
+    ...Array.from({ length: 7 }, (_, i) => game(`a${i}`, {
+      opening: "Above Expected",
+      eco: null,
+      blackRating: 2000,
+      whiteRating: 2000,
+      playedAt: now,
+    })),
+    game("b5", { opening: "Below Expected", eco: null, moves: "d4 d5", playedAt: now }),
+  ];
+  render(<DossierOpenings opponentColor="white" games={games} />);
+  const below = within(screen.getByRole("button", { name: "Below Expected" }));
+  const performance = below.getByText("Performance: −50% vs expected");
+  assert.match(performance.title, /rating difference/);
+  assert.ok(below.getByText("New"));
+  assert.ok(below.getByText("Predictable: Plays 2.Nf3 60% of the time"));
+  const unrated = within(screen.getByRole("button", { name: "Unrated" }));
+  assert.equal(unrated.queryByText(/Performance:|Predictable:|Active|New|Abandoned/), null);
+
+  fireEvent.click(screen.getByRole("button", { name: "Most exploitable" }));
+  assert.deepEqual(
+    screen.getAllByTestId("dossier-opening-card").map((card) => card.getAttribute("data-key")),
+    ["below expected", "above expected", "unrated"],
+  );
+});
