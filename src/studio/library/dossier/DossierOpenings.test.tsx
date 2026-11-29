@@ -3,13 +3,17 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "../../../test-utils/dom.ts";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { CountsBook } from "@/src/chess/opening-book-counts-format";
 import type { PlayerGame } from "@/src/lib/player-types";
 
 const openBoardPanel = mock.fn();
 const openExplorerPanel = mock.fn();
 const openStudioPanel = mock.fn();
 mock.module("../../dock-api", { namedExports: { openBoardPanel, openExplorerPanel, openStudioPanel } });
+
+const loadCountsBook = mock.fn(async (): Promise<CountsBook | null> => null);
+mock.module("@/src/lib/opening-book-counts", { namedExports: { loadCountsBook } });
 
 const { DossierOpenings } = await import("./DossierOpenings.tsx");
 const { useDossierStore } = await import("./dossier-store.ts");
@@ -209,4 +213,27 @@ test("renders opening signals and sorts the rated groups by lowest performance",
     screen.getAllByTestId("dossier-opening-card").map((card) => card.getAttribute("data-key")),
     ["below expected", "above expected", "unrated"],
   );
+});
+
+test("shows preparation metrics after the counts book loads", async () => {
+  loadCountsBook.mock.mockImplementationOnce(async () => ({
+    maxPly: 40,
+    keyCount: 0,
+    entryCount: 0,
+    positionFor: () => null,
+  }));
+  render(<DossierOpenings opponentColor="white" games={[game("i1")]} />);
+  const card = within(screen.getByTestId("dossier-opening-card"));
+  assert.ok(await card.findByText("Theory until move 1 (median)"));
+  assert.ok(card.getByText("Repeats the same line in 100% of games"));
+  assert.equal(card.queryByText(/First long think/), null);
+});
+
+test("keeps the opening card usable when the counts book is unavailable", async () => {
+  loadCountsBook.mock.resetCalls();
+  render(<DossierOpenings opponentColor="white" games={[game("i1")]} />);
+  await waitFor(() => assert.equal(loadCountsBook.mock.callCount(), 1));
+  const card = within(screen.getByTestId("dossier-opening-card"));
+  assert.ok(card.getByTestId("dossier-opening-prepare"));
+  assert.equal(card.queryByText(/Theory until move|Repeats the same line|First long think/), null);
 });
