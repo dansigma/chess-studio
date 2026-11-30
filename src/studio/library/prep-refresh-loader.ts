@@ -2,7 +2,7 @@ import { Chess } from "chess.js";
 import type { GameHeaders } from "@/src/chess/pgn";
 import { openingAnchorKey } from "@/src/lib/line-opening";
 import { MAIA_DEFAULT_ELO } from "@/src/engine/maia/protocol";
-import { DEFAULT_OVERVIEW_FILTERS, type OverviewFilters } from "@/src/lib/my-games/overview-filters";
+import { DEFAULT_OVERVIEW_FILTERS, filterGames, type OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import { loadCatalog } from "@/src/lib/openings-catalog";
 import type { PlayerGame, PlayerGamesResponse, PlayerHit, PlayerSource } from "@/src/lib/player-types";
 import { downloadChesscomDossierGames } from "@/src/lib/players/chesscom-dossier";
@@ -228,7 +228,9 @@ export async function loadPreparationGames(
       );
     }),
   );
-  return results.flat();
+  // Apply the recorded period, time-control and colour filters to every source,
+  // as the dossier does; Studio files and Base XD return the full history.
+  return filterGames(results.flat(), filters, Date.now());
 }
 
 export function buildPreparationOpponent(games: readonly PlayerGame[], now: number = Date.now()): Opponent {

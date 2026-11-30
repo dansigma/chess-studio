@@ -6,7 +6,8 @@ import { updatePreparationHeader } from "./preparation-board";
 
 const WEAPON_COMMENT_MARKER = "Avaliação (E) da arma vs. linha principal:";
 const DROPPED_PATTERN = /\s*\(não joga mais desde \d{4}\)/g;
-const PROB_COMMENT_PATTERN = /Probabilidade:\s*(?:[\d.,]+%|indisponível)\./;
+// The builder writes "Probabilidade: 45%." or "Probabilidade indisponível.".
+const PROB_COMMENT_PATTERN = /Probabilidade(?::\s*(?:[\d.,]+%|indisponível)|\s+indisponível)\./;
 const PERCENT_PT = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
 
 export type ExtractedWeapon = {
@@ -258,7 +259,7 @@ export function formatPreparationRefreshSummary(summary: PreparationRefreshSumma
   return parts.join(" · ") || "No new updates found";
 }
 
-function updateProbabilityComment(comment: string | undefined, probability: number): string {
+export function updateProbabilityComment(comment: string | undefined, probability: number): string {
   const formatted = `Probabilidade: ${PERCENT_PT.format(probability)}.`;
   const cleaned = comment?.replace(DROPPED_PATTERN, "").trim();
   if (!cleaned) return formatted;

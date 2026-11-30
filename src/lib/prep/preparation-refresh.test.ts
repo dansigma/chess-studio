@@ -11,6 +11,7 @@ import {
   prepareRefreshTrees,
   preserveModelGames,
   summarizePreparationRefresh,
+  updateProbabilityComment,
 } from "./preparation-refresh";
 
 const HEADER =
@@ -156,4 +157,13 @@ test("extractPreparationWeapons finds chosen weapons and trunk line", () => {
   assert.equal(extracted.weapons.length, 1);
   assert.equal(extracted.weapons[0].ply, 5);
   assert.equal(extracted.weapons[0].move, "f1c4");
+});
+
+test("updateProbabilityComment replaces both builder forms instead of appending", () => {
+  const once = updateProbabilityComment("Melhor defesa dele. Probabilidade indisponível.", 0.6);
+  assert.equal(once.match(/Probabilidade/g)?.length, 1);
+  assert.match(once, /Probabilidade: 60%\./);
+  const twice = updateProbabilityComment(once, 0.25);
+  assert.equal(twice.match(/Probabilidade/g)?.length, 1);
+  assert.match(twice, /Probabilidade: 25%\./);
 });
