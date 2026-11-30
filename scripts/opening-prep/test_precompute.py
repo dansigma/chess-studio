@@ -9,7 +9,7 @@ import chess
 import numpy as np
 
 from book import Position, book_key, merge_path_graph, read_book, select_paths
-from precompute import atomic_output, json_line, log_softmax, maia_record, replay
+from precompute import Maia, atomic_output, json_line, log_softmax, maia_record, replay
 
 
 def key_after(path):
@@ -70,6 +70,25 @@ class PathsTest(unittest.TestCase):
 
 
 class RecordsTest(unittest.TestCase):
+    def test_maia_batches_keep_self_and_opponent_elos_in_order(self):
+        class Session:
+            def run(self, outputs, inputs):
+                self.inputs = inputs
+                return np.zeros((2, 4352)), np.zeros((2, 3))
+
+        model = Maia({})
+        session = Session()
+        model.sessions["ft"] = session
+        board, history = replay(["e2e4"])
+        moves, predictions = model.predict(board, history, {
+            "ft": {"equal": (2340, 2340), "paired": (2340, 2190)},
+        })
+        self.assertEqual(session.inputs["self_elo"].tolist(), [2340, 2340])
+        self.assertEqual(session.inputs["oppo_elo"].tolist(), [2340, 2190])
+        np.testing.assert_array_equal(session.inputs["tokens"][0], session.inputs["tokens"][1])
+        self.assertEqual(list(predictions), ["equal", "paired"])
+        self.assertEqual(len(predictions["paired"][0]), len(moves))
+
     def test_policy_cutoff_and_value_orientation(self):
         value = np.log([0.1, 0.2, 0.7])
         record = maia_record(["e2e4", "d2d4", "c2c4"], np.log([0.8, 0.16, 0.04]), value)

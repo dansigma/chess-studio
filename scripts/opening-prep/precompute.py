@@ -105,21 +105,25 @@ class Maia:
             for name, path in models.items()
         }
 
-    def predict(self, board, history):
+    def predict(self, board, history, matchups=None):
         legal = sorted(board.legal_moves, key=lambda move: move.uci())
         ucis = [move.uci() for move in legal]
         indices = [move_index(move, board.turn) for move in legal]
         tokens = encode_history(history).astype(np.float32)
         results = {}
-        for name, bands in BANDS.items():
-            elo = np.array(bands, dtype=np.int64)
+        if matchups is None:
+            matchups = {
+                name: {band: (band, band) for band in BANDS[name]} for name in self.sessions
+            }
+        for name, pairs in matchups.items():
+            own, other = np.array(list(pairs.values()), dtype=np.int64).T
             policy, value = self.sessions[name].run(
                 ["move_logits", "value_logits"],
-                {"tokens": np.repeat(tokens[None], len(bands), axis=0),
-                 "self_elo": elo, "oppo_elo": elo},
+                {"tokens": np.repeat(tokens[None], len(pairs), axis=0),
+                 "self_elo": own, "oppo_elo": other},
             )
             for band, log_policy, log_value in zip(
-                bands, log_softmax(policy[:, indices]), log_softmax(value)
+                pairs, log_softmax(policy[:, indices]), log_softmax(value)
             ):
                 results[band] = (log_policy, log_value)
         return ucis, results
@@ -148,10 +152,11 @@ def history_check(models, positions):
     }
 
 
-def stockfish_lines(engine, board, depth):
+def stockfish_lines(engine, board, depth, root_moves=None):
     # A new game ID makes python-chess send ucinewgame, clearing Stockfish's
     # transposition table and search heuristics before each position.
-    lines = engine.analyse(board, chess.engine.Limit(depth=depth), multipv=MULTIPV, game=object())
+    lines = engine.analyse(board, chess.engine.Limit(depth=depth), multipv=MULTIPV,
+                           game=object(), root_moves=root_moves)
     records = []
     for line in lines:
         score = line["score"].pov(board.turn)
