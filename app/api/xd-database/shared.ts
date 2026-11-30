@@ -9,7 +9,7 @@ import { treeKeyOfFen, XdDatabaseReader, type XdRangeSource } from "@/src/lib/xd
 
 import { originAvailable, readOrigin, recordOriginResult, xdOrigin, type XdOriginEnv } from "./origin";
 import { cacheXdRanges, xdEdgeCache } from "./range-cache";
-import { deferCacheWrite, forcedOrigin, newTiming, serverTiming, timedDecode, timedOrigin, timedR2, withTiming } from "./timing";
+import { deferCacheWrite, forcedOrigin, newTiming, originSkipped, serverTiming, timedDecode, timedOrigin, timedR2, withTiming } from "./timing";
 
 type Bucket = {
   get(key: string, options?: { range: { offset: number; length: number } }):
@@ -99,7 +99,7 @@ async function readRelease(bucket: Bucket, version: number, ...[file, range]: Pa
   const origin = xdOrigin(env as XdOriginEnv);
   const forced = forcedOrigin();
   // A forced benchmark read ignores the breaker.
-  if (origin && forced !== false && (forced || originAvailable())) {
+  if (origin && forced !== false && (forced || (!originSkipped() && originAvailable()))) {
     try {
       const bytes = await timedOrigin(() => readOrigin(origin, version, file, range));
       recordOriginResult(true);
@@ -188,6 +188,9 @@ export async function serve(
   const timing = newTiming(privateResponse);
   if (xdOrigin(env as XdOriginEnv)) timing.origin = { reads: 0, ms: 0, fallbacks: 0 };
   timing.forceOrigin = forceOrigin;
+  // The origin is in São Paulo: from other continents R2 is closer, and timeouts would trip the breaker.
+  const continent = (request as Request & { cf?: { continent?: string } }).cf?.continent;
+  timing.skipOrigin = continent !== undefined && continent !== "SA";
   const timingHeader = () => serverTiming(timing, performance.now() - started, edgeState);
 
   let response: Response;
