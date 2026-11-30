@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { Chess } from "chess.js";
 import { useStudioStore } from "@/src/store/studio-store.ts";
 import { bookKey } from "@/src/chess/opening-book";
+import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
 import { AskMasterWidget } from "./AskMasterWidget.tsx";
 
 const initial = useStudioStore.getState();
@@ -454,7 +455,7 @@ test("opens only games from the question's pack in a new board at the question F
     }
     assert.equal(url, "/api/ask-master");
     const { context, xdRelease } = JSON.parse(String(init.body));
-    assert.equal(xdRelease, 4);
+    assert.equal(xdRelease, XD_DATABASE_VERSION);
     assert.equal(context.xdRelease, undefined);
     assert.equal(context.fen, questionFen);
     assert.deepEqual(context.xdGames.map(({ id }: { id: string }) => id), ["42"]);

@@ -2,6 +2,7 @@ import { Chess } from "chess.js";
 import type { ExplorerFilters } from "../explorer-filters.ts";
 import type { ExplorerGameRow, ExplorerResponse } from "../explorer-types.ts";
 import { fetchXdDatabase, XD_DATABASE_SOURCE, xdGameDate, xdResponseRelease, type XdGameHeader, type XdTree, type XdGamePage } from "./client.ts";
+import { xdSameGameIds } from "./manifest.ts";
 
 const GAME_PAGE_SIZE = 20;
 const FILTERED_PAGE_REQUEST_LIMIT = 4;
@@ -84,7 +85,7 @@ export async function fetchXdGames(
   for (let request = 0; request < requestLimit; request++) {
     const response = await fetchXdDatabase(`games?${query}`, signal, fetchImpl, priority);
     const release = xdResponseRelease(response);
-    if (xdRelease !== undefined && release !== xdRelease) throw new Error("XD release changed during paging");
+    if (xdRelease !== undefined && !xdSameGameIds(release, xdRelease)) throw new Error("XD release changed during paging");
     xdRelease = release;
     const { games, nextCursor, index }: XdGamePage = await response.json();
     if (index) return { games: games.map(explorerGame), xdRelease, index, nextCursor: nextCursor === null ? null : String(nextCursor) };
