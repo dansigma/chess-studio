@@ -1,4 +1,4 @@
-import { ArrowRightToLine, ChevronLeft, ChevronRight, ChevronsLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { continuationsAt, type GameTree, type Path } from "@/src/chess/tree";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tPanels } from "@/src/i18n/studio-panel-strings";
@@ -36,7 +36,7 @@ export function BoardMoveNavBar({
         <ChevronRight size={18} />
       </IconButton>
       <IconButton size="lg" label={tPanels(locale, "panels.board.moveNavEnd")} shortcut="End" disabled={atEnd} onClick={onEnd}>
-        <ArrowRightToLine size={18} />
+        <ChevronsRight size={18} />
       </IconButton>
     </div>
   );
