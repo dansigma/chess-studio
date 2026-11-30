@@ -10,6 +10,7 @@ mock.module("@/src/lib/xd-database/manifest", {
   namedExports: { ...manifestModule, XD_DATABASE_VERSION: 5, XD_DATABASE_PREFIX: "xd-database/v5/" },
 });
 const { GET: tree } = await import("./tree/route");
+const { GET: games } = await import("./games/route");
 const { GET: game } = await import("./game/[id]/route");
 const { loadXdGamePgn } = await import("@/src/lib/xd-database/client");
 
@@ -103,4 +104,21 @@ test("active v5 serves v4 game citations with the same PGN", async () => {
   assert.equal((await fetchGame("/api/xd-database/game/0?release=6")).status, 400);
   assert.equal(manifestModule.xdGameStorageRelease("3", 5), 3);
   assert.equal(manifestModule.xdGameStorageRelease("5", 4), null);
+});
+
+test("v5 games keep strength order unfiltered and newest-first for player searches", async () => {
+  const start = new Chess().fen();
+  const unfiltered = await (await games(new Request(`https://app.test/api/xd-database/games?${new URLSearchParams({ fen: start })}`))).json();
+  assert.deepEqual(unfiltered.games.map(({ id }: { id: number }) => id), [0, 1, 2, 3]);
+
+  const multi = await (await games(new Request(`https://app.test/api/xd-database/games?${new URLSearchParams({ fen: start, playerQuery: "s" })}`))).json();
+  assert.equal(multi.players.length, 2);
+  assert.deepEqual(multi.games.map(({ id }: { id: number }) => id), [2, 1]);
+  assert.equal(multi.nextCursor, null);
+
+  const atDeep = await (await games(new Request(`https://app.test/api/xd-database/games?${new URLSearchParams({ fen: deep, playerQuery: "s" })}`))).json();
+  assert.deepEqual(atDeep.games.map(({ id }: { id: number }) => id), [2]);
+
+  const badCursor = await games(new Request(`https://app.test/api/xd-database/games?${new URLSearchParams({ fen: start, playerQuery: "s", cursor: "0-0" })}`));
+  assert.equal(badCursor.status, 400);
 });

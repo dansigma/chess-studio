@@ -1,7 +1,7 @@
 import { Chess, DEFAULT_POSITION } from "chess.js";
 import { encodeMove } from "../../chess/opening-book-format.ts";
 import { bookKey } from "../../chess/opening-book.ts";
-import { averageGameRating, ByteReader, dateNumber, GAME_RESULTS, pageFor, type GameRecord, type TreePosition } from "./format.ts";
+import { averageGameRating, ByteReader, GAME_RESULTS, pageFor, type GameRecord, type TreePosition } from "./format.ts";
 import type { XdDatabaseReader, XdRangeSource } from "./reader.ts";
 
 const BLOCK = 256;
@@ -11,8 +11,6 @@ const PREVIEW = 20;
 const INLINE = 512;
 const PAGE_CACHE_SIZE = 32;
 const SCAN_BUDGET = 8 * BLOCK;
-const PLAYER_BATCH = 64;
-const PLAYER_BUDGET = 1024;
 const START_KEY = bookKey(DEFAULT_POSITION);
 const LEAF_BUDGET = 8;
 const MAX_READ = 65536;
@@ -32,8 +30,6 @@ export type PositionFilters = {
   minYear: number;
   maxYear: number;
   result: string | null;
-  /** A promise lets the position lookup run while the player's games load. */
-  playerIds?: ReadonlySet<number> | Promise<ReadonlySet<number>>;
 };
 
 function zoneForId(zones: Zone[], id: number): number {
@@ -275,9 +271,18 @@ export class PositionIndex {
     return (await this.lookup(key)).warm?.count ?? 0;
   }
 
+  async ratingRange(minRating: number, maxRating: number): Promise<{ minId: number; maxId: number }> {
+    if (minRating <= 0 && maxRating >= 65535) return { minId: 0, maxId: Infinity };
+    const cuts = await this.ratingCuts();
+    const [minId, maxId] = await Promise.all([
+      maxRating < 65535 ? this.ratingCut(cuts, maxRating + 1) : 0,
+      minRating > 0 ? this.ratingCut(cuts, minRating) : Infinity,
+    ]);
+    return { minId, maxId };
+  }
+
   async positionPostings(key: bigint, filter: PositionFilters): Promise<{ ids: number[]; nextCursor: PositionCursor | null; verified?: { id: number; game: GameRecord }[] }> {
     const ids: number[] = [];
-    if (filter.playerIds instanceof Set && filter.playerIds.size === 0) return { ids, nextCursor: null };
     const { cursor, limit, minYear, maxYear, result } = filter;
     // SIG-1582: every index directory in one round, kept for the isolate.
     const directories = Promise.all([
@@ -286,15 +291,13 @@ export class PositionIndex {
       this.coldDirectory(),
       this.reader.games(),
     ]);
-    const [{ warm, cold }, [minId, maxId], playerIds] = await Promise.all([
+    const [{ warm, cold }, [minId, maxId]] = await Promise.all([
       directories.then(() => this.lookup(key)),
       directories.then(([cuts]) => Promise.all([
         cuts && filter.maxRating < 65535 ? this.ratingCut(cuts, filter.maxRating + 1) : 0,
         cuts && filter.minRating > 0 ? this.ratingCut(cuts, filter.minRating) : Infinity,
       ])),
-      filter.playerIds,
     ]);
-    if (playerIds?.size === 0) return { ids, nextCursor: null };
     const startId = Math.max(minId, cursor.id + 1);
     const mask = result ? 1 << GAME_RESULTS.findIndex((value) => value === result) : 7;
     const yearFilter = minYear > 0 || maxYear < 9999;
@@ -304,7 +307,7 @@ export class PositionIndex {
     const yearCode = (year: number) => year === 0 ? 0 : Math.max(1, Math.min(1023, year - 1400));
     const fromYear = yearCode(minYear);
     const toYear = yearCode(maxYear);
-    const acceptsId = (id: number) => id >= startId && id < maxId && (!playerIds || playerIds.has(id));
+    const acceptsId = (id: number) => id >= startId && id < maxId;
     const needsExact = (meta?: number) => meta === undefined ||
       (yearFilter && ((meta & 1023) === 1 || (meta & 1023) === 1023));
 
@@ -326,31 +329,6 @@ export class PositionIndex {
       return { ids: verified.map(({ id }) => id), verified, nextCursor: last === null ? null : { id: last, offset: 0 } };
     }
     if (!warm || cursor.offset >= warm.count) return { ids, nextCursor: null };
-
-    // Replay costs more per game than checking a posting. Use it only for
-    // large lists with sparse player ids, using the same ratio on every page.
-    if (playerIds && warm.count > INLINE && playerIds.size * 8 < warm.count) {
-      const eligible = [...playerIds].filter(acceptsId).sort((a, b) => a - b);
-      const verified: { id: number; game: GameRecord }[] = [];
-      const page = (last: number | undefined) => ({
-        ids: verified.map(({ id }) => id),
-        verified,
-        nextCursor: last !== undefined && last < eligible.at(-1)! ? { offset: 0, id: last } : null,
-      });
-      const end = Math.min(eligible.length, PLAYER_BUDGET);
-      for (let i = 0; i < end; i += PLAYER_BATCH) {
-        const batch = eligible.slice(i, Math.min(i + PLAYER_BATCH, end));
-        for (const entry of await this.reader.gamesById(batch)) {
-          const { id, game } = entry;
-          // The full date preserves exact years at both clamped posting bounds.
-          const year = Math.floor(dateNumber(game.date) / 10000);
-          if (year < minYear || year > maxYear || (result && game.result !== result) || !reaches(game.moves, key)) continue;
-          verified.push(entry);
-          if (verified.length === limit) return page(id);
-        }
-      }
-      return page(eligible[end - 1]);
-    }
 
     let examined = 0;
     let next: PositionCursor = cursor;

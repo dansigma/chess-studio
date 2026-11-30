@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import { Chess } from "chess.js";
+import { dateNumber } from "@/src/lib/xd-database/format";
 import { XD_DATABASE_PREFIX } from "@/src/lib/xd-database/manifest";
 import { treeKeyOfFen, XdDatabaseReader, type XdFileName, type XdRangeSource } from "@/src/lib/xd-database/reader";
 import { GET as games } from "./games/route";
@@ -115,49 +116,84 @@ test("cold game past ply 50 appears for a setup FEN and ignores the continuation
   assert.deepEqual((await list(setup, { result: "1/2-1/2" })).ids, []);
 });
 
-test("player ID and playerQuery intersect the position index in strength order", async () => {
+test("player ID and playerQuery return games newest first across pages", async () => {
   const { players: [player] } = await (await players(request("players", { q: "costa camila" }))).json();
   const byId = await list(transposed, { player: player.id, color: "white" });
-  assert.deepEqual(byId.ids, Array.from({ length: 20 }, (_, i) => 2 * i + 1));
+  assert.deepEqual(byId.ids, Array.from({ length: 20 }, (_, i) => 255 - 2 * i));
   const byName = await list(transposed, { playerQuery: "camila costa" });
   assert.deepEqual(byName.ids, byId.ids);
   const second = await list(transposed, { playerQuery: "camila costa", cursor: byName.nextCursor });
-  assert.deepEqual(second.ids, Array.from({ length: 20 }, (_, i) => 41 + 2 * i));
+  assert.deepEqual(second.ids, Array.from({ length: 20 }, (_, i) => 215 - 2 * i));
   assert.deepEqual((await list(deep, { playerQuery: "camila costa", color: "white" })).ids, [375]);
   assert.deepEqual((await list(deep, { playerQuery: "camila costa", color: "black" })).ids, []);
+
+  // Multi-player query merges streams newest-first without gaps or repeats.
+  const reader = new XdDatabaseReader(source);
+  assert.equal(await reader.hasPositionIndex(), true);
+  const matched = await reader.searchPlayersByWords("s", 20);
+  assert.ok(matched.length >= 2);
+  const allPostings = (await Promise.all(matched.map((p) => reader.playerGameIds(p, 0, p.count)))).flat();
+  const uniqueIds = [...new Set(allPostings.map(({ id }) => id))];
+  const records = await reader.gamesById(uniqueIds);
+  const target = treeKeyOfFen(transposed);
+  const expected = records
+    .filter(({ game }) => {
+      const board = new Chess();
+      if (treeKeyOfFen(board.fen()) === target) return true;
+      for (const move of game.moves.split(" ")) {
+        board.move(move);
+        if (treeKeyOfFen(board.fen()) === target) return true;
+      }
+      return false;
+    })
+    .sort((a, b) => dateNumber(b.game.date) - dateNumber(a.game.date) || b.id - a.id)
+    .map(({ id }) => id);
+  const actual: number[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await list(transposed, cursor ? { playerQuery: "s", cursor } : { playerQuery: "s" });
+    actual.push(...page.ids);
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  assert.deepEqual(actual, expected);
 });
 
-test("sparse player games page through popular positions in strength order", async (t) => {
+test("sparse player games page through popular positions newest first", async (t) => {
   const reader = new XdDatabaseReader(source);
   assert.equal(await reader.hasPositionIndex(), true);
   const [player] = await reader.searchPlayersByWords("camila costa", 1);
   const playerGameIds = XdDatabaseReader.prototype.playerGameIds;
   const rows = await reader.playerGameIds(player, 0, player.count);
-  // Give the fixture player a sparse game history to exercise the production threshold.
+  // Give the fixture player a sparse game history to exercise paging across date bands.
   const sparse = rows.filter(({ id }) => id < 60 || id === 375 || id >= 525);
   t.mock.method(XdDatabaseReader.prototype, "playerGameIds", function (
     this: XdDatabaseReader, ...args: Parameters<typeof playerGameIds>
   ) {
-    return args[0].start === player.start ? Promise.resolve(sparse) : playerGameIds.apply(this, args);
+    if (args[0].start !== player.start) return playerGameIds.apply(this, args);
+    return Promise.resolve(sparse.slice(args[1], args[1] + args[2]));
   });
   const records = await reader.gamesById(sparse.map(({ id }) => id).sort((a, b) => a - b));
+  const byId = new Map(records.map((r) => [r.id, r]));
   const start = new Chess().fen();
   for (const position of [start, transposed]) {
     const target = treeKeyOfFen(position);
-    const expected = records.filter(({ game }) => {
-      const board = new Chess();
-      const keys = [treeKeyOfFen(board.fen())];
-      for (const move of game.moves.split(" ")) {
-        board.move(move);
-        keys.push(treeKeyOfFen(board.fen()));
-      }
-      return keys.includes(target);
-    }).map(({ id }) => id);
+    const expected = sparse
+      .map(({ id }) => byId.get(id)!)
+      .filter(({ game }) => {
+        const board = new Chess();
+        const keys = [treeKeyOfFen(board.fen())];
+        for (const move of game.moves.split(" ")) {
+          board.move(move);
+          keys.push(treeKeyOfFen(board.fen()));
+        }
+        return keys.includes(target);
+      })
+      .map(({ id }) => id);
     const before = reads.length;
     const filter: Record<string, string> = position === start ? { playerQuery: "camila costa" } : { player: player.id };
     const first = await list(position, filter);
     assert.deepEqual(first.ids, expected.slice(0, 20));
-    assert.equal(first.nextCursor, `0-${first.ids.at(-1)}`);
+    assert.equal(typeof first.nextCursor, "string");
     const actual: number[] = [...first.ids];
     let cursor = first.nextCursor;
     while (cursor !== null) {
@@ -175,9 +211,26 @@ test("sparse player games page through popular positions in strength order", asy
     player: player.id, minRating: "2300", maxRating: "2320", minYear: "2020", maxYear: "2020", result: "0-1",
   };
   assert.deepEqual((await list(transposed, { ...combined, color: "white" })).ids,
-    Array.from({ length: 10 }, (_, i) => 532 + 2 * i));
+    Array.from({ length: 10 }, (_, i) => 550 - 2 * i));
   assert.deepEqual((await list(transposed, { ...combined, color: "black" })).ids, []);
   assert.deepEqual((await list(transposed, { player: player.id, maxYear: "0", maxRating: "0" })).ids, [600]);
+});
+
+test("player filters reject invalid cursors with 400", async () => {
+  const { players: [player] } = await (await players(request("players", { q: "costa camila" }))).json();
+  const invalidCursors = [
+    "0-0",
+    "!",
+    Buffer.from("[]").toString("base64url"),
+    Buffer.from("{}").toString("base64url"),
+    Buffer.from('{"999-999":0}').toString("base64url"),
+    Buffer.from(JSON.stringify({ [player.id]: -1 })).toString("base64url"),
+    Buffer.from(JSON.stringify({ [player.id]: player.count + 1 })).toString("base64url"),
+  ];
+  for (const cursor of invalidCursors) {
+    assert.equal((await games(request("games", { fen: transposed, player: player.id, cursor }))).status, 400);
+    assert.equal((await games(request("games", { fen: transposed, playerQuery: "camila costa", cursor }))).status, 400);
+  }
 });
 
 test("a cold candidate with the same stored key bits is rejected by replay", async () => {
@@ -249,7 +302,7 @@ test("large lists and player filters take one round per data dependency", async 
   const first = await list(transposed);
   assert.equal((await rounds({ fen: transposed, cursor: first.nextCursor })).data, 3);
   const { players: [player] } = await (await players(request("players", { q: "costa camila" }))).json();
-  // Player page, player games, games; the position is looked up alongside.
-  assert.equal((await rounds({ fen: deep, player: player.id })).data, 3);
-  assert.equal((await rounds({ fen: deep, playerQuery: "camila costa" })).data, 3);
+  // Player page, player games, games.
+  assert.equal((await rounds({ fen: transposed, player: player.id })).data, 3);
+  assert.equal((await rounds({ fen: transposed, playerQuery: "camila costa" })).data, 3);
 });

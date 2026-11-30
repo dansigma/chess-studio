@@ -1,8 +1,8 @@
-import { GAME_RESULTS, POSITION_GAME_BYTES, averageGameRating, type PlayerEntry } from "@/src/lib/xd-database/format";
-import type { DirectoryPlayer, XdDatabaseReader } from "@/src/lib/xd-database/reader";
+import { GAME_RESULTS, POSITION_GAME_BYTES, averageGameRating } from "@/src/lib/xd-database/format";
+import type { XdDatabaseReader } from "@/src/lib/xd-database/reader";
 import { error, gameHeaders, pageCursor, PAGE_SIZE, positionQuery, serve, unsignedInteger } from "../shared";
 
-import { PLAYER_ID, playerOffsets, playerQueryGames } from "./player-query";
+import { indexedPlayerGames, PLAYER_ID, playerOffsets, playerQueryGames } from "./player-query";
 
 const SCAN_LIMIT = Math.floor(64 * 1024 / POSITION_GAME_BYTES);
 
@@ -35,44 +35,12 @@ async function indexedGames(
   if (raw !== null && raw !== "0" && !parsed) return error("Invalid position index cursor");
   const cursor = parsed ? { offset: Number(parsed[1]), id: Number(parsed[2]) } : { offset: 0, id: -1 };
 
-  const { player, playerQuery, color } = filter;
-  let found: DirectoryPlayer[] | undefined;
-  let missing = false;
-  const playerGameIds = async () => {
-    let entries: PlayerEntry[];
-    if (player) {
-      const entry = await reader.playerById(player);
-      missing = !entry;
-      entries = entry ? [entry] : [];
-    } else {
-      found = await reader.searchPlayersByWords(playerQuery!, 21);
-      entries = found.slice(0, 20);
-    }
-    const chunks = entries.flatMap((entry) => Array.from(
-      { length: Math.ceil(entry.count / 16384) },
-      (_, i) => reader.playerGameIds(entry, i * 16384, 16384),
-    ));
-    const playerIds = new Set<number>();
-    for (const rows of await Promise.all(chunks)) {
-      for (const { id, color: side } of rows) {
-        if (!color || side === color) playerIds.add(id);
-      }
-    }
-    return playerIds;
-  };
-  // The position is looked up while the player's games load.
-  const playerIds = player || playerQuery ? playerGameIds() : undefined;
-  const { ids, nextCursor, verified } = await reader.positionPostings(key, { ...filter, cursor, playerIds, limit: PAGE_SIZE });
-  if (missing) return error("Player not found", 404);
+  const { ids, nextCursor, verified } = await reader.positionPostings(key, { ...filter, cursor, limit: PAGE_SIZE });
   const games = (verified ?? (ids.length ? await reader.gamesById(ids) : [])).map(gameHeaders);
   return Response.json({
     index: true,
     games,
     nextCursor: nextCursor ? `${nextCursor.offset}-${nextCursor.id}` : null,
-    ...(found && {
-      players: found.slice(0, 20).map(({ id, name, count }) => ({ id, name, count })),
-      playersCapped: found.length > 20,
-    }),
   });
 }
 
@@ -94,20 +62,34 @@ export async function GET(request: Request) {
   if (playerQuery !== null) {
     const raw = query.get("cursor");
     const offsets = playerOffsets(raw);
-    if (!offsets && raw !== "0" && !INDEX_CURSOR.test(raw ?? "")) return error("Invalid playerQuery cursor");
+    if (!offsets && raw !== "0") return error("Invalid playerQuery cursor");
     return serve(request, async (reader) => {
-      if (await reader.hasPositionIndex()) return indexedGames(reader, positionRequest.key, query, filter);
+      if (await reader.hasPositionIndex()) {
+        return indexedPlayerGames(reader, positionRequest.key, positionRequest.fen, raw, filter);
+      }
       if (!offsets) return error("Invalid playerQuery cursor");
       return playerQueryGames(reader, positionRequest.key, positionRequest.fen, playerQuery, offsets, color, matches);
     }, { filtered: true });
   }
 
+  const rawCursor = query.get("cursor");
   const cursor = pageCursor(query);
-  if (Number.isNaN(cursor) && !INDEX_CURSOR.test(query.get("cursor") ?? "")) return error("cursor must be a nonnegative integer");
+  if (player !== null) {
+    if (rawCursor !== "0" && !playerOffsets(rawCursor) && Number.isNaN(cursor)) {
+      return error("Invalid player cursor");
+    }
+  } else if (Number.isNaN(cursor) && !INDEX_CURSOR.test(rawCursor ?? "")) {
+    return error("cursor must be a nonnegative integer");
+  }
   const filtered = ["player", "result", "minRating", "maxRating", "minYear", "maxYear"].some((name) => query.has(name));
 
   return serve(request, async (reader) => {
-    if (await reader.hasPositionIndex()) return indexedGames(reader, positionRequest.key, query, filter);
+    if (await reader.hasPositionIndex()) {
+      if (player !== null) {
+        return indexedPlayerGames(reader, positionRequest.key, positionRequest.fen, rawCursor, filter);
+      }
+      return indexedGames(reader, positionRequest.key, query, filter);
+    }
     if (Number.isNaN(cursor)) return error("cursor must be a nonnegative integer");
     // Retained for v3 benchmark comparisons and rollback.
     const position = await reader.position(positionRequest.key);
