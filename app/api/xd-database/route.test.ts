@@ -583,7 +583,7 @@ test("staging authorization isolates response keys, range keys and reader manife
     bindings.XD_STAGING_KEY = "test-key";
     await assertProduction(await lookup());
     await assertProduction(await lookup("wrongkey", { __xd_version: "4", __xd_bench: "4" }));
-    assert.deepEqual(stagingReads, []);
+    assert.equal(stagingReads.length, 0);
 
     const staging = await lookup("test-key");
     assert.equal(staging.headers.get("X-XD-Database-Version"), "4");
