@@ -399,6 +399,39 @@ each. In order of expected gain:
 3. Pre-warm the full-response cache for the most visited positions (the
    opening tree's top positions) after each release.
 
+### Placement test (2026-11-30)
+
+Smart Placement needs steady traffic from several locations before it
+decides, so the test used an explicit Placement Hint instead. Two throwaway
+Workers with only the `chess-studio-xd` binding ran the same probe:
+sequential rounds of parallel, uncached R2 range reads from `xd-database/v4/`
+(`games.bin`, `warm.bin`, `cold.bin`, random offsets). One had default
+placement. The other had `placement = { region = "aws:us-east-1" }`, which
+Cloudflare served from IAD (`cf-placement: remote-IAD`). Both were deleted
+after the test.
+
+Time per round of 4 parallel 32 KB reads, p50 / p95 in ms, 75 rounds each:
+
+| Client PoP | Default placement | Placed near the bucket (IAD) |
+| --- | --- | --- |
+| Brazil (GRU) | 471 / 762 | 266 / 501 |
+| Europe (FRA) | 533 / 861 | 313 / 538 |
+
+A three-round request from Brazil took 1,464 ms at p50 with default
+placement and 951 ms when placed, including the GRU→IAD hop. Even next to
+the bucket, a single uncached 4 KB range read costs 40–330 ms (about
+100–200 ms typical). R2's first-byte time, not distance, is most of the cost.
+
+**Recommendation.** Do not place the whole `chess-studio` Worker: every
+page and API would then pay the hop to IAD. Move the XD read path for
+response-cache misses into a small Worker with
+`placement = { region = "aws:us-east-1" }`, called from the main Worker
+through a service binding after the edge-cache lookup. That roughly halves
+each round. The 450 ms p95 target also needs at most two sequential R2
+rounds per query and pre-warmed responses for the most visited positions.
+Expect a miss p50 of about 500–600 ms and a p95 of about 800 ms from Brazil
+until the number of rounds drops. Edge-cache hits stay at 20–40 ms.
+
 To compare Smart Placement, build the same revision with a temporary
 Wrangler configuration that sets `placement = { mode = "smart" }`. Use
 `npx wrangler versions upload --config <temporary-config>` with Version URLs
