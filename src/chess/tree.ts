@@ -1,3 +1,4 @@
+import type { ModelGame } from "./model-games";
 import type { BoardMarks } from "./marks";
 
 export const START_FEN =
@@ -18,6 +19,8 @@ export type TreeNode = {
   clockMs?: number;
   /** Conditional opponent-model probability, exported as `[%prob]`. */
   probability?: number;
+  /** XD games at this weapon position. An empty list records a completed lookup with no games. */
+  modelGames?: ModelGame[];
   /** SIG-1312: `[%eval]` in pawns, White's point of view. Only set when the PGN has one. */
   evalPawns?: number;
   /** SIG-1312: `[%eval #n]` mate distance, White's point of view (negative: Black mates). */

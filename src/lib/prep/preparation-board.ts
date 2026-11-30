@@ -4,6 +4,7 @@ import type { CountsBook } from "@/src/chess/opening-book-counts-format";
 import { formatDecimal1, formatInteger } from "@/src/i18n/format";
 import { createEmptyTree, fenKey, type GameTree, type TreeNode } from "@/src/chess/tree";
 import { difficulty, DRAW_WEIGHTS, ERROR_REGRET_THRESHOLD, expectedScore, opponentPolicy } from "./opponent-model";
+import { findModelGames } from "./model-games";
 import type { Wdl } from "./opening-prep-table";
 import type { WeaponPosition, WeaponResult, WeaponSearchInput, WeaponSearchOptions } from "./weapon-search";
 
@@ -70,6 +71,7 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
   versions: readonly string[];
   signal: AbortSignal;
   onProgress?: (nodes: number) => void;
+  lookupModelGames?: typeof findModelGames;
 }): Promise<GameTree> {
   const { search, weapons } = input;
   const { signal, countsBook } = options;
@@ -135,6 +137,8 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
 
   // Install every chosen weapon before spending the continuation budget.
   const queue: Branch[] = [];
+  const lookupModelGames = options.lookupModelGames ?? findModelGames;
+  const modelGameLookups: Promise<void>[] = [];
   const trunk: { node: TreeNode; fens: readonly string[] }[] = [];
   const fens = [start.fen()];
   options.onProgress?.(nodes);
@@ -148,6 +152,10 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
       }
       const node = append(parent, start, weapon.move);
       node.comment = weaponComment(weapon, search.opponent, countsBook);
+      modelGameLookups.push(lookupModelGames(node.fen, search.userColor, signal).then(
+        games => { node.modelGames = games; },
+        () => { node.modelGames = []; },
+      ));
       queue.push({ node, ply, fens: [...fens, node.fen], probability: 1,
         ending: { eval: weapon.soundScore, expected: weapon.expectedScore } });
     }
@@ -258,5 +266,7 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
     }
   }
   options.onProgress?.(nodes);
+  await Promise.all(modelGameLookups);
+  signal.throwIfAborted();
   return tree;
 }
