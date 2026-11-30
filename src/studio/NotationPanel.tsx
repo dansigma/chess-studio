@@ -8,6 +8,7 @@ import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { formatSan } from "@/src/chess/move-notation";
 import { GameInfoDialog } from "./GameInfoDialog";
 import { NotationCommentEditor } from "./NotationCommentEditor";
+import { NotationModelGames } from "./NotationModelGames";
 import { NotationHeader } from "./NotationHeader";
 import { NotationToolbar } from "./NotationToolbar";
 import { NOTATION_INLINE_MIN_WIDTH, usePanelSize } from "./use-panel-size";
@@ -183,6 +184,10 @@ export function NotationPanel() {
       )}
       {board.liveSource ? (
         <NotationLiveSyncBar boardId={board.id} liveSource={board.liveSource} locale={locale} />
+      ) : null}
+
+      {current?.modelGames && !setupMode ? (
+        <NotationModelGames games={current.modelGames} fen={current.fen} locale={locale} />
       ) : null}
 
       <div

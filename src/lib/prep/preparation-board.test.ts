@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Chess } from "chess.js";
 import { exportPgn, importPgn } from "@/src/chess/pgn";
+import type { ModelGame } from "@/src/chess/model-games";
 import { printTokens } from "@/src/chess/print-sheet";
 import { buildPreparationBoard, PREPARATION_NODE_BUDGET, type PreparationInput } from "./preparation-board";
 import type { WeaponEvaluation, WeaponResult } from "./weapon-search";
@@ -27,9 +28,18 @@ const input: PreparationInput = {
   date: "2026-11-30",
 };
 
+const modelGame: ModelGame = {
+  id: 42, white: "Álvaro", black: "O'Brien", whiteElo: 2580, blackElo: 2550, year: 2024, result: "1-0",
+};
+
 test("builds the ranked weapons with likely replies, plans, metadata and exportable annotations", async () => {
   const tree = await buildPreparationBoard(input, {
     versions: ["tabela-v1", "oponente-v1"], signal: new AbortController().signal,
+    lookupModelGames: async (fen, color) => {
+      assert.equal(color, "white");
+      assert.ok(input.weapons.some(weapon => new Chess(weapon.fen).move(weapon.move).after === fen));
+      return fen === new Chess(weapon.fen).move(weapon.move).after ? [modelGame] : [];
+    },
     evaluate: async ({ fen }): Promise<WeaponEvaluation | null> => {
       const position = new Chess(fen);
       if (fen === new Chess().move("e4").after) return { stockfish: [], maia: [["e7e5", 1]] };
@@ -68,14 +78,20 @@ test("builds the ranked weapons with likely replies, plans, metadata and exporta
   const pgn = exportPgn(tree, { Event: input.title });
   assert.match(pgn, /\$2 \{\[%prob 0\.45\]/);
   assert.match(pgn, /\$1 \$7/);
+  assert.match(pgn, /\[%xdgames 42 /);
+  assert.match(pgn, /Partidas-modelo \(Base Xadrez Digital\): Álvaro – O'Brien \(2024, 1-0\)/);
   const reopened = importPgn(pgn).tree;
-  const reply = reopened.children[0].children[0].children[0].children[0];
+  const [deviation, emptyDeviation] = reopened.children[0].children[0].children;
+  assert.deepEqual(deviation.modelGames, [modelGame]);
+  assert.deepEqual(emptyDeviation.modelGames, []);
+  assert.doesNotMatch(deviation.comment!, /%xdgames|Partidas-modelo/);
+  const reply = deviation.children[0];
   assert.equal(reply.probability, 0.45);
   assert.doesNotMatch(reply.comment!, /%prob/);
   assert.equal(exportPgn(reopened, { Event: input.title }), pgn);
   const printed = printTokens(reopened, [], "english").map(token => token.text).join(" ");
   assert.match(printed, /Nf6\?.*d6\?\?.*Nc6!.*□.*Melhor defesa dele/);
-  assert.doesNotMatch(printed, /%prob/);
+  assert.doesNotMatch(printed, /%prob|%xdgames/);
 });
 
 test("keeps the recommended weapon on the main line when another weapon branches earlier", async () => {
