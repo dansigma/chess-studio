@@ -9,14 +9,14 @@ import { searchWeapons, type WeaponEvaluation, type WeaponPosition, type WeaponS
 import { combinedChances } from "./maia/calibration";
 import { MaiaClient } from "./maia/maia-client";
 import { MAIA_MODEL_URLS } from "./maia/model-sessions";
-import { clampMaiaElo, type MaiaResult } from "./maia/protocol";
+import { clampMaiaElo, type MaiaChances, type MaiaResult } from "./maia/protocol";
 import { createReviewPool, reviewPoolSize } from "./review-pool";
 import { REVIEW_WORKER_URL, StockfishEngine } from "./stockfish-client";
 import type { WeaponSearchMessage } from "./weapon-search";
 import { readWeaponCache, weaponCacheKey, writeWeaponCache } from "./weapon-search-cache";
 
 // Bump when search, Stockfish, model calibration or opponent blend semantics change.
-const SEARCH_VERSION = "weapon-search-v1-sf19-opponent-v1-ft-calibration-v1";
+const SEARCH_VERSION = "weapon-search-v2-sf19-opponent-v1-ft-calibration-v1";
 const post = (message: WeaponSearchMessage) => self.postMessage(message);
 
 async function run(input: WeaponSearchInput) {
@@ -88,11 +88,21 @@ async function run(input: WeaponSearchInput) {
     const userTurn = board.turn() === userSide;
     const band = userTurn ? userBand : opponentBand;
     const posKey = bookKey(fen);
-    // The table has Maia policies at 2000+, and native Stockfish WDL. It
-    // contains neither value logits nor centipawns for the combined model.
+    // The table has Maia policies and value heads at 2000+, Stockfish lines and
+    // the best line's centipawns. Leaves use the same human-calibrated WDL as
+    // live positions, so in-table and off-table lines compare on one scale.
     const row = table === "unavailable" ? "unknown" :
       table.positionFor(posKey, opponentMaiaBand(band));
-    if (row !== "unknown" && row.stockfish.length) return row;
+    if (row !== "unknown" && row.stockfish.length) {
+      if (!position.leaf) return row;
+      const otherBand = userTurn ? opponentBand : userBand;
+      const otherRow = otherBand === band || table === "unavailable" ? row :
+        table.positionFor(posKey, opponentMaiaBand(otherBand));
+      const leafWdl = row.cp !== undefined && row.maiaWdl && otherRow !== "unknown" && otherRow.maiaWdl ?
+        calibratedLeafWdl(board, fen, row.cp, row.maiaWdl, band, otherRow.maiaWdl, otherBand) : undefined;
+      if (leafWdl) return { ...row, leafWdl };
+      // Without the table's value data, fall through to the live evaluation.
+    }
 
     const current = selectSession(signal);
     const depth = stage === "shortlist" ? 8 : 14;
@@ -134,16 +144,33 @@ async function run(input: WeaponSearchInput) {
     const moving = combinedChances(maia.chances, cp, fen, band);
     const other = otherMaia?.chances ?
       combinedChances(otherMaia.chances, cp, fen, userTurn ? opponentBand : userBand) : moving;
-    // Each side supplies its own calibrated win-vs-draw odds. Normalize the
-    // two symmetric predictions to a single WDL distribution.
+    return { stockfish, maia: maiaPolicy, leafWdl: mergeSides(board, moving, other) };
+  }
+
+  // Each side supplies its own calibrated win-vs-draw odds. Normalize the
+  // two symmetric predictions to a single side-to-move WDL distribution.
+  function mergeSides(board: Chess, moving: MaiaChances, other: MaiaChances): Wdl {
     const white = board.turn() === "w" ? moving : other;
     const black = board.turn() === "b" ? moving : other;
     const whiteOdds = white.white / white.draw;
     const blackOdds = black.black / black.draw;
     const total = 1 + whiteOdds + blackOdds;
     const wdl: Wdl = [1000 * whiteOdds / total, 1000 / total, 1000 * blackOdds / total];
-    const leafWdl: Wdl = board.turn() === "w" ? wdl : [wdl[2], wdl[1], wdl[0]];
-    return { stockfish, maia: maiaPolicy, leafWdl };
+    return board.turn() === "w" ? wdl : [wdl[2], wdl[1], wdl[0]];
+  }
+
+  /** Table values are side-to-move; the combined calibration takes White's view. */
+  function calibratedLeafWdl(
+    board: Chess, fen: string, cpToMove: number,
+    movingWdl: Wdl, movingBand: number, otherWdl: Wdl, otherBand: number,
+  ): Wdl {
+    const white = board.turn() === "w";
+    const chances = ([w, d, l]: Wdl): MaiaChances => white ?
+      { white: w, draw: d, black: l } : { white: l, draw: d, black: w };
+    const cpWhite = white ? cpToMove : -cpToMove;
+    const moving = combinedChances(chances(movingWdl), cpWhite, fen, movingBand);
+    const other = otherBand === movingBand ? moving : combinedChances(chances(otherWdl), cpWhite, fen, otherBand);
+    return mergeSides(board, moving, other);
   }
 
   try {

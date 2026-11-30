@@ -12,21 +12,40 @@ export type OpeningPrepTable = {
 export type OpeningPrepRow = {
   stockfish: readonly EvaluatedMove[];
   maia: readonly (readonly [uci: string, probability: number])[];
+  /** Best line's score in centipawns from the side to move, clamped to ±1000 (mate = ±1000). */
+  cp?: number;
+  /** Raw Maia value head at this band, side-to-move [win, draw, loss] probabilities. */
+  maiaWdl?: Wdl;
 };
 
+type JsonScore = { cp?: number; mate?: number };
 type JsonRow = {
   key: string;
-  stockfish: EvaluatedMove[];
-  maia: Record<MaiaBand, { policy: [string, number][] }>;
+  stockfish: (EvaluatedMove & { score?: JsonScore })[];
+  maia: Record<MaiaBand, { policy: [string, number][]; wdl?: number[] }>;
 };
 
 const PROBABILITY_SCALE = 100_000_000; // JSONL probabilities have eight decimal places.
+const CP_LIMIT = 1000; // Matches the combined-calibration clamp; mate counts as ±1000.
 
-// Per row: line count, (move code, wins, draws) triples, then one block per
-// Maia band containing a move count and (move code, probability) pairs.
+function clampedCp(score: JsonScore | undefined): number | null {
+  if (score?.mate !== undefined && Number.isFinite(score.mate) && score.mate !== 0) {
+    return Math.sign(score.mate) * CP_LIMIT;
+  }
+  if (score?.cp !== undefined && Number.isFinite(score.cp)) {
+    return Math.max(-CP_LIMIT, Math.min(CP_LIMIT, Math.round(score.cp)));
+  }
+  return null;
+}
+
+// Per row: line count, best-line cp + CP_LIMIT + 1 (0 = absent), (move code,
+// wins, draws) triples, then one block per Maia band: a move count, the value
+// head's three scaled probabilities (all 0 = absent), and (move code,
+// probability) pairs.
 function packRow(row: JsonRow): Uint32Array | null {
   if (!Array.isArray(row.stockfish) || row.stockfish.length > 5) return null;
-  const packed = [row.stockfish.length];
+  const cp = clampedCp(row.stockfish[0]?.score);
+  const packed = [row.stockfish.length, cp === null ? 0 : cp + CP_LIMIT + 1];
   for (const { uci, wdl } of row.stockfish) {
     const code = encodeMove(uci);
     if (code < 0 || wdl?.length !== 3 ||
@@ -38,6 +57,12 @@ function packRow(row: JsonRow): Uint32Array | null {
     const policy = row.maia?.[band]?.policy;
     if (!Array.isArray(policy) || policy.length > 12) return null;
     packed.push(policy.length);
+    const wdl = row.maia[band].wdl;
+    if (Array.isArray(wdl) && wdl.length === 3 && wdl.every(value => Number.isFinite(value) && value >= 0 && value <= 1)) {
+      packed.push(...wdl.map(value => Math.round(value * PROBABILITY_SCALE)));
+    } else {
+      packed.push(0, 0, 0);
+    }
     for (const [uci, probability] of policy) {
       const code = encodeMove(uci);
       if (code < 0 || !Number.isFinite(probability) || probability < 0 || probability > 1) return null;
@@ -49,7 +74,8 @@ function packRow(row: JsonRow): Uint32Array | null {
 
 function unpackRow(packed: Uint32Array, band: MaiaBand): OpeningPrepRow {
   const stockfish: EvaluatedMove[] = [];
-  let offset = 1;
+  const cp = packed[1] ? packed[1] - CP_LIMIT - 1 : undefined;
+  let offset = 2;
   for (let i = 0; i < packed[0]; i += 1) {
     const uci = decodeMove(packed[offset++]);
     const win = packed[offset++];
@@ -57,14 +83,17 @@ function unpackRow(packed: Uint32Array, band: MaiaBand): OpeningPrepRow {
     stockfish.push({ uci, wdl: [win, draw, 1000 - win - draw] });
   }
   for (let i = 0; i < MAIA_BANDS.indexOf(band); i += 1) {
-    offset += 1 + 2 * packed[offset];
+    offset += 4 + 2 * packed[offset];
   }
   const count = packed[offset++];
+  const value = [packed[offset++], packed[offset++], packed[offset++]] as const;
+  const maiaWdl: Wdl | undefined = value[0] + value[1] + value[2] > 0 ?
+    [value[0] / PROBABILITY_SCALE, value[1] / PROBABILITY_SCALE, value[2] / PROBABILITY_SCALE] : undefined;
   const maia: [string, number][] = [];
   for (let i = 0; i < count; i += 1) {
     maia.push([decodeMove(packed[offset++]), packed[offset++] / PROBABILITY_SCALE]);
   }
-  return { stockfish, maia };
+  return { stockfish, maia, ...(cp === undefined ? {} : { cp }), ...(maiaWdl ? { maiaWdl } : {}) };
 }
 
 /** Inflate and parse one line at a time. A failed or incomplete table is unavailable. */
