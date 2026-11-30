@@ -461,10 +461,10 @@ for origin in 0 1; do
 done
 ```
 
-`--origin` bypasses the full-response cache only. The edge range cache stays active, so a range read by
-the first run is not read from either side in the second. Check the mean R2 reads and origin reads before
-comparing, and run each side on ranges that are not cached yet (a different PoP, or after the cache has
-dropped them). A non-zero fallback count means part of an origin run came from R2.
+`--origin` bypasses the full-response cache and the edge range cache for ranged reads, so each run
+reads every range from the side it forces. Whole index files (`warm.idx`, `cold.idx`, `manifest.json`
+and the like) stay cached, as they are in a warm isolate. A non-zero fallback count means part of an
+origin run came from R2.
 
 Wall time in ms, p50 / p95:
 

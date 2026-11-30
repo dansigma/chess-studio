@@ -268,3 +268,28 @@ test("__xd_origin forces a side only with a valid staging key and is never cache
     else Reflect.deleteProperty(globalThis, "caches");
   }
 });
+
+test("forced benchmark reads skip the range cache for ranges", async () => {
+  const stored = new Map<string, Response>();
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    value: { default: {
+      match: async (key: string) => stored.get(key)?.clone(),
+      put: async (key: string, response: Response) => { stored.set(key, response); },
+    } },
+  });
+  const key = { "X-XD-Staging-Key": "test-key" };
+  try {
+    bindings({ ...ORIGIN, XD_STAGING_KEY: "test-key" });
+    stubOrigin(serveFile);
+    const first = await lookup({ __xd_bench: "3", __xd_origin: "1" }, key);
+    const second = await lookup({ __xd_bench: "3", __xd_origin: "1" }, key);
+    assert.ok(first.origin > 0);
+    assert.ok(second.origin > 0, "ranged reads go to the forced side again");
+    assert.equal([...stored.keys()].filter((k) => k.includes("__range") && !k.endsWith("/full")).length, 0);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "caches", descriptor);
+    else Reflect.deleteProperty(globalThis, "caches");
+  }
+});
