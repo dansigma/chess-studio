@@ -5,7 +5,9 @@ use std::{
     path::Path,
 };
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
+
+use crate::large::{self, INLINE_LIMIT, PREVIEW};
 
 pub const COLD_BUCKETS: usize = 1 << 16;
 const PAGE_BYTES: usize = 16 * 1024;
@@ -33,6 +35,38 @@ pub(crate) fn read_varint(input: &mut &[u8]) -> Result<u64> {
     unreachable!()
 }
 
+pub(crate) fn encode_postings(postings: &[(u64, u32)], meta: Option<&[u16]>, out: &mut Vec<u8>) {
+    let mut prev = 0;
+    for &(_, id) in postings {
+        varint(u64::from(id - prev), out);
+        prev = id;
+        if let Some(meta) = meta {
+            out.extend_from_slice(&meta[id as usize].to_le_bytes());
+        }
+    }
+}
+
+pub(crate) fn decode_postings(
+    input: &mut &[u8],
+    count: usize,
+    meta: bool,
+) -> Result<(Vec<u32>, Vec<u16>)> {
+    let mut ids = Vec::new();
+    let mut packed = Vec::new();
+    let mut id = 0u32;
+    for i in 0..count {
+        let delta = u32::try_from(read_varint(input)?)?;
+        ensure!(i == 0 || delta != 0, "duplicate posting");
+        id = id.checked_add(delta).context("game ID overflow")?;
+        ids.push(id);
+        if meta {
+            let bytes = input.split_off(..2).context("truncated warm metadata")?;
+            packed.push(u16::from_le_bytes(bytes.try_into()?));
+        }
+    }
+    Ok((ids, packed))
+}
+
 pub struct Pages {
     file: BufWriter<File>,
     index: BufWriter<File>,
@@ -41,6 +75,7 @@ pub struct Pages {
     page: Vec<u8>,
     record: Vec<u8>,
     pub max_page: usize,
+    pub large: Option<large::Writer>,
 }
 
 impl Pages {
@@ -53,6 +88,7 @@ impl Pages {
             page: Vec::new(),
             record: Vec::new(),
             max_page: 0,
+            large: None,
         })
     }
 
@@ -64,14 +100,17 @@ impl Pages {
     ) -> Result<()> {
         self.record.clear();
         varint(postings.len() as u64, &mut self.record);
-        let mut prev_id = 0;
-        for &(_, id) in postings {
-            varint(u64::from(id - prev_id), &mut self.record);
-            prev_id = id;
-            if let Some(metadata) = metadata {
-                self.record
-                    .extend_from_slice(&metadata[id as usize].to_le_bytes());
-            }
+        if let Some(large) = self
+            .large
+            .as_mut()
+            .filter(|_| postings.len() > INLINE_LIMIT)
+        {
+            encode_postings(&postings[..PREVIEW], metadata, &mut self.record);
+            let (offset, length) = large.write(postings, metadata)?;
+            self.record.extend_from_slice(&offset.to_le_bytes());
+            self.record.extend_from_slice(&length.to_le_bytes());
+        } else {
+            encode_postings(postings, metadata, &mut self.record);
         }
         let delta = key - self.last_key;
         if !self.page.is_empty()
@@ -91,6 +130,10 @@ impl Pages {
     }
 
     fn flush_page(&mut self) -> Result<()> {
+        ensure!(
+            self.large.is_none() || self.page.len() <= PAGE_BYTES,
+            "oversized release page"
+        );
         self.file.write_all(&self.page)?;
         self.offset += self.page.len() as u64;
         self.max_page = self.max_page.max(self.page.len());
@@ -100,6 +143,9 @@ impl Pages {
 
     pub fn finish(&mut self) -> Result<()> {
         self.flush_page()?;
+        if let Some(large) = &mut self.large {
+            large.finish()?;
+        }
         self.file.flush()?;
         self.index.flush()?;
         Ok(())
@@ -110,6 +156,7 @@ pub struct PageReader {
     file: File,
     index: Vec<(u64, u64)>,
     end: u64,
+    large: Option<large::Reader>,
 }
 
 impl PageReader {
@@ -127,7 +174,32 @@ impl PageReader {
                 )
             })
             .collect();
-        Ok(Self { file, index, end })
+        Ok(Self {
+            file,
+            index,
+            end,
+            large: None,
+        })
+    }
+
+    pub fn open_release(dir: &Path, expected_max_page: usize) -> Result<Self> {
+        let mut reader = Self::open(dir, "warm")?;
+        let mut max_page = 0;
+        let mut offsets = reader.index.iter().map(|&(_, offset)| offset).peekable();
+        while let Some(start) = offsets.next() {
+            let end = offsets.peek().copied().unwrap_or(reader.end);
+            ensure!(
+                end > start && end - start <= PAGE_BYTES as u64,
+                "invalid warm page size"
+            );
+            max_page = max_page.max((end - start) as usize);
+        }
+        ensure!(
+            max_page == expected_max_page,
+            "incorrect maximum warm page size"
+        );
+        reader.large = Some(large::Reader::open(dir)?);
+        Ok(reader)
     }
 
     pub fn lookup(&self, key: u64) -> Result<Vec<u32>> {
@@ -149,30 +221,29 @@ impl PageReader {
             if current > key {
                 break;
             }
-            let count = read_varint(&mut input)?;
-            let mut ids = Vec::new();
-            let mut metadata = Vec::new();
-            let mut id = 0u32;
-            for _ in 0..count {
-                let delta = u32::try_from(read_varint(&mut input)?)?;
-                id = id
-                    .checked_add(delta)
-                    .ok_or_else(|| anyhow::anyhow!("game ID overflow"))?;
-                let packed = if warm_meta {
-                    let bytes = input
-                        .split_off(..2)
-                        .ok_or_else(|| anyhow::anyhow!("truncated warm metadata"))?;
-                    Some(u16::from_le_bytes([bytes[0], bytes[1]]))
-                } else {
-                    None
-                };
+            let count = usize::try_from(read_varint(&mut input)?)?;
+            let large = self.large.as_ref().filter(|_| count > INLINE_LIMIT);
+            let preview = decode_postings(
+                &mut input,
+                if large.is_some() { PREVIEW } else { count },
+                warm_meta,
+            )?;
+            if let Some(large) = large {
+                let pointer = input
+                    .split_off(..12)
+                    .context("truncated warm-large pointer")?;
                 if current == key {
-                    ids.push(id);
-                    metadata.extend(packed);
+                    let offset = u64::from_le_bytes(pointer[..8].try_into()?);
+                    let length = u32::from_le_bytes(pointer[8..].try_into()?);
+                    let full = large.postings(offset, length, count, warm_meta)?;
+                    ensure!(
+                        full.0.starts_with(&preview.0) && full.1.starts_with(&preview.1),
+                        "warm preview differs from full postings"
+                    );
+                    return Ok(full);
                 }
-            }
-            if current == key {
-                return Ok((ids, metadata));
+            } else if current == key {
+                return Ok(preview);
             }
         }
         Ok((Vec::new(), Vec::new()))
@@ -254,12 +325,19 @@ impl ColdReader {
             bytes.len() == 1 + (COLD_BUCKETS + 1) * 8 && matches!(bytes[0], 3 | 4),
             "invalid cold index"
         );
-        let offsets = bytes[1..]
+        let offsets: Vec<_> = bytes[1..]
             .chunks_exact(8)
             .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
             .collect();
+        let file = File::open(dir.join("cold.bin"))?;
+        ensure!(
+            offsets[0] == 0
+                && offsets.windows(2).all(|w| w[0] <= w[1])
+                && offsets[COLD_BUCKETS] == file.metadata()?.len(),
+            "invalid cold offsets"
+        );
         Ok(Self {
-            file: File::open(dir.join("cold.bin"))?,
+            file,
             offsets,
             id_bytes: usize::from(bytes[0]),
         })
@@ -272,13 +350,14 @@ impl ColdReader {
         if start == end {
             return Ok(Vec::new());
         }
-        let mut bytes = vec![0; (end - start).try_into()?];
-        self.file.read_exact_at(&mut bytes, start)?;
-        let mut input = bytes.as_slice();
+        // A u32 count occupies at most five varint bytes.
+        let mut header = vec![0; (end - start).min(256 * 5) as usize];
+        self.file.read_exact_at(&mut header, start)?;
+        let mut input = header.as_slice();
         let mut skip = 0;
         let mut count = 0;
         for i in 0..256 {
-            let n = usize::try_from(read_varint(&mut input)?)?;
+            let n = read_varint(&mut input)?;
             if i < sub {
                 skip += n;
             } else if i == sub {
@@ -286,17 +365,35 @@ impl ColdReader {
             }
         }
         let width = 3 + self.id_bytes;
-        let suffix = (key >> 16).to_le_bytes();
-        let records = input
-            .get(skip * width..(skip + count) * width)
-            .ok_or_else(|| anyhow::anyhow!("truncated cold bucket"))?;
-        let mut candidates = Vec::new();
-        for record in records.chunks_exact(width) {
-            if record[..3] == suffix[..3] {
-                let mut id = [0; 4];
-                id[..self.id_bytes].copy_from_slice(&record[3..]);
-                candidates.push(u32::from_le_bytes(id));
+        let first = start + (header.len() - input.len()) as u64 + skip * width as u64;
+        ensure!(first + count * width as u64 <= end, "truncated cold bucket");
+        let suffix = (key >> 16) as u32 & 0xffffff;
+        let mut record = [0; 7];
+        let mut read = |index| -> Result<u32> {
+            self.file
+                .read_exact_at(&mut record[..width], first + index * width as u64)?;
+            Ok(u32::from_le_bytes([record[0], record[1], record[2], 0]))
+        };
+        let mut lo = 0;
+        let mut hi = count;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if read(mid)? < suffix {
+                lo = mid + 1;
+            } else {
+                hi = mid;
             }
+        }
+        let mut candidates = Vec::new();
+        for index in lo..count {
+            self.file
+                .read_exact_at(&mut record[..width], first + index * width as u64)?;
+            if u32::from_le_bytes([record[0], record[1], record[2], 0]) != suffix {
+                break;
+            }
+            let mut id = [0; 4];
+            id[..self.id_bytes].copy_from_slice(&record[3..width]);
+            candidates.push(u32::from_le_bytes(id));
         }
         candidates.sort_unstable();
         candidates.dedup();

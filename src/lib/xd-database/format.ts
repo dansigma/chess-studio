@@ -28,7 +28,7 @@
 //                index `start` (byte offset start * 4), newest first.
 //   manifest.json     Versions, sizes, SHA-256 checksums and build stats.
 //
-// Format v4 release files (produced by tools/xd-position-index):
+// Format v4 release files (positionIndex.layout = "v4.1", from tools/xd-position-index):
 //   games.bin / games.idx  Same block encoding, with XDGI version 4. Assign
 //                IDs by descending rounded average of available ratings (unrated
 //                last), descending dateNumber, then ascending v3 game ID.
@@ -36,18 +36,30 @@
 //                year, u8 result (0/1/2), u8 reserved. Missing values are zero.
 //   rating-cuts.bin  3,001 u32s indexed by minimum rating (0 through 3000).
 //                Game IDs below the cut have a rating at or above the threshold.
-//   warm.bin / warm.idx  Layout B for positions reached by multiple games.
-//                Each index entry is u64 first key and u64 byte offset. Data
-//                records contain varint key delta (zero for the first key in a
-//                page), count, then ascending game ID deltas from zero.
-//                If manifest.positionIndex.warmMeta is true, a packed u16
-//                follows each ID delta. Bits 0–13 store year
-//                (0: unknown) and bits 14–15 store result (0/1/2).
+//   warm.bin / warm.idx  Pages up to 16 KiB, indexed by pairs of u64 first key
+//                and u64 offset. Records start with varint key delta (zero on
+//                the first record) and total posting count. At most 512 postings
+//                are inline in full. Larger records hold the first 20 postings
+//                plus a u64 offset and u32 length in warm-large.bin.
+//                Postings are ascending varint ID deltas from zero. By default
+//                a u16 follows each delta: bits 0–9 are year minus 1400
+//                (zero unknown, known years clamped to 1401–2423), bits 10–11
+//                are result (0/1/2), and bits 12–15 are reserved. The manifest
+//                reports whether warm metadata is present.
+//   warm-large.bin  Full lists in 256-posting blocks, restarting ID deltas in
+//                each block. A leaf table indexes up to 2,048 blocks. Lists
+//                spanning multiple leaves start with a root table. Both use
+//                13-byte entries: u32 first ID, u32 list-relative offset,
+//                u16 minimum and maximum year codes, and u8 result mask.
+//                Numeric fields are little-endian. See the position index
+//                documentation for locating tables and applying range filters.
 //   cold.bin / cold.idx  Layout B for singleton positions. The index has a u8
 //                ID width (3 or 4) and 65,537 u64 byte offsets. The high 16 key
 //                bits select a bucket. Nonempty buckets hold 256 varint counts
 //                for the next 8 key bits, then records of u24 key bits 16–39
-//                and a new game ID. Replay candidates to confirm the position.
+//                and a new game ID. Range-read the header and binary-search
+//                matching records in the selected sub-bucket. Replay candidates
+//                to confirm the position.
 //   player-games.bin  Remapped IDs with the same color bit and sorting by
 //                descending dateNumber, then descending new ID.
 //   tree.bin / tree.idx and players.bin / players.idx  Copied byte for byte
