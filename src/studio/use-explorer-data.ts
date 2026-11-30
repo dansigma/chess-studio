@@ -119,7 +119,7 @@ export function useExplorerData(
         setExplorer(position);
         setLoading(false);
         if (!document.hidden) void xdExplorer.prefetch(position, prefetch.signal);
-        if (games && (position.total || line)) {
+        if (games && (position.total || position.index || line)) {
           const page = await games;
           if (signal.aborted) return;
           if (page) setExplorer(applyXdGames(position, page, line));

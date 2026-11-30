@@ -8,8 +8,10 @@ export function xdEdgeCache() {
 
 const RANGED_FILES = new Set<XdFileName>([
   "tree.bin", "games.bin", "players.bin", "player-games.bin", "position-games.bin",
+  "warm.bin", "warm-large.bin", "cold.bin", "game-meta.bin",
+  "warm.idx", "cold.idx", "games.idx", "players.idx", "tree.idx",
 ]);
-const WHOLE_FILES = new Set<XdFileName>(["tree.idx", "games.idx", "players.idx"]);
+const WHOLE_FILES = new Set<XdFileName>(["tree.idx", "games.idx", "players.idx", "manifest.json", "warm.idx", "cold.idx", "rating-cuts.bin"]);
 
 /** All files are immutable per version, so ranges and whole index files are cached at the edge. */
 export function cacheXdRanges(origin: string, source: XdRangeSource): XdRangeSource {

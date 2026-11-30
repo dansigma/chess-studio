@@ -85,7 +85,7 @@ before(async () => {
     outDir: root, version: XD_DATABASE_VERSION, workers: 2, bucketBits: 2, maxPly: 3, pageBytes: 128,
   });
   assert.equal(manifest.stats.gamesKept, fixtureCount);
-  const files = new Map(Object.keys(manifest.files).map((file) => [
+  const files = new Map([...Object.keys(manifest.files), "manifest.json"].map((file) => [
     XD_DATABASE_PREFIX + file, readFileSync(join(root, `v${XD_DATABASE_VERSION}`, file)),
   ]));
   host.__CF_ENV = {

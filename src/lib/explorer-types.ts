@@ -39,6 +39,8 @@ export type ExplorerResponse = {
   moves: ExplorerMoveRow[];
   games: ExplorerGameRow[];
   continuation?: boolean;
+  index?: true;
+  nextCursor?: string | null;
   truncated?: boolean;
   notice?: string;
 };

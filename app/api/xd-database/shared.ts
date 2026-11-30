@@ -130,7 +130,10 @@ export async function serve(
 
   let response: Response;
   try {
-    response = await withTiming(timing, () => load(reader));
+    response = await withTiming(timing, async () => {
+      await reader.hasPositionIndex();
+      return load(reader);
+    });
   } catch (cause) {
     console.error("[xd-database] read failed", cause);
     return withServerTiming(error("Database unavailable", 503), timingHeader());

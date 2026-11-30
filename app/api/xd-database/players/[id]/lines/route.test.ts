@@ -35,7 +35,7 @@ before(async () => {
   const manifest = await buildDatabase([source(fixture)], {
     outDir: root, version: XD_DATABASE_VERSION, workers: 2, bucketBits: 2, maxPly: 2, pageBytes: 128,
   });
-  const files = new Map(Object.keys(manifest.files).map((file) => [
+  const files = new Map([...Object.keys(manifest.files), "manifest.json"].map((file) => [
     XD_DATABASE_PREFIX + file, readFileSync(join(root, `v${XD_DATABASE_VERSION}`, file)),
   ]));
   host.__CF_ENV = {

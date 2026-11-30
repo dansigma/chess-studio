@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStudioStore } from "@/src/store/studio-store";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
-import { explorerSourceTitle, type ExplorerGameRow } from "@/src/lib/explorer-types";
+import { explorerSourceTitle, type ExplorerGameRow, type ExplorerResponse } from "@/src/lib/explorer-types";
+import { fetchXdGames } from "@/src/lib/xd-database/explorer";
 import { formatYearMonth } from "@/src/lib/game-date";
 import { openXdGame, revealActiveBoard } from "./open-xd-game";
 import { useExplorerData } from "./use-explorer-data";
@@ -28,6 +29,7 @@ export function GamesPanel() {
   const sharedRetry = useStudioStore((state) => state.retryExplorer);
   const openListedGame = useStudioStore((state) => state.openListedGame);
   const setStatus = useStudioStore((state) => state.setStatus);
+  const filters = useStudioStore((state) => state.settings.xdExplorerFilters);
   const source = useStudioStore((state) => state.databaseSource);
   const filesHydrated = useStudioStore((state) => state.filesHydrated);
   const databases = useStudioStore((state) => state.files.databases);
@@ -46,8 +48,38 @@ export function GamesPanel() {
   // only shown when at least one listed game has one (curated, personal).
   const xd = source === "xadrez-digital";
   const error = xd && explorerError;
-  const games = xd && (loading || error || explorer?.source !== source) ? [] : explorer?.games ?? [];
-  const continuation = xd && !loading && !error && explorer?.source === source && explorer.continuation;
+  const [more, setMore] = useState<{
+    explorer: ExplorerResponse; rows: ExplorerGameRow[]; cursor: string | null; loading: boolean; error: boolean;
+  }>();
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+  }, [explorer, filters, source]);
+
+  const extra = more?.explorer === explorer ? more : undefined;
+  const cursor = extra ? extra.cursor : explorer?.nextCursor;
+  const games = xd && (loading || error || explorer?.source !== source)
+    ? [] : [...(explorer?.games ?? []), ...(extra?.rows ?? [])];
+
+  async function loadMore() {
+    if (!explorer || !cursor || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const rows = extra?.rows ?? [];
+    setMore({ explorer, rows, cursor, loading: true, error: false });
+    try {
+      const page = await fetchXdGames(explorer.fen, filters, controller.signal, undefined, undefined, cursor);
+      if (!controller.signal.aborted) {
+        setMore({ explorer, rows: [...rows, ...page.games], cursor: page.nextCursor ?? null, loading: false, error: false });
+      }
+    } catch {
+      if (!controller.signal.aborted) setMore({ explorer, rows, cursor, loading: false, error: true });
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
+  }
+  const continuation = xd && !loading && !error && explorer?.source === source && !explorer.index && explorer.continuation;
   const truncated = continuation && explorer.truncated;
   const showEvent = games.some((game) => Boolean(game.event));
   // SIG-1192: each rating lives inside its player's cell. As separate
@@ -124,7 +156,7 @@ export function GamesPanel() {
             {tPanels(locale, truncated ? "games.continuationTruncated" : "games.continuation")}
           </p>
         ) : null}
-        {!loading && !error && !truncated && games.length === 0 ? (
+        {!loading && !error && !truncated && !cursor && games.length === 0 ? (
           <div className="flex flex-col items-start gap-2 px-3 py-4 text-studio-faint">
             <p>{tPanels(locale, "games.empty")}</p>
             {/* SIG-1385: the empty row points at the import flow — same
@@ -153,6 +185,14 @@ export function GamesPanel() {
             <span className="font-medium tabular-nums text-studio-muted">{game.eco ?? ""}</span>
           </GameOpenRow>
         ))}
+        {xd && explorer?.index && explorer.source === source && !loading && !error && cursor ? (
+          <div className="px-3 py-2">
+            {extra?.error ? <p role="alert">{tPanels(locale, "explorer.error")}</p> : null}
+            <button type="button" className="text-studio-accent" disabled={extra?.loading} onClick={() => void loadMore()}>
+              {tPanels(locale, extra?.loading ? "games.loadingGames" : "games.loadMore")}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

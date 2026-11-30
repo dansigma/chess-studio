@@ -26,7 +26,10 @@ import {
   type TreePosition,
 } from "./format.ts";
 
-export type XdFileName = "games.bin" | "games.idx" | "tree.bin" | "tree.idx" | "players.bin" | "players.idx" | "player-games.bin" | "position-games.bin";
+import { PositionIndex, type PositionFilters } from "./position-index.ts";
+
+export type XdFileName = "games.bin" | "games.idx" | "tree.bin" | "tree.idx" | "players.bin" | "players.idx" | "player-games.bin" | "position-games.bin" |
+  "manifest.json" | "warm.idx" | "warm.bin" | "warm-large.bin" | "cold.idx" | "cold.bin" | "rating-cuts.bin" | "game-meta.bin";
 
 /** Byte source of one database version. `end` is exclusive; omitted range = whole file. */
 export type XdRangeSource = (file: XdFileName, range?: { start: number; end: number }) => Promise<Uint8Array>;
@@ -65,14 +68,80 @@ export class XdDatabaseReader {
   private gamesIndex: GamesIndex | null = null;
   private treeIndex: TreeIndex | null = null;
   private playersIndex: PlayersIndex | null = null;
+  private positionIndex: PositionIndex | null | undefined;
   private readonly source: XdRangeSource;
 
-  constructor(source: XdRangeSource) {
-    this.source = source;
+  async hasPositionIndex(): Promise<boolean> {
+    if (this.positionIndex === undefined) {
+      const manifest: {
+        formatVersion?: number;
+        positionIndex?: { layout?: string; warmMeta?: boolean };
+        files?: Partial<Record<XdFileName, { bytes: number }>>;
+      } = JSON.parse(new TextDecoder().decode(await this.rawSource("manifest.json")));
+      if (this.positionIndex !== undefined) return this.positionIndex !== null;
+      if (manifest.formatVersion === 4 && manifest.positionIndex?.layout === "v4.1") {
+        this.fileSizes = manifest.files;
+        const warmBytes = manifest.files?.["warm.bin"]?.bytes;
+        if (warmBytes === undefined) throw new Error("xd-database: missing warm file size");
+        this.positionIndex = new PositionIndex(this.source, this, warmBytes, manifest.positionIndex.warmMeta !== false);
+      } else {
+        this.positionIndex = null;
+      }
+    }
+    return this.positionIndex !== null;
+  }
+
+  async positionPostings(key: bigint, filters: PositionFilters) {
+    if (!this.positionIndex) throw new Error("xd-database: position index unavailable");
+    return this.positionIndex.positionPostings(key, filters);
+  }
+
+  async gameMeta(ids: readonly number[]): Promise<PositionGame[]> {
+    const rows: PositionGame[] = [];
+    // IDs come in strength order. Fetch nearby records together.
+    for (let i = 0; i < ids.length;) {
+      const first = ids[i];
+      let end = i + 1;
+      while (end < ids.length && ids[end] - ids[end - 1] <= 256 && ids[end] - first < 8192) end++;
+      const bytes = await this.source("game-meta.bin", { start: first * 8, end: (ids[end - 1] + 1) * 8 });
+      const input = new ByteReader(bytes);
+      for (; i < end; i++) {
+        const id = ids[i];
+        input.offset = (id - first) * 8;
+        const whiteElo = input.u16();
+        const blackElo = input.u16();
+        const year = input.u16();
+        const result = GAME_RESULTS[input.u8()];
+        if (!result || input.u8() !== 0) throw new Error("xd-database: invalid game metadata");
+        rows.push({ id, whiteElo, blackElo, year, result });
+      }
+    }
+    return rows;
+  }
+
+  private fileSizes?: Partial<Record<XdFileName, { bytes: number }>>;
+
+  private readonly rawSource: XdRangeSource;
+
+  constructor(rawSource: XdRangeSource) {
+    this.rawSource = rawSource;
+    this.source = async (file, range) => {
+      const end = range?.end ?? this.fileSizes?.[file]?.bytes;
+      const start = range?.start ?? 0;
+      if (!this.fileSizes || end === undefined || end - start <= 65536) return rawSource(file, range);
+      const bytes = new Uint8Array(end - start);
+      for (let offset = start; offset < end; offset += 65536) {
+        const to = Math.min(end, offset + 65536);
+        const chunk = await rawSource(file, { start: offset, end: to });
+        if (chunk.length !== to - offset) throw new Error(`xd-database: short read of ${file}`);
+        bytes.set(chunk, offset - start);
+      }
+      return bytes;
+    };
   }
 
   private async games(): Promise<GamesIndex> {
-    this.gamesIndex ??= decodeGamesIndex(await this.source("games.idx"));
+    this.gamesIndex ??= decodeGamesIndex(await this.source("games.idx"), this.positionIndex ? 4 : undefined);
     return this.gamesIndex;
   }
 

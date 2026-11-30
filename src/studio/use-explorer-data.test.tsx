@@ -41,3 +41,20 @@ test("publishes XD moves while games are pending across the shell and a second p
   const rows = result.current.shell.explorer?.games as { id: string }[] | undefined;
   assert.equal(rows?.[0].id, "42");
 });
+
+test("publishes v4 games for a setup position with no tree moves", async (t) => {
+  const fen = "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1";
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input, "https://app.test");
+    assert.equal(url.searchParams.get("fen"), fen);
+    assert.equal(url.searchParams.has("line"), false);
+    return url.pathname.endsWith("/tree")
+      ? Response.json({ index: true, total: 0, opening: null, moves: [] })
+      : Response.json({ index: true, games: [{ id: 42, date: null }], nextCursor: null });
+  });
+  const { result } = renderHook(() => useExplorerData("xadrez-digital", 0, true, fen));
+  await act(async () => {});
+  assert.equal(result.current.gamesLoading, false);
+  assert.equal(result.current.explorer?.total, 0);
+  assert.deepEqual(result.current.explorer?.games.map(({ id }) => id), ["42"]);
+});

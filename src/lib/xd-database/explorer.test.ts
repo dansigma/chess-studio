@@ -235,3 +235,24 @@ test("sends the line only when the position is off the tree", async () => {
     { fen: offTree, line: "a2a4" },
   ]);
 });
+
+test("v4 loads games for cached off-tree setup positions and never requests a continuation line", async () => {
+  const fen = new Chess().move("e4").after;
+  const calls: URL[] = [];
+  const explorer = createXdExplorer(async (input) => {
+    const url = new URL(String(input), "https://example.test");
+    calls.push(url);
+    if (url.pathname.endsWith("/tree")) {
+      return Response.json({ opening: null, total: 0, moves: [], index: true });
+    }
+    return Response.json({ index: true, games: [{ id: 42, date: null }], nextCursor: "20-42" });
+  });
+  const signal = new AbortController().signal;
+  const position = await explorer.load(fen, {}, false, signal).moves;
+  const page = (await explorer.load(fen, {}, true, signal).games)!;
+  assert.deepEqual(applyXdGames(position, page).games.map(({ id }) => id), ["42"]);
+  assert.equal(page.nextCursor, "20-42");
+  assert.equal(await explorer.load(fen, {}, true, signal, "e2e4").games, page);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every((url) => !url.searchParams.has("line")));
+});
