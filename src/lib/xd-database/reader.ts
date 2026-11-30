@@ -104,6 +104,11 @@ export class XdDatabaseReader {
     return this.positionIndex.positionPostings(key, filters);
   }
 
+  async ratingRange(minRating: number, maxRating: number): Promise<{ minId: number; maxId: number }> {
+    if (!this.positionIndex) throw new Error("xd-database: position index unavailable");
+    return this.positionIndex.ratingRange(minRating, maxRating);
+  }
+
   async gameMeta(ids: readonly number[]): Promise<PositionGame[]> {
     const rows: PositionGame[] = [];
     // IDs come in strength order. Fetch nearby records together.

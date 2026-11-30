@@ -1,12 +1,15 @@
 import { Chess, DEFAULT_POSITION } from "chess.js";
 import { bookKey } from "@/src/chess/opening-book";
-import { GAME_ID_MASK, dateNumber } from "@/src/lib/xd-database/format";
+import { averageGameRating, dateNumber, GAME_ID_MASK, GAMES_PER_BLOCK, type PlayerEntry } from "@/src/lib/xd-database/format";
 import type { DirectoryPlayer, PlayerGame, XdDatabaseReader } from "@/src/lib/xd-database/reader";
 import { error, gameHeaders, PAGE_SIZE } from "../shared";
 
 const PLAYER_LIMIT = 20;
 const BATCH_SIZE = 16;
 const GAME_LIMIT = 500;
+const BLOCK_BUDGET = 256;
+const PLAYER_SCAN_LIMIT = 4096;
+const PLAYER_CHUNK = 128;
 const POSITION_POSTINGS_LIMIT = 4096;
 const INITIAL_POSITION = bookKey(DEFAULT_POSITION);
 export const PLAYER_ID = /^\d{1,10}-\d{1,10}$/;
@@ -198,4 +201,188 @@ export async function playerQueryGames(
     ? toBase64Url(JSON.stringify(Object.fromEntries(streams.map(({ player, offset }) => [player.id, offset]))))
     : null;
   return Response.json({ games, nextCursor, ...playerSummary });
+}
+
+export type IndexedPlayerFilter = {
+  player: string | null;
+  playerQuery: string | null;
+  color: string | null;
+  result: string | null;
+  minRating: number;
+  maxRating: number;
+  minYear: number;
+  maxYear: number;
+};
+
+type IndexedCandidate = PlayerGame & { offset: number };
+type IndexedPosting = Posting & { offset: number };
+type IndexedStream = {
+  id: string;
+  player: PlayerEntry;
+  offset: number;
+  scanOffset: number;
+  pending: IndexedCandidate[];
+  batch: IndexedPosting[];
+  index: number;
+};
+
+export async function indexedPlayerGames(
+  reader: XdDatabaseReader,
+  key: bigint,
+  fen: string,
+  rawCursor: string | null,
+  filter: IndexedPlayerFilter,
+) {
+  const offsets = rawCursor === "0" ? new Map<string, number>() : playerOffsets(rawCursor);
+  if (!offsets) return error("Invalid player cursor");
+
+  const { player, playerQuery, color, result, minRating, maxRating, minYear, maxYear } = filter;
+  const ratingBounds = reader.ratingRange(minRating, maxRating);
+  let found: DirectoryPlayer[] | undefined;
+  let players: { id: string; player: PlayerEntry }[];
+  if (player !== null) {
+    const entry = await reader.playerById(player);
+    if (!entry) return error("Player not found", 404);
+    players = [{ id: player, player: entry }];
+  } else {
+    found = await reader.searchPlayersByWords(playerQuery!, PLAYER_LIMIT + 1);
+    players = found.slice(0, PLAYER_LIMIT).map((entry) => ({ id: entry.id, player: entry }));
+  }
+  const { minId, maxId } = await ratingBounds;
+
+  const playerSummary = found ? {
+    players: players.map(({ id, player: { name, count } }) => ({ id, name, count })),
+    playersCapped: found.length > PLAYER_LIMIT,
+  } : {};
+
+  const streamIds = new Set(players.map(({ id }) => id));
+  for (const id of offsets.keys()) {
+    if (!streamIds.has(id)) return error("Invalid player cursor");
+  }
+
+  const streams: IndexedStream[] = players.map(({ id, player: entry }) => {
+    const start = offsets.get(id) ?? 0;
+    return { id, player: entry, offset: start, scanOffset: start, pending: [], batch: [], index: 0 };
+  });
+  if (streams.some(({ player: entry, offset }) => offset > entry.count)) {
+    return error("Invalid player cursor");
+  }
+
+  const games: Headers[] = [];
+  if (minId >= maxId || !streams.some(({ player: entry, offset }) => offset < entry.count)) {
+    return Response.json({ index: true, games, nextCursor: null, ...playerSummary });
+  }
+
+  const isInitial = key === INITIAL_POSITION;
+  const target = isInitial ? null : targetShape(fen);
+  const batchSize = streams.length === 1 ? 24 : streams.length <= 4 ? 16 : 8;
+  const seenBlocks = new Set<number>();
+  let scanned = 0;
+
+  const refill = async (): Promise<boolean> => {
+    const empty = streams.filter((s) => s.index === s.batch.length && s.offset < s.player.count);
+    if (!empty.length) return true;
+
+    while (scanned < PLAYER_SCAN_LIMIT) {
+      const needScan = empty.filter((s) => s.pending.length < batchSize && s.scanOffset < s.player.count);
+      if (!needScan.length) break;
+      const chunks = await Promise.all(
+        needScan.map((s) => reader.playerGameIds(s.player, s.scanOffset, Math.max(batchSize, PLAYER_CHUNK))),
+      );
+      for (const [i, s] of needScan.entries()) {
+        const rows = chunks[i];
+        if (!rows.length) {
+          s.scanOffset = s.player.count;
+          if (s.pending.length === 0 && s.batch.length === s.index) s.offset = s.scanOffset;
+          continue;
+        }
+        const base = s.scanOffset;
+        s.scanOffset += rows.length;
+        scanned += rows.length;
+        for (const [j, row] of rows.entries()) {
+          if ((!color || row.color === color) && row.id >= minId && row.id < maxId) {
+            s.pending.push({ ...row, offset: base + j });
+          }
+        }
+        if (s.pending.length === 0 && s.batch.length === s.index) {
+          s.offset = s.scanOffset;
+        }
+      }
+    }
+
+    if (empty.some((s) => s.pending.length === 0 && s.scanOffset < s.player.count)) {
+      return false;
+    }
+
+    const toLoad = empty.filter((s) => s.pending.length > 0);
+    if (!toLoad.length) return true;
+
+    const slices = toLoad.map((s) => s.pending.slice(0, batchSize));
+    const uniqueIds = [...new Set(slices.flatMap((rows) => rows.map(({ id }) => id)))];
+    const newBlocks = uniqueIds.reduce((acc, id) => {
+      const block = Math.floor(id / GAMES_PER_BLOCK);
+      if (!seenBlocks.has(block)) acc.add(block);
+      return acc;
+    }, new Set<number>());
+    if (seenBlocks.size > 0 && seenBlocks.size + newBlocks.size > BLOCK_BUDGET) {
+      return false;
+    }
+    for (const block of newBlocks) seenBlocks.add(block);
+
+    const records = new Map((await reader.gamesById(uniqueIds)).map((record) => [
+      record.id, { date: dateNumber(record.game.date), headers: gameHeaders(record), moves: record.game.moves },
+    ]));
+    for (const [i, s] of toLoad.entries()) {
+      const taken = s.pending.splice(0, slices[i].length);
+      s.batch = taken.map((posting) => {
+        const record = records.get(posting.id);
+        if (!record) throw new Error("xd-database: missing player game");
+        return { ...posting, ...record };
+      });
+      s.index = 0;
+    }
+    return true;
+  };
+
+  if (await refill()) {
+    for (let examined = 0; examined < GAME_LIMIT && games.length < PAGE_SIZE; examined += 1) {
+      let newest: IndexedPosting | undefined;
+      for (const { batch, index } of streams) {
+        const head = batch[index];
+        if (head && (!newest || head.date > newest.date || (head.date === newest.date && head.id > newest.id))) {
+          newest = head;
+        }
+      }
+      if (!newest) break;
+
+      for (const stream of streams) {
+        let head = stream.batch[stream.index];
+        while (head?.id === newest.id) {
+          stream.index += 1;
+          stream.offset = stream.index < stream.batch.length
+            ? stream.batch[stream.index].offset
+            : stream.pending.length > 0
+              ? stream.pending[0].offset
+              : stream.scanOffset;
+          head = stream.batch[stream.index];
+        }
+      }
+
+      const year = Math.floor(newest.date / 10000);
+      const rating = averageGameRating(newest.headers.whiteElo ?? 0, newest.headers.blackElo ?? 0);
+      const matchesRecord = (!result || newest.headers.result === result) &&
+        rating >= minRating && rating <= maxRating && year >= minYear && year <= maxYear;
+      if (matchesRecord && (isInitial || replayReaches(newest.moves, Infinity, key, target!))) {
+        games.push(newest.headers);
+      }
+
+      if (games.length === PAGE_SIZE) break;
+      if (examined + 1 < GAME_LIMIT && !(await refill())) break;
+    }
+  }
+
+  const nextCursor = streams.some(({ player: entry, offset }) => offset < entry.count)
+    ? toBase64Url(JSON.stringify(Object.fromEntries(streams.map(({ id, offset }) => [id, offset]))))
+    : null;
+  return Response.json({ index: true, games, nextCursor, ...playerSummary });
 }
