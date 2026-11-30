@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { importPgn } from "../../chess/pgn.ts";
+import { exportPgn, importPgn } from "../../chess/pgn.ts";
 import { repertoireMoveKey } from "../../chess/repertoire.ts";
+import { PREPARATION_TRAINING_TAG, usesWeightedTraining } from "../../chess/training.ts";
 import { START_FEN } from "../../chess/tree.ts";
 import { useStudioStore } from "../studio-store.ts";
 import { emptyBoard } from "./board-helpers.ts";
@@ -57,6 +58,52 @@ test("a correct user move schedules the reply and the final reply completes the 
   assert.deepEqual(store().active().path, [0, 0]);
   assert.equal(store().statusMessage, "Line complete.");
   assert.equal(store().repertoireProgress, progress);
+});
+
+test("an unmarked prep board trains its orientation and reuses saved progress", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(Math, "random", () => 0.99);
+  const storage = new Map<string, string>();
+  const globals = globalThis as { window?: unknown };
+  globals.window = {
+    localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    },
+  };
+  t.after(() => { delete globals.window; });
+  seedTraining("*");
+  const { tree } = importPgn("1. e4 {[%prob 0.04]} (1. d4 {[%prob 0.45]} d5) e5 2. Nf3 Nc6 *");
+  const pgn = exportPgn(tree, { [PREPARATION_TRAINING_TAG]: "1" });
+  store().openListedGame({ pgn, title: "Prep", openInNewBoard: true, orientation: "black" });
+  const board = store().active();
+  assert.equal(board.repertoireColor, null);
+  assert.equal(usesWeightedTraining(board), true);
+  assert.equal(usesWeightedTraining({ ...board, repertoireColor: "black" }), false);
+  assert.equal(usesWeightedTraining({ ...board, headers: {} }), false);
+  const legacyPgn = exportPgn({
+    ...tree,
+    startComment: "Jogador: Opponent. Fontes: —. Versões da tabela e dos modelos: v1.",
+  }, {});
+  assert.equal(usesWeightedTraining(importPgn(legacyPgn)), true);
+
+  store().startTraining();
+  assert.equal(store().trainingUserColor, "b");
+  t.mock.timers.tick(400);
+  assert.deepEqual(store().active().path, [1]);
+  assert.equal(store().makeUciMove("d7", "d5"), true);
+  const key = repertoireMoveKey(board.tree.children[1].fen, "d7d5");
+  const progress = store().repertoireProgress;
+  assert.deepEqual(Object.keys(progress), [key]);
+
+  store().stopTraining();
+  store().goPath([]);
+  useStudioStore.setState({ repertoireProgress: {} });
+  await store().hydrateRepertoire();
+  assert.deepEqual(store().repertoireProgress, progress);
+  store().startTraining();
+  t.mock.timers.tick(400);
+  assert.deepEqual(store().active().path, [0]);
 });
 
 test("stopping training or switching boards cancels a pending opponent reply", (t) => {
