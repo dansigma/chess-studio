@@ -1,12 +1,13 @@
 use std::{
     fs::{self, File},
-    io::Read,
+    io::{BufWriter, Read, Write},
     os::unix::fs::FileExt,
     path::Path,
 };
 
 use anyhow::{Context, Result, ensure};
-use flate2::read::DeflateDecoder;
+use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
+use rayon::prelude::*;
 use serde::{
     Deserializer,
     de::{IgnoredAny, SeqAccess, Visitor},
@@ -27,6 +28,10 @@ pub struct Store {
 
 impl Store {
     pub fn open(dir: &Path) -> Result<Self> {
+        Self::open_version(dir, 3)
+    }
+
+    pub fn open_version(dir: &Path, version: usize) -> Result<Self> {
         let bytes = fs::read(dir.join("games.idx"))?;
         ensure!(
             bytes.len() >= 28 && &bytes[..4] == b"XDGI",
@@ -34,8 +39,8 @@ impl Store {
         );
         let field = |at| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
         ensure!(
-            field(4) == 3 && field(8) == BLOCK,
-            "expected v3 games and {BLOCK} games per block"
+            field(4) == version && field(8) == BLOCK,
+            "expected v{version} games and {BLOCK} games per block"
         );
         let games = field(12);
         let blocks = field(16);
@@ -61,12 +66,21 @@ impl Store {
         })
     }
 
-    pub fn block(&self, block: usize) -> Result<Vec<String>> {
+    pub fn raw_block(&self, block: usize) -> Result<String> {
+        ensure!(
+            block < self.offsets.len() - 1,
+            "game block out of range: {block}"
+        );
         let start = self.offsets[block];
         let mut bytes = vec![0; (self.offsets[block + 1] - start).try_into()?];
         self.file.read_exact_at(&mut bytes, start)?;
         let mut text = String::new();
         DeflateDecoder::new(bytes.as_slice()).read_to_string(&mut text)?;
+        Ok(text)
+    }
+
+    pub fn block(&self, block: usize) -> Result<Vec<String>> {
+        let text = self.raw_block(block)?;
         let moves: Vec<_> = text
             .lines()
             .map(|line| serde_json::Deserializer::from_str(line).deserialize_seq(Moves))
@@ -94,6 +108,48 @@ impl Store {
             })
             .collect())
     }
+}
+
+pub fn write_blocks<'a>(
+    dir: &Path,
+    games: usize,
+    line: impl Fn(usize) -> &'a str + Sync,
+) -> Result<()> {
+    let mut data = BufWriter::new(File::create(dir.join("games.bin"))?);
+    let mut index = BufWriter::new(File::create(dir.join("games.idx"))?);
+    let blocks = games.div_ceil(BLOCK);
+    index.write_all(b"XDGI")?;
+    for field in [4, BLOCK, games, blocks] {
+        index.write_all(&u32::try_from(field)?.to_le_bytes())?;
+    }
+    let mut offset = 0u64;
+    index.write_all(&offset.to_le_bytes())?;
+    for first in (0..blocks).step_by(crate::BATCH_BLOCKS) {
+        let compressed: Vec<_> = (first..blocks.min(first + crate::BATCH_BLOCKS))
+            .into_par_iter()
+            .map(|block| {
+                let start = block * BLOCK;
+                let mut raw = String::new();
+                for id in start..games.min(start + BLOCK) {
+                    if id != start {
+                        raw.push('\n');
+                    }
+                    raw.push_str(line(id));
+                }
+                let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+                encoder.write_all(raw.as_bytes())?;
+                encoder.finish()
+            })
+            .collect::<Result<_, _>>()?;
+        for bytes in compressed {
+            data.write_all(&bytes)?;
+            offset += bytes.len() as u64;
+            index.write_all(&offset.to_le_bytes())?;
+        }
+    }
+    data.flush()?;
+    index.flush()?;
+    Ok(())
 }
 
 struct Moves;

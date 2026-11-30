@@ -1,4 +1,4 @@
-# Xadrez Digital full position index (SIG-1574)
+# Xadrez Digital full position index
 
 The prototype searches every position reached in a standard game, including the initial position
 and positions after ply 50. It identifies transpositions by the same four FEN fields used by
@@ -130,16 +130,96 @@ extrapolation assumes similar game lengths and position overlap, which will vary
 incoming games. From 16,777,217 games onward the cold format grows by one byte per
 existing and new cold posting.
 
-## Recommendation
+## v4 release step (SIG-1576)
 
-Use warm/cold for the next integration trial. Most distinct positions are singletons, and the
-compact cold records reduce storage and Worker directory memory. Measure the latency of a
-cold lookup over R2 and design bounded reads for the largest warm postings before exposing
-the index online.
+Build v3 with the Node pipeline, then point the Rust tool at the completed folder.
+The Rust step reads the game lines directly from the v3 blocks and replays their stored SAN.
 
-A production integration would publish new versioned files and directories alongside
-`tree.bin`. The opening tree would continue to serve next-move statistics. The full index
-could eventually replace the 3.57 GB `position-games.bin` after the consumer can recover
-ratings, years, results, and strongest-first ordering from game metadata at acceptable cost.
-The monthly rebuild runbook would add an offline index build and verification after the v3
-game store is produced, followed by publishing the versioned artifacts with the manifest.
+```sh
+xd_out="$HOME/data/xd-database/out"
+cargo build --locked --release --manifest-path tools/xd-position-index/Cargo.toml
+xd_position_bin="$PWD/tools/xd-position-index/target/release/xd-position-index"
+
+/usr/bin/time -v "$xd_position_bin" release "$xd_out/v3" "$xd_out/v4"
+/usr/bin/time -v "$xd_position_bin" verify "$xd_out/v3" "$xd_out/v4"
+```
+
+Pass `--warm-meta` to `release` to build the optional warm metadata variant in a fresh
+output directory. The default format uses layout B with plain delta-coded ID lists. With
+the flag, each ID delta is immediately followed by a little-endian u16. The low 14 bits
+hold the year (zero for unknown), and the high two bits hold the result (0 for White,
+1 for a draw, 2 for Black). Readers can decode a strongest-first prefix with its metadata
+in one pass. The manifest records the selected mode.
+
+Game IDs start at zero and sort by the rounded average of available ratings, highest first.
+Unrated games follow rated games. Ties sort by descending `dateNumber` (unknown date is zero,
+unknown month or day is zero), then ascending old ID. The raw-deflate blocks still hold up
+to 256 game lines. The release retains the inflated v3 blocks in memory while writing the
+new blocks and drops them before position replay. Position shards retain the 12 GB scratch
+cap and are deleted during the merge.
+
+The tool writes `v4-old-to-new.u32` alongside `v4/`, or `<output-name>-old-to-new.u32`
+for another output name. Each little-endian u32 maps one old ID to its new ID. The manifest
+records the mapping's size and SHA-256. The sidecar is outside the release folder and
+verification reconstructs the permutation directly from v3 and checks the sidecar if present.
+
+`game-meta.bin` has one eight-byte record per new ID. The fields are little-endian u16
+White Elo, Black Elo, and year, then u8 result and a zero reserved byte. Missing Elo
+and year are zero. `rating-cuts.bin` has 3,001 little-endian u32 entries. At threshold
+`X`, `id < cut[X]` identifies rated games with average rating at least `X`, including
+threshold ties. At threshold zero the cut is the total rated game count.
+
+The release remaps player postings while preserving the Black bit. Within each player's
+existing slice, postings sort by descending date and descending new ID. The player directory
+and opening tree files are copied byte for byte. The opening tree still serves move statistics,
+and its legacy `gamesOffset` and top `gameIds` are unused in v4. The full position index replaces
+`position-games.bin`. The manifest sets release and format versions to 4, carries the source
+release metadata and Node build stats, and records file checksums, release timing, and index
+and renumbering stats.
+
+The verifier compares 1,000 deterministic game lines spanning the strength order with their
+v3 originals and checks every per-game metadata record, rating cut, and player posting.
+It also independently replays v3 for the same four position groups described above, maps
+the expected IDs to v4, and checks layout B for all 1,000 positions. For cold hits it replays
+v4 candidates and checks the canonical position. For warm hits in the optional variant
+it also checks each posting's packed metadata. For smaller inputs the verifier uses the
+available game lines and fills sparse position groups with other distinct sampled positions.
+
+## v4 measurements
+
+Both variants were built from the full 11,420,052-game v3 release on the eight-vCPU Linux VM
+with 31 GiB RAM. GNU `time -v` measured both runs on the shared machine while other work
+was active. File sizes exclude the external permutation unless listed separately.
+Release payload totals exclude `manifest.json`.
+
+| Metric | Default | With `--warm-meta` |
+|---|---:|---:|
+| Build wall time | 264.28 s | 417.04 s |
+| Build peak RSS | 7636.0 MiB | 7632.3 MiB |
+| Verify wall time | 105.52 s | 156.70 s |
+| Peak scratch bytes | 9,829,147,416 | 9,829,147,416 |
+| `games.bin` bytes | 2,171,308,782 | 2,171,308,782 |
+| `games.idx` bytes | 356,908 | 356,908 |
+| `game-meta.bin` bytes | 91,360,416 | 91,360,416 |
+| `rating-cuts.bin` bytes | 12,004 | 12,004 |
+| `warm.bin` bytes | 1,108,431,799 | 1,787,083,424 |
+| `warm.idx` bytes | 1,016,160 | 1,491,072 |
+| `cold.bin` bytes | 3,341,737,534 | 3,341,737,534 |
+| `cold.idx` bytes | 524,297 | 524,297 |
+| `players.bin` bytes | 13,678,757 | 13,678,757 |
+| `players.idx` bytes | 41,150 | 41,150 |
+| `player-games.bin` bytes | 91,351,900 | 91,351,900 |
+| `tree.bin` bytes | 1,066,194,599 | 1,066,194,599 |
+| `tree.idx` bytes | 1,356,552 | 1,356,552 |
+| `manifest.json` bytes | 4,572 | 4,579 |
+| Position index bytes | 4,451,709,790 | 5,130,836,327 |
+| Packed warm metadata bytes | 0 | 678,797,606 |
+| Release payload bytes | 7,887,370,858 | 8,566,497,395 |
+| Old-to-new sidecar bytes | 45,680,208 | 45,680,208 |
+
+Of the 11,420,052 games, 9,707,972 have at least one rating.
+Renumbering moved 11,420,049 IDs. Both releases indexed 602,591,850 positions and
+893,558,856 position–game postings with zero truncated games. They contain 48,431,797 warm positions with 339,398,803
+postings and 554,160,053 cold singletons. The verifier matched 1,000 game lines,
+all game metadata and player postings, all 3,001 rating cuts, and 1,000 position queries
+for each variant. The default release is the retained v4 output.
