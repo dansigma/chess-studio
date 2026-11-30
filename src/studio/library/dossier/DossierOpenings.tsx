@@ -5,6 +5,7 @@
 // card selects that group for the dossier's games area; "Prepare line" opens
 // any line in the Studio oriented to the user's side.
 import { useMemo, useState, type KeyboardEvent } from "react";
+import { MAIA_DEFAULT_ELO } from "@/src/engine/maia/protocol";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tLibrary } from "@/src/i18n/library-strings";
@@ -21,6 +22,7 @@ import type { OpeningSort } from "@/src/lib/my-games/stats";
 import type { PlayerGame } from "@/src/lib/player-types";
 import type { PrepSide } from "@/src/lib/prep/repertoire-coverage";
 import { dossierOpenings, type DossierOpeningRow } from "@/src/lib/prep/dossier-openings";
+import { buildOpponentHistory } from "@/src/lib/prep/opponent-model";
 import { openingGroupKey } from "@/src/lib/prep/opening-group";
 import { preparationDepth } from "@/src/lib/prep/preparation-depth";
 import { sanMovesForGame } from "@/src/lib/prep/game-sans";
@@ -30,6 +32,7 @@ import { EcoBadge } from "../../ui/EcoBadge";
 import { Panel } from "../../ui/Panel";
 import { DossierOpeningMine } from "./DossierOpeningMine";
 import { DossierOpeningStatus } from "./DossierOpeningStatus";
+import { DossierOpeningWeapons } from "./DossierOpeningWeapons";
 import { DossierOpeningsNotice } from "./DossierOpeningsNotice";
 import { DossierRepertoireGaps } from "./DossierRepertoireGaps";
 import { useDossierStore } from "./dossier-store";
@@ -100,10 +103,10 @@ function OpeningCard({
       data-key={row.key}
       onClick={onToggle}
       onKeyDown={onKeyDown}
-      className={`flex min-w-0 cursor-pointer flex-col gap-1 rounded border p-1.5 text-left ${
+      className={`flex min-w-0 cursor-pointer flex-col gap-1 rounded-t border p-1.5 text-left ${
         selected
           ? "border-studio-accent bg-studio-accent-soft"
-          : "border-studio-border-subtle hover:border-studio-border-strong hover:bg-studio-hover/40"
+          : "border-transparent hover:border-studio-border-strong hover:bg-studio-hover/40"
       }`}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-dense text-studio-fg">
@@ -193,7 +196,11 @@ function OpeningCard({
   );
 }
 
-export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[]; opponentColor: PrepSide }) {
+export function DossierOpenings({ games, opponentColor, historyGames = games }: {
+  games: PlayerGame[];
+  opponentColor: PrepSide;
+  historyGames?: PlayerGame[];
+}) {
   const locale = useStudioStore((state) => state.settings.locale);
   const selectedOpening = useDossierStore((state) => state.selectedOpening);
   const selectOpening = useDossierStore((state) => state.selectOpening);
@@ -212,6 +219,19 @@ export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[];
     () => dossierOpenings(games, opponentColor, { minGames, now: Date.now() }),
     [games, opponentColor, minGames],
   );
+  const opponent = useMemo(() => {
+    let rating = MAIA_DEFAULT_ELO;
+    let latest = -Infinity;
+    for (const game of historyGames) {
+      const elo = game.color === "white" ? game.whiteRating : game.blackRating;
+      const date = game.playedAt ?? (game.year ? Date.UTC(game.year, (game.month ?? 1) - 1) : -Infinity);
+      if (elo !== null && Number.isFinite(elo) && elo > 0 && date >= latest) {
+        rating = elo;
+        latest = date;
+      }
+    }
+    return { rating, history: buildOpponentHistory(historyGames, Date.now()) };
+  }, [historyGames]);
   /* eslint-enable react-hooks/purity */
   const rows = useMemo(() => sortRows(openingRowsForSide, sort), [openingRowsForSide, sort]);
 
@@ -351,7 +371,7 @@ export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[];
         ) : (
           <ul className="flex min-w-0 flex-col gap-1" data-testid="dossier-openings-list">
             {rows.map((row) => (
-              <li key={row.key} className="min-w-0">
+              <li key={row.key} className="min-w-0 rounded border border-studio-border-subtle">
                 <OpeningCard
                   row={row}
                   depth={depths.get(row.key) ?? null}
@@ -359,6 +379,14 @@ export function DossierOpenings({ games, opponentColor }: { games: PlayerGame[];
                   opponentColor={opponentColor}
                   selected={selectedOpening === row.key}
                   onToggle={() => toggle(row)}
+                />
+                <DossierOpeningWeapons
+                  key={row.eco}
+                  row={row}
+                  locale={locale}
+                  opponentColor={opponentColor}
+                  opponent={opponent}
+                  book={book}
                 />
               </li>
             ))}

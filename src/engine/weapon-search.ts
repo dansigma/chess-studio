@@ -2,6 +2,8 @@ import type { WeaponProgress, WeaponSearchInput, WeaponSearchResult } from "@/sr
 
 export type { WeaponLine, WeaponProgress, WeaponSearchInput, WeaponSearchResult, WeaponResult } from "@/src/lib/prep/weapon-search";
 
+export { PREP_TABLE_UNAVAILABLE } from "@/src/lib/prep/weapon-search";
+
 export type WeaponSearchMessage =
   | { progress: WeaponProgress }
   | { result: WeaponSearchResult }

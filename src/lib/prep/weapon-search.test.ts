@@ -170,3 +170,18 @@ test("cancellation interrupts a pending evaluator and an opening deadline allows
   });
   assert.deepEqual(budgeted.timedOutOpenings, ["King pawn"]);
 });
+
+test("search respects the study limit and skips positions inside the opening when asked to avoid it", async () => {
+  const unrestricted = await searchWeapons(base, fixture());
+  assert.ok(unrestricted.results.length > 0);
+  assert.ok(unrestricted.results.every(weapon => weapon.newMoves > 0));
+  const limited = await searchWeapons({ ...base, maxNewMoves: 0 }, fixture());
+  assert.equal(limited.results.length, 0);
+
+  const options = fixture();
+  await searchWeapons({
+    ...base, avoidOpening: true, lines: [{ opening: "King pawn", moves: ["e4", "e5", "Nf3"], openingPly: 1 }],
+  }, options);
+  assert.ok(options.calls.some(call => call.stage === "shortlist" && call.fen === DEFAULT_POSITION));
+  assert.ok(!options.calls.some(call => call.stage === "shortlist" && new Chess(call.fen).moveNumber() === 2));
+});

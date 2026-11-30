@@ -3,7 +3,9 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "../../../test-utils/dom.ts";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Chess } from "chess.js";
+import type { WeaponSearchResult } from "@/src/lib/prep/weapon-search";
 import type { CountsBook } from "@/src/chess/opening-book-counts-format";
 import type { PlayerGame } from "@/src/lib/player-types";
 
@@ -14,6 +16,12 @@ mock.module("../../dock-api", { namedExports: { openBoardPanel, openExplorerPane
 
 const loadCountsBook = mock.fn(async (): Promise<CountsBook | null> => null);
 mock.module("@/src/lib/opening-book-counts", { namedExports: { loadCountsBook } });
+
+const PREP_TABLE_UNAVAILABLE = "opening-prep-table-unavailable";
+const runWeaponSearch = mock.fn<typeof import("@/src/engine/weapon-search").runWeaponSearch>();
+mock.module("@/src/engine/weapon-search", { namedExports: { runWeaponSearch, PREP_TABLE_UNAVAILABLE } });
+const readCachedWeaponSearch = mock.fn<typeof import("@/src/engine/weapon-search-cache").readCachedWeaponSearch>(async () => undefined);
+mock.module("@/src/engine/weapon-search-cache", { namedExports: { readCachedWeaponSearch } });
 
 const { DossierOpenings } = await import("./DossierOpenings.tsx");
 const { useDossierStore } = await import("./dossier-store.ts");
@@ -53,6 +61,8 @@ before(() => setupDom());
 after(() => teardownDom());
 afterEach(() => cleanup());
 beforeEach(() => {
+  runWeaponSearch.mock.resetCalls();
+  readCachedWeaponSearch.mock.resetCalls();
   openBoardPanel.mock.resetCalls();
   openExplorerPanel.mock.resetCalls();
   const state = useStudioStore.getState();
@@ -236,4 +246,99 @@ test("keeps the opening card usable when the counts book is unavailable", async 
   const card = within(screen.getByTestId("dossier-opening-card"));
   assert.ok(card.getByTestId("dossier-opening-prepare"));
   assert.equal(card.queryByText(/Theory until move|Repeats the same line|First long think/), null);
+});
+
+const weaponFen = new Chess().move("e4").after;
+const weaponFixture: WeaponSearchResult = {
+  timedOutOpenings: [],
+  skippedBranches: 0,
+  results: [{
+    opening: "italian game", ply: 2, fen: weaponFen, move: "c7c5", mainMove: "e7e5",
+    label: "evita a abertura dele", line: ["c7c5", "g1f3", "d7d6"],
+    soundScore: 0.51, mainSoundScore: 0.52, expectedScore: 0.56, mainExpectedScore: 0.51,
+    gain: 0.05, newMoves: 9, gainPerNewMove: 0.05 / 9, hardOnlyMoves: 2, findAllChance: 0.31,
+    opponentErrorChance: 0.14, outOfPreparation: true, familiarFromOtherSide: false,
+  }],
+};
+
+test("weapons go from idle through progress to localized results and open the line as Black", async () => {
+  useStudioStore.getState().setLocale("pt-br");
+  loadCountsBook.mock.mockImplementationOnce(async () => ({
+    maxPly: 40, keyCount: 1, entryCount: 1,
+    positionFor: () => ({ total: 100, moves: [{ uci: "c7c5", games: 18 }] }),
+  }));
+  let finish!: (result: WeaponSearchResult) => void;
+  runWeaponSearch.mock.mockImplementationOnce(async (_input, options) => {
+    options?.onProgress?.({ opening: "italian game", stage: "deep", done: 1, total: 3 });
+    return new Promise((resolve) => { finish = resolve; });
+  });
+  render(<DossierOpenings games={[game("i1"), game("i2", { moves: "e4 c5 Nf3", opening: "Sicilian Defense" })]} opponentColor="white" />);
+  const section = within(screen.getAllByRole("region", { name: "Sugestões contra ele" })[0]!);
+  assert.equal(runWeaponSearch.mock.callCount(), 0);
+  fireEvent.click(section.getByRole("button", { name: "Buscar armas" }));
+  assert.ok(await section.findByText("Analisando lances candidatos… 1/3"));
+  assert.ok(section.getByRole("button", { name: "Cancelar" }));
+  assert.equal(runWeaponSearch.mock.calls[0]!.arguments[0].soundMargin, 0.03);
+
+  await act(async () => finish(weaponFixture));
+  for (const text of [
+    "1... c5", "1. e4 c5 2. Nf3 d6", "Evita a abertura", "fora da preparação dele",
+    "Ele tem 1 partida aqui · 18% no livro magistral", "51,0% vs 52,0% na linha principal",
+    "2 lances únicos à frente · acha todos em 31%", "+5 pp vs linha principal", "9 lances novos",
+  ]) assert.ok(section.getByText(text));
+
+  fireEvent.click(section.getByRole("button", { name: "Ver no tabuleiro" }));
+  const active = selectActiveBoard(useStudioStore.getState());
+  assert.equal(active.orientation, "black");
+  assert.match(active.title, /1\. e4 c5 2\. Nf3 d6/);
+  assert.equal(useStudioStore.getState().workspaceView, "studio");
+  assert.equal(useDossierStore.getState().selectedOpening, null);
+});
+
+test("weapon controls feed the search and Cancel aborts it", async () => {
+  runWeaponSearch.mock.mockImplementationOnce(async (_, options) => new Promise((_, reject) => {
+    options?.signal?.addEventListener("abort", () => reject(options.signal?.reason));
+  }));
+  render(<DossierOpenings games={[game("i1", { whiteRating: 2300, moves: "e4 e5 Nf3 Nc6 Bc4 Bc5" })]} opponentColor="white" />);
+  fireEvent.change(screen.getByLabelText("Goal"), { target: { value: "win" } });
+  fireEvent.change(screen.getByLabelText("Soundness margin"), { target: { value: "0.5" } });
+  fireEvent.change(screen.getByLabelText("How much I want to study"), { target: { value: "9" } });
+  fireEvent.click(screen.getByLabelText("Avoid their opening"));
+  fireEvent.click(screen.getByRole("button", { name: "Find weapons" }));
+  await waitFor(() => assert.equal(runWeaponSearch.mock.callCount(), 1));
+  const [input, options] = runWeaponSearch.mock.calls[0]!.arguments;
+  assert.deepEqual(input.lines, [{ opening: "italian game", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"], openingPly: 5 }]);
+  assert.equal(input.opponent.rating, 2300);
+  assert.equal(input.userRating, DEFAULT_SETTINGS.maiaElo);
+  assert.equal(input.userColor, "black");
+  assert.equal(input.goal, "win");
+  assert.equal(input.soundMargin, 0.05);
+  assert.equal(input.maxNewMoves, 9);
+  assert.equal(input.avoidOpening, true);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  assert.ok(options?.signal?.aborted);
+  assert.ok(screen.getByRole("button", { name: "Find weapons" }));
+});
+
+test("cached weapons render without starting a search", async (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  Object.defineProperty(globalThis, "indexedDB", { value: {}, configurable: true });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "indexedDB", previous);
+    else Reflect.deleteProperty(globalThis, "indexedDB");
+  });
+  readCachedWeaponSearch.mock.mockImplementationOnce(async () => weaponFixture);
+  render(<DossierOpenings games={[game("i1")]} opponentColor="white" />);
+  await waitFor(() => assert.equal(readCachedWeaponSearch.mock.callCount(), 1));
+  assert.ok(await screen.findByRole("button", { name: "View on board" }));
+  assert.equal(runWeaponSearch.mock.callCount(), 0);
+});
+
+test("a missing opening table leaves the rest of the dossier usable", async () => {
+  runWeaponSearch.mock.mockImplementationOnce(async () => { throw new Error(PREP_TABLE_UNAVAILABLE); });
+  render(<DossierOpenings games={[game("i1")]} opponentColor="white" />);
+  fireEvent.click(screen.getByRole("button", { name: "Find weapons" }));
+  assert.ok(await screen.findByText("Suggestions are unavailable right now because the opening table could not be loaded."));
+  fireEvent.click(screen.getByRole("button", { name: "Italian Game" }));
+  assert.equal(useDossierStore.getState().selectedOpening, "italian game");
 });
