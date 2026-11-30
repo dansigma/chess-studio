@@ -1,23 +1,26 @@
+import type { GameTree } from "@/src/chess/tree";
+import { buildPreparationBoard, type PreparationInput } from "@/src/lib/prep/preparation-board";
 import { Chess } from "chess.js";
 import { bookKey } from "@/src/chess/opening-book";
 import type { PositionEval } from "@/src/chess/review-engine";
 import { loadCountsBook } from "@/src/lib/opening-book-counts";
 import { opponentMaiaBand } from "@/src/lib/prep/opponent-model";
 import { loadOpeningPrepTable, type Wdl } from "@/src/lib/prep/opening-prep-table";
-import { PREP_TABLE_UNAVAILABLE, searchWeapons, type WeaponEvaluation, type WeaponPosition, type WeaponSearchInput } from "@/src/lib/prep/weapon-search";
+import { PREP_TABLE_UNAVAILABLE, searchWeapons, type WeaponEvaluation, type WeaponPosition, type WeaponProgress, type WeaponSearchInput, type WeaponSearchResult } from "@/src/lib/prep/weapon-search";
 import { combinedChances } from "./maia/calibration";
 import { MaiaClient } from "./maia/maia-client";
 import { clampMaiaElo, type MaiaChances, type MaiaResult } from "./maia/protocol";
 import { createReviewPool, reviewPoolSize } from "./review-pool";
 import { REVIEW_WORKER_URL, StockfishEngine } from "./stockfish-client";
-import type { WeaponSearchMessage } from "./weapon-search";
+import type { WeaponWorkerMessage } from "./weapon-search";
 import { readWeaponCache, weaponCacheKey, weaponSearchVersions, writeWeaponCache } from "./weapon-search-cache";
 
-const post = (message: WeaponSearchMessage) => self.postMessage(message);
+const post = (message: WeaponWorkerMessage<WeaponSearchResult | GameTree, WeaponProgress | number>) => self.postMessage(message);
 
-async function run(input: WeaponSearchInput) {
+async function run(input: WeaponSearchInput, preparation?: PreparationInput) {
   const countsBook = await loadCountsBook();
-  const key = await weaponCacheKey(input, weaponSearchVersions(Boolean(countsBook))).catch(() => undefined);
+  const versions = weaponSearchVersions(Boolean(countsBook));
+  const key = preparation ? undefined : await weaponCacheKey(input, versions).catch(() => undefined);
   const cached = key ? await readWeaponCache(key).catch(() => undefined) : undefined;
   if (cached) {
     for (const opening of new Set(input.lines.map(line => line.opening))) {
@@ -170,6 +173,12 @@ async function run(input: WeaponSearchInput) {
   }
 
   try {
+    if (preparation) {
+      return await buildPreparationBoard(preparation, {
+        evaluate, countsBook, versions, signal: new AbortController().signal,
+        onProgress: progress => post({ progress }),
+      });
+    }
     const result = await searchWeapons(input, {
       evaluate, countsBook, now: () => performance.now(), deadline: ms => AbortSignal.timeout(ms),
       onProgress: progress => post({ progress }),
@@ -185,9 +194,9 @@ async function run(input: WeaponSearchInput) {
   }
 }
 
-self.onmessage = async ({ data }: MessageEvent<WeaponSearchInput>) => {
+self.onmessage = async ({ data }: MessageEvent<WeaponSearchInput | { preparation: PreparationInput }>) => {
   try {
-    post({ result: await run(data) });
+    post({ result: "preparation" in data ? await run(data.preparation.search, data.preparation) : await run(data) });
   } catch (error) {
     post({ error: error instanceof Error ? error.message : String(error) });
   }

@@ -196,10 +196,11 @@ function OpeningCard({
   );
 }
 
-export function DossierOpenings({ games, opponentColor, historyGames = games }: {
+export function DossierOpenings({ games, opponentColor, historyGames = games, playerName }: {
   games: PlayerGame[];
   opponentColor: PrepSide;
   historyGames?: PlayerGame[];
+  playerName?: string;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
   const selectedOpening = useDossierStore((state) => state.selectedOpening);
@@ -233,6 +234,12 @@ export function DossierOpenings({ games, opponentColor, historyGames = games }: 
     return { rating, history: buildOpponentHistory(historyGames, Date.now()) };
   }, [historyGames]);
   /* eslint-enable react-hooks/purity */
+  const preparationSources = useMemo(() => {
+    const labels = { lichess: "Lichess", chesscom: "Chess.com", studio: "Studio", "xadrez-digital": "Base Xadrez Digital" };
+    return [...new Set(historyGames.map(game => game.source ? labels[game.source] : "Fonte não informada"))];
+  }, [historyGames]);
+  const firstGame = historyGames[0];
+  const preparationPlayer = playerName ?? (firstGame?.color === "black" ? firstGame.blackName : firstGame?.whiteName) ?? "Oponente";
   const rows = useMemo(() => sortRows(openingRowsForSide, sort), [openingRowsForSide, sort]);
 
   const book = useCountsBook();
@@ -386,6 +393,10 @@ export function DossierOpenings({ games, opponentColor, historyGames = games }: 
                   locale={locale}
                   opponentColor={opponentColor}
                   opponent={opponent}
+                  player={preparationPlayer}
+                  openingLabel={openingName(row, locale)}
+                  sources={preparationSources}
+                  gameCount={historyGames.length}
                   book={book}
                 />
               </li>

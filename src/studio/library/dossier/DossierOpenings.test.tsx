@@ -19,13 +19,15 @@ mock.module("@/src/lib/opening-book-counts", { namedExports: { loadCountsBook } 
 
 const PREP_TABLE_UNAVAILABLE = "opening-prep-table-unavailable";
 const runWeaponSearch = mock.fn<typeof import("@/src/engine/weapon-search").runWeaponSearch>();
-mock.module("@/src/engine/weapon-search", { namedExports: { runWeaponSearch, PREP_TABLE_UNAVAILABLE } });
+const runPreparation = mock.fn<typeof import("@/src/engine/weapon-search").runPreparation>();
+mock.module("@/src/engine/weapon-search", { namedExports: { runPreparation, runWeaponSearch, PREP_TABLE_UNAVAILABLE } });
 const readCachedWeaponSearch = mock.fn<typeof import("@/src/engine/weapon-search-cache").readCachedWeaponSearch>(async () => undefined);
 mock.module("@/src/engine/weapon-search-cache", { namedExports: { readCachedWeaponSearch } });
 
 const { DossierOpenings } = await import("./DossierOpenings.tsx");
 const { useDossierStore } = await import("./dossier-store.ts");
 const { useStudioStore, selectActiveBoard } = await import("@/src/store/studio-store.ts");
+const { importPgn } = await import("@/src/chess/pgn");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 
 const realImportPlayerGame = useStudioStore.getState().importPlayerGame;
@@ -62,6 +64,7 @@ after(() => teardownDom());
 afterEach(() => cleanup());
 beforeEach(() => {
   runWeaponSearch.mock.resetCalls();
+  runPreparation.mock.resetCalls();
   readCachedWeaponSearch.mock.resetCalls();
   openBoardPanel.mock.resetCalls();
   openExplorerPanel.mock.resetCalls();
@@ -341,4 +344,37 @@ test("a missing opening table leaves the rest of the dossier usable", async () =
   assert.ok(await screen.findByText("Suggestions are unavailable right now because the opening table could not be loaded."));
   fireEvent.click(screen.getByRole("button", { name: "Italian Game" }));
   assert.equal(useDossierStore.getState().selectedOpening, "italian game");
+});
+
+test("Criar preparação requires a selected weapon and opens a new annotated board", async () => {
+  useStudioStore.getState().setLocale("pt-br");
+  runWeaponSearch.mock.mockImplementationOnce(async () => weaponFixture);
+  runPreparation.mock.mockImplementationOnce(async (_input, options) => {
+    options.onProgress(4);
+    return importPgn("1. e4 c5 2. Nf3 $1 {[%prob 0.45] Melhor defesa dele.} *").tree;
+  });
+  render(<DossierOpenings games={[game("i1", { source: "lichess" })]} opponentColor="white" playerName="Ana" />);
+  fireEvent.click(screen.getByRole("button", { name: "Buscar armas" }));
+  const create = await screen.findByRole<HTMLButtonElement>("button", { name: "Criar preparação" });
+  assert.equal(create.disabled, true);
+  const pick = screen.getByRole("checkbox", { name: "Selecionar 1... c5" });
+  fireEvent.click(pick);
+  assert.equal(create.disabled, false);
+  fireEvent.click(pick);
+  assert.equal(create.disabled, true);
+  fireEvent.click(pick);
+  const before = selectActiveBoard(useStudioStore.getState());
+  fireEvent.click(create);
+  await waitFor(() => assert.equal(useStudioStore.getState().workspaceView, "studio"));
+  const [input] = runPreparation.mock.calls[0]!.arguments;
+  assert.deepEqual(input.weapons, weaponFixture.results);
+  assert.deepEqual(input.sources, ["Lichess"]);
+  const active = selectActiveBoard(useStudioStore.getState());
+  assert.notEqual(active.id, before.id);
+  assert.equal(active.title, input.title);
+  assert.match(active.title, /^Preparação: Ana — /);
+  assert.equal(active.orientation, "black");
+  assert.deepEqual(active.path, []);
+  assert.equal(active.tree.children[0].children[0].children[0].probability, 0.45);
+  assert.equal(openBoardPanel.mock.callCount(), 1);
 });
