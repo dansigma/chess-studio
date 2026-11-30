@@ -109,6 +109,7 @@ export function RefreshPreparationDialog({
       signal.throwIfAborted();
 
       const opponent = await buildPreparationOpponentAsync(games, Date.now(), signal);
+      signal.throwIfAborted();
       const opening = resolvedSources.opening ?? (board.headers.Opening || "Abertura");
       const repertoire = selectRepertoireBoard(store, color)?.tree;
       const searchInput: WeaponSearchInput = {

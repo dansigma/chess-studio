@@ -107,7 +107,8 @@ export async function buildOpponentHistoryAsync(
   const build: HistoryBuild = { history: new Map(), seenGames: new Set(), now };
   for (let start = 0; start < games.length; start += HISTORY_CHUNK) {
     signal?.throwIfAborted();
-    for (const game of games.slice(start, start + HISTORY_CHUNK)) addGame(build, game);
+    const end = Math.min(start + HISTORY_CHUNK, games.length);
+    for (let index = start; index < end; index += 1) addGame(build, games[index]);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
   signal?.throwIfAborted();

@@ -20,7 +20,9 @@ export function useDossierOpponent(games: readonly PlayerGame[]): Opponent | und
     const timer = setTimeout(() => {
       buildPreparationOpponentAsync(games, Date.now(), controller.signal).then(
         (opponent) => setState({ games, opponent }),
-        () => undefined,
+        (error: unknown) => {
+          if (!controller.signal.aborted) console.error("Dossier opponent model failed", error);
+        },
       );
     }, SETTLE_MS);
     return () => {

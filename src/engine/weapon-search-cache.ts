@@ -31,7 +31,10 @@ function historyDigest(history: WeaponSearchInput["opponent"]["history"]): Promi
   if (!digest) {
     const entries = Array.from(history, ([key, { own, otherSide }]) =>
       [key.toString(), [...own].sort(), otherSide] as const).sort();
-    digest = sha256(JSON.stringify(entries));
+    digest = sha256(JSON.stringify(entries)).catch((error: unknown) => {
+      historyDigests.delete(history);
+      throw error;
+    });
     historyDigests.set(history, digest);
   }
   return digest;
@@ -42,7 +45,10 @@ function repertoireDigest(tree: NonNullable<WeaponSearchInput["repertoire"]>): P
   if (!digest) {
     const moves = Array.from(buildRepertoireIndex(tree), ([fen, choices]) =>
       [fen, choices.map(choice => choice.uci).sort()] as const).sort();
-    digest = sha256(JSON.stringify(moves));
+    digest = sha256(JSON.stringify(moves)).catch((error: unknown) => {
+      repertoireDigests.delete(tree);
+      throw error;
+    });
     repertoireDigests.set(tree, digest);
   }
   return digest;

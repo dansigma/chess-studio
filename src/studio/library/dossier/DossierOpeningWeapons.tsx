@@ -152,7 +152,7 @@ export function DossierOpeningWeapons({
     let active = true;
     void resolveOpeningAnchor(input, eco).then((resolved) => active ? readCachedWeaponSearch(resolved, Boolean(book)) : undefined).then((result) => {
       if (active && result) setCached({ input, result });
-    });
+    }, () => undefined); // No cached result: the card simply offers a fresh search.
     return () => { active = false; };
   }, [ready, input, book, eco]);
 
