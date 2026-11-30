@@ -1,5 +1,124 @@
 # SIG-1552 opponent-prep backtest
 
+## Fuller run (68 players) — use these numbers
+
+This run replaces the 20-player sample below for every F2 decision. It uses the same code (merged in #601) with `--per-stratum 6 --max-players 0`, `--validation 128 --test 256 --risk 60 --asym 24`, and `--master-games 0`. The cutoff master book counts **every** XD game up to T in which both players are rated 2100+ (3,213,448 games), not a sample. All other settings are unchanged: seed 1552, T = 2023-12-31, validation 2024-02 to 2024-12, test from 2025-01, Stockfish 19 at depth 18.
+
+- **Size.** 68 players and 23,439 sampled moves on 18,359 positions. 15,003 test moves were used for prediction, 8,436 validation moves for the grid, 4,078 difficulty observations (264 errors) and 1,624 paired Maia checks.
+- **Engine.** 15,432 position jobs, 14,213 of them off-table, ran on the desktop with 22 workers in about 2.5 hours. The VM counts pass took 4 hours on one core.
+
+### Headline
+
+| Question | Result | Verdict |
+| --- | --- | --- |
+| Does the player's own history predict their moves better than Maia? | Blend **1.105 nats / 62.8% top-1** vs Maia **1.161 / 60.8%** (ECE 1.2% vs 0.6%) | Yes, modestly. The gain is largest for players with 100+ games (1.086 vs 1.171). It is smaller after ply 8 (1.143 vs 1.178). |
+| Does λ find where they err? | Top-decile matched lift **4.76× with Maia λ** (95% CI 3.42–6.02) and **4.97× with the blend λ** (3.57–6.24). After ply 8: 4.58× and 4.82× | **Yes. The 2× target is met** in every training-volume and Elo group. |
+| Is the Stockfish gap alone enough? | **0.83×** (0.57–1.48) | No. The human model is the key part. |
+| Does "out of preparation" add error risk? | Own count < 0.25: **1.79×** (CI 0.42–2.53, 20 strata). < 0.5: 1.71×. At < 1 and < 2 the matched control groups had zero errors | Suggestive, not validated. Use it as a display hint, not a gate. |
+| Different self/oppo Elo for Maia? | Equal 1.1045 vs actual-ratings 1.1042 log loss. ECE is worse with actual ratings (3.8% vs 1.8%) | No gain. Keep equal ratings. |
+
+### F2 constants (recommended)
+
+| Setting | Value |
+| --- | --- |
+| Opponent model | **k = 1, w = 0.5, half-life = 18 months**: `p = (own + 1 × (0.5 × book + 0.5 × Maia)) / (N + 1)`. The best grid point on validation (1.0848 nats); 12 months was close (1.0868). |
+| Difficulty | **Blend λ** for ranking (Maia λ is within noise). Error = ΔE ≥ 0.10. |
+| Calibration | λ **over-predicts realised regret by about 2×** in every bin (for example, λ 0.10–0.20 predicts 0.142 and realises 0.073). Use λ to rank; to show a probability, show about half of λ, or recalibrate in F2. |
+| Out of preparation | Own count < 0.5 as the "fora da preparação" label. No hard gate. |
+| Maia bands | 2000, 2200, 2400, 2600, all usable. The 2600 lift was 2.84× on only 16 errors. |
+| Maia Elo inputs | The same band for both sides. |
+
+### By group
+
+| Group | Test moves | Maia loss / top-1 | Blend loss / top-1 | Difficulty obs (errors) | Gap lift | Maia λ lift | Blend λ lift |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10–29 games | 4,622 | 1.157 / 61.1% | 1.127 / 61.9% | 1,200 (82) | 1.64× | 6.48× | 5.91× |
+| 30–99 games | 4,864 | 1.154 / 61.1% | 1.106 / 63.3% | 1,438 (96) | 0.75× | 3.57× | 3.96× |
+| 100+ games | 5,517 | 1.171 / 60.1% | 1.086 / 63.3% | 1,440 (86) | 0.62× | 4.08× | 4.35× |
+| 2000 | 3,424 | 1.165 / 59.8% | 1.126 / 61.7% | 978 (94) | 0.50× | 4.86× | 4.70× |
+| 2200 | 4,305 | 1.194 / 59.8% | 1.130 / 62.4% | 1,245 (83) | 0.95× | 5.26× | 5.45× |
+| 2400 | 5,573 | 1.158 / 61.4% | 1.096 / 63.6% | 1,409 (71) | 1.36× | 4.54× | 5.33× |
+| 2600 | 1,701 | 1.080 / 63.0% | 1.030 / 63.8% | 446 (16) | — | 2.84× | 2.84× |
+
+Cutoff-master-only prediction was poor everywhere (2.88 nats, 37.1% top-1), and so were own counts alone (3.79 nats). Both only help inside the blend.
+
+### Fuller-run players
+
+| Player | FIDE ID | XD v3 ID | Band | Volume | Training | Validation | Test |
+| --- | ---: | --- | ---: | --- | ---: | ---: | ---: |
+| Valdes Romero, Leonardo | 6500331 | `1440-136` | 2400 | 100+ | 935 | 39 | 73 |
+| Ugorek, Kacper | 21890676 | `1430-129` | 2000 | 10–29 | 16 | 67 | 159 |
+| Ochsner, Bjorn Moller | 1416928 | `1016-232` | 2600 | 100+ | 691 | 30 | 45 |
+| Bijlsma, Nick | 1007041 | `151-286` | 2200 | 100+ | 204 | 18 | 14 |
+| Lu, Miaoyi | 8618020 | `825-224` | 2200 | 100+ | 277 | 155 | 219 |
+| Contin, Daniel | 803618 | `279-148` | 2200 | 100+ | 1023 | 17 | 8 |
+| Baron, Tal | 2809958 | `112-361` | 2600 | 100+ | 188 | 6 | 48 |
+| Petkov, Vladimir | 2901188 | `1084-223` | 2400 | 100+ | 287 | 31 | 38 |
+| Miletic, Vuk | 16503406 | `920-280` | 2200 | 100+ | 164 | 32 | 31 |
+| Han, Qixiang | 496952 | `557-320` | 2200 | 10–29 | 14 | 11 | 47 |
+| Schimmelpfennig, Klaus | 24632430 | `1254-172` | 2000 | 10–29 | 21 | 6 | 11 |
+| Czarniecka, Aleksandra | 1194933 | `298-189` | 2000 | 30–99 | 88 | 8 | 6 |
+| Sikorova, Olga | 307033 | `1298-130` | 2200 | 100+ | 817 | 55 | 25 |
+| Schlichtmann, Robin | 1270980 | `1255-334` | 2200 | 30–99 | 95 | 13 | 4 |
+| Froeyman, Helmut | 203602 | `454-13` | 2200 | 100+ | 334 | 28 | 15 |
+| Rimeikis, Andrius | 12803910 | `1173-149` | 2000 | 100+ | 196 | 16 | 17 |
+| Loncke, Matthieu | 45197148 | `816-54` | 2200 | 10–29 | 27 | 32 | 23 |
+| Torrente, Alejandro Josue | 4437969 | `1408-162` | 2200 | 30–99 | 76 | 33 | 3 |
+| Sharikov, Alexander | 4195400 | `1284-257` | 2000 | 100+ | 183 | 34 | 19 |
+| Kvetny, Mark | 24603929 | `761-178` | 2400 | 100+ | 440 | 8 | 8 |
+| Bueno Gauna, Cristian Alejandro | 3509958 | `199-210` | 2000 | 30–99 | 67 | 9 | 10 |
+| Collin, Moritz Valentin | 1342932 | `275-119` | 2200 | 30–99 | 45 | 53 | 75 |
+| Mwali, Chitumbo | 8700265 | `969-329` | 2400 | 100+ | 199 | 49 | 29 |
+| Vaz Lacuesta, Leonardo | 3001776 | `1461-208` | 2000 | 100+ | 253 | 11 | 75 |
+| Cori T., Deysi | 3801934 | `282-32` | 2400 | 100+ | 1003 | 67 | 109 |
+| Hinks-Edwards, Thomas R J | 403938 | `589-186` | 2400 | 100+ | 218 | 8 | 3 |
+| George Samir, David | 10657789 | `485-124` | 2000 | 30–99 | 32 | 33 | 107 |
+| Campos, Eugenio | 10100156 | `219-124` | 2200 | 30–99 | 90 | 26 | 8 |
+| Grant, David J | 403717 | `523-281` | 2000 | 100+ | 178 | 23 | 16 |
+| Gharibyan, Mamikon | 13308300 | `489-330` | 2600 | 100+ | 273 | 101 | 112 |
+| Moreno Diepa, Diego | 24562440 | `948-37` | 2200 | 30–99 | 49 | 56 | 40 |
+| Juhasz, Bence R | 910929 | `660-30` | 2200 | 30–99 | 86 | 9 | 14 |
+| Braeutigam, Thomas | 4680120 | `183-224` | 2000 | 100+ | 212 | 7 | 8 |
+| Young, Alan | 1801309 | `1537-38` | 2000 | 30–99 | 33 | 14 | 6 |
+| Nguyen, Thai Dai Van | 358878 | `993-115` | 2600 | 100+ | 378 | 40 | 54 |
+| Markowski, Tomasz | 1105680 | `868-114` | 2600 | 100+ | 1557 | 27 | 8 |
+| Ordonez Torres, Maria Del Carmen | 2245400 | `1029-235` | 2000 | 30–99 | 35 | 24 | 12 |
+| Harutyunyan, Safar | 26042428 | `564-198` | 2400 | 30–99 | 55 | 3 | 5 |
+| Juncosa Padros, Ernest | 24585670 | `661-23` | 2000 | 10–29 | 16 | 8 | 48 |
+| Decuigniere, Tom | 26093820 | `331-193` | 2400 | 30–99 | 82 | 55 | 83 |
+| Freeland, Alex | 1802062 | `450-56` | 2000 | 30–99 | 36 | 24 | 45 |
+| Kunin, Vitaly | 4128737 | `756-25` | 2600 | 100+ | 1696 | 72 | 94 |
+| Joergens, Markus | 4668448 | `650-348` | 2000 | 100+ | 105 | 8 | 12 |
+| Chua, Chee Sian Sebastien | 5727421 | `264-92` | 2000 | 10–29 | 17 | 25 | 38 |
+| Hoffmann, Paul | 4664450 | `594-251` | 2400 | 10–29 | 22 | 6 | 3 |
+| Richter, Michael | 4618920 | `1170-176` | 2400 | 30–99 | 59 | 17 | 34 |
+| Marrero Rodriguez, Jorge | 24577448 | `870-130` | 2200 | 10–29 | 14 | 56 | 34 |
+| Arpan Das (Jr) | 25077155 | `76-152` | 2400 | 30–99 | 68 | 36 | 38 |
+| Volesky, Alexander | 24658499 | `1487-396` | 2000 | 10–29 | 22 | 3 | 12 |
+| Bagwe Gaurang | 45039895 | `98-31` | 2400 | 30–99 | 65 | 22 | 66 |
+| Shagbazyan, Taron | 14122073 | `1281-302` | 2400 | 30–99 | 85 | 18 | 75 |
+| Colman, Matias | 3000699 | `275-230` | 2000 | 10–29 | 29 | 4 | 26 |
+| Radicevski, Ljupco | 15001750 | `1138-301` | 2200 | 10–29 | 12 | 8 | 7 |
+| Mika, Tomasz | 1132970 | `918-73` | 2200 | 10–29 | 18 | 15 | 17 |
+| Maier, Alexander | 4617061 | `845-314` | 2200 | 10–29 | 29 | 16 | 9 |
+| Iljin, Artem | 4156021 | `617-371` | 2600 | 30–99 | 93 | 8 | 13 |
+| Du, Chunhui | 8621268 | `372-217` | 2400 | 10–29 | 25 | 26 | 14 |
+| Dautov, Rustem | 4623606 | `312-294` | 2600 | 30–99 | 90 | 14 | 23 |
+| Ingunza Curro, Andres | 24526371 | `620-211` | 2400 | 10–29 | 23 | 23 | 42 |
+| Akhmedinov, Satbek | 13714287 | `24-122` | 2400 | 10–29 | 17 | 53 | 115 |
+| Svensson, Bengt 1960 | 1700200 | `1364-369` | 2400 | 10–29 | 14 | 8 | 11 |
+| Yavuz, Efe Metehan | 34514570 | `1533-130` | 2400 | 10–29 | 22 | 12 | 22 |
+| Ferreira, Jorge Viterbo | 1910850 | `429-39` | 2600 | 30–99 | 70 | 42 | 59 |
+| Ehlvest, Jaan | 4500016 | `387-108` | 2600 | 30–99 | 88 | 10 | 43 |
+| Zhang, Pengxiang | 8600970 | `1552-317` | 2600 | 30–99 | 67 | 20 | 4 |
+| Magai, Vladimir | 13800124 | `842-96` | 2600 | 30–99 | 81 | 34 | 9 |
+| Tin, Jingyao | 5804418 | `1398-110` | 2600 | 10–29 | 24 | 35 | 49 |
+| Kengis, Edvins | 11600039 | `691-112` | 2600 | 10–29 | 12 | 5 | 18 |
+
+---
+
+# 20-player sample (superseded)
+
 The held-out blend had **1.1782 nats / 61.6% top-1** against **1.1997 / 59.3%** for plain Maia on 1,270 moves. The selected constants were **k = 1, w = 0, half-life = 18 months**.
 The personalized λ top decile had **4.05×** matched error-rate lift (95% player-bootstrap interval 2.07×–4.92×). The point estimate met the 2× target.
 
