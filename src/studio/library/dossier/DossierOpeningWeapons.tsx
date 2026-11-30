@@ -11,6 +11,8 @@ import { tLibrary } from "@/src/i18n/library-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { openingAnchorKey } from "@/src/lib/line-opening";
 import { loadCatalog } from "@/src/lib/openings-catalog";
+import type { OverviewFilters } from "@/src/lib/my-games/overview-filters";
+import type { PlayerHit } from "@/src/lib/player-types";
 import type { DossierOpeningRow } from "@/src/lib/prep/dossier-openings";
 import { DRAW_WEIGHTS, type GameGoal, type Opponent } from "@/src/lib/prep/opponent-model";
 import { PREPARATION_NODE_BUDGET, weaponCardStats } from "@/src/lib/prep/preparation-board";
@@ -112,6 +114,7 @@ async function withOpeningAnchor(input: WeaponSearchInput, eco: string | null): 
 
 export function DossierOpeningWeapons({
   row: { key: opening, line: mainLine, eco }, opponent, opponentColor, book, locale, player, openingLabel, sources, gameCount,
+  accounts, filters, gameLimit,
 }: {
   row: DossierOpeningRow;
   opponent: Opponent;
@@ -122,6 +125,9 @@ export function DossierOpeningWeapons({
   openingLabel: string;
   sources: readonly string[];
   gameCount: number;
+  accounts?: readonly PlayerHit[];
+  filters?: OverviewFilters;
+  gameLimit?: number;
 }) {
   const userColor = oppositeSide(opponentColor);
   const repertoire = useStudioStore((state) => state.boards.find((board) => board.repertoireColor === userColor)?.tree);
@@ -187,6 +193,7 @@ export function DossierOpeningWeapons({
       weapons: result.results.filter(weapon => checked.has(weapon)),
       title: `Preparação: ${player} — ${openingLabel}`,
       player, sources, gameCount, date: new Date().toISOString().slice(0, 10),
+      accounts, filters, gameLimit, eco,
     };
     try {
       const tree = await runPreparation(preparation, {

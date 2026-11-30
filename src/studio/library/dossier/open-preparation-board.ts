@@ -7,6 +7,16 @@ import { openBoardPanel } from "../../dock-api";
 
 export function openPreparationBoard(tree: GameTree, input: PreparationInput) {
   const state = useStudioStore.getState();
+  const [line] = input.search.lines;
+  const prepSources = input.accounts || input.filters || input.gameLimit !== undefined || line
+    ? JSON.stringify({
+        ...(input.accounts ? { accounts: input.accounts } : {}),
+        ...(input.filters ? { filters: input.filters } : {}),
+        ...(input.gameLimit !== undefined ? { gameLimit: input.gameLimit } : {}),
+        ...(line ? { opening: line.opening } : {}),
+        ...(input.eco ? { eco: input.eco } : {}),
+      })
+    : undefined;
   state.openListedGame({
     pgn: exportPgn(tree, {
       Event: input.title,
@@ -14,6 +24,7 @@ export function openPreparationBoard(tree: GameTree, input: PreparationInput) {
       PrepColor: input.search.userColor,
       Date: input.date.replaceAll("-", "."),
       [PREPARATION_TRAINING_TAG]: "1",
+      ...(prepSources ? { PrepSources: prepSources } : {}),
     }),
     title: input.title,
     atFen: tree.startFen,

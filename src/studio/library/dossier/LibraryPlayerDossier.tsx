@@ -135,8 +135,11 @@ export function LibraryPlayerDossier() {
   const userColor = oppositeSide(opponentColor);
 
   /* eslint-disable react-hooks/purity -- `now` is the memo's intentional clock read (same grain as MyStatsPanel). */
-  const filtered = useMemo(() => filterGames(sourceGames, { ...filters, color: opponentColor }, Date.now()),
-    [sourceGames, filters, opponentColor]);
+  // The prep board records these filters for "Atualizar preparação", so store the
+  // colour the opponent actually plays rather than "all".
+  const opponentFilters = useMemo(() => ({ ...filters, color: opponentColor }), [filters, opponentColor]);
+  const filtered = useMemo(() => filterGames(sourceGames, opponentFilters, Date.now()),
+    [sourceGames, opponentFilters]);
   /* eslint-enable react-hooks/purity */
   const kpis = useMemo(() => overviewKpis(filtered), [filtered]);
   const source = player?.source;
@@ -426,7 +429,15 @@ export function LibraryPlayerDossier() {
                   <MyStatsKpiCards locale={locale} kpis={kpis} hideAccuracy />
                 )}
                 <div className="grid min-w-0 grid-cols-1 gap-3 @min-[720px]:grid-cols-2">
-                  <DossierOpenings games={filtered} historyGames={sourceGames} opponentColor={opponentColor} playerName={displayName} />
+                  <DossierOpenings
+                    games={filtered}
+                    historyGames={sourceGames}
+                    opponentColor={opponentColor}
+                    playerName={displayName}
+                    accounts={allAccounts}
+                    filters={opponentFilters}
+                    gameLimit={gameLimit}
+                  />
                   <DossierGames games={filtered} />
                 </div>
               </>

@@ -432,9 +432,15 @@ export type StudioState = {
     title: string;
     conflicts: VariationMergeConflict[];
     preparation?: boolean;
+    refresh?: { gameCount: number; date: string; versions?: readonly string[] };
   } | null;
   addVariationToRepertoire: (tree: GameTree, color: BoardOrientation, title: string) => BoardSession | null;
   addPreparationToRepertoire: (boardId: string, path: Path) => BoardSession | null;
+  refreshPreparationBoard: (
+    boardId: string,
+    freshTree: GameTree,
+    meta: { gameCount: number; date: string; versions?: readonly string[] },
+  ) => BoardSession | null;
   resolveVariationMerge: (decisions: VariationMergeDecisions) => BoardSession | null;
   cancelVariationMerge: () => void;
   setBoardRepertoire: (boardId: string, color: BoardOrientation | null) => void;

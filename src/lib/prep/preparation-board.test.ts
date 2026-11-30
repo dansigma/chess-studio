@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { exportPgn, importPgn } from "@/src/chess/pgn";
 import type { ModelGame } from "@/src/chess/model-games";
 import { printTokens } from "@/src/chess/print-sheet";
-import { buildPreparationBoard, PREPARATION_NODE_BUDGET, type PreparationInput } from "./preparation-board";
+import { buildPreparationBoard, parsePreparationHeader, PREPARATION_NODE_BUDGET, updatePreparationHeader, type PreparationInput } from "./preparation-board";
 import type { WeaponEvaluation, WeaponResult } from "./weapon-search";
 
 const board = new Chess();
@@ -75,6 +75,23 @@ test("builds the ranked weapons with likely replies, plans, metadata and exporta
     }
   }
   assert.match(tree.startComment!, /Ana.*Lichess, Chess.com.*45.*2026-11-30.*Jogar para ganhar.*2%.*6.*tabela-v1, oponente-v1/);
+  const parsed = parsePreparationHeader(tree.startComment);
+  assert.deepEqual(parsed, {
+    player: "Ana",
+    sources: ["Lichess", "Chess.com"],
+    gameCount: 45,
+    date: "2026-11-30",
+    goal: "win",
+    soundMargin: 0.02,
+    maxNewMoves: 6,
+    avoidOpening: false,
+    versions: ["tabela-v1", "oponente-v1"],
+  });
+  const updated = updatePreparationHeader(tree.startComment, { gameCount: 48, updatedDate: "2026-12-03" });
+  const parsedUpdated = parsePreparationHeader(updated);
+  assert.equal(parsedUpdated?.gameCount, 48);
+  assert.equal(parsedUpdated?.date, "2026-11-30");
+  assert.equal(parsedUpdated?.updatedDate, "2026-12-03");
   const pgn = exportPgn(tree, { Event: input.title });
   assert.match(pgn, /\$2 \{\[%prob 0\.45\]/);
   assert.match(pgn, /\$1 \$7/);

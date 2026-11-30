@@ -13,6 +13,7 @@ import { getNodeAt, pathAlongLine, type GameTree } from "@/src/chess/tree";
 import { tPanels } from "@/src/i18n/studio-panel-strings";
 import { tRepertoire } from "@/src/i18n/repertoire-strings";
 import { preparationColor, preparationImportTree } from "@/src/lib/prep/preparation-import";
+import { applyPreparationRefresh, prepareRefreshTrees } from "@/src/lib/prep/preparation-refresh";
 import { saveRepertoireProgress } from "@/src/lib/repertoire-progress";
 import { editBoard } from "./board-history";
 import { withActive } from "./board-helpers";
@@ -22,7 +23,7 @@ import type { BoardOrientation, BoardSession, StudioState } from "./types";
 export type RepertoireActionsSlice = Pick<
   StudioState,
   "trainDeviationLine" | "addGapToRepertoire" | "addVariationToRepertoire"
-  | "addPreparationToRepertoire" | "pendingVariationMerge" | "resolveVariationMerge" | "cancelVariationMerge"
+  | "addPreparationToRepertoire" | "refreshPreparationBoard" | "pendingVariationMerge" | "resolveVariationMerge" | "cancelVariationMerge"
 >;
 
 function parseUci(playedUci: string): { from: string; to: string; promotion?: string } | null {
@@ -55,6 +56,40 @@ function finishMerge(
   set((state) => ({
     pendingVariationMerge: null,
     statusMessage: tRepertoire(locale, "variation.mergeSummary", { title, lines, conflicts }),
+    ...editBoard(state, (active) => ({
+      ...active,
+      tree,
+      path: pathAlongLine(tree, [], ucis) ?? [],
+      dirty: active.dirty || tree !== board.tree,
+    })),
+  }));
+  return get().active();
+}
+
+function finishPreparationRefresh(
+  set: StoreApi<StudioState>["setState"],
+  get: StoreApi<StudioState>["getState"],
+  board: BoardSession,
+  freshTree: GameTree,
+  color: BoardOrientation,
+  meta: { gameCount: number; date: string; versions?: readonly string[] },
+  decisions: VariationMergeDecisions,
+) {
+  const { tree, addedLines, keptConflicts } = applyPreparationRefresh(
+    board.tree,
+    freshTree,
+    color,
+    { gameCount: meta.gameCount, updatedDate: meta.date, versions: meta.versions },
+    decisions,
+  );
+  const ucis = board.path.map((_, index) => getNodeAt(board.tree, board.path.slice(0, index + 1))?.uci ?? "");
+  const { locale } = get().settings;
+  const lines = tRepertoire(locale, addedLines === 1 ? "variation.newLines.one" : "variation.newLines.other", { count: addedLines });
+  const conflicts = tRepertoire(locale, keptConflicts === 1 ? "variation.keptConflicts.one" : "variation.keptConflicts.other", { count: keptConflicts });
+  get().setActiveBoard(board.id);
+  set((state) => ({
+    pendingVariationMerge: null,
+    statusMessage: tRepertoire(locale, "preparation.refreshSummary", { title: board.title, lines, conflicts }),
     ...editBoard(state, (active) => ({
       ...active,
       tree,
@@ -115,11 +150,50 @@ export const createRepertoireActionsSlice: StateCreator<
     const book = preparationImportTree(source.tree, path);
     return book?.children.length ? beginMerge(set, get, board, book, color, source.title, true) : null;
   },
+  refreshPreparationBoard: (boardId, freshTree, meta) => {
+    const board = get().boards.find((b) => b.id === boardId);
+    const color = board && preparationColor(board);
+    if (!board || !color) return null;
+
+    const year = Number(meta.date.slice(0, 4)) || new Date().getFullYear();
+    const { preparedExisting, mergeBook } = prepareRefreshTrees(board.tree, freshTree, color, year);
+    const { conflicts } = planMerge(preparedExisting, mergeBook, color, true);
+    if (conflicts.length) {
+      set({
+        pendingVariationMerge: {
+          boardId: board.id,
+          repertoire: board.tree,
+          book: freshTree,
+          color,
+          title: board.title,
+          conflicts,
+          preparation: true,
+          refresh: meta,
+        },
+      });
+      return null;
+    }
+    return finishPreparationRefresh(set, get, board, freshTree, color, meta, {});
+  },
   resolveVariationMerge: (decisions) => {
     const pending = get().pendingVariationMerge;
     if (!pending) return null;
 
-    const { boardId, repertoire, book, color, title, preparation } = pending;
+    const { boardId, repertoire, book, color, title, preparation, refresh } = pending;
+    if (refresh) {
+      const board = get().boards.find((b) => b.id === boardId);
+      if (!board || preparationColor(board) !== color) {
+        set({
+          pendingVariationMerge: null,
+          statusMessage: tRepertoire(get().settings.locale, "variation.mergeBoardChanged"),
+        });
+        return null;
+      }
+      if (board.tree !== repertoire) {
+        return get().refreshPreparationBoard(board.id, book, refresh);
+      }
+      return finishPreparationRefresh(set, get, board, book, color, refresh, decisions);
+    }
     const board = selectRepertoireBoard(get(), color);
     if (board?.id !== boardId || (preparation && preparationColor(board))) {
       set({
