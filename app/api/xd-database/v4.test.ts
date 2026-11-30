@@ -92,13 +92,13 @@ test("rating cuts and zones prune large posting blocks before reading them", asy
   const first = await list(transposed, filter);
   assert.deepEqual(first.ids, Array.from({ length: 20 }, (_, i) => 531 + i));
   const ranges = reads.slice(before).filter(({ file }) => file === "warm-large.bin");
-  assert.equal(ranges.length, 2, "read the leaf table and matching block");
+  assert.equal(ranges.length, 1, "the leaf table and its blocks share one read");
   assert.deepEqual((await list(transposed, { ...filter, cursor: first.nextCursor })).ids, [551]);
 
   const zoneOnly = reads.length;
   const later = await list(transposed, { minYear: "2020", result: "0-1" });
   assert.equal(later.ids[0], 513);
-  assert.equal(reads.slice(zoneOnly).filter(({ file }) => file === "warm-large.bin").length, 2);
+  assert.equal(reads.slice(zoneOnly).filter(({ file }) => file === "warm-large.bin").length, 1);
   assert.deepEqual((await list(transposed, { maxYear: "0", maxRating: "0" })).ids, [600]);
   assert.deepEqual((await list(transposed, { maxYear: "0", minRating: "1" })).ids, []);
 });
@@ -133,4 +133,67 @@ test("a cold candidate with the same stored key bits is rejected by replay", asy
   const before = reads.length;
   assert.deepEqual((await reader.positionPostings(key ^ 1n, filter)).ids, []);
   assert.ok(reads.slice(before).some(({ file }) => file === "games.bin"), "the colliding candidate was loaded");
+});
+
+const DIRECTORY = /^(manifest\.json|rating-cuts\.bin|.*\.idx)$/;
+
+/**
+ * Serves one request from a fresh isolate. Reads issued together resolve
+ * together, so a read's round is one more than the rounds finished before it.
+ */
+async function rounds(params: Record<string, string>) {
+  const original = host.__CF_ENV!.XD_DATABASE;
+  const seen: { file: string; round: number }[] = [];
+  let finished = 0;
+  let waiting: (() => void)[] = [];
+  host.__CF_ENV!.XD_DATABASE = {
+    async get(key: string, options?: { range: { offset: number; length: number } }) {
+      const file = key.slice(XD_DATABASE_PREFIX.length) as XdFileName;
+      const round = finished + 1;
+      seen.push({ file, round });
+      if (!waiting.length) {
+        setTimeout(() => {
+          const batch = waiting;
+          waiting = [];
+          finished = round;
+          for (const resolve of batch) resolve();
+        }, 20);
+      }
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      const range = options?.range;
+      const bytes = await source(file, range && { start: range.offset, end: range.offset + range.length });
+      return { arrayBuffer: async () => Uint8Array.from(bytes).buffer };
+    },
+  };
+  try {
+    const response = await games(request("games", params));
+    assert.equal(response.status, 200);
+    assert.ok((await response.json()).games.length, JSON.stringify(params));
+    const data = seen.filter(({ file }) => !DIRECTORY.test(file));
+    return { data: new Set(data.map(({ round }) => round)).size, files: data.map(({ file }) => file) };
+  } finally {
+    host.__CF_ENV!.XD_DATABASE = original;
+  }
+}
+
+test("a games page takes two rounds of data reads once the directories are loaded", async () => {
+  const setup = deep.split(" ").slice(0, 4).join(" ") + " 0 1";
+  const popular = await rounds({ fen: transposed });
+  assert.equal(popular.data, 2);
+  assert.ok(popular.files.every((file) => ["cold.bin", "games.bin", "warm.bin"].includes(file)));
+  assert.equal((await rounds({ fen: fen("e4") })).data, 2, "inline warm list");
+  assert.equal((await rounds({ fen: setup })).data, 2, "cold position");
+  assert.equal((await rounds({ fen: setup, minYear: "1" })).data, 2, "filtered cold position");
+  assert.equal((await rounds({ fen: transposed, minRating: "2300" })).data, 2, "preview satisfies the filter");
+});
+
+test("large lists and player filters take one round per data dependency", async () => {
+  const filtered = await rounds({ fen: transposed, minRating: "2300", maxRating: "2320" });
+  assert.equal(filtered.data, 3, "warm page, large list, games");
+  const first = await list(transposed);
+  assert.equal((await rounds({ fen: transposed, cursor: first.nextCursor })).data, 3);
+  const { players: [player] } = await (await players(request("players", { q: "costa camila" }))).json();
+  // Player page, player games, games; the position is looked up alongside.
+  assert.equal((await rounds({ fen: deep, player: player.id })).data, 3);
+  assert.equal((await rounds({ fen: deep, playerQuery: "camila costa" })).data, 3);
 });

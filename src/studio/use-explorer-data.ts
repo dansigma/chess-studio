@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useActiveFen, useActiveUciLine } from "@/src/store/hooks";
-import { useStudioStore } from "@/src/store/studio-store";
+import { selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
+import { fenKey, getNodeAt, START_FEN } from "@/src/chess/tree";
+import { gamesListVisible } from "./games-list-visibility";
 import { studioFilterQuery } from "@/src/lib/explorer-filters";
 import {
   fileDatabaseId,
@@ -10,8 +12,19 @@ import {
   type ExplorerSource,
 } from "@/src/lib/explorer-types";
 import { lookupChesscomExplorer, lookupFilesExplorer } from "@/src/lib/files-explorer";
-import { applyXdGames, xdExplorer } from "@/src/lib/xd-database/explorer";
+import { applyXdGames, xdExplorer, type XdGamesPrefetch } from "@/src/lib/xd-database/explorer";
 import { lookupCuratedIndex } from "@/src/lib/offline-explorer";
+
+/** SIG-1582: where the active line goes next, for the games prefetch. */
+function activeLineAhead(): Pick<XdGamesPrefetch, "moves" | "next"> {
+  const { tree, path } = selectActiveBoard(useStudioStore.getState());
+  const node = getNodeAt(tree, path);
+  const child = (node ? node.children : tree.children)[0];
+  const moves = fenKey(tree.startFen) === fenKey(START_FEN)
+    ? path.map((_, i) => getNodeAt(tree, path.slice(0, i + 1))!.uci)
+    : undefined;
+  return { moves, next: child && { uci: child.uci, fen: child.fen } };
+}
 
 export type ExplorerData = {
   explorer: ExplorerResponse | null;
@@ -118,7 +131,14 @@ export function useExplorerData(
         if (signal.aborted) return;
         setExplorer(position);
         setLoading(false);
-        if (!document.hidden) void xdExplorer.prefetch(position, prefetch.signal);
+        if (!document.hidden) {
+          // Games are fetched ahead only for the feed that follows the board,
+          // and only while its list is on screen.
+          const ahead = includeGames && fenOverride === null && gamesListVisible()
+            ? { filters: explorerFilters, ...activeLineAhead() }
+            : undefined;
+          void xdExplorer.prefetch(position, prefetch.signal, ahead);
+        }
         if (games && (position.total || position.index || line)) {
           const page = await games;
           if (signal.aborted) return;
@@ -174,7 +194,7 @@ export function useExplorerData(
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [fen, line, source, fileId, personalDatabase, explorerFilters, playerProfile, playerGames, retrySignal, includeGames, xd, enabled]);
+  }, [fen, line, source, fileId, personalDatabase, explorerFilters, playerProfile, playerGames, retrySignal, includeGames, fenOverride, xd, enabled]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   return { explorer, loading, gamesLoading: xd ? xdGamesLoading : loading, error };

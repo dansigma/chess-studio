@@ -11,6 +11,10 @@ const INLINE = 512;
 const PAGE_CACHE_SIZE = 32;
 const SCAN_BUDGET = 8 * BLOCK;
 const LEAF_BUDGET = 8;
+const MAX_READ = 65536;
+// A list starts with its zone table, followed by blocks: read them together.
+const LARGE_HEAD = MAX_READ;
+const LARGE_AHEAD = 16384;
 
 type Posting = { id: number; meta?: number };
 type WarmRecord = { count: number; inline: Posting[]; base: number; length: number };
@@ -24,7 +28,8 @@ export type PositionFilters = {
   minYear: number;
   maxYear: number;
   result: string | null;
-  playerIds?: ReadonlySet<number>;
+  /** A promise lets the position lookup run while the player's games load. */
+  playerIds?: ReadonlySet<number> | Promise<ReadonlySet<number>>;
 };
 
 function zoneForId(zones: Zone[], id: number): number {
@@ -204,6 +209,12 @@ export class PositionIndex {
     if (threshold <= 3000) return cuts[threshold];
     // The last cut includes every rating >= 3000. Resolve higher thresholds
     // against the strength-sorted metadata within that prefix.
+    if (cuts[3000] * 8 <= MAX_READ) {
+      // The prefix is tiny: one read instead of a binary search over the file.
+      const rows = await this.reader.gameMeta(Array.from({ length: cuts[3000] }, (_, id) => id));
+      const below = rows.findIndex(({ whiteElo, blackElo }) => averageGameRating(whiteElo, blackElo) < threshold);
+      return below < 0 ? rows.length : below;
+    }
     let lo = 0;
     let hi = cuts[3000];
     while (lo < hi) {
@@ -215,16 +226,28 @@ export class PositionIndex {
     return lo;
   }
 
-  private async largeRange(base: number, start: number, end: number) {
-    if (end <= start || end - start > 65536) throw new Error("xd-database: invalid large posting range");
-    return new ByteReader(await this.source("warm-large.bin", { start: base + start, end: base + end }));
-  }
-
-  private async zones(base: number, start: number, count: number): Promise<Zone[]> {
-    const input = await this.largeRange(base, start, start + count * ENTRY);
-    return Array.from({ length: count }, () => ({
-      first: input.u32(), offset: input.u32(), min: input.u16(), max: input.u16(), mask: input.u8(),
-    }));
+  /** Reads of one large list, relative to its start. Neighbouring ranges come from the bytes already read. */
+  private largeList(base: number, length: number) {
+    let from = 0;
+    let buffer = new Uint8Array();
+    const range = async (start: number, end: number) => {
+      if (end <= start || end - start > MAX_READ || end > length) throw new Error("xd-database: invalid large posting range");
+      if (start < from || end > from + buffer.length) {
+        const to = Math.min(length, Math.max(end, start + (start === 0 ? LARGE_HEAD : LARGE_AHEAD)));
+        const bytes = await this.source("warm-large.bin", { start: base + start, end: base + to });
+        if (bytes.length !== to - start) throw new Error("xd-database: truncated large posting list");
+        from = start;
+        buffer = new Uint8Array(bytes);
+      }
+      return new ByteReader(buffer.subarray(start - from, end - from));
+    };
+    const zones = async (start: number, count: number): Promise<Zone[]> => {
+      const input = await range(start, start + count * ENTRY);
+      return Array.from({ length: count }, () => ({
+        first: input.u32(), offset: input.u32(), min: input.u16(), max: input.u16(), mask: input.u8(),
+      }));
+    };
+    return { range, zones };
   }
 
   async warmCount(key: bigint): Promise<number> {
@@ -233,16 +256,24 @@ export class PositionIndex {
 
   async positionPostings(key: bigint, filter: PositionFilters): Promise<{ ids: number[]; nextCursor: PositionCursor | null; verified?: { id: number; game: GameRecord }[] }> {
     const ids: number[] = [];
-    if (filter.playerIds?.size === 0) return { ids, nextCursor: null };
-    const { cursor, limit, minYear, maxYear, result, playerIds } = filter;
-    const [{ warm, cold }, cuts] = await Promise.all([
-      this.lookup(key),
+    if (filter.playerIds instanceof Set && filter.playerIds.size === 0) return { ids, nextCursor: null };
+    const { cursor, limit, minYear, maxYear, result } = filter;
+    // SIG-1582: every index directory in one round, kept for the isolate.
+    const directories = Promise.all([
       filter.minRating > 0 || filter.maxRating < 65535 ? this.ratingCuts() : null,
+      this.warmDirectory(),
+      this.coldDirectory(),
+      this.reader.games(),
     ]);
-    const [minId, maxId] = await Promise.all([
-      cuts && filter.maxRating < 65535 ? this.ratingCut(cuts, filter.maxRating + 1) : 0,
-      cuts && filter.minRating > 0 ? this.ratingCut(cuts, filter.minRating) : Infinity,
+    const [{ warm, cold }, [minId, maxId], playerIds] = await Promise.all([
+      directories.then(() => this.lookup(key)),
+      directories.then(([cuts]) => Promise.all([
+        cuts && filter.maxRating < 65535 ? this.ratingCut(cuts, filter.maxRating + 1) : 0,
+        cuts && filter.minRating > 0 ? this.ratingCut(cuts, filter.minRating) : Infinity,
+      ])),
+      filter.playerIds,
     ]);
+    if (playerIds?.size === 0) return { ids, nextCursor: null };
     const startId = Math.max(minId, cursor.id + 1);
     const mask = result ? 1 << GAME_RESULTS.findIndex((value) => value === result) : 7;
     const yearFilter = minYear > 0 || maxYear < 9999;
@@ -261,10 +292,15 @@ export class PositionIndex {
       // Filter before loading game blocks, then verify every matching 48-bit candidate.
       const eligible = cold.filter(acceptsId);
       const candidates = eligible.slice(0, limit);
-      const meta = needsMeta ? await this.reader.gameMeta(candidates) : null;
-      const matching = candidates.filter((_, i) => !meta ||
-        (meta[i].year >= minYear && meta[i].year <= maxYear && (!result || result === meta[i].result)));
-      const verified = (await this.reader.gamesById(matching)).filter(({ game }) => reaches(game.moves, key));
+      // Cold candidates are few: read their games with the metadata, not after it.
+      const [meta, loaded] = await Promise.all([
+        needsMeta ? this.reader.gameMeta(candidates) : null,
+        this.reader.gamesById(candidates),
+      ]);
+      const matching = meta && new Set(meta
+        .filter((row) => row.year >= minYear && row.year <= maxYear && (!result || result === row.result))
+        .map((row) => row.id));
+      const verified = loaded.filter(({ id, game }) => (!matching || matching.has(id)) && reaches(game.moves, key));
       const last = eligible.length > limit ? candidates.at(-1)! : null;
       return { ids: verified.map(({ id }) => id), verified, nextCursor: last === null ? null : { id: last, offset: 0 } };
     }
@@ -305,7 +341,8 @@ export class PositionIndex {
 
     const { base, count, length } = warm;
     const groups = Math.ceil(count / GROUP);
-    const root = groups > 1 ? await this.zones(base, 0, groups) : [];
+    const list = this.largeList(base, length);
+    const root = groups > 1 ? await list.zones(0, groups) : [];
     const zoneMatches = (zone: Zone | undefined) => !zone ||
       (zone.first < maxId && (!this.warmMeta || (zone.min <= toYear && zone.max >= fromYear && (zone.mask & mask) !== 0)));
     const firstGroup = Math.max(Math.floor(next.offset / GROUP), zoneForId(root, startId));
@@ -322,7 +359,7 @@ export class PositionIndex {
       }
       const groupCount = Math.min(GROUP, count - offset);
       const end = root[group + 1]?.offset ?? length;
-      const leaf = await this.zones(base, zone?.offset ?? 0, Math.ceil(groupCount / BLOCK));
+      const leaf = await list.zones(zone?.offset ?? 0, Math.ceil(groupCount / BLOCK));
       const firstBlock = Math.max(Math.floor(Math.max(0, next.offset - offset) / BLOCK), zoneForId(leaf, startId));
       for (let block = firstBlock; block < leaf.length; block++) {
         const entry = leaf[block];
@@ -330,7 +367,7 @@ export class PositionIndex {
         if (entry.first >= maxId) return { ids, nextCursor: null };
         if (!zoneMatches(entry) || (following?.first ?? root[group + 1]?.first ?? Infinity) <= startId) continue;
         if (examined >= SCAN_BUDGET) return page();
-        const input = await this.largeRange(base, entry.offset, following?.offset ?? end);
+        const input = await list.range(entry.offset, following?.offset ?? end);
         const rows = postings(input, Math.min(BLOCK, groupCount - block * BLOCK), this.warmMeta);
         if (await visit(rows, offset + block * BLOCK)) return page();
       }
