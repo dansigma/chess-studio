@@ -10,7 +10,7 @@ import { localSource } from "./local-source.mjs";
 const TYPES = ["popular", "rare-warm", "cold", "filtered", "player", "page2"];
 const SEED = 1578;
 const PAGE_SIZE = 20;
-const USAGE = "node scripts/xd-database/bench.mjs --release DIR --base URL --version 3|4 --out FILE [--cases FILE] [--samples 30] [--mode bypass|warm] [--interval-ms 1100]";
+const USAGE = "node scripts/xd-database/bench.mjs (--release DIR [--cases FILE] | --cases FILE) --base URL --version 3|4 --out FILE [--samples 30] [--mode bypass|warm] [--interval-ms 1100]";
 
 export function seededRandom(seed) {
   let state = seed >>> 0;
