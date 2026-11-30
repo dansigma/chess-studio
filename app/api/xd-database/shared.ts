@@ -5,10 +5,11 @@ import { clientIp, createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit
 import { tooManyRequests } from "@/src/lib/rate-limit-response";
 import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
 import type { GameRecord } from "@/src/lib/xd-database/format";
-import { treeKeyOfFen, XdDatabaseReader } from "@/src/lib/xd-database/reader";
+import { treeKeyOfFen, XdDatabaseReader, type XdRangeSource } from "@/src/lib/xd-database/reader";
 
+import { originAvailable, readOrigin, recordOriginResult, xdOrigin, type XdOriginEnv } from "./origin";
 import { cacheXdRanges, xdEdgeCache } from "./range-cache";
-import { deferCacheWrite, newTiming, serverTiming, timedDecode, timedR2, withTiming } from "./timing";
+import { deferCacheWrite, forcedOrigin, newTiming, serverTiming, timedDecode, timedOrigin, timedR2, withTiming } from "./timing";
 
 type Bucket = {
   get(key: string, options?: { range: { offset: number; length: number } }):
@@ -93,6 +94,35 @@ function withServerTiming(response: Response, value: string, privateResponse: bo
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+/** One read: the São Paulo origin when configured and healthy, otherwise (and on any failure) R2. */
+async function readRelease(bucket: Bucket, version: number, ...[file, range]: Parameters<XdRangeSource>) {
+  const origin = xdOrigin(env as XdOriginEnv);
+  const forced = forcedOrigin();
+  // A forced benchmark read ignores the breaker.
+  if (origin && forced !== false && (forced || originAvailable())) {
+    try {
+      const bytes = await timedOrigin(() => readOrigin(origin, version, file, range));
+      recordOriginResult(true);
+      return bytes;
+    } catch (cause) {
+      recordOriginResult(false);
+      console.warn("[xd-database] origin read failed, using R2", cause);
+    }
+  }
+  return timedR2(async () => {
+    const object = await bucket.get(`xd-database/v${version}/${file}`, range && {
+      range: { offset: range.start, length: range.end - range.start },
+    });
+    if (!object) throw new Error(`Missing database file ${file}`);
+    const bytes = new Uint8Array(await object.arrayBuffer());
+    // A whole file is cached as immutable: never accept a short read.
+    if (!range && object.size !== undefined && bytes.byteLength !== object.size) {
+      throw new Error(`Short read of database file ${file}`);
+    }
+    return bytes;
+  }, Boolean(range));
+}
+
 export async function serve(
   request: Request,
   load: (reader: XdDatabaseReader) => Promise<Response>,
@@ -104,13 +134,19 @@ export async function serve(
   const url = new URL(request.url);
   // The authenticated benchmark can bypass the response cache on either release.
   const benchmark = authorized ? url.searchParams.get("__xd_bench") : null;
-  const bypass = benchmark === "3" || benchmark === "4";
+  // `__xd_origin=0|1` forces R2 or the origin, and is never cached.
+  const originParam = authorized ? url.searchParams.get("__xd_origin") : null;
+  const forceOrigin = originParam === "1" ? true : originParam === "0" ? false : undefined;
+  const bypass = benchmark === "3" || benchmark === "4" || forceOrigin !== undefined;
   const version = authorized && benchmark !== "3" ? STAGING_VERSION : XD_DATABASE_VERSION;
   const privateResponse = version === STAGING_VERSION || bypass;
   const edge = bypass ? undefined : xdEdgeCache();
   const edgeState = edge ? "miss" : "off";
   url.searchParams.set("__xd_version", String(version));
-  if (authorized) url.searchParams.delete("__xd_bench");
+  if (authorized) {
+    url.searchParams.delete("__xd_bench");
+    url.searchParams.delete("__xd_origin");
+  }
   // SIG-1582: the player search ignores case and spacing, so those share an entry.
   const playerQuery = url.searchParams.get("playerQuery");
   if (playerQuery !== null) url.searchParams.set("playerQuery", playerQuery.trim().replace(/\s+/g, " ").toLowerCase());
@@ -141,23 +177,17 @@ export async function serve(
   if (!versions) readers.set(bucket, versions = new Map());
   let entry = versions.get(version);
   if (entry?.origin !== url.origin) {
-    const reader = new XdDatabaseReader(cacheXdRanges(url.origin, (file, range) => timedR2(async () => {
-      const object = await bucket.get(`xd-database/v${version}/${file}`, range && {
-        range: { offset: range.start, length: range.end - range.start },
-      });
-      if (!object) throw new Error(`Missing database file ${file}`);
-      const bytes = new Uint8Array(await object.arrayBuffer());
-      // A whole file is cached as immutable: never accept a short read.
-      if (!range && object.size !== undefined && bytes.byteLength !== object.size) {
-        throw new Error(`Short read of database file ${file}`);
-      }
-      return bytes;
-    }, Boolean(range)), version), timedDecode);
+    const reader = new XdDatabaseReader(
+      cacheXdRanges(url.origin, (file, range) => readRelease(bucket, version, file, range), version),
+      timedDecode,
+    );
     entry = { origin: url.origin, reader };
     versions.set(version, entry);
   }
   const reader = entry.reader;
   const timing = newTiming(privateResponse);
+  if (xdOrigin(env as XdOriginEnv)) timing.origin = { reads: 0, ms: 0, fallbacks: 0 };
+  timing.forceOrigin = forceOrigin;
   const timingHeader = () => serverTiming(timing, performance.now() - started, edgeState);
 
   let response: Response;

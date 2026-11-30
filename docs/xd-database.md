@@ -11,6 +11,7 @@ requests. See `src/lib/legal/credits.ts` for the sources and licenses. The sourc
 - API: `app/api/xd-database/` (SIG-1450)
 - Studio source (SIG-1451): to follow
 - [Monthly update runbook](#monthly-update-runbook) (SIG-1452)
+- [Brazil origin](#brazil-origin) (SIG-1583)
 - [Full position index prototype](xd-database-position-index.md) (SIG-1574)
 
 ## What a build contains
@@ -209,7 +210,7 @@ scripts/xd-database/upload.sh "out/v${version}" "$version"
 
 ### Deploy and smoke test
 
-After every size matches, bump the active version in `src/lib/xd-database/manifest.ts`. Open a PR with
+When the [Brazil origin](#brazil-origin) is on, copy the release there first. After every size matches, bump the active version in `src/lib/xd-database/manifest.ts`. Open a PR with
 the release date, archive digests, and validation results. Merge and deploy, then query production.
 
 ```bash
@@ -238,6 +239,61 @@ aws s3 rm "s3://chess-studio-xd/xd-database/v${stale}/" --recursive --endpoint-u
 ```
 
 A scheduled automatic monthly build can follow as a separate issue.
+
+## Brazil origin
+
+R2 has no South American region and an uncached read costs 100–200 ms. The release files can also be served
+from a local SSD in São Paulo: nginx behind a Cloudflare Tunnel, protected by a Cloudflare Access service
+token. R2 stays the source of truth and the fallback.
+
+The Worker uses the origin only when all three secrets are set:
+
+```bash
+npx wrangler secret put XD_ORIGIN_URL            # e.g. https://xd-origin.example
+npx wrangler secret put XD_ORIGIN_CLIENT_ID      # sent as CF-Access-Client-Id
+npx wrangler secret put XD_ORIGIN_CLIENT_SECRET  # sent as CF-Access-Client-Secret
+```
+
+It reads `<XD_ORIGIN_URL>/xd-database/v<N>/<file>` behind the same edge range cache as R2. A range must be
+answered with 206 and a whole file with 200, with the exact length and without redirects, within 800 ms
+(ranges) or 1,500 ms (whole files). Otherwise that read comes from R2. After 3 consecutive failures an
+isolate skips the origin for 30 s, then lets one read probe it. `Server-Timing` adds
+`origin;dur=…;desc="N reads"` (attempts, including failed ones) and `fallback;desc="N"`; `r2` still counts
+R2 reads only. With a valid `X-XD-Staging-Key`, `__xd_origin=0` forces R2 and `__xd_origin=1` forces the
+origin; both responses are private and not cached (`bench.mjs --origin 0|1`).
+
+### Copy a release
+
+Copy every new version to `/srv/xd-database/v<N>/` on the origin **before** the version bump (and before
+staging reads of a new version). Send `manifest.json` last. Do not use `--inplace` or `--partial`: they can
+leave a half-written file under its final name. Never change the files of a published version.
+
+```bash
+origin=user@xd-origin-host
+ssh "$origin" "mkdir -p /srv/xd-database/v${version}"
+rsync -a --chmod=D755,F644 --exclude manifest.json "out/v${version}/" "$origin:/srv/xd-database/v${version}/"
+rsync -a --chmod=F644 "out/v${version}/manifest.json" "$origin:/srv/xd-database/v${version}/"
+```
+
+Check the sizes on the origin against `manifest.json`; the command prints nothing but `sizes match`.
+
+```bash
+node -e 'for (const [name, { bytes }] of Object.entries(require(process.argv[1]).files)) if (name !== "manifest.json") console.log(`${bytes} ${name}`)' \
+  "$PWD/out/v${version}/manifest.json" |
+  ssh "$origin" "cd /srv/xd-database/v${version} && bad=0; while read -r bytes name; do
+    [ \"\$(stat -c %s \"\$name\")\" = \"\$bytes\" ] || { echo \"mismatch: \$name\"; bad=1; }
+  done; [ \$bad = 0 ] && echo 'sizes match'"
+```
+
+Remove old versions from the origin under the same retention rule as R2.
+
+### Turn the origin off
+
+Delete the URL secret. The Worker then reads only R2, with no code change or other deploy.
+
+```bash
+npx wrangler secret delete XD_ORIGIN_URL
+```
 
 ## Opening character
 
