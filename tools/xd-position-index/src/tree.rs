@@ -301,10 +301,14 @@ pub fn release(source: &Path, out: &Path) -> Result<()> {
     let stats = build(source, dir, None)?;
     check_counts(&stats, &manifest["positionIndex"])?;
 
-    // Copy only after scratch has been reclaimed, so peak disk use is the
+    // Shared files are immutable and byte-identical to v4: hard-link them when
+    // the release is on the same filesystem (no extra disk), else copy. Copying
+    // happens only after scratch has been reclaimed, so peak disk use is the
     // larger of scratch and the final release, plus the small tree being built.
     for name in SHARED_FILES {
-        fs::copy(source.join(name), dir.join(name))?;
+        if fs::hard_link(source.join(name), dir.join(name)).is_err() {
+            fs::copy(source.join(name), dir.join(name))?;
+        }
     }
     for name in TREE_FILES {
         manifest["files"][name] = file_info(&dir.join(name))?;
