@@ -1,12 +1,15 @@
 import type { GameRecord, TreeMove } from "./format.ts";
 
 export const XD_DATABASE_SOURCE = "xadrez-digital" as const;
+export const XD_MAX_LINE_PLIES = 600;
 export type XdGameHeader = Omit<GameRecord, "moves"> & { id: number };
 export type XdGamePage = {
   games: XdGameHeader[];
   nextCursor: number | string | null;
   players?: { id: string; name: string; count: number }[];
   playersCapped?: boolean;
+  continuation?: boolean;
+  truncated?: boolean;
 };
 export type XdTree = {
   opening: { eco: string; name: string } | null;

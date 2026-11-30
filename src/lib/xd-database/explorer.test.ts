@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Chess } from "chess.js";
-import { createXdExplorer, fetchXdGames, fetchXdMoves } from "./explorer.ts";
+import { applyXdGames, createXdExplorer, fetchXdGames, fetchXdMoves } from "./explorer.ts";
 
 test("loads the database tree, SAN, opening, counts and optional game headers", async () => {
   const chess = new Chess();
@@ -22,7 +22,7 @@ test("loads the database tree, SAN, opening, counts and optional game headers", 
     });
   };
   const request = createXdExplorer(fetchImpl).load(fen, {}, true, new AbortController().signal);
-  const response = { ...await request.moves, games: (await request.games)! };
+  const response = { ...await request.moves, ...(await request.games)! };
   assert.deepEqual(paths, ["/api/xd-database/tree", "/api/xd-database/games"]);
   assert.equal(response.source, "xadrez-digital");
   assert.equal(response.total, 12);
@@ -77,7 +77,7 @@ test("filters only game requests and collects a full page across scan windows", 
   const request = createXdExplorer(fetchImpl).load(fen, {
     minRating: 2700, sinceYear: 2020, untilYear: 2025,
   }, true, new AbortController().signal);
-  const rows = (await request.games)!;
+  const { games: rows } = (await request.games)!;
   assert.deepEqual(cursors, [null, "5461", "10922"]);
   assert.equal(rows.length, 20);
   assert.equal(rows[0].id, "5461");
@@ -97,7 +97,7 @@ test("caps sparse filtered searches at four game requests and leaves unfiltered 
     };
     const rows = await fetchXdGames(new Chess().fen(), { minRating }, new AbortController().signal, fetchImpl);
     assert.equal(gamesRequests, expectedRequests);
-    assert.deepEqual(rows, []);
+    assert.deepEqual(rows, { games: [] });
   }
 });
 
@@ -123,7 +123,7 @@ test("deduplicates each resource, survives one subscriber aborting and serves a 
   assert.equal(calls.length, 2);
 
   pendingGames.resolve(Response.json({ games: [], nextCursor: null }));
-  assert.deepEqual(await b.games, []);
+  assert.deepEqual(await b.games, { games: [] });
   chess.move("e4");
   await explorer.load(chess.fen(), {}, false, second.signal).moves;
   const revisit = explorer.load(fen, {}, true, second.signal);
@@ -164,4 +164,41 @@ test("prefetches only the three most played child positions at low priority and 
   assert.ok(calls.slice(1).every(({ signal }) => signal.aborted));
   await explorer.prefetch(root, controller.signal);
   assert.equal(calls.length, 4);
+});
+
+test("requests and applies off-tree games by line even when the empty tree is cached", async () => {
+  const fen = new Chess().move("e4").after;
+  const lines: (string | null)[] = [];
+  const explorer = createXdExplorer(async (input) => {
+    const url = new URL(String(input), "https://example.test");
+    if (url.pathname.endsWith("/tree")) {
+      assert.equal(url.searchParams.has("line"), false);
+      return Response.json({ opening: null, total: 0, moves: [] });
+    }
+    const line = url.searchParams.get("line");
+    lines.push(line);
+    if (line === "e2e4") {
+      return Response.json({
+        games: Array.from({ length: 21 }, (_, id) => ({ id, date: "2025" })),
+        nextCursor: null, continuation: true,
+      });
+    }
+    return Response.json({ games: [], nextCursor: null, continuation: true, truncated: true });
+  });
+  const signal = new AbortController().signal;
+  const position = await explorer.load(fen, {}, false, signal).moves;
+  assert.equal(explorer.load(fen, {}, true, signal).games, undefined);
+
+  const line = "e2e4";
+  const alternate = "g1f3,g8f6,f3g1,f6g8,e2e4";
+  const first = (await explorer.load(fen, {}, true, signal, line).games)!;
+  const second = (await explorer.load(fen, {}, true, signal, alternate).games)!;
+  assert.deepEqual(lines, [line, alternate]);
+  assert.equal(await explorer.load(fen, {}, true, signal, line).games, first);
+  assert.equal(applyXdGames(position, first), position);
+  const applied = applyXdGames(position, first, line);
+  assert.equal(applied.games.length, 21);
+  assert.equal(applied.total, 0);
+  assert.equal(applied.continuation, true);
+  assert.equal(applyXdGames(position, second, alternate).truncated, true);
 });

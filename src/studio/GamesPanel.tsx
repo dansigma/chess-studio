@@ -47,6 +47,8 @@ export function GamesPanel() {
   const xd = source === "xadrez-digital";
   const error = xd && explorerError;
   const games = xd && (loading || error || explorer?.source !== source) ? [] : explorer?.games ?? [];
+  const continuation = xd && !loading && !error && explorer?.source === source && explorer.continuation;
+  const truncated = continuation && explorer.truncated;
   const showEvent = games.some((game) => Boolean(game.event));
   // SIG-1192: each rating lives inside its player's cell. As separate
   // right-aligned columns, White's rating sat against Black's name and read
@@ -117,7 +119,12 @@ export function GamesPanel() {
             </button>
           </div>
         ) : null}
-        {!loading && !error && games.length === 0 ? (
+        {continuation ? (
+          <p className="px-3 py-2 text-caption text-studio-faint" role="status">
+            {tPanels(locale, truncated ? "games.continuationTruncated" : "games.continuation")}
+          </p>
+        ) : null}
+        {!loading && !error && !truncated && games.length === 0 ? (
           <div className="flex flex-col items-start gap-2 px-3 py-4 text-studio-faint">
             <p>{tPanels(locale, "games.empty")}</p>
             {/* SIG-1385: the empty row points at the import flow — same

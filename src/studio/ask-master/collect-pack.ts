@@ -124,6 +124,6 @@ export async function collectPositionPack(
     character: catalogOpening?.character,
     facts: computePositionFacts(fen),
     threats: [computeThreatsToMove(fen), computeThreats(fen)],
-    engineLines, lichess, xd, xdGames,
+    engineLines, lichess, xd, xdGames: xdGames?.games,
   });
 }

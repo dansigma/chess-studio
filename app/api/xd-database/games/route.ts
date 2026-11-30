@@ -1,8 +1,10 @@
 import { GAME_RESULTS, POSITION_GAME_BYTES, averageGameRating } from "@/src/lib/xd-database/format";
 import { error, gameHeaders, pageCursor, PAGE_SIZE, positionQuery, serve, unsignedInteger } from "../shared";
 
-import { PLAYER_ID, playerOffsets, playerQueryGames } from "./player-query";
+import { PLAYER_ID, playerOffsets, playerQueryGames, replayReaches, targetShape } from "./player-query";
+import { continuationPosition } from "./continuation";
 
+const CONTINUATION_LIMIT = 256;
 const SCAN_LIMIT = Math.floor(64 * 1024 / POSITION_GAME_BYTES);
 
 function filters(query: URLSearchParams) {
@@ -52,11 +54,18 @@ export async function GET(request: Request) {
   const filtered = ["player", "result", "minRating", "maxRating", "minYear", "maxYear"].some((name) => query.has(name));
 
   return serve(request, async (reader) => {
-    const position = await reader.position(positionRequest.key);
+    const indexed = await reader.position(positionRequest.key);
+    const line = query.get("line");
+    const prefix = !indexed && line ? await continuationPosition(reader, line, positionRequest.key) : null;
+    const position = indexed ?? prefix;
     if (!position || cursor >= position.total) return Response.json({ games: [], nextCursor: null });
 
+    if (prefix && prefix.total > CONTINUATION_LIMIT) {
+      return Response.json({ games: [], nextCursor: null, continuation: true, truncated: true });
+    }
+
     const firstPageSize = Math.min(PAGE_SIZE, position.total);
-    if (!filtered && !query.has("cursor") && position.gameIds.length >= firstPageSize) {
+    if (!prefix && !filtered && !query.has("cursor") && position.gameIds.length >= firstPageSize) {
       const games = (await reader.gamesById(position.gameIds.slice(0, firstPageSize))).map(gameHeaders);
       return Response.json({ games, nextCursor: firstPageSize < position.total ? firstPageSize : null });
     }
@@ -67,6 +76,18 @@ export async function GET(request: Request) {
       if (!entry) return error("Player not found", 404);
       const postings = await reader.playerGameIds(entry, 0, entry.count);
       playerIds = new Set(postings.filter((row) => !color || row.color === color).map(({ id }) => id));
+    }
+
+    if (prefix) {
+      const postings = await reader.positionGames(prefix, 0, prefix.total);
+      // The posting list already has the tree's rating/date order.
+      const candidates = postings.filter((row) => (!playerIds || playerIds.has(row.id)) && matches(row, row.year));
+      const target = targetShape(positionRequest.fen);
+      const records = candidates.length ? await reader.gamesById(candidates.map(({ id }) => id)) : [];
+      const games = records
+        .filter(({ game }) => replayReaches(game.moves, Infinity, positionRequest.key, target))
+        .map(gameHeaders);
+      return Response.json({ games, nextCursor: null, continuation: true });
     }
 
     const postings = await reader.positionGames(position, cursor, filtered ? SCAN_LIMIT : PAGE_SIZE);
