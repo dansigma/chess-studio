@@ -11,6 +11,7 @@ requests. See `src/lib/legal/credits.ts` for the sources and licenses. The sourc
 - API: `app/api/xd-database/` (SIG-1450)
 - Studio source (SIG-1451): to follow
 - [Monthly update runbook](#monthly-update-runbook) (SIG-1452)
+- [Full position index prototype](xd-database-position-index.md) (SIG-1574)
 
 ## What a build contains
 

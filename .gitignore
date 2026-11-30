@@ -75,3 +75,5 @@ public/engine/full/stockfish-19.wasm
 
 # Python tooling bytecode
 __pycache__/
+
+/tools/xd-position-index/target/
