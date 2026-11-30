@@ -448,9 +448,19 @@ test("edge cache keys use the manifest version and cached hits skip the limiter"
     assert.equal((await offTree.json()).continuation, true);
     const invalid = await games(request("games", { ...continuation, line: "c2c4" }, "192.0.2.22"));
     assert.deepEqual(await invalid.json(), { games: [], nextCursor: null });
-    const byName = request("games", { fen: start, playerQuery: "leitao" });
-    assert.equal((await games(byName)).status, 200);
-    assert.ok(![...cached.keys()].some((key) => new URL(key).searchParams.has("playerQuery")));
+    // SIG-1582: equivalent player searches share one short-lived entry.
+    const named = () => [...cached.keys()].filter((key) => new URL(key).searchParams.has("playerQuery"));
+    const first = await games(request("games", { fen: start, playerQuery: "  Leitao,   RAFAEL " }));
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get("Cache-Control"), "public, max-age=30, s-maxage=60");
+    assert.deepEqual(named().map((key) => new URL(key).searchParams.get("playerQuery")), ["leitao, rafael"]);
+    const beforeRepeat = reads.length;
+    const repeat = await games(request("games", { fen: start, playerQuery: "leitao, rafael" }));
+    assert.match(repeat.headers.get("Server-Timing") ?? "", /edge;desc=hit$/);
+    assert.deepEqual(await repeat.json(), await first.json());
+    assert.equal(reads.length, beforeRepeat);
+    assert.equal(named().length, 1);
+    const byName = request("games", { fen: start, playerQuery: "alvarez" });
     env.RL_60_MIN = { limit: async () => ({ success: false }) };
     assert.equal((await games(byName)).status, 429);
     assert.equal((await tree(lookup)).status, 200);

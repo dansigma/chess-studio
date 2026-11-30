@@ -126,7 +126,7 @@ async function readRelease(bucket: Bucket, version: number, ...[file, range]: Pa
 export async function serve(
   request: Request,
   load: (reader: XdDatabaseReader) => Promise<Response>,
-  { filtered = false, skipEdgeCache = false } = {},
+  { filtered = false } = {},
 ): Promise<Response> {
   const started = performance.now();
   const bindings = env as { XD_DATABASE?: Bucket; XD_STAGING_KEY?: string };
@@ -140,13 +140,16 @@ export async function serve(
   const bypass = benchmark === "3" || benchmark === "4" || forceOrigin !== undefined;
   const version = authorized && benchmark !== "3" ? STAGING_VERSION : XD_DATABASE_VERSION;
   const privateResponse = version === STAGING_VERSION || bypass;
-  const edge = skipEdgeCache || bypass ? undefined : xdEdgeCache();
+  const edge = bypass ? undefined : xdEdgeCache();
   const edgeState = edge ? "miss" : "off";
   url.searchParams.set("__xd_version", String(version));
   if (authorized) {
     url.searchParams.delete("__xd_bench");
     url.searchParams.delete("__xd_origin");
   }
+  // SIG-1582: the player search ignores case and spacing, so those share an entry.
+  const playerQuery = url.searchParams.get("playerQuery");
+  if (playerQuery !== null) url.searchParams.set("playerQuery", playerQuery.trim().replace(/\s+/g, " ").toLowerCase());
   url.searchParams.sort();
   const key = url.href;
   try {

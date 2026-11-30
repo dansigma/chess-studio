@@ -316,8 +316,9 @@ limiter. Run one benchmark at a time per IP.
 
 Repeat with `--mode warm` and new output filenames to prime each URL and
 measure its repeat. Use the observed edge-hit count to check the cache state.
-The Studio's free-text `playerQuery` path bypasses the full-response cache
-in both modes.
+The free-text `playerQuery` path is edge-cached like other filtered queries
+since SIG-1582; before it, that path bypassed the full-response cache in both
+modes.
 
 Seed 1578 draws FENs by replaying local games. Popular positions have more
 than 512 warm postings at plies 2–14. Rare warm positions have 2–20 postings
@@ -476,3 +477,69 @@ Wall time in ms, p50 / p95:
 | Rating, year and result filters | | |
 | Player filter | | |
 | Page 2 | | |
+
+## SIG-1582 changes
+
+Aimed at the miss path measured above. Not measured in production yet.
+
+**Games prefetch.** After the tree of the board's position arrives, the Studio
+fetches the games page of the next move of the active line and of the most
+played tree move (the two most played when the line ends there), at low
+priority and with the current filters. At most two games requests are open.
+They are aborted on navigation unless the new position takes them over, and
+only run while the document is visible and a Database games panel that follows
+the board is on screen. The mobile layout has no such panel. The explorer has
+no player search filter, so prefetched requests never carry one. Prefetch
+misses count against the route's 60 requests per minute per IP.
+
+**Player search cache.** `playerQuery` responses are edge-cached with the
+filtered policy (`max-age=30, s-maxage=60`). The cache key trims, collapses
+whitespace and lowercases the query.
+
+**Rounds on v4.** A round is a set of R2 reads issued together. Counted after
+the isolate has `manifest.json`, the `.idx` directories and `rating-cuts.bin`
+(`v4.test.ts` asserts these on the fixture):
+
+| Query | Rounds | Reads |
+| --- | ---: | --- |
+| First page: warm list, or a filter the preview satisfies | 2 | warm page, games |
+| Cold position, filtered or not | 2 | cold bucket (with the warm page), games |
+| Large list past the preview (filters, page 2) | 3 | warm page, large list, games |
+| Player filter or search | 3 or more | player page, player games, games |
+
+The last two rows cannot reach two rounds with this layout: each read needs
+the offsets or IDs of the one before. A large list takes three when its warm
+page is already cached by the isolate or at the edge (two R2 rounds), as after
+page 1. A player filter on a large list past the preview takes one more. Pages
+deep into a large list, selective filters that scan past the first 64 KiB,
+and cold buckets over 64 KiB (none in the current release) also add reads.
+
+- Reads over 64 KiB (the `.idx` directories) issue their chunks together. They
+  were sequential: up to 19 rounds for `warm.idx` on an empty edge cache.
+- The position path loads `warm.idx`, `cold.idx`, `games.idx` and the rating
+  cuts in one round.
+- A large list reads its zone table and following blocks in one range of up to
+  64 KiB, then at least 16 KiB at a time. It was one round per table and block.
+- Cold candidates load their games together with their metadata.
+- Player filters look the position up while the player's games load, and read
+  all matching players' postings together instead of one player after another.
+  Prefix searches read matching directory pages four at a time.
+- Rating thresholds above 3000 read the top of `game-meta.bin` once instead of
+  binary-searching it.
+
+**Rare warm positions.** The extra read against v3 is the speculative
+`cold.bin` bucket read, issued with the warm page so that a position absent
+from the warm tier still takes two rounds. It is kept: it adds a read, not a
+round.
+
+Production p50 / p95 from Brazil, bypass mode, wall time in ms (to be filled
+in after merge, same `cases.json` as above):
+
+| Query type | Before v4 p50 / p95 | After v4 p50 / p95 | Mean R2 reads before | Mean R2 reads after |
+| --- | --- | --- | --- | --- |
+| Popular warm | | | | |
+| Rare warm | | | | |
+| Cold singleton | | | | |
+| Rating, year and result filters | | | | |
+| Player filter | | | | |
+| Page 2 | | | | |

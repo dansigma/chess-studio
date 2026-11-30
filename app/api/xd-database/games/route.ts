@@ -1,5 +1,5 @@
 import { GAME_RESULTS, POSITION_GAME_BYTES, averageGameRating, type PlayerEntry } from "@/src/lib/xd-database/format";
-import type { XdDatabaseReader } from "@/src/lib/xd-database/reader";
+import type { DirectoryPlayer, XdDatabaseReader } from "@/src/lib/xd-database/reader";
 import { error, gameHeaders, pageCursor, PAGE_SIZE, positionQuery, serve, unsignedInteger } from "../shared";
 
 import { PLAYER_ID, playerOffsets, playerQueryGames, replayReaches, targetShape } from "./player-query";
@@ -38,27 +38,34 @@ async function indexedGames(
   const cursor = parsed ? { offset: Number(parsed[1]), id: Number(parsed[2]) } : { offset: 0, id: -1 };
 
   const { player, playerQuery, color } = filter;
-  let entries: PlayerEntry[] | undefined;
-  if (player) {
-    const entry = await reader.playerById(player);
-    if (!entry) return error("Player not found", 404);
-    entries = [entry];
-  }
-  const found = playerQuery ? await reader.searchPlayersByWords(playerQuery, 21) : undefined;
-  if (found) entries = found.slice(0, 20);
-  let playerIds: Set<number> | undefined;
-  if (entries) {
-    playerIds = new Set();
-    for (const entry of entries) {
-      for (let offset = 0; offset < entry.count; offset += 16384) {
-        const rows = await reader.playerGameIds(entry, offset, 16384);
-        for (const { id, color: side } of rows) {
-          if (!color || side === color) playerIds.add(id);
-        }
+  let found: DirectoryPlayer[] | undefined;
+  let missing = false;
+  const playerGameIds = async () => {
+    let entries: PlayerEntry[];
+    if (player) {
+      const entry = await reader.playerById(player);
+      missing = !entry;
+      entries = entry ? [entry] : [];
+    } else {
+      found = await reader.searchPlayersByWords(playerQuery!, 21);
+      entries = found.slice(0, 20);
+    }
+    const chunks = entries.flatMap((entry) => Array.from(
+      { length: Math.ceil(entry.count / 16384) },
+      (_, i) => reader.playerGameIds(entry, i * 16384, 16384),
+    ));
+    const playerIds = new Set<number>();
+    for (const rows of await Promise.all(chunks)) {
+      for (const { id, color: side } of rows) {
+        if (!color || side === color) playerIds.add(id);
       }
     }
-  }
+    return playerIds;
+  };
+  // The position is looked up while the player's games load.
+  const playerIds = player || playerQuery ? playerGameIds() : undefined;
   const { ids, nextCursor, verified } = await reader.positionPostings(key, { ...filter, cursor, playerIds, limit: PAGE_SIZE });
+  if (missing) return error("Player not found", 404);
   const games = (verified ?? (ids.length ? await reader.gamesById(ids) : [])).map(gameHeaders);
   return Response.json({
     index: true,
@@ -94,9 +101,7 @@ export async function GET(request: Request) {
       if (await reader.hasPositionIndex()) return indexedGames(reader, positionRequest.key, query, filter);
       if (!offsets) return error("Invalid playerQuery cursor");
       return playerQueryGames(reader, positionRequest.key, positionRequest.fen, playerQuery, offsets, color, matches);
-    }, {
-      filtered: true, skipEdgeCache: true,
-    });
+    }, { filtered: true });
   }
 
   const cursor = pageCursor(query);
