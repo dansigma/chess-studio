@@ -1,0 +1,209 @@
+use std::{
+    fs::{self, File},
+    io::Read,
+    os::unix::fs::FileExt,
+    path::Path,
+};
+
+use anyhow::{Context, Result, ensure};
+use flate2::read::DeflateDecoder;
+use serde::{
+    Deserializer,
+    de::{IgnoredAny, SeqAccess, Visitor},
+};
+use shakmaty::{
+    CastlingMode, Chess, EnPassantMode, Position,
+    fen::{Epd, Fen},
+    san::San,
+};
+
+pub const BLOCK: usize = 256;
+
+pub struct Store {
+    file: File,
+    offsets: Vec<u64>,
+    pub games: usize,
+}
+
+impl Store {
+    pub fn open(dir: &Path) -> Result<Self> {
+        let bytes = fs::read(dir.join("games.idx"))?;
+        ensure!(
+            bytes.len() >= 28 && &bytes[..4] == b"XDGI",
+            "invalid games.idx header"
+        );
+        let field = |at| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        ensure!(
+            field(4) == 3 && field(8) == BLOCK,
+            "expected v3 games and {BLOCK} games per block"
+        );
+        let games = field(12);
+        let blocks = field(16);
+        ensure!(
+            games > 0 && blocks == games.div_ceil(BLOCK) && bytes.len() == 20 + (blocks + 1) * 8,
+            "invalid block count"
+        );
+        let offsets: Vec<_> = bytes[20..]
+            .chunks_exact(8)
+            .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        let file = File::open(dir.join("games.bin"))?;
+        ensure!(
+            offsets[0] == 0
+                && offsets[blocks] == file.metadata()?.len()
+                && offsets.windows(2).all(|w| w[0] < w[1]),
+            "invalid games.bin offsets"
+        );
+        Ok(Self {
+            file,
+            offsets,
+            games,
+        })
+    }
+
+    pub fn block(&self, block: usize) -> Result<Vec<String>> {
+        let start = self.offsets[block];
+        let mut bytes = vec![0; (self.offsets[block + 1] - start).try_into()?];
+        self.file.read_exact_at(&mut bytes, start)?;
+        let mut text = String::new();
+        DeflateDecoder::new(bytes.as_slice()).read_to_string(&mut text)?;
+        let moves: Vec<_> = text
+            .lines()
+            .map(|line| serde_json::Deserializer::from_str(line).deserialize_seq(Moves))
+            .collect::<Result<_, _>>()
+            .with_context(|| format!("decode game block {block}"))?;
+        ensure!(
+            moves.len() == BLOCK.min(self.games - block * BLOCK),
+            "wrong line count in block {block}"
+        );
+        Ok(moves)
+    }
+
+    pub fn selection(&self, count: usize) -> Result<Vec<(usize, usize)>> {
+        ensure!(
+            (1..=self.games).contains(&count),
+            "game count must be between 1 and {}",
+            self.games
+        );
+        let selected = count.div_ceil(BLOCK);
+        let available = self.games.div_ceil(BLOCK);
+        Ok((0..selected)
+            .map(|i| {
+                let block = i * available / selected;
+                (block, BLOCK.min(count - i * BLOCK))
+            })
+            .collect())
+    }
+}
+
+struct Moves;
+
+impl<'de> Visitor<'de> for Moves {
+    type Value = String;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a v3 game array with SAN at field 15")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<String, A::Error> {
+        for index in 0..14 {
+            seq.next_element::<IgnoredAny>()?
+                .ok_or_else(|| serde::de::Error::invalid_length(index, &self))?;
+        }
+        let moves = seq
+            .next_element()?
+            .ok_or_else(|| serde::de::Error::invalid_length(14, &self))?;
+        while seq.next_element::<IgnoredAny>()?.is_some() {}
+        Ok(moves)
+    }
+}
+
+pub fn replay(moves: &str, mut visit: impl FnMut(usize, &Chess, &[u8], u64)) -> bool {
+    let mut board = Chess::default();
+    let mut fen = Vec::with_capacity(96);
+    for (ply, san) in std::iter::once("")
+        .chain(moves.split_ascii_whitespace())
+        .enumerate()
+    {
+        if ply != 0 && !play(&mut board, san) {
+            return false;
+        }
+        fen.clear();
+        Epd::from_position(&board, EnPassantMode::Legal).append_ascii_to(&mut fen);
+        visit(ply, &board, &fen, key(&fen));
+    }
+    true
+}
+
+fn play(board: &mut Chess, san: &str) -> bool {
+    let Some(mv) = san
+        .parse::<San>()
+        .ok()
+        .and_then(|san| san.to_move(board).ok())
+    else {
+        return false;
+    };
+    board.play_unchecked(mv);
+    true
+}
+
+pub fn key(epd: &[u8]) -> u64 {
+    epd.iter().fold(0xcbf29ce484222325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+    })
+}
+
+pub fn check_fixture(path: &Path) -> Result<usize> {
+    use std::io::{BufRead, BufReader};
+    let mut count = 0;
+    for row in BufReader::new(File::open(path)?).lines() {
+        let (before, san, after, expected): (String, String, String, String) =
+            serde_json::from_str(&row?).with_context(|| format!("fixture row {}", count + 1))?;
+        let mut board: Chess = before
+            .parse::<Fen>()?
+            .into_position(CastlingMode::Standard)?;
+        if !san.is_empty() {
+            ensure!(
+                play(&mut board, &san),
+                "fixture row {}: invalid SAN {san}",
+                count + 1
+            );
+        }
+        let epd = Epd::from_position(&board, EnPassantMode::Legal).to_string();
+        let expected_epd = after.rsplitn(3, ' ').nth(2).context("expected full FEN")?;
+        ensure!(
+            epd == expected_epd && key(epd.as_bytes()) == expected.parse::<u64>()?,
+            "fixture row {}: {before} [{san}] produced {epd}, expected {expected_epd} / {expected}",
+            count + 1
+        );
+        count += 1;
+    }
+    ensure!(count > 0, "empty fixture");
+    Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_san_from_the_v3_moves_field() {
+        let row = r#"["White","Black",2200,2201,"1-0",null,null,null,null,"B45",null,null,null,null,"e4 c5","B45","Sicilian Defense"]"#;
+        let moves = serde_json::Deserializer::from_str(row)
+            .deserialize_seq(Moves)
+            .unwrap();
+        assert_eq!(moves, "e4 c5");
+
+        let mut positions = Vec::new();
+        assert!(!replay("e4 c5 Qh8 Nf3", |_, _, fen, _| positions.push(fen.to_vec())));
+        assert_eq!(positions.len(), 3);
+        assert_eq!(
+            positions[0],
+            b"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"
+        );
+        assert_eq!(
+            positions[2],
+            b"rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -"
+        );
+    }
+}
