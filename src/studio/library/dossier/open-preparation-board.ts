@@ -7,7 +7,12 @@ import { openBoardPanel } from "../../dock-api";
 export function openPreparationBoard(tree: GameTree, input: PreparationInput) {
   const state = useStudioStore.getState();
   state.openListedGame({
-    pgn: exportPgn(tree, { Event: input.title, Opening: input.title, Date: input.date.replaceAll("-", ".") }),
+    pgn: exportPgn(tree, {
+      Event: input.title,
+      Opening: input.title,
+      PrepColor: input.search.userColor,
+      Date: input.date.replaceAll("-", "."),
+    }),
     title: input.title,
     atFen: tree.startFen,
     openInNewBoard: true,

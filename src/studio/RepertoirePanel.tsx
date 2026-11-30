@@ -8,12 +8,14 @@ import { getDueRepertoireMoves, repertoireMoves } from "@/src/chess/repertoire";
 import { OTHER_LINES, TRAINING_DEPTHS, repertoireCatalogIndex, repertoireVariations, scopeFilter, type Scope } from "@/src/chess/repertoire-scope";
 import { loadCatalog, type CatalogEntry } from "@/src/lib/openings-catalog";
 import { localizeOpeningName } from "@/src/lib/opening-names";
+import { preparationColor } from "@/src/lib/prep/preparation-import";
 import { trainingColor } from "@/src/chess/training";
 import { fenKey, getFenAt, getNodeAt } from "@/src/chess/tree";
 import { useActiveBoard } from "@/src/store/hooks";
 import { selectRepertoireBoard } from "@/src/store/slices/selectors";
-import type { BoardOrientation } from "@/src/store/slices/types";
+import type { BoardOrientation, BoardSession } from "@/src/store/slices/types";
 import { useStudioStore } from "@/src/store/studio-store";
+import { AddPreparationDialog } from "./repertoire/AddPreparationDialog";
 import { AddVariationDialog } from "./repertoire/AddVariationDialog";
 import { Button } from "./ui/Button";
 import { Badge, Segmented } from "./ui/Controls";
@@ -21,6 +23,8 @@ import { Badge, Segmented } from "./ui/Controls";
 export function RepertoirePanel() {
   // SIG-857: shared active-board selector instead of the inline find.
   const board = useActiveBoard();
+  const prepColor = preparationColor(board);
+  const [preparation, setPreparation] = useState<{ source: BoardSession; color: BoardOrientation }>();
   const [addingVariation, setAddingVariation] = useState(false);
   const whiteBoard = useStudioStore((state) => selectRepertoireBoard(state, "white"));
   const blackBoard = useStudioStore((state) => selectRepertoireBoard(state, "black"));
@@ -158,6 +162,11 @@ export function RepertoirePanel() {
         <Button variant="secondary" size="sm" onClick={() => setAddingVariation(true)}>
           {tRepertoire(locale, "variation.title")}
         </Button>
+        {prepColor && (
+          <Button variant="secondary" size="sm" onClick={() => setPreparation({ source: board, color: prepColor })}>
+            {tRepertoire(locale, "preparation.add")}
+          </Button>
+        )}
         <span className="flex gap-2">
           {training ? (
             <>
@@ -186,6 +195,9 @@ export function RepertoirePanel() {
           )}
         </span>
       </div>
+      {preparation && (
+        <AddPreparationDialog {...preparation} onClose={() => setPreparation(undefined)} />
+      )}
       {addingVariation && (
         <AddVariationDialog defaultColor={board.repertoireColor ?? "white"} onClose={() => setAddingVariation(false)} />
       )}

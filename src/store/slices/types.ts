@@ -431,8 +431,10 @@ export type StudioState = {
     color: BoardOrientation;
     title: string;
     conflicts: VariationMergeConflict[];
+    preparation?: boolean;
   } | null;
   addVariationToRepertoire: (tree: GameTree, color: BoardOrientation, title: string) => BoardSession | null;
+  addPreparationToRepertoire: (boardId: string, path: Path) => BoardSession | null;
   resolveVariationMerge: (decisions: VariationMergeDecisions) => BoardSession | null;
   cancelVariationMerge: () => void;
   setBoardRepertoire: (boardId: string, color: BoardOrientation | null) => void;

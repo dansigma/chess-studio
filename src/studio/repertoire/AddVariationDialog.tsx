@@ -205,7 +205,7 @@ function LinePreview({ line, title, moves, fen, color, locale, onMove }: {
   );
 }
 
-function VariationConflictDialog({
+export function VariationConflictDialog({
   pending,
   locale,
   onComplete,
@@ -234,12 +234,15 @@ function VariationConflictDialog({
       }
     >
       <div className="space-y-3">
-        {pending.conflicts.map(({ fen, moveNumber, mineSan, bookSan }, index) => {
+        {pending.conflicts.map(({ fen, moveNumber, mineSan, bookSan, alternativeMoves }, index) => {
           const key = fenKey(fen);
+          const incoming = [bookSan, ...(alternativeMoves ?? []).map(({ san }) => san)].join(" / ");
           return (
             <fieldset key={key} className="rounded border border-studio-border px-3 pb-2">
               <legend className="px-1 text-studio-fg">
-                {tRepertoire(locale, "variation.mergeConflict", { number: moveNumber, mine: mineSan, book: bookSan })}
+                {tRepertoire(locale, pending.preparation ? "preparation.mergeConflict" : "variation.mergeConflict", {
+                  number: moveNumber, mine: mineSan, book: incoming,
+                })}
               </legend>
               {(["mine", "book"] as const).map((choice) => (
                 <label key={choice} className="flex cursor-pointer items-center gap-2 py-1">
@@ -250,7 +253,7 @@ function VariationConflictDialog({
                     checked={(decisions[key] ?? "mine") === choice}
                     onChange={() => setSelection({ pending, decisions: { ...decisions, [key]: choice } })}
                   />
-                  {tRepertoire(locale, choice === "mine" ? "variation.keepMine" : "variation.useBook")}
+                  {tRepertoire(locale, choice === "mine" ? "variation.keepMine" : pending.preparation ? "preparation.useMoves" : "variation.useBook")}
                 </label>
               ))}
             </fieldset>
