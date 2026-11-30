@@ -3,7 +3,9 @@ import { bookKey } from "@/src/chess/opening-book";
 import type { CountsBook } from "@/src/chess/opening-book-counts-format";
 import { formatDecimal1, formatInteger } from "@/src/i18n/format";
 import { createEmptyTree, fenKey, type GameTree, type TreeNode } from "@/src/chess/tree";
-import { difficulty, DRAW_WEIGHTS, ERROR_REGRET_THRESHOLD, expectedScore, opponentPolicy } from "./opponent-model";
+import type { OverviewFilters } from "@/src/lib/my-games/overview-filters";
+import type { PlayerHit } from "@/src/lib/player-types";
+import { difficulty, DRAW_WEIGHTS, ERROR_REGRET_THRESHOLD, expectedScore, opponentPolicy, type GameGoal } from "./opponent-model";
 import { findModelGames } from "./model-games";
 import type { Wdl } from "./opening-prep-table";
 import type { WeaponPosition, WeaponResult, WeaponSearchInput, WeaponSearchOptions } from "./weapon-search";
@@ -26,7 +28,96 @@ export type PreparationInput = {
   sources: readonly string[];
   gameCount: number;
   date: string;
+  accounts?: readonly PlayerHit[];
+  filters?: OverviewFilters;
+  gameLimit?: number;
+  eco?: string | null;
 };
+
+export type PreparationHeader = {
+  player: string;
+  sources: string[];
+  gameCount: number;
+  date: string;
+  updatedDate?: string;
+  goal: GameGoal;
+  soundMargin: number;
+  maxNewMoves?: number;
+  avoidOpening: boolean;
+  versions: string[];
+};
+
+const GOAL_BY_NAME = Object.fromEntries(
+  (Object.entries(GOAL_NAMES) as [GameGoal, string][]).map(([goal, name]) => [name, goal]),
+) as Record<string, GameGoal>;
+
+function parsePtNumber(raw: string): number {
+  return Number(raw.trim().replace(",", "."));
+}
+
+/** Parses the summary comment written by `buildPreparationBoard`. */
+export function parsePreparationHeader(comment: string | undefined): PreparationHeader | null {
+  if (!comment) return null;
+  const player = /Jogador:\s*(.+?)\.\s+Fontes:/.exec(comment)?.[1]?.trim();
+  const rawSources = /Fontes:\s*(.+?)\.\s+Partidas:/.exec(comment)?.[1]?.trim();
+  const rawGames = /Partidas:\s*(\d+)\.\s+Data:/.exec(comment)?.[1];
+  const date = /Data:\s*(\d{4}-\d{2}-\d{2})\./.exec(comment)?.[1];
+  const updatedDate = /Atualizada:\s*(\d{4}-\d{2}-\d{2})\./.exec(comment)?.[1];
+  const rawGoal = /Objetivo:\s*(.+?)\s*\(peso do empate:/.exec(comment)?.[1]?.trim();
+  const rawMargin = /Margem de solidez \(ΔE\):\s*([\d.,]+)%\./.exec(comment)?.[1];
+  const rawStudy = /Limite de estudo:\s*(.+?)\.\s+Evitar a abertura:/.exec(comment)?.[1]?.trim();
+  const rawAvoid = /Evitar a abertura:\s*(sim|não)\./.exec(comment)?.[1];
+  const rawVersions = /Versões da tabela e dos modelos:\s*(.+?)\.\s*$/.exec(comment)?.[1]?.trim();
+
+  if (!player || !rawSources || !rawGames || !date || !rawGoal || !rawMargin || !rawStudy || !rawAvoid) {
+    return null;
+  }
+  const goal = GOAL_BY_NAME[rawGoal];
+  const gameCount = Number(rawGames);
+  const soundMargin = parsePtNumber(rawMargin) / 100;
+  if (!goal || !Number.isFinite(gameCount) || !Number.isFinite(soundMargin)) {
+    return null;
+  }
+  const maxNewMoves = rawStudy === "sem limite" ? undefined : Number(rawStudy);
+  if (maxNewMoves !== undefined && !Number.isFinite(maxNewMoves)) {
+    return null;
+  }
+  const sources = rawSources === "—" ? [] : rawSources.split(",").map((s) => s.trim()).filter(Boolean);
+  const versions = rawVersions ? rawVersions.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  return {
+    player,
+    sources,
+    gameCount,
+    date,
+    ...(updatedDate ? { updatedDate } : {}),
+    goal,
+    soundMargin,
+    maxNewMoves,
+    avoidOpening: rawAvoid === "sim",
+    versions,
+  };
+}
+
+/** Updates the game count and update date in a preparation header comment. */
+export function updatePreparationHeader(
+  comment: string | undefined,
+  update: { gameCount: number; updatedDate: string; versions?: readonly string[] },
+): string | undefined {
+  if (!comment) return comment;
+  let next = comment.replace(/Partidas:\s*\d+\./, `Partidas: ${update.gameCount}.`);
+  if (/Atualizada:\s*\d{4}-\d{2}-\d{2}\./.test(next)) {
+    next = next.replace(/Atualizada:\s*\d{4}-\d{2}-\d{2}\./, `Atualizada: ${update.updatedDate}.`);
+  } else if (/Data:\s*\d{4}-\d{2}-\d{2}\./.test(next)) {
+    next = next.replace(/(Data:\s*\d{4}-\d{2}-\d{2}\.)/, `$1 Atualizada: ${update.updatedDate}.`);
+  }
+  if (update.versions) {
+    next = next.replace(
+      /Versões da tabela e dos modelos:\s*.*?\.\s*$/,
+      `Versões da tabela e dos modelos: ${update.versions.join(", ")}.`,
+    );
+  }
+  return next;
+}
 
 export function weaponCardStats(weapon: WeaponResult, opponent: WeaponSearchInput["opponent"], book?: CountsBook | null) {
   const after = new Chess(weapon.fen).move(weapon.move).after;

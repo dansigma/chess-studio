@@ -448,3 +448,47 @@ test("offers to mark a board when the prepared side has no repertoire", () => {
   assert.equal(useStudioStore.getState().boards.find(({ id }) => id === target.id)?.repertoireColor, "black");
   assert.ok(screen.getByRole("button", { name: "Add whole board" }));
 });
+
+test("shows Refresh preparation only on prep boards and resolves conflicts via the conflict dialog", () => {
+  const { prep, target } = seedPreparation(
+    "1. e4 e5 {[%prob 1]} 2. Nf3 Nc6 3. Bc4 {Avaliação (E) da arma vs. linha principal: 55% vs. 55%.} Nf6 {[%prob 0.6] Probabilidade: 60%.} 4. d3 *",
+    "1. e4 *",
+  );
+  useStudioStore.setState((state) => ({
+    boards: state.boards.map((board) =>
+      board.id === prep.id
+        ? { ...board, headers: { ...board.headers, PrepColor: "white", OpponentPreparation: "1" } }
+        : board,
+    ),
+  }));
+  // Prep board shows the refresh action.
+  const view = render(<RepertoirePanel />);
+  assert.ok(screen.getByRole("button", { name: "Refresh preparation" }));
+
+  // Ordinary board hides the refresh action.
+  useStudioStore.getState().setActiveBoard(target.id);
+  view.rerender(<RepertoirePanel />);
+  assert.equal(screen.queryByRole("button", { name: "Refresh preparation" }), null);
+
+  // Conflict during refresh goes to the shared VariationConflictDialog.
+  useStudioStore.getState().setActiveBoard(prep.id);
+  const fresh = importPgn(
+    "1. e4 e5 {[%prob 1]} 2. Nf3 Nc6 3. Bc4 {Avaliação (E) da arma vs. linha principal: 55% vs. 55%.} Nf6 {[%prob 0.5] Probabilidade: 50%.} 4. Ng5 *",
+  ).tree;
+  const result = useStudioStore.getState().refreshPreparationBoard(prep.id, fresh, {
+    gameCount: 48,
+    date: "2026-12-01",
+  });
+  assert.equal(result, null);
+  assert.ok(useStudioStore.getState().pendingVariationMerge?.refresh);
+
+  view.rerender(<RepertoirePanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh preparation" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Use the preparation" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+  const updated = useStudioStore.getState().boards.find(({ id }) => id === prep.id)!;
+  const nf6 = updated.tree.children[0].children[0].children[0].children[0].children[0].children[0];
+  assert.equal(nf6.probability, 0.5);
+  assert.deepEqual(nf6.children.map((c) => c.san), ["Ng5", "d3"]);
+});

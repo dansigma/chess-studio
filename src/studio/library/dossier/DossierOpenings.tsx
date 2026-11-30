@@ -19,7 +19,8 @@ import {
   type OpeningUiFilters,
 } from "@/src/lib/my-games/opening-rows";
 import type { OpeningSort } from "@/src/lib/my-games/stats";
-import type { PlayerGame } from "@/src/lib/player-types";
+import type { OverviewFilters } from "@/src/lib/my-games/overview-filters";
+import type { PlayerGame, PlayerHit } from "@/src/lib/player-types";
 import type { PrepSide } from "@/src/lib/prep/repertoire-coverage";
 import { dossierOpenings, type DossierOpeningRow } from "@/src/lib/prep/dossier-openings";
 import { buildOpponentHistory } from "@/src/lib/prep/opponent-model";
@@ -196,11 +197,14 @@ function OpeningCard({
   );
 }
 
-export function DossierOpenings({ games, opponentColor, historyGames = games, playerName }: {
+export function DossierOpenings({ games, opponentColor, historyGames = games, playerName, accounts, filters, gameLimit }: {
   games: PlayerGame[];
   opponentColor: PrepSide;
   historyGames?: PlayerGame[];
   playerName?: string;
+  accounts?: readonly PlayerHit[];
+  filters?: OverviewFilters;
+  gameLimit?: number;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
   const selectedOpening = useDossierStore((state) => state.selectedOpening);
@@ -398,6 +402,9 @@ export function DossierOpenings({ games, opponentColor, historyGames = games, pl
                   sources={preparationSources}
                   gameCount={historyGames.length}
                   book={book}
+                  accounts={accounts}
+                  filters={filters}
+                  gameLimit={gameLimit}
                 />
               </li>
             ))}
