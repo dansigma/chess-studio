@@ -280,6 +280,56 @@ bytes larger than the previous v4 build with inline metadata, an increase of 0.2
 The largest warm page in the previous default build was 11,420,057 bytes.
 The verifier matched 1,004 position lookups, including 702 cold lookups.
 
+## v5 all-ply move tree
+
+The `release-v5 <v4 dir> <v5 dir>` command replaces the opening tree and copies
+the remaining payload directly from v4. The manifest keeps release format 4
+and declares `tree.formatVersion: 4` with `tree.maxPly: 0` for unlimited
+coverage. `verify-v5 <v4 dir> <v5 dir>` checks shared-file identity, v5
+checksums, tree/index counts and the tree directory. See the [v5 publication
+runbook](xd-database.md#publish-v5-from-v4) for build and deploy commands.
+
+The builder replays every game and keeps the first continuation at each
+position. It writes one 12-byte record per distinct position/game to 256
+scratch shards. The merge sorts by position and move code, aggregates one
+shard at a time, and deletes that shard before encoding its tree pages.
+Terminal occurrences add to the total without adding a move. Ratings use
+the rounded mean of available player ratings per game, then the rounded mean
+over rated games for the move. Moves sort by descending count, then code.
+The tree stores only warm positions. On a tree miss, the API verifies cold
+candidates by replay and reports the singleton's next move and result.
+The old tree decoder still serves v3 and v4 data.
+
+GNU `time -v` measurements on eight vCPUs used evenly spaced v4 game blocks
+across the strength ordering. They cover tree generation only. The larger
+sample shared the machine with the repo checks. The scratch outputs were
+deleted after the runs.
+
+| Metric | 500,000 games | 2,000,000 games |
+| --- | ---: | ---: |
+| Wall time | 5.08 s | 47.03 s |
+| Peak RSS | 216 MiB | 217 MiB |
+| Scratch bytes | 469,938,048 | 1,878,597,888 |
+| Warm positions | 1,407,716 | 5,957,031 |
+| Move entries | 2,075,256 | 8,596,285 |
+| Tree payload bytes | 20,777,619 | 85,172,602 |
+
+For 11.42 million games, budget **2–5 minutes to build** including the shared
+file copy, roughly **0.7 GiB peak RSS** allowing for the larger initial-position
+shard, and **10.72 GB scratch** from the v4 posting count. Scaling the sample's
+bytes per warm position to 48.43 million full-index warm positions gives
+roughly **0.69 GB for the tree** and **8.2 GB for the v5 payload**. The full
+release and its verification have yet to run. The separate verification pass
+streams both releases to check their file digests.
+
+```sh
+# Optional tree-only sample. The output parent must already exist.
+xd_sample=$(mktemp -d)
+/usr/bin/time -v "$xd_position_bin" sample-tree \
+  "$HOME/data/xd-database/out/v4" "$xd_sample/tree" 2000000
+rm -rf "$xd_sample"
+```
+
 ## Latency on R2 (SIG-1578)
 
 The Worker serves v4 on the public path. For comparisons, provide the Worker

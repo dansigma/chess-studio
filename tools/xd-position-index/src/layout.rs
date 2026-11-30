@@ -12,7 +12,7 @@ use crate::large::{self, INLINE_LIMIT, PREVIEW};
 pub const COLD_BUCKETS: usize = 1 << 16;
 const PAGE_BYTES: usize = 16 * 1024;
 
-fn varint(mut n: u64, out: &mut Vec<u8>) {
+pub(crate) fn varint(mut n: u64, out: &mut Vec<u8>) {
     while n >= 128 {
         out.push(n as u8 | 128);
         n >>= 7;

@@ -13,9 +13,10 @@ use serde::{
     de::{IgnoredAny, SeqAccess, Visitor},
 };
 use shakmaty::{
-    CastlingMode, Chess, EnPassantMode, Position,
+    CastlingMode, Chess, EnPassantMode, Move, Position, Role,
     fen::{Epd, Fen},
     san::San,
+    uci::UciMove,
 };
 
 pub const BLOCK: usize = 256;
@@ -175,28 +176,63 @@ impl<'de> Visitor<'de> for Moves {
 }
 
 pub fn replay(moves: &str, mut visit: impl FnMut(usize, &Chess, &[u8], u64)) -> bool {
+    replay_positions(moves, |ply, board, fen, key, _| visit(ply, board, fen, key))
+}
+
+/// Visit every reached position, with its first legal continuation if any.
+fn replay_positions(
+    moves: &str,
+    mut visit: impl FnMut(usize, &Chess, &[u8], u64, Option<Move>),
+) -> bool {
     let mut board = Chess::default();
     let mut fen = Vec::with_capacity(96);
-    for (ply, san) in std::iter::once("")
-        .chain(moves.split_ascii_whitespace())
-        .enumerate()
-    {
-        if ply != 0 && !play(&mut board, san) {
-            return false;
-        }
+    let mut sans = moves.split_ascii_whitespace();
+    let mut ply = 0;
+    loop {
+        let san = sans.next();
+        let next = san.and_then(|san| parse_move(&board, san));
         fen.clear();
         Epd::from_position(&board, EnPassantMode::Legal).append_ascii_to(&mut fen);
-        visit(ply, &board, &fen, key(&fen));
+        visit(ply, &board, &fen, key(&fen), next);
+        match next {
+            Some(mv) => board.play_unchecked(mv),
+            None => return san.is_none(),
+        }
+        ply += 1;
     }
-    true
+}
+
+pub fn replay_tree(moves: &str, mut visit: impl FnMut(u64, u16)) -> bool {
+    replay_positions(moves, |_, _, _, key, next| {
+        let code = match next.map(UciMove::from_standard) {
+            Some(UciMove::Normal {
+                from,
+                to,
+                promotion,
+            }) => {
+                let promotion = match promotion {
+                    None => 0,
+                    Some(Role::Knight) => 1,
+                    Some(Role::Bishop) => 2,
+                    Some(Role::Rook) => 3,
+                    Some(Role::Queen) => 4,
+                    _ => unreachable!("invalid promotion"),
+                };
+                u16::from(from) | (u16::from(to) << 6) | (promotion << 12)
+            }
+            None => 0,
+            _ => unreachable!("standard chess move expected"),
+        };
+        visit(key, code);
+    })
+}
+
+fn parse_move(board: &Chess, san: &str) -> Option<Move> {
+    san.parse::<San>().ok()?.to_move(board).ok()
 }
 
 fn play(board: &mut Chess, san: &str) -> bool {
-    let Some(mv) = san
-        .parse::<San>()
-        .ok()
-        .and_then(|san| san.to_move(board).ok())
-    else {
+    let Some(mv) = parse_move(board, san) else {
         return false;
     };
     board.play_unchecked(mv);
@@ -241,6 +277,20 @@ pub fn check_fixture(path: &Path) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tree_codes_use_standard_castling_promotion_and_terminal_moves() {
+        let codes = |sans| {
+            let mut codes = Vec::new();
+            replay_tree(sans, |_, code| codes.push(code));
+            codes
+        };
+        let castle = codes("e4 e5 Nf3 Nc6 Bc4 Bc5 O-O");
+        assert_eq!(&castle[6..], &[4 | (6 << 6), 0]); // e1g1
+        let promote = codes("a4 h5 a5 h4 a6 h3 axb7 hxg2 bxa8=N");
+        assert_eq!(&promote[8..], &[49 | (56 << 6) | (1 << 12), 0]); // b7a8n
+        assert_eq!(codes("e4 Qh8"), [12 | (28 << 6), 0]);
+    }
 
     #[test]
     fn reads_san_from_the_v3_moves_field() {

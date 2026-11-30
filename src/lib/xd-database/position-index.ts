@@ -1,6 +1,7 @@
 import { Chess, DEFAULT_POSITION } from "chess.js";
+import { encodeMove } from "../../chess/opening-book-format.ts";
 import { bookKey } from "../../chess/opening-book.ts";
-import { averageGameRating, ByteReader, dateNumber, GAME_RESULTS, pageFor, type GameRecord } from "./format.ts";
+import { averageGameRating, ByteReader, dateNumber, GAME_RESULTS, pageFor, type GameRecord, type TreePosition } from "./format.ts";
 import type { XdDatabaseReader, XdRangeSource } from "./reader.ts";
 
 const BLOCK = 256;
@@ -46,16 +47,6 @@ function zoneForId(zones: Zone[], id: number): number {
   return Math.max(0, lo - 1);
 }
 
-function keyDelta(input: ByteReader): bigint {
-  let value = 0n;
-  for (let shift = 0n; shift <= 63n; shift += 7n) {
-    const byte = input.u8();
-    value |= BigInt(byte & 127) << shift;
-    if (byte < 128) return value;
-  }
-  throw new Error("xd-database: invalid key delta");
-}
-
 function postings(input: ByteReader, count: number, meta: boolean): Posting[] {
   const rows: Posting[] = [];
   let id = 0;
@@ -70,7 +61,7 @@ function decodeWarmPage(bytes: Uint8Array, key: bigint, meta: boolean) {
   const input = new ByteReader(bytes);
   const records = new Map<bigint, WarmRecord>();
   while (!input.done) {
-    key += keyDelta(input);
+    key += input.keyDelta();
     const count = input.varint();
     const large = count > INLINE;
     const inline = postings(input, large ? PREVIEW : count, meta);
@@ -81,19 +72,28 @@ function decodeWarmPage(bytes: Uint8Array, key: bigint, meta: boolean) {
   return records;
 }
 
-function reaches(moves: string, key: bigint): boolean {
-  if (key === START_KEY) return true;
+/** First occurrence of the position, including a terminal position. */
+function continuation(moves: string, key: bigint, readNext: boolean) {
+  if (key === START_KEY && !readNext) return { code: 0 };
   const board = new Chess();
-  for (const san of moves.split(" ")) {
+  const sans = moves.split(" ");
+  let reached = key === START_KEY;
+  for (const san of sans) {
     if (!san) break;
     try {
-      board.move(san);
+      const move = board.move(san);
+      if (reached) return { code: encodeMove(move.from + move.to + (move.promotion ?? "")) };
     } catch {
       break;
     }
-    if (bookKey(board.fen()) === key) return true;
+    reached = bookKey(board.fen()) === key;
+    if (reached && !readNext) return { code: 0 };
   }
-  return false;
+  return reached ? { code: 0 } : null;
+}
+
+function reaches(moves: string, key: bigint): boolean {
+  return continuation(moves, key, false) !== null;
 }
 
 export class PositionIndex {
@@ -175,6 +175,24 @@ export class PositionIndex {
       i += size;
     }
     return [...ids].sort((a, b) => a - b);
+  }
+
+  async singletonTree(key: bigint): Promise<TreePosition | null> {
+    const ids = await this.coldCandidates(key);
+    for (const { game } of await this.reader.gamesById(ids)) {
+      const next = continuation(game.moves, key, true);
+      if (!next) continue;
+      const moves = next.code ? [{
+        code: next.code,
+        white: Number(game.result === "1-0"),
+        draws: Number(game.result === "1/2-1/2"),
+        black: Number(game.result === "0-1"),
+        averageRating: averageGameRating(game.whiteElo ?? 0, game.blackElo ?? 0),
+        lastYear: 0,
+      }] : [];
+      return { key, total: 1, moves, gamesOffset: 0, gameIds: [] };
+    }
+    return null;
   }
 
   private async lookup(key: bigint) {

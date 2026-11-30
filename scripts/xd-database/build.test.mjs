@@ -241,7 +241,7 @@ describe("xd-database build", () => {
       if (file.endsWith(".idx")) new DataView(bytes.buffer, bytes.byteOffset).setUint32(4, 1, true);
       return bytes;
     });
-    await assert.rejects(v1.positionByFen(new Chess().fen()), /format version 1, expected 2 through 3/);
+    await assert.rejects(v1.positionByFen(new Chess().fen()), /format version 1, expected 2 through 4/);
     await assert.rejects(v1.game(0), /format version 1, expected 2 through 3/);
     await assert.rejects(v1.searchPlayers("carlsen"), /format version 1, expected 2 through 3/);
   });

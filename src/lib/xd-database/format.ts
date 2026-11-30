@@ -70,7 +70,15 @@
 // Position keys are the app's position hash (`bookKey`: FNV-1a 64 of the first
 // four FEN fields of chess.js `fen()`), unsigned.
 //
-// Tree position record:
+// Release v5 retains format 4 for the game store and position index. Its tree
+// alone uses XDTI version 4, marked by manifest.tree.formatVersion. A max ply
+// of zero means unlimited. Pages keep the same directory and deflate encoding.
+// Each record starts with a u64 varint key delta (zero at the first key in the
+// page), varint total and varint move count. Each move has a u16 code followed
+// by varint white, draws, black and average rating. Games that end here count
+// in total. Only positions visited by two or more games are stored.
+//
+// Legacy tree position record (XDTI versions 2–3):
 //   u64 key
 //   u64 byte offset into position-games.bin
 //   varint total             games that reached the position (each game counted once)
@@ -100,6 +108,7 @@ export function averageGameRating(whiteElo: number, blackElo: number): number {
 }
 
 export const GAMES_MAGIC = "XDGI";
+export const XD_ALL_PLY_TREE_FORMAT = 4;
 export const TREE_MAGIC = "XDTI";
 export const PLAYERS_MAGIC = "XDPI";
 export const GAMES_PER_BLOCK = 256;
@@ -361,6 +370,17 @@ export class ByteReader {
     }
   }
 
+  keyDelta(): bigint {
+    let value = 0n;
+    for (let shift = 0n; shift <= 63n; shift += 7n) {
+      const byte = this.u8();
+      if (shift === 63n && byte > 1) break;
+      value |= BigInt(byte & 127) << shift;
+      if (byte < 128) return value;
+    }
+    throw new Error("xd-database: invalid key delta");
+  }
+
   text(): string {
     const length = this.varint();
     this.need(length);
@@ -451,7 +471,7 @@ function endOffset(index: { firstKeys: readonly unknown[]; offsets: readonly num
 
 export function decodeTreeIndex(bytes: Uint8Array): TreeIndex {
   const reader = new ByteReader(bytes);
-  const formatVersion = expectMagic(reader, TREE_MAGIC);
+  const formatVersion = expectMagic(reader, TREE_MAGIC, XD_ALL_PLY_TREE_FORMAT);
   const pageCount = reader.u32();
   const maxPly = reader.u32();
   const firstKeys: bigint[] = [];
@@ -577,8 +597,28 @@ export function decodeTreePage(bytes: Uint8Array): TreePosition[] {
 }
 
 /** The position with `key` in an inflated tree page, or null. Stops early (records are sorted). */
-export function findInTreePage(bytes: Uint8Array, key: bigint): TreePosition | null {
+export function findInTreePage(bytes: Uint8Array, key: bigint, firstKey?: bigint): TreePosition | null {
   const reader = new ByteReader(bytes);
+  if (firstKey !== undefined) {
+    let current = firstKey;
+    while (!reader.done) {
+      current += reader.keyDelta();
+      if (current > key) return null;
+      const total = reader.varint();
+      const count = reader.varint();
+      const moves: TreeMove[] = [];
+      for (let i = 0; i < count; i++) {
+        const code = reader.u16();
+        const white = reader.varint();
+        const draws = reader.varint();
+        const black = reader.varint();
+        const averageRating = reader.varint();
+        if (current === key) moves.push({ code, white, draws, black, averageRating, lastYear: 0 });
+      }
+      if (current === key) return { key, total, moves, gamesOffset: 0, gameIds: [] };
+    }
+    return null;
+  }
   while (!reader.done) {
     const position = readTreePosition(reader);
     if (position.key === key) {

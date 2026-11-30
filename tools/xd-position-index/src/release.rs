@@ -29,15 +29,15 @@ const ID_MASK: u32 = BLACK - 1;
 const COPIED_FILES: [&str; 4] = ["players.bin", "players.idx", "tree.bin", "tree.idx"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Meta {
+pub(crate) struct Meta {
     white: u16,
     black: u16,
     year: u16,
-    result: u8,
+    pub(crate) result: u8,
 }
 
 impl Meta {
-    fn average(self) -> u16 {
+    pub(crate) fn average(self) -> u16 {
         match (self.white, self.black) {
             (0, other) | (other, 0) => other,
             (white, black) => white.midpoint(black) + ((white ^ black) & 1),
@@ -51,7 +51,7 @@ impl Meta {
         [w0, w1, b0, b1, y0, y1, self.result, 0]
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self> {
+    pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
         ensure!(bytes[6] <= 2 && bytes[7] == 0, "invalid game metadata");
         Ok(Self {
             white: u16::from_le_bytes([bytes[0], bytes[1]]),
@@ -329,7 +329,7 @@ fn write_words(mut file: impl Write, words: &[u32]) -> Result<()> {
     Ok(())
 }
 
-fn file_info(path: &Path) -> Result<Value> {
+pub(crate) fn file_info(path: &Path) -> Result<Value> {
     let mut file = File::open(path)?;
     let bytes = file.metadata()?.len();
     let mut hasher = Sha256::new();
