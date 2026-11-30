@@ -1,5 +1,9 @@
 # SIG-1552 opponent-prep backtest
 
+The SIG-1552 backtest runs on XD release v3 and uses its game IDs. The local
+`v4-old-to-new.u32` sidecar maps a v3 ID to its v4 ID, with one little-endian
+u32 per v3 ID. Use the retained v3 build to reproduce the report.
+
 ## Fuller run (68 players) — use these numbers
 
 This run replaces the 20-player sample below for every F2 decision. It uses the same code (merged in #601) with `--per-stratum 6 --max-players 0`, `--validation 128 --test 256 --risk 60 --asym 24`, and `--master-games 0`. The cutoff master book counts **every** XD game up to T in which both players are rated 2100+ (3,213,448 games), not a sample. All other settings are unchanged: seed 1552, T = 2023-12-31, validation 2024-02 to 2024-12, test from 2025-01, Stockfish 19 at depth 18.

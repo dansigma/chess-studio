@@ -1,6 +1,6 @@
 import { auditAnswer, extractClaims, replayAnswerPosition, stripFalse, stripUnknownGames } from "@/src/lib/ask-master/audit";
 import { isSiteLocale } from "@/src/i18n/locale";
-import { CONVERSATION_ID, conversationPositionKey, saveConversationTurn } from "@/src/lib/ask-master/conversations";
+import { citationSource, CONVERSATION_ID, conversationPositionKey, saveConversationTurn } from "@/src/lib/ask-master/conversations";
 import { DEFAULT_ASK_MASTER_LEVEL, isAskMasterLevel } from "@/src/lib/ask-master/level";
 import { isAskMasterIntent } from "@/src/lib/ask-master/intent";
 import { buildMessages, type PromptInput } from "@/src/lib/ask-master/prompt";
@@ -19,7 +19,7 @@ const REPAIR_BUDGET_MS = 30_000;
 // Context, question and history together stay well under this.
 const MAX_BODY_BYTES = 64 * 1024;
 
-type ChatInput = PromptInput & { conversationId: string; fen?: string; gameTitle?: string };
+type ChatInput = PromptInput & { conversationId: string; fen?: string; gameTitle?: string; xdRelease?: unknown };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -36,7 +36,7 @@ async function readInput(request: Request): Promise<ChatInput | null> {
     const body: unknown = JSON.parse(await readCapped(request, MAX_BODY_BYTES));
     if (!isRecord(body)) return null;
 
-    const { conversationId, locale, question, history, context, fen, gameTitle, level = DEFAULT_ASK_MASTER_LEVEL, intent = "free" } = body;
+    const { conversationId, locale, question, history, context, fen, gameTitle, xdRelease, level = DEFAULT_ASK_MASTER_LEVEL, intent = "free" } = body;
     if (typeof conversationId !== "string" || conversationId.length !== 36 || !CONVERSATION_ID.test(conversationId)) return null;
     if (!isSiteLocale(locale) || !isAskMasterLevel(level) || !isAskMasterIntent(intent) || typeof question !== "string") return null;
     const trimmed = question.trim();
@@ -49,7 +49,7 @@ async function readInput(request: Request): Promise<ChatInput | null> {
     if (fen !== undefined && (typeof fen !== "string" || fen.length > 100)) return null;
     if (gameTitle !== undefined && (typeof gameTitle !== "string" || gameTitle.length > 120)) return null;
 
-    return { conversationId, locale, question: trimmed, history, context, fen, gameTitle, level, intent };
+    return { conversationId, locale, question: trimmed, history, context, fen, gameTitle, xdRelease, level, intent };
   } catch {
     return null;
   }
@@ -140,7 +140,7 @@ export async function POST(request: Request): Promise<Response> {
     },
     signal: request.signal,
     onComplete: fen && positionKey ? (answer) => saveConversationTurn(supabase, {
-      id: conversationId, positionKey, fen, gameTitle, question, answer, model: config.model,
+      id: conversationId, userId, positionKey, fen, gameTitle, question, answer, model: config.model, source: citationSource(input.context, input.xdRelease),
     }) : undefined,
   });
 }

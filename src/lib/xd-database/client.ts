@@ -1,7 +1,8 @@
 import type { GameRecord, TreeMove } from "./format.ts";
 
+import { XD_DATABASE_VERSION } from "./manifest.ts";
+
 export const XD_DATABASE_SOURCE = "xadrez-digital" as const;
-export const XD_MAX_LINE_PLIES = 600;
 export type XdGameHeader = Omit<GameRecord, "moves"> & { id: number };
 export type XdGamePage = {
   games: XdGameHeader[];
@@ -9,8 +10,6 @@ export type XdGamePage = {
   nextCursor: number | string | null;
   players?: { id: string; name: string; count: number }[];
   playersCapped?: boolean;
-  continuation?: boolean;
-  truncated?: boolean;
 };
 export type XdTree = {
   index?: true;
@@ -34,8 +33,14 @@ export async function searchXdPlayers(query: string, signal: AbortSignal, fetchI
   return players;
 }
 
-export async function loadXdGamePgn(id: string, signal?: AbortSignal, fetchImpl?: typeof fetch) {
-  const response = await fetchXdDatabase(`game/${encodeURIComponent(id)}`, signal, fetchImpl);
+export function xdResponseRelease(response: Response): number {
+  return Number(response.headers.get("X-XD-Database-Version") ?? XD_DATABASE_VERSION);
+}
+
+export async function loadXdGamePgn(id: string, signal?: AbortSignal, fetchImpl?: typeof fetch, release?: number) {
+  const query = release === undefined || release === XD_DATABASE_VERSION ? "" : `?release=${release}`;
+  const response = await fetchXdDatabase(`game/${encodeURIComponent(id)}${query}`, signal, fetchImpl);
+  if (release !== undefined && xdResponseRelease(response) !== release) throw new Error("Incorrect XD release");
   return response.text();
 }
 

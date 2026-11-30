@@ -52,6 +52,32 @@ jobs:
         env:
           NEXT_ALIAS_WORKERD_STUB: "1"
 
+  xd-position-index:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: tools/xd-position-index
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal
+
+      - name: Cache Rust dependencies and build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tools/xd-position-index/target
+          key: ${{ runner.os }}-xd-rust-${{ hashFiles('tools/xd-position-index/rust-toolchain.toml', 'tools/xd-position-index/Cargo.lock') }}
+
+      - name: Run Rust tests
+        run: cargo test --locked
+
   vinext-build:
     runs-on: ubuntu-latest
     permissions:

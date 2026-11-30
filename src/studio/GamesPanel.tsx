@@ -70,7 +70,8 @@ export function GamesPanel() {
     const rows = extra?.rows ?? [];
     setMore({ explorer, rows, cursor, loading: true, error: false });
     try {
-      const page = await fetchXdGames(explorer.fen, filters, controller.signal, undefined, undefined, cursor);
+      const page = await fetchXdGames(explorer.fen, filters, controller.signal, undefined, cursor);
+      if (page.games.length && page.xdRelease !== explorer.xdRelease) throw new Error("XD release changed during paging");
       if (!controller.signal.aborted) {
         setMore({ explorer, rows: [...rows, ...page.games], cursor: page.nextCursor ?? null, loading: false, error: false });
       }
@@ -80,8 +81,7 @@ export function GamesPanel() {
       if (request.current === controller) request.current = null;
     }
   }
-  const continuation = xd && !loading && !error && explorer?.source === source && !explorer.index && explorer.continuation;
-  const truncated = continuation && explorer.truncated;
+
   const showEvent = games.some((game) => Boolean(game.event));
   // SIG-1192: each rating lives inside its player's cell. As separate
   // right-aligned columns, White's rating sat against Black's name and read
@@ -98,7 +98,7 @@ export function GamesPanel() {
       openInNewBoard,
     };
     if (!game.pgn && gameSource === "xadrez-digital") {
-      await openXdGame({ id: game.id, ...board }, locale);
+      await openXdGame({ id: game.id, xdRelease: explorer?.xdRelease, ...board }, locale);
       return;
     }
     setStatus(tPanels(locale, "games.loading"));
@@ -155,12 +155,7 @@ export function GamesPanel() {
             </button>
           </div>
         ) : null}
-        {continuation ? (
-          <p className="px-3 py-2 text-caption text-studio-faint" role="status">
-            {tPanels(locale, truncated ? "games.continuationTruncated" : "games.continuation")}
-          </p>
-        ) : null}
-        {!loading && !error && !truncated && !cursor && games.length === 0 ? (
+        {!loading && !error && !cursor && games.length === 0 ? (
           <div className="flex flex-col items-start gap-2 px-3 py-4 text-studio-faint">
             <p>{tPanels(locale, "games.empty")}</p>
             {/* SIG-1385: the empty row points at the import flow — same

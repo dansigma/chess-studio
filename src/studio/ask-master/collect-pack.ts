@@ -119,11 +119,12 @@ export async function collectPositionPack(
     withDeadline(signal, (sourceSignal) => fetchXdGames(fen, {}, sourceSignal)),
   ]);
   signal.throwIfAborted();
-  return buildPositionPack({
+  const pack = buildPositionPack({
     fen, sanLine, level, startFen: lineFens[0], opening: catalogOpening?.opening ?? xd?.opening ?? lichess?.opening,
     character: catalogOpening?.character,
     facts: computePositionFacts(fen),
     threats: [computeThreatsToMove(fen), computeThreats(fen)],
     engineLines, lichess, xd, xdGames: xdGames?.games,
   });
+  return { ...pack, xdRelease: xdGames?.xdRelease };
 }

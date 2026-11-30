@@ -228,7 +228,7 @@ export class XdDatabaseReader {
     return (await this.gamesById([id]))[0]?.game ?? null;
   }
 
-  /** A slice of the position's full game list, in strongest-first order. */
+  /** Legacy v3 postings for benchmark comparisons, rollback and the offline build verifier. */
   async positionGames(position: TreePosition, offset: number, limit: number): Promise<PositionGame[]> {
     const count = Math.min(position.total - offset, limit);
     if (count <= 0) return [];

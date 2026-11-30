@@ -9,7 +9,9 @@ const url = "https://app.test/api/ask-master/conversations";
 const id = "be637361-9949-46af-a7ee-05aa6914da73";
 const userId = "bbd5c93a-16a2-4347-ad3f-26be758f6df9";
 const updatedAt = "2026-11-24T00:00:00Z";
+const fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const row = {
+  fen,
   id, user_id: userId, updated_at: updatedAt, game_title: "Game", position_key: "42", model: "model",
   messages: [{ role: "user", text: "Question" }, { role: "assistant", text: "Answer" }],
 };
@@ -114,9 +116,9 @@ test("loads only an owned conversation and returns its transcript and metadata",
   const response = await get(id);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
-  assert.deepEqual(await response.json(), { id, messages: row.messages, positionKey: "42", gameTitle: "Game" });
+  assert.deepEqual(await response.json(), { id, messages: [row.messages[0], { ...row.messages[1], source: { currentFen: fen } }], positionKey: "42", gameTitle: "Game" });
   assert.deepEqual(calls, [
-    ["select", "id, messages, position_key, game_title"], ["eq", "user_id", userId], ["eq", "id", id],
+    ["select", "id, messages, position_key, game_title, fen"], ["eq", "user_id", userId], ["eq", "id", id],
   ]);
   assert.equal((await get(crypto.randomUUID())).status, 404);
   rows = rows.filter((candidate) => candidate.user_id !== userId);

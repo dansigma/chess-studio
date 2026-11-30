@@ -1,5 +1,5 @@
 import type { ModelGame } from "@/src/chess/model-games";
-import { fetchXdDatabase, xdGameDate, type XdGamePage } from "@/src/lib/xd-database/client";
+import { fetchXdDatabase, xdGameDate, xdResponseRelease, type XdGamePage } from "@/src/lib/xd-database/client";
 
 const MODEL_GAME_LIMIT = 3;
 const MODEL_GAME_TIMEOUT_MS = 2500;
@@ -23,10 +23,11 @@ export async function findModelGames(
       while (games.length < MODEL_GAME_LIMIT) {
         requestSignal.throwIfAborted();
         const response = await fetchXdDatabase(`games?${query}`, requestSignal, fetchImpl);
+        const xdRelease = xdResponseRelease(response);
         const page: XdGamePage = await response.json();
         for (const { id, white, black, whiteElo, blackElo, date, result } of page.games) {
           const year = xdGameDate(date)?.slice(0, 4);
-          games.push({ id, white, black, whiteElo, blackElo, year: year ? Number(year) : null, result });
+          games.push({ id, xdRelease, white, black, whiteElo, blackElo, year: year ? Number(year) : null, result });
           if (games.length === MODEL_GAME_LIMIT) return games;
         }
         if (page.nextCursor === null) break;

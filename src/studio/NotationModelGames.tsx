@@ -1,3 +1,4 @@
+import { XD_LEGACY_RELEASE } from "@/src/lib/xd-database/manifest";
 import type { ModelGame } from "@/src/chess/model-games";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tPanels } from "@/src/i18n/studio-panel-strings";
@@ -26,6 +27,7 @@ export function NotationModelGames({ games, fen, locale }: {
                 <span className="tabular-nums text-studio-muted">{game.year ?? "—"} · {game.result}</span>
                 <Button size="sm" variant="ghost" onClick={() => void openXdGame({
                   id: String(game.id),
+                  xdRelease: game.xdRelease ?? XD_LEGACY_RELEASE,
                   title: `${game.white} vs ${game.black}`,
                   atFen: fen,
                   openInNewBoard: true,

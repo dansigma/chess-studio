@@ -147,7 +147,7 @@ export async function sampleCases(release, samples) {
 }
 
 function requestGames({ base, version, mode, key, interval, origin }) {
-  const useKey = version === "4" || (mode === "bypass" && key);
+  const useKey = Boolean(key);
   let nextRequest = 0;
   return async (query) => {
     const url = new URL(`${base.replace(/\/$/, "")}/games`);
@@ -156,6 +156,7 @@ function requestGames({ base, version, mode, key, interval, origin }) {
       if (useKey) url.searchParams.set("__xd_bench", version);
       else url.searchParams.set("__xd_nonce", randomUUID());
     }
+    if (mode === "warm" && useKey) url.searchParams.set("__xd_compare", version);
     if (origin !== undefined) url.searchParams.set("__xd_origin", origin);
     for (let attempt = 0; ; attempt++) {
       await delay(Math.max(0, nextRequest - performance.now()));
@@ -225,7 +226,7 @@ export async function run(argv) {
       !Number.isSafeInteger(samples) || samples < 1 || !Number.isSafeInteger(interval) || interval < 0) {
     throw new Error(USAGE);
   }
-  if (version === "4" && !key) throw new Error("Set XD_STAGING_KEY in the benchmark environment for v4");
+  if (version === "3" && !key) throw new Error("Set XD_STAGING_KEY in the benchmark environment for v3");
   if (origin !== undefined && (!["0", "1"].includes(origin) || mode !== "bypass" || !key)) {
     throw new Error("--origin takes 0 or 1, needs --mode bypass and XD_STAGING_KEY");
   }

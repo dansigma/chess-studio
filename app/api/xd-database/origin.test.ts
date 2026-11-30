@@ -237,13 +237,14 @@ test("__xd_origin forces a side only with a valid staging key and is never cache
       assert.match(ignored.response.headers.get("Cache-Control") ?? "", /^public/);
     }
 
-    // __xd_bench=3 keeps the fixture's release; the staging release uses the same path.
+    // __xd_bench=3 selects the retained release and still supports forced reads.
     stored.clear();
     calls.length = 0;
     bindings(extra);
     const r2 = await lookup({ __xd_bench: "3", __xd_origin: "0" }, key);
     assert.equal(calls.length, 0);
     assert.equal(r2.origin, 0);
+    assert.equal(r2.response.headers.get("X-XD-Database-Version"), "3");
     assert.ok(r2.r2 > 0);
 
     // Forced origin works with an open breaker.
