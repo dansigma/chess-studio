@@ -375,7 +375,8 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
         });
         report("deep", index + 1, shortlist.length);
       }
-      checkBudget();
+      // Every shortlisted candidate finished; running over the budget on the
+      // last one does not make the opening's results partial.
       report("done", shortlist.length, shortlist.length);
     } catch (error) {
       options.signal?.throwIfAborted();
