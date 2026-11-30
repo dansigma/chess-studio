@@ -5,6 +5,7 @@ export const XD_MAX_LINE_PLIES = 600;
 export type XdGameHeader = Omit<GameRecord, "moves"> & { id: number };
 export type XdGamePage = {
   games: XdGameHeader[];
+  index?: true;
   nextCursor: number | string | null;
   players?: { id: string; name: string; count: number }[];
   playersCapped?: boolean;
@@ -12,6 +13,7 @@ export type XdGamePage = {
   truncated?: boolean;
 };
 export type XdTree = {
+  index?: true;
   opening: { eco: string; name: string } | null;
   total: number;
   moves: (Omit<TreeMove, "code"> & { uci: string })[];

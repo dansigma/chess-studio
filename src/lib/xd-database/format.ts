@@ -380,14 +380,14 @@ export class ByteReader {
   }
 }
 
-function expectMagic(reader: ByteReader, magic: string): number {
+function expectMagic(reader: ByteReader, magic: string, maxVersion = XD_FORMAT_VERSION): number {
   const found = reader.ascii(4);
   if (found !== magic) {
     throw new Error(`xd-database: bad magic ${JSON.stringify(found)}, expected ${magic}`);
   }
   const version = reader.u32();
-  if (version < 2 || version > XD_FORMAT_VERSION) {
-    throw new Error(`xd-database: format version ${version}, expected 2 through ${XD_FORMAT_VERSION}`);
+  if (version < 2 || version > maxVersion) {
+    throw new Error(`xd-database: format version ${version}, expected 2 through ${maxVersion}`);
   }
   return version;
 }
@@ -405,9 +405,9 @@ export function encodeGamesIndex(index: Omit<GamesIndex, "formatVersion">): Uint
   return writer.result();
 }
 
-export function decodeGamesIndex(bytes: Uint8Array): GamesIndex {
+export function decodeGamesIndex(bytes: Uint8Array, maxVersion = XD_FORMAT_VERSION): GamesIndex {
   const reader = new ByteReader(bytes);
-  const formatVersion = expectMagic(reader, GAMES_MAGIC);
+  const formatVersion = expectMagic(reader, GAMES_MAGIC, maxVersion);
   const gamesPerBlock = reader.u32();
   const gameCount = reader.u32();
   const blockCount = reader.u32();
@@ -504,7 +504,7 @@ export function decodePlayersIndex(bytes: Uint8Array): PlayersIndex {
  * Page that may hold `key`: the last page whose first key is <= key, as a byte
  * range of the data file, or null when the key sorts before every page.
  */
-export function pageFor<K>(index: PageIndex<K>, key: K): { page: number; start: number; end: number } | null {
+export function pageFor<K>(index: Pick<PageIndex<K>, "firstKeys" | "offsets">, key: K): { page: number; start: number; end: number } | null {
   let low = 0;
   let high = index.firstKeys.length - 1;
   let found = -1;

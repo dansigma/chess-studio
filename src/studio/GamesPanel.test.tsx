@@ -44,3 +44,40 @@ test("empty state offers Import games and opens the My Games sidebar", async () 
   fireEvent.click(screen.getByRole("button", { name: "Import games" }));
   assert.equal(useStudioStore.getState().activity, "mygames");
 });
+
+test("v4 loads the next page with the same position and filters and appends the rows", async (t) => {
+  const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+  const { settings } = useStudioStore.getState();
+  t.after(() => useStudioStore.setState({ settings }));
+  useStudioStore.setState({
+    settings: { ...settings, xdExplorerFilters: { ...settings.xdExplorerFilters, minRating: 2500 } },
+    explorer: {
+      source: "xadrez-digital", fen, total: 0, index: true, nextCursor: "20-42",
+      opening: null, moves: [], white: 0, draws: 0, black: 0,
+      games: [{
+        id: "42", winner: "white", whiteName: "First White", blackName: "First Black",
+        whiteRating: 2600, blackRating: 2600, year: 2025, month: null, event: null, eco: null, opening: null,
+      }],
+    },
+    databaseSource: "xadrez-digital",
+    explorerError: null,
+    explorerGamesLoading: false,
+  });
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input, "https://app.test");
+    assert.equal(url.searchParams.get("fen"), fen);
+    assert.equal(url.searchParams.get("cursor"), "20-42");
+    assert.equal(url.searchParams.get("minRating"), "2500");
+    assert.equal(url.searchParams.has("line"), false);
+    return Response.json({
+      index: true, nextCursor: null,
+      games: [{ id: 43, result: "1-0", white: "Next White", black: "Next Black", date: null }],
+    });
+  });
+  render(<GamesPanel />);
+  assert.ok(screen.getByRole("button", { name: /First White.*First Black/ }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Load more" })));
+  assert.ok(screen.getByRole("button", { name: /First White.*First Black/ }));
+  assert.ok(screen.getByRole("button", { name: /Next White.*Next Black/ }));
+  assert.equal(screen.queryByRole("button", { name: "Load more" }), null);
+});

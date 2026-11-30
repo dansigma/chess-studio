@@ -1,0 +1,141 @@
+{
+  "buildDate": "2026-01-01T00:00:00.000Z",
+  "files": {
+    "cold.bin": {
+      "bytes": 1572,
+      "sha256": "f31d10838ecc17f79ada9d913a40f5f980e869d29221bd069e7f3cdf2e246d9c"
+    },
+    "cold.idx": {
+      "bytes": 524297,
+      "sha256": "c857325bb793334e6bd485c60677cea1e2a865cb7ea70f54e2de8e8d7dd5cc0b"
+    },
+    "game-meta.bin": {
+      "bytes": 4808,
+      "sha256": "1c73e00d3568d075b5c9aea70084cbd76ee55c7636739a7664ac502d277408f5"
+    },
+    "games.bin": {
+      "bytes": 5208,
+      "sha256": "5aa88f2a39f4d0b94f294d06991f1a25c7e73f5e83b3277d22442d0339c70628"
+    },
+    "games.idx": {
+      "bytes": 52,
+      "sha256": "2e8059c16b5025cd0a761566f2eac06abfa31a9767a504e2f1a825f50f257849"
+    },
+    "player-games.bin": {
+      "bytes": 4808,
+      "sha256": "6010b5da1dfcc7e3bdb0559460d2e108686f9a1b7a28282d8aeb28b95822e040"
+    },
+    "players.bin": {
+      "bytes": 111,
+      "sha256": "e298a4591696cc3304af237c5eb6acbc65d5aab1892505d038e11774660864f9"
+    },
+    "players.idx": {
+      "bytes": 47,
+      "sha256": "2cfee356ca199832bc09a379eb77fd9bd183c8aa1927a270833ac48e3fae51ce"
+    },
+    "rating-cuts.bin": {
+      "bytes": 12004,
+      "sha256": "8e78ca6282d005c2ef673e3afc780a6e929023b7758abd6c483c993621ef7dca"
+    },
+    "tree.bin": {
+      "bytes": 482,
+      "sha256": "8e98d8defe783107cc3dce5a3b9d9a2f28d650432b20297d4efa3fffeb6fbdb7"
+    },
+    "tree.idx": {
+      "bytes": 104,
+      "sha256": "e5c1723e763e86ffd73ae0cbc4c4c9a09f05550c23454ffeba7fe269537520ef"
+    },
+    "warm-large.bin": {
+      "bytes": 3685,
+      "sha256": "79e85528ab10b61814ad80fd9c316acd0c2a9c12716c314f09a7a4e6efc84a07"
+    },
+    "warm.bin": {
+      "bytes": 5624,
+      "sha256": "04387d1bee4f3dd04675e736db7be6ba7a31b41e0a7efcbaeeb73da5e4cef80d"
+    },
+    "warm.idx": {
+      "bytes": 16,
+      "sha256": "0eb285db5ddb7bcd3e6cbb724437544968fb093b86bae1ccb2f839fa4c076cf1"
+    }
+  },
+  "formatVersion": 4,
+  "layout": {
+    "gamesPerBlock": 256,
+    "pageBytes": 128,
+    "treePages": 5
+  },
+  "name": "xadrez-digital-database",
+  "positionIndex": {
+    "coldPositions": 6,
+    "largeLists": 2,
+    "layout": "v4.1",
+    "maxColdBucketBytes": 262,
+    "maxLargeReadBytes": 769,
+    "maxPositionReadBytes": 5624,
+    "maxWarmPageBytes": 5624,
+    "positions": 14,
+    "postings": 3007,
+    "readLimitBytes": 65536,
+    "scratchBytes": 33077,
+    "seconds": 0.036729672,
+    "truncatedGames": 0,
+    "warmMeta": true,
+    "warmMetaBytes": 6082,
+    "warmPositions": 8,
+    "warmPostings": 3001
+  },
+  "release": null,
+  "releaseBuild": {
+    "seconds": 0.045046099
+  },
+  "renumber": {
+    "games": 601,
+    "movedGames": 226,
+    "oldToNew": {
+      "bytes": 2404,
+      "sha256": "458d1d6d6dd0983d078a110ab6c70a8af72bbd7b0aa9a901c7637e54b0fbfd89"
+    },
+    "ratedGames": 600,
+    "unratedGames": 1
+  },
+  "rules": {
+    "dedupePlies": 40,
+    "maxPly": 3,
+    "minElo": 1800,
+    "minGames": 2,
+    "profile": "masters",
+    "ratingRule": "anyAtLeast",
+    "topGames": 50
+  },
+  "stats": {
+    "duplicates": 0,
+    "endedMidGame": 0,
+    "gameRefs": 350,
+    "gamesKept": 601,
+    "gamesRawBytes": 107811,
+    "gamesRead": 601,
+    "illegalGames": 0,
+    "moves": 7,
+    "noMoves": 0,
+    "openings": {
+      "resolved": 601,
+      "unresolved": 0
+    },
+    "peakRssMiB": 226,
+    "phase1Seconds": 1,
+    "playerRefs": 1202,
+    "players": 4,
+    "positionRecords": 2404,
+    "positions": 7,
+    "positionsBelowMinGames": 3,
+    "positionsByPly": {
+      "0": 1,
+      "1": 2,
+      "2": 2,
+      "3": 2
+    },
+    "rejected": {},
+    "seconds": 1
+  },
+  "version": 4
+}
