@@ -244,7 +244,9 @@ A scheduled automatic monthly build can follow as a separate issue.
 
 R2 has no South American region and an uncached read costs 100–200 ms. The release files can also be served
 from a local SSD in São Paulo: nginx behind a Cloudflare Tunnel, protected by a Cloudflare Access service
-token. R2 stays the source of truth and the fallback.
+token. R2 stays the source of truth and the fallback. Only requests that reach a South American
+Cloudflare PoP (`request.cf.continent === "SA"`) use the origin; from other continents R2 is closer, and
+the long hop would time out and trip the breaker.
 
 The Worker uses the origin only when all three secrets are set:
 

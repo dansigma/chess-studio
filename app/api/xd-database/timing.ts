@@ -7,7 +7,7 @@ import { getRequestExecutionContext } from "vinext/shims/request-context";
  * travels in AsyncLocalStorage instead of living in the closure.
  */
 export type XdOriginTiming = { reads: number; ms: number; fallbacks: number };
-export type XdTiming = { r2Reads: number; r2Ms: number; origin?: XdOriginTiming; forceOrigin?: boolean; details?: { bytes: number; ranges: number; rangeMs: number; decodeMs: number }; cacheHits: number; cacheMisses: number };
+export type XdTiming = { r2Reads: number; r2Ms: number; origin?: XdOriginTiming; forceOrigin?: boolean; skipOrigin?: boolean; details?: { bytes: number; ranges: number; rangeMs: number; decodeMs: number }; cacheHits: number; cacheMisses: number };
 
 const store = new AsyncLocalStorage<XdTiming>();
 
@@ -22,6 +22,11 @@ export function withTiming<T>(timing: XdTiming, fn: () => Promise<T>): Promise<T
 /** The benchmark's `__xd_origin` choice for this request; undefined = normal. */
 export function forcedOrigin(): boolean | undefined {
   return store.getStore()?.forceOrigin;
+}
+
+/** True when this request reached a PoP outside South America, where the São Paulo origin is slower than R2. */
+export function originSkipped(): boolean {
+  return store.getStore()?.skipOrigin === true;
 }
 
 /** An origin read. A failed one is also a fallback: the caller then reads R2. */

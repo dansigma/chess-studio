@@ -293,3 +293,24 @@ test("forced benchmark reads skip the range cache for ranges", async () => {
     else Reflect.deleteProperty(globalThis, "caches");
   }
 });
+
+test("the origin is used only from South American PoPs", async () => {
+  const calls = stubOrigin(serveFile);
+  const fromContinent = async (continent: string) => {
+    bindings();
+    const params = new URLSearchParams({ fen: new Chess().fen() });
+    const request = new Request(`https://app.test/api/xd-database/tree?${params}`, {
+      headers: { "cf-connecting-ip": `192.0.2.${++client}` },
+    });
+    Object.defineProperty(request, "cf", { value: { continent } });
+    const response = await tree(request);
+    assert.equal(response.status, 200);
+    return response.headers.get("Server-Timing") ?? "";
+  };
+  const europe = await fromContinent("EU");
+  assert.match(europe, /origin;dur=\d+;desc="0 reads"/);
+  assert.equal(calls.length, 0);
+  const brazil = await fromContinent("SA");
+  assert.match(brazil, /origin;dur=\d+;desc="[1-9]\d* reads"/);
+  assert.ok(calls.length > 0);
+});
