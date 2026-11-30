@@ -7,7 +7,7 @@ import type { CountsBook } from "@/src/chess/opening-book-counts-format";
 import type { PlayerGame } from "@/src/lib/player-types";
 import fixture from "@/scripts/opening-prep/fixtures/opponent-model.json" with { type: "json" };
 import {
-  buildOpponentHistory, difficulty, expectedScore, familiarFromOtherSide, opponentPolicy, outOfPreparation,
+  buildOpponentHistory, buildOpponentHistoryAsync, difficulty, OPPONENT_HISTORY_MAX_PLY, expectedScore, familiarFromOtherSide, opponentPolicy, outOfPreparation,
 } from "./opponent-model";
 import { loadOpeningPrepTable, MAIA_BANDS, parseOpeningPrepTable } from "./opening-prep-table";
 
@@ -228,4 +228,34 @@ test("the table keeps the best line's clamped centipawns and each band's Maia va
   assert.ok(bare !== "unknown");
   assert.equal(bare.cp, undefined);
   assert.equal(bare.maiaWdl, undefined);
+});
+
+test("history stops at the search horizon and the async builder matches the sync one", async () => {
+  // Knight shuffles repeat positions, so build a long game of distinct moves instead.
+  const board = new Chess();
+  const sans: string[] = [];
+  while (sans.length < OPPONENT_HISTORY_MAX_PLY + 10) {
+    const moves = board.moves();
+    const move = moves[sans.length % moves.length];
+    sans.push(board.move(move).san);
+    if (board.isGameOver()) break;
+  }
+  assert.ok(sans.length > OPPONENT_HISTORY_MAX_PLY);
+  const games = [game("long", sans.join(" ")), ...Array.from({ length: 45 }, (_, i) => game(`g${i}`, "e4 e5 Nf3"))];
+  const history = buildOpponentHistory(games, NOW);
+
+  const replay = new Chess();
+  for (const san of sans.slice(0, OPPONENT_HISTORY_MAX_PLY)) replay.move(san);
+  assert.ok(history.has(bookKey(replay.fen())), "the position at the horizon is recorded");
+  replay.move(sans[OPPONENT_HISTORY_MAX_PLY]);
+  assert.equal(history.has(bookKey(replay.fen())), false, "later positions are not");
+
+  const asyncHistory = await buildOpponentHistoryAsync(games, NOW);
+  const flatten = (h: typeof history) => JSON.stringify(Array.from(h, ([key, entry]) =>
+    [key.toString(), [...entry.own], entry.otherSide, entry.games]));
+  assert.equal(flatten(asyncHistory), flatten(history));
+
+  const aborted = new AbortController();
+  aborted.abort();
+  await assert.rejects(buildOpponentHistoryAsync(games, NOW, aborted.signal));
 });

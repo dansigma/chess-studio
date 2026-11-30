@@ -4,13 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import type { CountsBook } from "@/src/chess/opening-book-counts-format";
 import { numberSanLine } from "@/src/chess/pgn-clean";
+import { MAIA_DEFAULT_ELO } from "@/src/engine/maia/protocol";
 import { PREP_TABLE_UNAVAILABLE, runPreparation, runWeaponSearch } from "@/src/engine/weapon-search";
 import { readCachedWeaponSearch } from "@/src/engine/weapon-search-cache";
 import { formatDecimal1, formatInteger } from "@/src/i18n/format";
 import { tLibrary } from "@/src/i18n/library-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { openingAnchorKey } from "@/src/lib/line-opening";
-import { loadCatalog } from "@/src/lib/openings-catalog";
 import type { OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import type { PlayerHit } from "@/src/lib/player-types";
 import type { DossierOpeningRow } from "@/src/lib/prep/dossier-openings";
@@ -20,6 +19,7 @@ import { oppositeSide, type PrepSide } from "@/src/lib/prep/repertoire-coverage"
 import type { WeaponProgress, WeaponResult, WeaponSearchInput, WeaponSearchResult } from "@/src/lib/prep/weapon-search";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "../../ui/Button";
+import { resolveOpeningAnchor } from "../prep-refresh-loader";
 import { openPreparationBoard } from "./open-preparation-board";
 import { prepareLine } from "./prepare-line";
 
@@ -93,31 +93,17 @@ function WeaponCard({ weapon, input, book, locale, checked, disabled, onToggle }
   );
 }
 
-async function withOpeningAnchor(input: WeaponSearchInput, eco: string | null): Promise<WeaponSearchInput> {
-  const catalog = await loadCatalog().catch(() => []);
-  const [line] = input.lines;
-  const exact = new Set<string>();
-  const byEco = new Set<string>();
-  for (const entry of catalog) {
-    if (entry.name.toLowerCase() === line.opening) exact.add(openingAnchorKey(entry.fen));
-    else if (entry.eco === eco) byEco.add(openingAnchorKey(entry.fen));
-  }
-  const board = new Chess();
-  let ecoPly: number | undefined;
-  for (const [index, move] of line.moves.entries()) {
-    const key = openingAnchorKey(board.move(move).after);
-    if (exact.has(key)) return { ...input, lines: [{ ...line, openingPly: index + 1 }] };
-    if (byEco.has(key)) ecoPly = index + 1;
-  }
-  return ecoPly === undefined ? input : { ...input, lines: [{ ...line, openingPly: ecoPly }] };
-}
+// Placeholder while the dossier still reads the opponent's games: searching
+// and cache lookups wait for the real model.
+const NO_OPPONENT: Opponent = { rating: MAIA_DEFAULT_ELO, history: new Map() };
 
 export function DossierOpeningWeapons({
   row: { key: opening, line: mainLine, eco }, opponent, opponentColor, book, locale, player, openingLabel, sources, gameCount,
   accounts, filters, gameLimit,
 }: {
   row: DossierOpeningRow;
-  opponent: Opponent;
+  /** Undefined while the opponent's games are still being read. */
+  opponent: Opponent | undefined;
   opponentColor: PrepSide;
   book: CountsBook | null | undefined;
   locale: SiteLocale;
@@ -142,6 +128,7 @@ export function DossierOpeningWeapons({
   const [build, setBuild] = useState<{ result: WeaponSearchResult; nodes: number | "error" }>();
   const controller = useRef<AbortController | null>(null);
   const line = mainLine.join(" ");
+  const ready = opponent !== undefined;
   const input = useMemo<WeaponSearchInput>(() => {
     const board = new Chess();
     const moves: string[] = [];
@@ -154,20 +141,20 @@ export function DossierOpeningWeapons({
     }
     return {
       lines: moves.length >= (userColor === "white" ? 1 : 2) ? [{ opening, moves }] : [],
-      opponent, userColor, userRating, repertoire, goal, maxNewMoves, avoidOpening,
+      opponent: opponent ?? NO_OPPONENT, userColor, userRating, repertoire, goal, maxNewMoves, avoidOpening,
       // A local linear UI scale: 1 pawn corresponds to 0.10 expected score.
       soundMargin: margin / 10,
     };
   }, [opening, line, opponent, userColor, userRating, repertoire, goal, margin, maxNewMoves, avoidOpening]);
 
   useEffect(() => {
-    if (!input.lines.length || book === undefined || typeof indexedDB === "undefined") return;
+    if (!ready || !input.lines.length || book === undefined || typeof indexedDB === "undefined") return;
     let active = true;
-    void withOpeningAnchor(input, eco).then((resolved) => active ? readCachedWeaponSearch(resolved, Boolean(book)) : undefined).then((result) => {
+    void resolveOpeningAnchor(input, eco).then((resolved) => active ? readCachedWeaponSearch(resolved, Boolean(book)) : undefined).then((result) => {
       if (active && result) setCached({ input, result });
     });
     return () => { active = false; };
-  }, [input, book, eco]);
+  }, [ready, input, book, eco]);
 
   useEffect(() => () => {
     controller.current?.abort();
@@ -214,12 +201,12 @@ export function DossierOpeningWeapons({
   }
 
   async function searchOpening() {
-    if (controller.current) return;
+    if (controller.current || !ready) return;
     const run = new AbortController();
     controller.current = run;
     setSearch({ input, status: "running" });
     try {
-      const resolved = await withOpeningAnchor(input, eco);
+      const resolved = await resolveOpeningAnchor(input, eco);
       if (run.signal.aborted) return;
       const result = await runWeaponSearch(resolved, {
         signal: run.signal,
@@ -290,11 +277,12 @@ export function DossierOpeningWeapons({
             </span>
           </>
         ) : (
-          <Button size="sm" variant="secondary" disabled={!input.lines.length || building} onClick={searchOpening}>
+          <Button size="sm" variant="secondary" disabled={!ready || !input.lines.length || building} onClick={searchOpening}>
             {tLibrary(locale, "library.dossier.weapons.search")}
           </Button>
         )}
         {!input.lines.length && <span>{tLibrary(locale, "library.dossier.weapons.noLine")}</span>}
+        {input.lines.length > 0 && !ready && <span role="status">{tLibrary(locale, "library.dossier.weapons.readingGames")}</span>}
         {(current?.status === "unavailable" || current?.status === "error") && (
           <span role="status">{tLibrary(locale, `library.dossier.weapons.${current.status}`)}</span>
         )}

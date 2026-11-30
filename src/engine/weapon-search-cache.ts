@@ -16,17 +16,46 @@ export function weaponSearchVersions(hasCountsBook: boolean): readonly string[] 
 const STORE = "results";
 const MAX_RESULTS = 24;
 
-export async function weaponCacheKey(input: WeaponSearchInput, versions: readonly string[]) {
-  const repertoire = input.repertoire && buildRepertoireIndex(input.repertoire);
-  const history = Array.from(input.opponent.history, ([key, { own, otherSide }]) =>
-    [key.toString(), [...own].sort(), otherSide] as const).sort();
-  const moves = repertoire && Array.from(repertoire, ([fen, choices]) =>
-    [fen, choices.map(choice => choice.uci).sort()] as const).sort();
-  const lines = input.lines.map(line => [line.opening, line.startFen, line.openingPly, line.moves.slice(0, 40)]);
-  const serialized = JSON.stringify([versions, lines, history, moves, input.opponent.rating,
-    input.userColor, input.userRating, input.goal, input.soundMargin, input.maxNewMoves, input.avoidOpening, input.openingBudgetMs]);
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(serialized));
+async function sha256(text: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// Every opening card of a dossier shares one opponent history and one repertoire;
+// digest each object once instead of re-serializing it per card (~0.5 s each).
+const historyDigests = new WeakMap<object, Promise<string>>();
+const repertoireDigests = new WeakMap<object, Promise<string>>();
+
+function historyDigest(history: WeaponSearchInput["opponent"]["history"]): Promise<string> {
+  let digest = historyDigests.get(history);
+  if (!digest) {
+    const entries = Array.from(history, ([key, { own, otherSide }]) =>
+      [key.toString(), [...own].sort(), otherSide] as const).sort();
+    digest = sha256(JSON.stringify(entries));
+    historyDigests.set(history, digest);
+  }
+  return digest;
+}
+
+function repertoireDigest(tree: NonNullable<WeaponSearchInput["repertoire"]>): Promise<string> {
+  let digest = repertoireDigests.get(tree);
+  if (!digest) {
+    const moves = Array.from(buildRepertoireIndex(tree), ([fen, choices]) =>
+      [fen, choices.map(choice => choice.uci).sort()] as const).sort();
+    digest = sha256(JSON.stringify(moves));
+    repertoireDigests.set(tree, digest);
+  }
+  return digest;
+}
+
+export async function weaponCacheKey(input: WeaponSearchInput, versions: readonly string[]) {
+  const [history, moves] = await Promise.all([
+    historyDigest(input.opponent.history),
+    input.repertoire ? repertoireDigest(input.repertoire) : undefined,
+  ]);
+  const lines = input.lines.map(line => [line.opening, line.startFen, line.openingPly, line.moves.slice(0, 40)]);
+  return sha256(JSON.stringify([versions, lines, history, moves, input.opponent.rating,
+    input.userColor, input.userRating, input.goal, input.soundMargin, input.maxNewMoves, input.avoidOpening, input.openingBudgetMs]));
 }
 
 async function openCache(): Promise<IDBDatabase> {

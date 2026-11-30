@@ -32,58 +32,86 @@ export type Opponent = { rating: number; history: OpponentHistory };
 export type MovePolicy = ReadonlyMap<string, number>;
 type TableResult = OpeningPrepTable | "unavailable";
 
-/** Build once per opponent and reference time (UTC milliseconds). Undated games
- * contribute familiarity. Partial dates use the first day of the known period. */
-export function buildOpponentHistory(games: readonly PlayerGame[], now: number): OpponentHistory {
-  const history = new Map<bigint, HistoryEntry>();
-  const seenGames = new Set<string>();
-  for (const game of games) {
-    const id = `${game.source ?? ""}:${game.id}`;
-    if (seenGames.has(id)) continue;
-    const board = new Chess();
-    let sans: string[];
-    try {
-      const startFen = game.pgn?.match(/^\s*\[FEN "([^"]+)"\]/m)?.[1];
-      if (startFen) board.load(startFen);
-      sans = sanMovesForGame(game);
-    } catch {
-      continue;
-    }
-    if (!sans.length && !game.pgn?.trim()) continue;
-    seenGames.add(id);
+/** The search and the preparation board stop at ply 40, so later positions are never read. */
+export const OPPONENT_HISTORY_MAX_PLY = 40;
+/** Games replayed between yields in the async builder. */
+const HISTORY_CHUNK = 10;
 
-    const playedAt = game.playedAt ?? (game.year ? Date.UTC(game.year, (game.month ?? 1) - 1) : NaN);
-    if (playedAt > now) continue;
-    // The backtest measures age in UTC calendar days.
-    const ageMonths = (Math.floor(now / 86_400_000) - Math.floor(playedAt / 86_400_000)) * 86_400_000 / MS_PER_MONTH;
-    const weight = Number.isFinite(ageMonths) ? 0.5 ** (ageMonths / HALF_LIFE_MONTHS) : 0;
-    const playerColor = game.color === "white" ? "w" : "b";
-    const seen = new Set<bigint>();
-    for (let ply = 0; ply <= sans.length; ply += 1) {
-      const fen = board.fen();
-      const key = bookKey(fen);
-      const otherSide = board.turn() !== playerColor;
-      const entry = history.get(key) ?? { own: new Map(), otherSide: false, games: 0 };
-      history.set(key, entry);
-      const firstOwnVisit = !otherSide && !seen.has(key);
-      if (otherSide) entry.otherSide = true;
-      if (firstOwnVisit) {
-        seen.add(key);
-        entry.games += 1;
+type HistoryBuild = { history: Map<bigint, HistoryEntry>; seenGames: Set<string>; now: number };
+
+function addGame(build: HistoryBuild, game: PlayerGame): void {
+  const { history, seenGames, now } = build;
+  const id = `${game.source ?? ""}:${game.id}`;
+  if (seenGames.has(id)) return;
+  const board = new Chess();
+  let sans: string[];
+  try {
+    const startFen = game.pgn?.match(/^\s*\[FEN "([^"]+)"\]/m)?.[1];
+    if (startFen) board.load(startFen);
+    sans = sanMovesForGame(game);
+  } catch {
+    return;
+  }
+  if (!sans.length && !game.pgn?.trim()) return;
+  seenGames.add(id);
+
+  const playedAt = game.playedAt ?? (game.year ? Date.UTC(game.year, (game.month ?? 1) - 1) : NaN);
+  if (playedAt > now) return;
+  // The backtest measures age in UTC calendar days.
+  const ageMonths = (Math.floor(now / 86_400_000) - Math.floor(playedAt / 86_400_000)) * 86_400_000 / MS_PER_MONTH;
+  const weight = Number.isFinite(ageMonths) ? 0.5 ** (ageMonths / HALF_LIFE_MONTHS) : 0;
+  const playerColor = game.color === "white" ? "w" : "b";
+  const seen = new Set<bigint>();
+  const lastPly = Math.min(sans.length, OPPONENT_HISTORY_MAX_PLY);
+  for (let ply = 0; ply <= lastPly; ply += 1) {
+    const fen = board.fen();
+    const key = bookKey(fen);
+    const otherSide = board.turn() !== playerColor;
+    const entry = history.get(key) ?? { own: new Map(), otherSide: false, games: 0 };
+    history.set(key, entry);
+    const firstOwnVisit = !otherSide && !seen.has(key);
+    if (otherSide) entry.otherSide = true;
+    if (firstOwnVisit) {
+      seen.add(key);
+      entry.games += 1;
+    }
+    if (ply === lastPly) break;
+    try {
+      const played = board.move(sans[ply]);
+      if (firstOwnVisit && weight) {
+        const uci = played.lan;
+        entry.own.set(uci, (entry.own.get(uci) ?? 0) + weight);
       }
-      if (ply === sans.length) break;
-      try {
-        const played = board.move(sans[ply]);
-        if (firstOwnVisit && weight) {
-          const uci = played.lan;
-          entry.own.set(uci, (entry.own.get(uci) ?? 0) + weight);
-        }
-      } catch {
-        break;
-      }
+    } catch {
+      break;
     }
   }
-  return history;
+}
+
+/** Build once per opponent and reference time (UTC milliseconds). Undated games
+ * contribute familiarity. Partial dates use the first day of the known period.
+ * Only the first {@link OPPONENT_HISTORY_MAX_PLY} plies of each game count. */
+export function buildOpponentHistory(games: readonly PlayerGame[], now: number): OpponentHistory {
+  const build: HistoryBuild = { history: new Map(), seenGames: new Set(), now };
+  for (const game of games) addGame(build, game);
+  return build.history;
+}
+
+/** Same result as {@link buildOpponentHistory}, yielding to the event loop between
+ * small batches so a few hundred games never block the page. */
+export async function buildOpponentHistoryAsync(
+  games: readonly PlayerGame[],
+  now: number,
+  signal?: AbortSignal,
+): Promise<OpponentHistory> {
+  const build: HistoryBuild = { history: new Map(), seenGames: new Set(), now };
+  for (let start = 0; start < games.length; start += HISTORY_CHUNK) {
+    signal?.throwIfAborted();
+    for (const game of games.slice(start, start + HISTORY_CHUNK)) addGame(build, game);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+  signal?.throwIfAborted();
+  return build.history;
 }
 
 export function opponentMaiaBand(rating: number): MaiaBand {

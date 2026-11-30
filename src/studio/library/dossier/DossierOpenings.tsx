@@ -5,7 +5,6 @@
 // card selects that group for the dossier's games area; "Prepare line" opens
 // any line in the Studio oriented to the user's side.
 import { useMemo, useState, type KeyboardEvent } from "react";
-import { MAIA_DEFAULT_ELO } from "@/src/engine/maia/protocol";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tLibrary } from "@/src/i18n/library-strings";
@@ -23,7 +22,6 @@ import type { OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import type { PlayerGame, PlayerHit } from "@/src/lib/player-types";
 import type { PrepSide } from "@/src/lib/prep/repertoire-coverage";
 import { dossierOpenings, type DossierOpeningRow } from "@/src/lib/prep/dossier-openings";
-import { buildOpponentHistory } from "@/src/lib/prep/opponent-model";
 import { openingGroupKey } from "@/src/lib/prep/opening-group";
 import { preparationDepth } from "@/src/lib/prep/preparation-depth";
 import { sanMovesForGame } from "@/src/lib/prep/game-sans";
@@ -39,6 +37,7 @@ import { DossierRepertoireGaps } from "./DossierRepertoireGaps";
 import { useDossierStore } from "./dossier-store";
 import { prepareLine } from "./prepare-line";
 import { useCountsBook } from "./use-counts-book";
+import { useDossierOpponent } from "./use-dossier-opponent";
 
 const MIN_GAMES_OPTIONS = [1, 3, 5, 10] as const;
 const OPENING_SORT_OPTIONS = ["games", "score", "exploitable"] as const;
@@ -224,19 +223,7 @@ export function DossierOpenings({ games, opponentColor, historyGames = games, pl
     () => dossierOpenings(games, opponentColor, { minGames, now: Date.now() }),
     [games, opponentColor, minGames],
   );
-  const opponent = useMemo(() => {
-    let rating = MAIA_DEFAULT_ELO;
-    let latest = -Infinity;
-    for (const game of historyGames) {
-      const elo = game.color === "white" ? game.whiteRating : game.blackRating;
-      const date = game.playedAt ?? (game.year ? Date.UTC(game.year, (game.month ?? 1) - 1) : -Infinity);
-      if (elo !== null && Number.isFinite(elo) && elo > 0 && date >= latest) {
-        rating = elo;
-        latest = date;
-      }
-    }
-    return { rating, history: buildOpponentHistory(historyGames, Date.now()) };
-  }, [historyGames]);
+  const opponent = useDossierOpponent(historyGames);
   /* eslint-enable react-hooks/purity */
   const preparationSources = useMemo(() => {
     const labels = { lichess: "Lichess", chesscom: "Chess.com", studio: "Studio", "xadrez-digital": "Base Xadrez Digital" };
