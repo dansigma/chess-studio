@@ -1,6 +1,6 @@
-import { Chess } from "chess.js";
+import { Chess, DEFAULT_POSITION } from "chess.js";
 import { bookKey } from "../../chess/opening-book.ts";
-import { averageGameRating, ByteReader, GAME_RESULTS, pageFor, type GameRecord } from "./format.ts";
+import { averageGameRating, ByteReader, dateNumber, GAME_RESULTS, pageFor, type GameRecord } from "./format.ts";
 import type { XdDatabaseReader, XdRangeSource } from "./reader.ts";
 
 const BLOCK = 256;
@@ -10,6 +10,9 @@ const PREVIEW = 20;
 const INLINE = 512;
 const PAGE_CACHE_SIZE = 32;
 const SCAN_BUDGET = 8 * BLOCK;
+const PLAYER_BATCH = 64;
+const PLAYER_BUDGET = 1024;
+const START_KEY = bookKey(DEFAULT_POSITION);
 const LEAF_BUDGET = 8;
 const MAX_READ = 65536;
 // A list starts with its zone table, followed by blocks: read them together.
@@ -79,8 +82,8 @@ function decodeWarmPage(bytes: Uint8Array, key: bigint, meta: boolean) {
 }
 
 function reaches(moves: string, key: bigint): boolean {
+  if (key === START_KEY) return true;
   const board = new Chess();
-  if (bookKey(board.fen()) === key) return true;
   for (const san of moves.split(" ")) {
     if (!san) break;
     try {
@@ -305,6 +308,31 @@ export class PositionIndex {
       return { ids: verified.map(({ id }) => id), verified, nextCursor: last === null ? null : { id: last, offset: 0 } };
     }
     if (!warm || cursor.offset >= warm.count) return { ids, nextCursor: null };
+
+    // Replay costs more per game than checking a posting. Use it only for
+    // large lists with sparse player ids, using the same ratio on every page.
+    if (playerIds && warm.count > INLINE && playerIds.size * 8 < warm.count) {
+      const eligible = [...playerIds].filter(acceptsId).sort((a, b) => a - b);
+      const verified: { id: number; game: GameRecord }[] = [];
+      const page = (last: number | undefined) => ({
+        ids: verified.map(({ id }) => id),
+        verified,
+        nextCursor: last !== undefined && last < eligible.at(-1)! ? { offset: 0, id: last } : null,
+      });
+      const end = Math.min(eligible.length, PLAYER_BUDGET);
+      for (let i = 0; i < end; i += PLAYER_BATCH) {
+        const batch = eligible.slice(i, Math.min(i + PLAYER_BATCH, end));
+        for (const entry of await this.reader.gamesById(batch)) {
+          const { id, game } = entry;
+          // The full date preserves exact years at both clamped posting bounds.
+          const year = Math.floor(dateNumber(game.date) / 10000);
+          if (year < minYear || year > maxYear || (result && game.result !== result) || !reaches(game.moves, key)) continue;
+          verified.push(entry);
+          if (verified.length === limit) return page(id);
+        }
+      }
+      return page(eligible[end - 1]);
+    }
 
     let examined = 0;
     let next: PositionCursor = cursor;

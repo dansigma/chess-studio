@@ -52,8 +52,11 @@ function fen(sans: string) {
 const transposed = fen("e4 e5 Nf3 Nc6");
 const deep = fen(["c4 e5 Nc3 Nf6", ...Array(12).fill("Nb1 Ng8 Nc3 Nf6"), "d4"].join(" "));
 
+let requestId = 0;
 function request(route: string, params: Record<string, string>) {
-  return new Request(`https://app.test/api/xd-database/${route}?${new URLSearchParams(params)}`);
+  return new Request(`https://app.test/api/xd-database/${route}?${new URLSearchParams(params)}`, {
+    headers: { "cf-connecting-ip": `2001:db8::${(++requestId).toString(16)}` },
+  });
 }
 
 async function list(fen: string, filters: Record<string, string> = {}) {
@@ -122,6 +125,59 @@ test("player ID and playerQuery intersect the position index in strength order",
   assert.deepEqual(second.ids, Array.from({ length: 20 }, (_, i) => 41 + 2 * i));
   assert.deepEqual((await list(deep, { playerQuery: "camila costa", color: "white" })).ids, [375]);
   assert.deepEqual((await list(deep, { playerQuery: "camila costa", color: "black" })).ids, []);
+});
+
+test("sparse player games page through popular positions in strength order", async (t) => {
+  const reader = new XdDatabaseReader(source);
+  assert.equal(await reader.hasPositionIndex(), true);
+  const [player] = await reader.searchPlayersByWords("camila costa", 1);
+  const playerGameIds = XdDatabaseReader.prototype.playerGameIds;
+  const rows = await reader.playerGameIds(player, 0, player.count);
+  // Give the fixture player a sparse game history to exercise the production threshold.
+  const sparse = rows.filter(({ id }) => id < 60 || id === 375 || id >= 525);
+  t.mock.method(XdDatabaseReader.prototype, "playerGameIds", function (
+    this: XdDatabaseReader, ...args: Parameters<typeof playerGameIds>
+  ) {
+    return args[0].start === player.start ? Promise.resolve(sparse) : playerGameIds.apply(this, args);
+  });
+  const records = await reader.gamesById(sparse.map(({ id }) => id).sort((a, b) => a - b));
+  const start = new Chess().fen();
+  for (const position of [start, transposed]) {
+    const target = treeKeyOfFen(position);
+    const expected = records.filter(({ game }) => {
+      const board = new Chess();
+      const keys = [treeKeyOfFen(board.fen())];
+      for (const move of game.moves.split(" ")) {
+        board.move(move);
+        keys.push(treeKeyOfFen(board.fen()));
+      }
+      return keys.includes(target);
+    }).map(({ id }) => id);
+    const before = reads.length;
+    const filter: Record<string, string> = position === start ? { playerQuery: "camila costa" } : { player: player.id };
+    const first = await list(position, filter);
+    assert.deepEqual(first.ids, expected.slice(0, 20));
+    assert.equal(first.nextCursor, `0-${first.ids.at(-1)}`);
+    const actual: number[] = [...first.ids];
+    let cursor = first.nextCursor;
+    while (cursor !== null) {
+      const page = await list(position, { ...filter, cursor });
+      assert.ok(page.ids.length > 0);
+      actual.push(...page.ids);
+      assert.ok(actual.length <= expected.length);
+      cursor = page.nextCursor;
+    }
+    assert.deepEqual(actual, expected);
+    assert.ok(reads.slice(before).every(({ file }) => file !== "warm-large.bin"));
+  }
+
+  const combined = {
+    player: player.id, minRating: "2300", maxRating: "2320", minYear: "2020", maxYear: "2020", result: "0-1",
+  };
+  assert.deepEqual((await list(transposed, { ...combined, color: "white" })).ids,
+    Array.from({ length: 10 }, (_, i) => 532 + 2 * i));
+  assert.deepEqual((await list(transposed, { ...combined, color: "black" })).ids, []);
+  assert.deepEqual((await list(transposed, { player: player.id, maxYear: "0", maxRating: "0" })).ids, [600]);
 });
 
 test("a cold candidate with the same stored key bits is rejected by replay", async () => {
