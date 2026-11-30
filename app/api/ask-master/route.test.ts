@@ -230,6 +230,29 @@ test("awaits the session save and submits only the new turn for each answer", as
   assert.deepEqual(saved, [args, { ...args, p_question: "E depois?" }]);
 });
 
+test("persists citation rows and the XD release in the assistant message", async (t) => {
+  const insert = mock.fn(async (row: { user_id: string; messages: unknown[] }) => {
+    assert.equal(row.user_id, userId);
+    return { error: null };
+  });
+  state.server = {
+    auth: { getUser: auth },
+    from(table: string) {
+      assert.equal(table, "ask_master_conversations");
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }), insert };
+    },
+  };
+  mockFetch(t, () => new Response(delta("See {{game:42}}.") + "data: [DONE]\n\n"));
+  const xdGames = [{ id: "42", white: "White", black: "Black", year: 2025 }];
+  const response = await post(JSON.stringify({ ...input, xdRelease: 4, context: { fen, xdGames } }));
+  assert.equal(await response.text(), statuses + "See {{game:42}}.");
+  const saved = insert.mock.calls[0].arguments[0];
+  assert.deepEqual(saved.messages, [
+    { role: "user", text: "Qual é o plano?" },
+    { role: "assistant", text: "See {{game:42}}.", source: { currentFen: fen, xdRelease: 4, xdGames } },
+  ]);
+});
+
 test("skips saving without a valid FEN, on stream error, truncation, or cancellation", async (t) => {
   const rpc = mock.fn(async () => ({ error: null }));
   state.server = { auth: { getUser: auth }, rpc };

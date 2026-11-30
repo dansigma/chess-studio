@@ -38,10 +38,9 @@ export type ExplorerResponse = {
   opening: { eco: string; name: string } | null;
   moves: ExplorerMoveRow[];
   games: ExplorerGameRow[];
-  continuation?: boolean;
+  xdRelease?: number;
   index?: true;
   nextCursor?: string | null;
-  truncated?: boolean;
   notice?: string;
 };
 

@@ -8,7 +8,7 @@ import { Chess } from "chess.js";
 import { buildDatabase } from "../../../scripts/xd-database/build.mjs";
 import { otb, source, who } from "../../../scripts/opening-book/test-helpers.mjs";
 import { POSITION_GAME_BYTES } from "@/src/lib/xd-database/format";
-import { XD_DATABASE_PREFIX, XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
+import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
 import { GET as tree } from "./tree/route";
 import { GET as games } from "./games/route";
 import { GET as game } from "./game/[id]/route";
@@ -21,7 +21,7 @@ const reads: { key: string; range?: { offset: number; length: number } }[] = [];
 const start = new Chess().fen();
 const scanLimit = Math.floor(65536 / POSITION_GAME_BYTES);
 const opening = "e4 e5 Nf3 Nc6";
-const continuationOpening = ["c4 e5 Nc3 Nf6", ...Array<string>(12).fill("Nb1 Ng8 Nc3 Nf6"), "d4"].join(" ");
+const deepOpening = ["c4 e5 Nc3 Nf6", ...Array<string>(12).fill("Nb1 Ng8 Nc3 Nf6"), "d4"].join(" ");
 const transposedOpening = "Nc3 e5 e4";
 const transposedCount = 22;
 const playerName = "Álvarez, Ana";
@@ -37,15 +37,9 @@ function fen(sans: string) {
   return board.fen();
 }
 
-function lineQuery(sans: string) {
-  const board = new Chess();
-  const line = sans.split(" ").map((san) => board.move(san).lan).join(",");
-  return { fen: board.fen(), line };
-}
-
-function request(path: string, query: Record<string, string> = {}, ip = "192.0.2.20") {
-  return new Request(`https://app.test/api/xd-database/${path}?${new URLSearchParams(query)}`, {
-    headers: { "cf-connecting-ip": ip },
+function request(path: string, query: Record<string, string> = {}, ip = "192.0.2.20", compare = true) {
+  return new Request(`https://app.test/api/xd-database/${path}?${new URLSearchParams(compare ? { __xd_compare: "3", ...query } : query)}`, {
+    headers: { "cf-connecting-ip": ip, ...(compare && { "X-XD-Staging-Key": "test-key" }) },
   });
 }
 
@@ -69,7 +63,7 @@ before(async () => {
       WhiteElo: "2500", BlackElo: "2600", Result: "0-1", Date: "2025.03.04",
     }),
     otb("b3 e5", { White: "Dias, Davi", Date: "2020.01.01" }),
-    ...leitaoDates.map((Date, i) => otb(i === 3 ? continuationOpening : "c4 e5", {
+    ...leitaoDates.map((Date, i) => otb(i === 3 ? deepOpening : "c4 e5", {
       Date,
       Round: String(i + 1),
       White: i % 2 === 0 ? "Leitao, Rafael" : "Leitao, Nicolau",
@@ -83,13 +77,14 @@ before(async () => {
     })),
   ].join("");
   const manifest = await buildDatabase([source(fixture)], {
-    outDir: root, version: XD_DATABASE_VERSION, workers: 2, bucketBits: 2, maxPly: 3, pageBytes: 128,
+    outDir: root, version: 3, workers: 2, bucketBits: 2, maxPly: 3, pageBytes: 128,
   });
   assert.equal(manifest.stats.gamesKept, fixtureCount);
   const files = new Map([...Object.keys(manifest.files), "manifest.json"].map((file) => [
-    XD_DATABASE_PREFIX + file, readFileSync(join(root, `v${XD_DATABASE_VERSION}`, file)),
+    "xd-database/v3/" + file, readFileSync(join(root, "v3", file)),
   ]));
   host.__CF_ENV = {
+    XD_STAGING_KEY: "test-key",
     RL_60_MIN: { limit: async () => ({ success: true }) },
     XD_DATABASE: {
       async get(key: string, options?: { range: { offset: number; length: number } }) {
@@ -113,8 +108,8 @@ after(() => {
 test("tree uses range reads, caches its index and returns move statistics", async () => {
   const response = await tree(request("tree", { fen: start }));
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get("Cache-Control"), "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
-  assert.equal(response.headers.get("X-XD-Database-Version"), String(XD_DATABASE_VERSION));
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(response.headers.get("X-XD-Database-Version"), "3");
   const body = await response.json();
   assert.equal(body.total, fixtureCount);
   assert.equal(body.opening, null);
@@ -132,62 +127,6 @@ test("missing positions yield empty moves and games", async () => {
     assert.deepEqual((await treeResponse.json()).moves, []);
     const gamesResponse = await games(request("games", { fen: position }));
     assert.deepEqual(await gamesResponse.json(), { games: [], nextCursor: null });
-  }
-});
-
-test("continuation follows a single game outside the tree through its last move", async () => {
-  for (const sans of ["c4 e5 Nc3", continuationOpening]) {
-    const query = lineQuery(sans);
-    const treeBody = await (await tree(request("tree", query, "192.0.2.22"))).json();
-    assert.equal(treeBody.total, 0);
-    const body = await (await games(request("games", query, "192.0.2.22"))).json();
-    assert.deepEqual(body.games.map(({ id }: { id: number }) => id), [sharedGameId]);
-    assert.equal(body.games[0].moves, undefined);
-    assert.equal(body.nextCursor, null);
-    assert.equal(body.continuation, true);
-  }
-});
-
-test("continuation preserves rating, year, result and player filters", async () => {
-  const { players: [player] } = await (await players(request("players", { q: "leitao rafael" }, "192.0.2.22"))).json();
-  const query = {
-    ...lineQuery(continuationOpening), player: player.id, color: "black",
-    minRating: "2200", maxRating: "2200", minYear: "2024", maxYear: "2024", result: "0-1",
-  };
-  const body = await (await games(request("games", query, "192.0.2.22"))).json();
-  assert.deepEqual(body.games.map(({ id }: { id: number }) => id), [sharedGameId]);
-  for (const excluded of [
-    { minRating: "0", maxRating: "2199" },
-    { minYear: "2025", maxYear: "2025" },
-    { result: "1-0" },
-    { color: "white" },
-  ]) {
-    const body = await (await games(request("games", { ...query, ...excluded }, "192.0.2.22"))).json();
-    assert.deepEqual(body, { games: [], nextCursor: null, continuation: true });
-  }
-});
-
-test("illegal, mismatching and oversized continuation lines yield the ordinary empty response", async () => {
-  const query = lineQuery("c4 e5 Nc3");
-  for (const line of ["", "c2c4,e7e5,b1b4", "c2c4,e7e5,g1f3", Array<string>(601).fill("c2c4").join(",")]) {
-    const body = await (await games(request("games", { ...query, line }, "192.0.2.22"))).json();
-    assert.deepEqual(body, { games: [], nextCursor: null });
-  }
-});
-
-test("continuation reports the candidate cap before loading postings or games", async () => {
-  const before = reads.length;
-  const body = await (await games(request("games", lineQuery(opening), "192.0.2.22"))).json();
-  assert.deepEqual(body, { games: [], nextCursor: null, continuation: true, truncated: true });
-  assert.ok(!reads.slice(before).some(({ key }) => /\/(games|position-games)\.bin$/.test(key)));
-});
-
-test("sending a line preserves indexed games and paging", async () => {
-  const query = lineQuery("e4 e5");
-  for (const cursor of ["0", "20"]) {
-    const indexed = await (await games(request("games", { fen: query.fen, cursor }, "192.0.2.22"))).json();
-    assert.equal(indexed.games.length, 20);
-    assert.deepEqual(await (await games(request("games", { ...query, cursor }, "192.0.2.22"))).json(), indexed);
   }
 });
 
@@ -252,7 +191,7 @@ test("scan filters intersect postings and keep the cursor after an empty scan", 
     minRating: "2549", maxRating: "2551", minYear: "2025", maxYear: "2025", result: "0-1",
   };
   const first = await games(request("games", query));
-  assert.equal(first.headers.get("Cache-Control"), "public, max-age=30, s-maxage=60");
+  assert.equal(first.headers.get("Cache-Control"), "private, no-store");
   assert.deepEqual(await first.json(), { games: [], nextCursor: scanLimit });
   const postingRead = reads.findLast(({ key }) => key.endsWith("/position-games.bin"));
   assert.equal(postingRead?.range?.length, scanLimit * POSITION_GAME_BYTES);
@@ -281,7 +220,7 @@ test("playerQuery merges matching players, dates and ties across pages", async (
   for (const expectedSize of [20, 3]) {
     const response = await games(request("games", cursor ? { ...query, cursor } : query));
     assert.equal(response.status, 200);
-    assert.equal(response.headers.get("Cache-Control"), "public, max-age=30, s-maxage=60");
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
     const body = await response.json();
     assert.deepEqual(body.players.map(({ id, name, count }: { id: string; name: string; count: number }) => {
       assert.match(id, /^\d+-\d+$/);
@@ -436,33 +375,14 @@ test("edge cache keys use the manifest version and cached hits skip the limiter"
   try {
     const lookup = request("tree", { fen: start });
     assert.equal((await tree(lookup)).status, 200);
-    assert.ok([...cached.keys()].some((key) => new URL(key).searchParams.get("__xd_version") === String(XD_DATABASE_VERSION)));
+    assert.ok([...cached.keys()].some((key) => new URL(key).searchParams.get("__xd_version") === "3"));
     const beforeGames = reads.length;
     assert.equal((await games(request("games", { fen: start }))).status, 200);
     assert.ok(!reads.slice(beforeGames).some(({ key }) => key.endsWith("/tree.bin")));
     const beforeGame = reads.length;
     assert.equal((await game(request("game/0"), idParams("0"))).status, 200);
     assert.ok(!reads.slice(beforeGame).some(({ key }) => key.endsWith("/games.bin")));
-    const continuation = lineQuery("c4 e5 Nc3");
-    const offTree = await games(request("games", continuation, "192.0.2.22"));
-    assert.equal((await offTree.json()).continuation, true);
-    const invalid = await games(request("games", { ...continuation, line: "c2c4" }, "192.0.2.22"));
-    assert.deepEqual(await invalid.json(), { games: [], nextCursor: null });
-    // SIG-1582: equivalent player searches share one short-lived entry.
-    const named = () => [...cached.keys()].filter((key) => new URL(key).searchParams.has("playerQuery"));
-    const first = await games(request("games", { fen: start, playerQuery: "  Leitao,   RAFAEL " }));
-    assert.equal(first.status, 200);
-    assert.equal(first.headers.get("Cache-Control"), "public, max-age=30, s-maxage=60");
-    assert.deepEqual(named().map((key) => new URL(key).searchParams.get("playerQuery")), ["leitao, rafael"]);
-    const beforeRepeat = reads.length;
-    const repeat = await games(request("games", { fen: start, playerQuery: "leitao, rafael" }));
-    assert.match(repeat.headers.get("Server-Timing") ?? "", /edge;desc=hit$/);
-    assert.deepEqual(await repeat.json(), await first.json());
-    assert.equal(reads.length, beforeRepeat);
-    assert.equal(named().length, 1);
-    const byName = request("games", { fen: start, playerQuery: "alvarez" });
     env.RL_60_MIN = { limit: async () => ({ success: false }) };
-    assert.equal((await games(byName)).status, 429);
     assert.equal((await tree(lookup)).status, 200);
     assert.equal((await tree(request("tree", { fen: fen("d4") }))).status, 429);
   } finally {
@@ -479,7 +399,7 @@ function serverTiming(response: Response) {
     assert.match(header ?? "", /^total;dur=\d+, edge;desc=hit$/);
     return { reads: 0, hits: 0, misses: 0, edge: "hit" };
   }
-  const match = /^total;dur=(\d+), r2;dur=(\d+);desc="(\d+) reads", cache;desc="(\d+) hit (\d+) miss", edge;desc=(hit|miss|off)$/.exec(header ?? "");
+  const match = /^total;dur=(\d+), r2;dur=(\d+);desc="(\d+) reads", (?:r2-bytes;[^,]+, r2-ranges;[^,]+, decode;[^,]+, )?cache;desc="(\d+) hit (\d+) miss", edge;desc=(hit|miss|off)$/.exec(header ?? "");
   assert.ok(match, `parsable: ${header}`);
   return { reads: Number(match[3]), hits: Number(match[4]), misses: Number(match[5]), edge: match[6] };
 }
@@ -511,7 +431,7 @@ test("Server-Timing reports R2 reads, range cache and full-response cache state"
 
     const second = await tree(request("tree", query));
     assert.equal(serverTiming(second).edge, "hit");
-    assert.equal(second.headers.get("Cache-Control"), "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    assert.equal(second.headers.get("Cache-Control"), "private, no-store");
     assert.equal(await second.text(), firstBody);
 
     // A different position reuses the cached index and ranges where it can: no R2 read of tree.idx.
@@ -579,47 +499,47 @@ test("staging authorization isolates response keys, range keys and reader manife
     },
   };
   const lookup = (key?: string, extra = {}) => {
-    const req = request("games", { fen: fen("e4 e5 Nf3"), ...extra });
+    const req = request("games", { fen: fen("e4 e5 Nf3"), ...extra }, "192.0.2.21", false);
     if (key !== undefined) req.headers.set("X-XD-Staging-Key", key);
     return games(req);
   };
-  const assertProduction = async (response: Response) => {
-    assert.equal(response.headers.get("X-XD-Database-Version"), "3");
-    assert.match(response.headers.get("Cache-Control") ?? "", /^public/);
-    assert.equal((await response.json()).index, undefined);
-  };
   try {
-    await assertProduction(await lookup("test-key"));
-    bindings.XD_STAGING_KEY = "test-key";
-    await assertProduction(await lookup());
-    await assertProduction(await lookup("wrongkey", { __xd_version: "4", __xd_bench: "4" }));
-    assert.equal(stagingReads.length, 0);
-
-    const staging = await lookup("test-key");
-    assert.equal(staging.headers.get("X-XD-Database-Version"), "4");
-    assert.equal(staging.headers.get("Cache-Control"), "private, no-store");
-    assert.match(staging.headers.get("Server-Timing") ?? "", /r2-bytes;desc="[1-9]\d*".*r2-ranges;dur=\d+;desc="[1-9]\d*".*decode;dur=\d+/);
-    assert.equal((await staging.json()).index, true);
-    assert.ok(stagingReads.includes("xd-database/v4/manifest.json"));
-    for (const version of ["3", "4"]) {
-      assert.ok([...cache.keys()].some((key) => new URL(key).searchParams.get("__xd_version") === version));
-      assert.ok([...cache.keys()].some((key) => key.includes(`/__range/v${version}/games.bin/`)));
+    for (const key of [undefined, "wrongkey"]) {
+      const response = await lookup(key, { __xd_version: "3", __xd_bench: "3" });
+      assert.equal(response.headers.get("X-XD-Database-Version"), String(XD_DATABASE_VERSION));
+      assert.match(response.headers.get("Cache-Control") ?? "", /^public/);
+      assert.equal((await response.json()).index, true);
     }
-    const repeated = await lookup("test-key");
-    assert.match(repeated.headers.get("Server-Timing") ?? "", /edge;desc=hit/);
-    assert.equal(repeated.headers.get("Cache-Control"), "private, no-store");
-    assert.equal((await repeated.json()).index, true);
     for (const version of ["3", "4"]) {
+      const warm = await lookup("test-key", { __xd_compare: version });
+      assert.equal(warm.headers.get("X-XD-Database-Version"), version);
+      assert.equal(warm.headers.get("Cache-Control"), "private, no-store");
+      assert.equal((await warm.json()).index, version === "4" ? true : undefined);
+      const repeat = await lookup("test-key", { __xd_compare: version });
+      assert.match(repeat.headers.get("Server-Timing") ?? "", /edge;desc=hit/);
       const bypass = await lookup("test-key", { __xd_bench: version });
       assert.equal(bypass.headers.get("X-XD-Database-Version"), version);
       assert.equal(bypass.headers.get("Cache-Control"), "private, no-store");
       assert.match(bypass.headers.get("Server-Timing") ?? "", /edge;desc=off/);
-      assert.equal((await bypass.json()).index, version === "4" ? true : undefined);
     }
-    await assertProduction(await lookup());
+    assert.ok(stagingReads.includes("xd-database/v4/manifest.json"));
+
+    const lookupGame = (query: Record<string, string> = {}) =>
+      game(request("game/0", query, "192.0.2.21", false), idParams("0"));
+    const active = await lookupGame();
+    const legacy = await lookupGame({ release: "3" });
+    assert.equal(active.headers.get("X-XD-Database-Version"), "4");
+    assert.equal(legacy.headers.get("X-XD-Database-Version"), "3");
+    const activePgn = await active.text();
+    const legacyPgn = await legacy.text();
+    assert.match(legacyPgn, /\[White "Álvarez, Ana"\]/);
+    assert.notEqual(activePgn, legacyPgn);
+    assert.equal(await (await lookupGame()).text(), activePgn);
+    assert.equal(await (await lookupGame({ release: "3" })).text(), legacyPgn);
+    assert.equal((await lookupGame({ release: "4" })).status, 200);
+    for (const release of ["", "2", "5", "03"]) assert.equal((await lookupGame({ release })).status, 400);
   } finally {
     bindings.XD_DATABASE = productionBucket;
-    delete bindings.XD_STAGING_KEY;
     if (descriptor) Object.defineProperty(globalThis, "caches", descriptor);
     else Reflect.deleteProperty(globalThis, "caches");
   }

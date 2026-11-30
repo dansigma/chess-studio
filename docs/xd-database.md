@@ -14,7 +14,7 @@ requests. See `src/lib/legal/credits.ts` for the sources and licenses. The sourc
 - [Brazil origin](#brazil-origin) (SIG-1583)
 - [Full position index prototype](xd-database-position-index.md) (SIG-1574)
 
-## What a build contains
+## What the Node build contains
 
 | File | Content | Lookup |
 |---|---|---|
@@ -66,13 +66,15 @@ stored as text. Format v2 game lines omit those fields and readers return null f
 All paths below are under `/api/xd-database`. The manifest in
 `src/lib/xd-database/manifest.ts` sets the immutable R2 release prefix and the
 edge cache version. The builder writes format v3 and the API reads formats v2 and v3.
-Production serves release 3 (format v3).
+Production serves release 4 (format v4.1 position index). The Rust release step renumbers games by strength,
+replaces `position-games.bin` with the warm and cold indexes, and adds `game-meta.bin` and `rating-cuts.bin`.
+See [the v4 format and measurements](xd-database-position-index.md).
 
 | Path | Response |
 |---|---|
 | `tree?fen=` | `{ opening, total, moves }`, with UCI, white wins, draws, black wins, average rating and last year per move |
 | `games?fen=&cursor=` | `{ games, nextCursor }` in strongest-first order, 20 headers per page |
-| `game/:id` | PGN with numbered SAN, resolved `ECO` and `Opening` tags when available, and source `ECO` as the fallback |
+| `game/:id?release=3` (release optional) | PGN with numbered SAN, resolved `ECO` and `Opening` tags when available, and source `ECO` as the fallback |
 | `players?q=` | `{ players }`, matching a case- and accent-insensitive name prefix |
 | `players/:id/games?cursor=` | `{ games, nextCursor }` in newest-first order, 20 headers per page |
 
@@ -83,7 +85,9 @@ For position games, use the optional `player` directory id, `color=white|black`
 `minYear` and `maxYear`, and `result=1-0|1/2-1/2|0-1`. Bounds are inclusive.
 Follow `nextCursor` until it is null. A filtered page can return fewer than 20
 games while still having a continuation cursor. Player ids and cursors apply to
-the current release. Positions absent from the tree return empty lists.
+the release that returned them. The v4 position index can find games outside the opening tree,
+including games reached past ply 50. Game PGN requests default to the active release and also accept
+an explicit active release or release 3.
 
 ## Build
 
@@ -155,14 +159,14 @@ stays a separate player. Most games carry a FIDE id, so this affects few games.
 
 Download the matching monthly **OTB Complete** and **Lichess Broadcast** archives from the release site
 listed in `src/lib/legal/credits.ts`. From the repository root, set the archive and PGN paths to the actual
-filenames and use the release's date. Set `previous` to the currently deployed version and `version` to a
-new, unused version number. Use Node 22.18+, 7-Zip, and a Linux build machine with 8 vCPU, 32 GB RAM, and
-up to about 20 GB of free disk in addition to the archives and extracted PGNs. Allow up to about 3 hours.
+filenames and use the release's date. The commands below reproduce the v4 release. Use Node 22.18+,
+7-Zip, the Rust toolchain pinned in `tools/xd-position-index/rust-toolchain.toml`, and a Linux build
+machine with 8 vCPU and 32 GB RAM. The full Node build took about 3 hours. The Rust release step took
+414 s and peaked at about 7.6 GB of RSS, with about 10 GB of scratch space.
 
 ```bash
 set -euo pipefail
-previous=1
-version=2
+version=4
 release=YYYY-MM-DD
 otb_archive=/path/to/otb-complete.7z
 broadcast_archive=/path/to/lichess-broadcast.7z
@@ -170,7 +174,7 @@ otb_pgn=inputs/otb/otb-complete.pgn
 broadcast_pgn=inputs/broadcast/lichess-broadcast.pgn
 
 npm ci
-mkdir -p out
+mkdir -p out/node
 sha256sum "$otb_archive" "$broadcast_archive" | tee "out/release-v${version}.sha256"
 # When the publisher provides SHA-256 digests, verify against them before extracting.
 # sha256sum -c /path/to/published.sha256
@@ -178,23 +182,35 @@ sha256sum "$otb_archive" "$broadcast_archive" | tee "out/release-v${version}.sha
 7z x "$otb_archive" -oinputs/otb
 7z x "$broadcast_archive" -oinputs/broadcast
 NODE_OPTIONS=--max-old-space-size=12288 node scripts/xd-database/build.mjs "$otb_pgn" "$broadcast_pgn" \
-  --out-dir out --tmp-dir "tmp-v${version}" --version "$version" --workers 7 \
+  --out-dir out/node --tmp-dir "tmp-v${version}" --version 3 --workers 7 \
   --release "$release" --min-games-read 13000000 \
   > "out/build-v${version}.json" 2> "out/build-v${version}.log"
+
+(cd tools/xd-position-index && cargo build --locked --release)
+xd_position_bin="$PWD/tools/xd-position-index/target/release/xd-position-index"
+"$xd_position_bin" release out/node/v3 "out/v${version}"
 ```
+
+The current Rust tool emits manifest version 4. For the next monthly release, choose an unused
+public version and update the release tool to emit that version while preserving format version 4.
+Keep the generated `out/v4-old-to-new.u32` beside the release locally. The mapping applies to the
+exact Node input used for that release.
 
 Keep the recorded SHA-256 digests with the build manifest and log. The checksummed archives can be verified
 again with `sha256sum -c "out/release-v${version}.sha256"`.
 
 ### Validate and publish to R2
 
-Have the deployed build available locally as `out/v<previous>`. Run both checks and proceed only if
-`inspect` ends with `0 errors` and the comparison exits successfully.
+Validate the Node input and the Rust release before publishing.
 
 ```bash
-node scripts/xd-database/inspect.mjs "out/v${version}" --check 5000
-node scripts/xd-database/compare.mjs "out/v${previous}" "out/v${version}" --sample 200
+node scripts/xd-database/inspect.mjs out/node/v3 --check 5000
+"$xd_position_bin" verify out/node/v3 "out/v${version}"
 ```
+
+Proceed when the Node check ends with `0 errors` and Rust verification succeeds. The public prefix
+contains only manifest-listed payload files and the manifest. Keep the old-to-new mapping out of
+both public storage prefixes.
 
 Upload the version to the `chess-studio-xd` bucket (binding `XD_DATABASE`, location hint ENAM) under `xd-database/v<version>/` with
 `scripts/xd-database/upload.sh`. It uses the R2 S3 API through the AWS CLI (multipart, so files over Wrangler's
@@ -211,32 +227,37 @@ scripts/xd-database/upload.sh "out/v${version}" "$version"
 ### Deploy and smoke test
 
 When the [Brazil origin](#brazil-origin) is on, copy the release there first. After every size matches, bump the active version in `src/lib/xd-database/manifest.ts`. Open a PR with
-the release date, archive digests, and validation results. Merge and deploy, then query production.
+the release date, archive digests, and validation results. Merge to trigger the production deploy, then query production.
 
 ```bash
 api=https://xadrez.digital/api/xd-database
 start='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 curl -fsS -G "$api/tree" --data-urlencode "fen=$start"
 curl -fsS -G "$api/games" --data-urlencode "fen=$start"
-curl -fsS "$api/game/0"
+curl -fsS -D - "$api/game/0"
+curl -fsS -D - "$api/game/0?release=3"
 ```
 
 Confirm the tree has the expected start-position total, the position games query returns a non-empty page,
-and game 0 returns headers and moves.
+and the PGNs contain the expected headers and moves for their respective IDs. Check that
+`X-XD-Database-Version` reports 4 by default and 3 for the explicit legacy lookup.
 
 ### Rollback and retention
 
-To roll back, revert the active version in `src/lib/xd-database/manifest.ts`, deploy, and repeat the
-smoke test. Old versions stay in R2 for rollback.
+To roll back this release, set `XD_DATABASE_VERSION` back to 3 in
+`src/lib/xd-database/manifest.ts`, deploy, and repeat the smoke test with v3 as the default.
+During rollback, citations saved under v4 show the load-failed
+status because only v3 is active. Keep their release tags so they open again after restoring v4.
 
-After a successful deploy and smoke test, retain the latest three versions. In the R2 dashboard, list the
-keys for each older version and check that the prefix is inactive. Delete each object in that prefix,
-including its manifest, then verify the prefix is empty.
+Keep v3 in R2, on the Brazil origin, and locally at `~/data/xd-database/out/v3`. SIG-1552
+backtests are pinned to its game IDs, and untagged saved citations and preparation PGNs
+resolve against it. Answers saved before the 2026-11-28 v3 switch may cite the wrong games.
+The earlier ID assignments are unrecoverable. New citations and preparation PGNs store the
+release that supplied each set of IDs. Before promoting a later release, update the retained
+release allowlist for saved references that must keep opening.
 
-```bash
-stale=1  # Example only. Confirm this version is inactive and older than the three retained versions.
-aws s3 rm "s3://chess-studio-xd/xd-database/v${stale}/" --recursive --endpoint-url "$XD_R2_ENDPOINT"
-```
+Keep the latest three releases in addition to any release needed for legacy citations or
+backtests. Apply this rule to both R2 and the Brazil origin.
 
 A scheduled automatic monthly build can follow as a separate issue.
 
@@ -273,7 +294,7 @@ leave a half-written file under its final name. Never change the files of a publ
 ```bash
 origin=user@xd-origin-host
 ssh "$origin" "mkdir -p /srv/xd-database/v${version}"
-rsync -a --chmod=D755,F644 --exclude manifest.json "out/v${version}/" "$origin:/srv/xd-database/v${version}/"
+rsync -a --chmod=D755,F644 --exclude manifest.json --exclude "*-old-to-new.u32" "out/v${version}/" "$origin:/srv/xd-database/v${version}/"
 rsync -a --chmod=F644 "out/v${version}/manifest.json" "$origin:/srv/xd-database/v${version}/"
 ```
 

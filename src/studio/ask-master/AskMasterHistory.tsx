@@ -144,7 +144,12 @@ function HistoryResults({ body, locale, store, busyConversationId, onOpen, onDel
       if (!response.ok) throw new Error("Open failed");
       const conversation: Conversation = await response.json();
       if (request.signal.aborted) return;
-      store.getState().loadConversation(conversation.id, conversation.messages);
+      store.getState().loadConversation(conversation.id, conversation.messages.map((message) =>
+        message.role === "user" ? message : {
+          ...message,
+          source: message.source && { ...message.source, boardId: "", path: [], lineFens: [], lineStartPly: 0 },
+        },
+      ));
       onOpen();
     } catch {
       if (!request.signal.aborted) setError("historyOpenError");

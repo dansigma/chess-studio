@@ -453,7 +453,9 @@ test("opens only games from the question's pack in a new board at the question F
       return new Response(null, { status: 503 });
     }
     assert.equal(url, "/api/ask-master");
-    const { context } = JSON.parse(String(init.body));
+    const { context, xdRelease } = JSON.parse(String(init.body));
+    assert.equal(xdRelease, 4);
+    assert.equal(context.xdRelease, undefined);
     assert.equal(context.fen, questionFen);
     assert.deepEqual(context.xdGames.map(({ id }: { id: string }) => id), ["42"]);
     return new Response("Veja {{game:42}}. Outro exemplo {{game:99}}.");

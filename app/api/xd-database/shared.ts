@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { isExplorerFen } from "@/src/lib/request-validation";
 import { clientIp, createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 import { tooManyRequests } from "@/src/lib/rate-limit-response";
-import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
+import { XD_DATABASE_VERSION, XD_LEGACY_RELEASE } from "@/src/lib/xd-database/manifest";
 import type { GameRecord } from "@/src/lib/xd-database/format";
 import { treeKeyOfFen, XdDatabaseReader, type XdRangeSource } from "@/src/lib/xd-database/reader";
 
@@ -17,7 +17,7 @@ type Bucket = {
 };
 
 const readers = new WeakMap<Bucket, Map<number, { origin: string; reader: XdDatabaseReader }>>();
-const STAGING_VERSION = 4;
+const INDEXED_BENCHMARK_RELEASE = 4;
 const NO_STORE = "private, no-store";
 
 function validStagingKey(request: Request, secret?: string) {
@@ -126,7 +126,7 @@ async function readRelease(bucket: Bucket, version: number, ...[file, range]: Pa
 export async function serve(
   request: Request,
   load: (reader: XdDatabaseReader) => Promise<Response>,
-  { filtered = false } = {},
+  { filtered = false, release }: { filtered?: boolean; release?: number } = {},
 ): Promise<Response> {
   const started = performance.now();
   const bindings = env as { XD_DATABASE?: Bucket; XD_STAGING_KEY?: string };
@@ -134,17 +134,20 @@ export async function serve(
   const url = new URL(request.url);
   // The authenticated benchmark can bypass the response cache on either release.
   const benchmark = authorized ? url.searchParams.get("__xd_bench") : null;
+  const selected = benchmark ?? (authorized ? url.searchParams.get("__xd_compare") : null);
+  const comparisonRelease = selected === "3" ? XD_LEGACY_RELEASE : selected === "4" || (authorized && selected === null) ? INDEXED_BENCHMARK_RELEASE : undefined;
   // `__xd_origin=0|1` forces R2 or the origin, and is never cached.
   const originParam = authorized ? url.searchParams.get("__xd_origin") : null;
   const forceOrigin = originParam === "1" ? true : originParam === "0" ? false : undefined;
   const bypass = benchmark === "3" || benchmark === "4" || forceOrigin !== undefined;
-  const version = authorized && benchmark !== "3" ? STAGING_VERSION : XD_DATABASE_VERSION;
-  const privateResponse = version === STAGING_VERSION || bypass;
+  const version = release ?? comparisonRelease ?? XD_DATABASE_VERSION;
+  const privateResponse = comparisonRelease !== undefined || bypass;
   const edge = bypass ? undefined : xdEdgeCache();
   const edgeState = edge ? "miss" : "off";
   url.searchParams.set("__xd_version", String(version));
   if (authorized) {
     url.searchParams.delete("__xd_bench");
+    url.searchParams.delete("__xd_compare");
     url.searchParams.delete("__xd_origin");
   }
   // SIG-1582: the player search ignores case and spacing, so those share an entry.

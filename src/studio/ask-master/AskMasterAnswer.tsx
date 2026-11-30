@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode }
 import { formatSanAtPly } from "@/src/chess/move-notation";
 import { getNodeAt, pathAlongLine } from "@/src/chess/tree";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { XD_LEGACY_RELEASE } from "@/src/lib/xd-database/manifest";
 import { parseAnswer, type AnswerLine } from "@/src/lib/ask-master/answer-lines";
 import { useActiveBoard } from "@/src/store/hooks";
 import { useStudioStore, type BoardSession } from "@/src/store/studio-store";
@@ -94,13 +95,13 @@ function PlayableLine({ line, source }: { line: AnswerLine; source: AnswerSource
   );
 }
 
-function CitedGame({ id, title, atFen, locale }: { id: string; title: string; atFen: string; locale: SiteLocale }) {
+function CitedGame({ id, title, atFen, locale, xdRelease }: { id: string; title: string; atFen: string; locale: SiteLocale; xdRelease: number }) {
   const [loading, setLoading] = useState(false);
 
   async function open() {
     setLoading(true);
     try {
-      await openXdGame({ id, title, atFen, openInNewBoard: true }, locale);
+      await openXdGame({ id, title, atFen, xdRelease, openInNewBoard: true }, locale);
     } finally {
       setLoading(false);
     }
@@ -190,17 +191,17 @@ function AnswerBody({ text, source, locale }: { text: string; source?: AnswerSou
   for (const [index, segment] of segments.entries()) {
     if (segment.type === "game") {
       const game = source?.xdGames?.find(({ id }) => id === segment.id);
-      if (game) {
-        const title = citedGameTitle(game);
+      if (source && (game || (!source.boardId && !source.xdGames?.length && /^\d{1,16}$/.test(segment.id)))) {
+        const title = game ? citedGameTitle(game) : `#${segment.id}`;
         paragraphs.at(-1)!.push(
-          <CitedGame key={index} id={game.id} title={title} atFen={source!.currentFen} locale={locale} />,
+          <CitedGame key={index} id={segment.id} title={title} atFen={source.currentFen} locale={locale} xdRelease={source.xdRelease ?? XD_LEGACY_RELEASE} />,
         );
       }
       continue;
     }
     if (segment.type !== "text") {
       paragraphs.at(-1)!.push(segment.type === "line"
-        ? source ? <PlayableLine key={`line-${index}`} line={segment} source={source} /> : segment.raw
+        ? source?.boardId ? <PlayableLine key={`line-${index}`} line={segment} source={source} /> : segment.raw
         : <Fragment key={`line-${index}`}>{segment.raw}</Fragment>);
       continue;
     }

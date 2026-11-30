@@ -52,7 +52,7 @@ test("v4 loads the next page with the same position and filters and appends the 
   useStudioStore.setState({
     settings: { ...settings, xdExplorerFilters: { ...settings.xdExplorerFilters, minRating: 2500 } },
     explorer: {
-      source: "xadrez-digital", fen, total: 0, index: true, nextCursor: "20-42",
+      source: "xadrez-digital", fen, total: 0, index: true, xdRelease: 4, nextCursor: "20-42",
       opening: null, moves: [], white: 0, draws: 0, black: 0,
       games: [{
         id: "42", winner: "white", whiteName: "First White", blackName: "First Black",

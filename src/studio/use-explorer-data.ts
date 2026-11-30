@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useActiveFen, useActiveUciLine } from "@/src/store/hooks";
+import { useActiveFen } from "@/src/store/hooks";
 import { selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
-import { fenKey, getNodeAt, START_FEN } from "@/src/chess/tree";
+import { getNodeAt } from "@/src/chess/tree";
 import { gamesListVisible } from "./games-list-visibility";
 import { studioFilterQuery } from "@/src/lib/explorer-filters";
 import {
@@ -16,14 +16,11 @@ import { applyXdGames, xdExplorer, type XdGamesPrefetch } from "@/src/lib/xd-dat
 import { lookupCuratedIndex } from "@/src/lib/offline-explorer";
 
 /** SIG-1582: where the active line goes next, for the games prefetch. */
-function activeLineAhead(): Pick<XdGamesPrefetch, "moves" | "next"> {
+function activeLineAhead(): Pick<XdGamesPrefetch, "next"> {
   const { tree, path } = selectActiveBoard(useStudioStore.getState());
   const node = getNodeAt(tree, path);
   const child = (node ? node.children : tree.children)[0];
-  const moves = fenKey(tree.startFen) === fenKey(START_FEN)
-    ? path.map((_, i) => getNodeAt(tree, path.slice(0, i + 1))!.uci)
-    : undefined;
-  return { moves, next: child && { uci: child.uci, fen: child.fen } };
+  return { next: child && { uci: child.uci, fen: child.fen } };
 }
 
 export type ExplorerData = {
@@ -55,7 +52,6 @@ export function useExplorerData(
   const activeFen = useActiveFen();
   const fen = fenOverride ?? activeFen;
   const xd = source === "xadrez-digital";
-  const line = useActiveUciLine(enabled && xd && includeGames && fen === activeFen);
   const explorerFilters = useStudioStore((state) => xd ? state.settings.xdExplorerFilters : state.settings.explorerFilters);
   const playerProfile = useStudioStore((state) => source === "chesscom" ? state.playerProfile : null);
   const playerGames = useStudioStore((state) => source === "chesscom" ? state.playerGames : null);
@@ -117,7 +113,7 @@ export function useExplorerData(
       const controller = new AbortController();
       const prefetch = new AbortController();
       const { signal } = controller;
-      const request = xdExplorer.load(fen, explorerFilters, includeGames, signal, line);
+      const request = xdExplorer.load(fen, explorerFilters, includeGames, signal);
       // Observe the games request immediately even if it settles before moves.
       const games = request.games?.catch(() => null);
       setLoading(true);
@@ -139,11 +135,11 @@ export function useExplorerData(
             : undefined;
           void xdExplorer.prefetch(position, prefetch.signal, ahead);
         }
-        if (games && (position.total || position.index || line)) {
+        if (games) {
           const page = await games;
           if (signal.aborted) return;
-          if (page) setExplorer(applyXdGames(position, page, line));
-          else setError("explorer request failed");
+          if (page) setExplorer(applyXdGames(position, page));
+          else if (position.total || position.index) setError("explorer request failed");
         }
         setXdGamesLoading(false);
       }, () => {
@@ -194,7 +190,7 @@ export function useExplorerData(
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [fen, line, source, fileId, personalDatabase, explorerFilters, playerProfile, playerGames, retrySignal, includeGames, fenOverride, xd, enabled]);
+  }, [fen, source, fileId, personalDatabase, explorerFilters, playerProfile, playerGames, retrySignal, includeGames, fenOverride, xd, enabled]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   return { explorer, loading, gamesLoading: xd ? xdGamesLoading : loading, error };

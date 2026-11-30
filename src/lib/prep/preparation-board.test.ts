@@ -29,7 +29,7 @@ const input: PreparationInput = {
 };
 
 const modelGame: ModelGame = {
-  id: 42, white: "Álvaro", black: "O'Brien", whiteElo: 2580, blackElo: 2550, year: 2024, result: "1-0",
+  id: 42, xdRelease: 4, white: "Álvaro", black: "O'Brien", whiteElo: 2580, blackElo: 2550, year: 2024, result: "1-0",
 };
 
 test("builds the ranked weapons with likely replies, plans, metadata and exportable annotations", async () => {

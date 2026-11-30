@@ -10,13 +10,13 @@ export function revealActiveBoard(): void {
 }
 
 export async function openXdGame(
-  { id, ...board }: { id: string; title: string; atFen?: string; openInNewBoard: boolean },
+  { id, xdRelease, ...board }: { id: string; xdRelease?: number; title: string; atFen?: string; openInNewBoard: boolean },
   locale: SiteLocale,
 ): Promise<void> {
   const { openListedGame, setStatus } = useStudioStore.getState();
   setStatus(tPanels(locale, "games.loading"));
   try {
-    const pgn = await loadXdGamePgn(id);
+    const pgn = await loadXdGamePgn(id, undefined, undefined, xdRelease);
     openListedGame({ ...board, pgn });
     setStatus(null);
     revealActiveBoard();

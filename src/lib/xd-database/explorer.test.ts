@@ -166,76 +166,6 @@ test("prefetches only the three most played child positions at low priority and 
   assert.equal(calls.length, 4);
 });
 
-test("requests and applies off-tree games by line even when the empty tree is cached", async () => {
-  const fen = new Chess().move("e4").after;
-  const lines: (string | null)[] = [];
-  const explorer = createXdExplorer(async (input) => {
-    const url = new URL(String(input), "https://example.test");
-    if (url.pathname.endsWith("/tree")) {
-      assert.equal(url.searchParams.has("line"), false);
-      return Response.json({ opening: null, total: 0, moves: [] });
-    }
-    const line = url.searchParams.get("line");
-    lines.push(line);
-    if (line === "e2e4") {
-      return Response.json({
-        games: Array.from({ length: 21 }, (_, id) => ({ id, date: "2025" })),
-        nextCursor: null, continuation: true,
-      });
-    }
-    return Response.json({ games: [], nextCursor: null, continuation: true, truncated: true });
-  });
-  const signal = new AbortController().signal;
-  const position = await explorer.load(fen, {}, false, signal).moves;
-  assert.equal(explorer.load(fen, {}, true, signal).games, undefined);
-
-  const line = "e2e4";
-  const alternate = "g1f3,g8f6,f3g1,f6g8,e2e4";
-  const first = (await explorer.load(fen, {}, true, signal, line).games)!;
-  const second = (await explorer.load(fen, {}, true, signal, alternate).games)!;
-  assert.deepEqual(lines, [line, alternate]);
-  assert.equal(await explorer.load(fen, {}, true, signal, line).games, first);
-  assert.equal(applyXdGames(position, first), position);
-  const applied = applyXdGames(position, first, line);
-  assert.equal(applied.games.length, 21);
-  assert.equal(applied.total, 0);
-  assert.equal(applied.continuation, true);
-  assert.equal(applyXdGames(position, second, alternate).truncated, true);
-});
-
-test("sends the line only when the position is off the tree", async () => {
-  const inTree = new Chess().move("d4").after;
-  const offTree = new Chess().move("a4").after;
-  const requests: { fen: string; line: string | null }[] = [];
-  const explorer = createXdExplorer(async (input) => {
-    const url = new URL(String(input), "https://example.test");
-    const fen = url.searchParams.get("fen")!;
-    if (url.pathname.endsWith("/tree")) {
-      return Response.json({ opening: null, total: fen === inTree ? 2 : 0, moves: [] });
-    }
-    const line = url.searchParams.get("line");
-    requests.push({ fen, line });
-    return Response.json(line
-      ? { games: [{ id: 7, date: "2025" }], nextCursor: null, continuation: true }
-      : { games: fen === inTree ? [{ id: 1, date: "2025" }] : [], nextCursor: null });
-  });
-  const signal = new AbortController().signal;
-
-  const tree = await explorer.load(inTree, {}, true, signal, "d2d4").games;
-  assert.deepEqual(tree?.games.map(({ id }) => id), ["1"]);
-  assert.equal(tree?.continuation, undefined);
-
-  const off = await explorer.load(offTree, {}, true, signal, "a2a4").games;
-  assert.deepEqual(off?.games.map(({ id }) => id), ["7"]);
-  assert.equal(off?.continuation, true);
-
-  assert.deepEqual(requests, [
-    { fen: inTree, line: null },
-    { fen: offTree, line: null },
-    { fen: offTree, line: "a2a4" },
-  ]);
-});
-
 test("v4 loads games for cached off-tree setup positions and never requests a continuation line", async () => {
   const fen = new Chess().move("e4").after;
   const calls: URL[] = [];
@@ -252,7 +182,7 @@ test("v4 loads games for cached off-tree setup positions and never requests a co
   const page = (await explorer.load(fen, {}, true, signal).games)!;
   assert.deepEqual(applyXdGames(position, page).games.map(({ id }) => id), ["42"]);
   assert.equal(page.nextCursor, "20-42");
-  assert.equal(await explorer.load(fen, {}, true, signal, "e2e4").games, page);
+  assert.equal(await explorer.load(fen, {}, true, signal).games, page);
   assert.equal(calls.length, 2);
   assert.ok(calls.every((url) => !url.searchParams.has("line")));
 });
@@ -289,7 +219,7 @@ test("prefetches the games of the line's next move and the top move, under the k
   const filters = { minRating: 2500, sinceYear: 2020 };
   const lineMove = { uci: "a2a3", fen: afterMoves("a3") };
   const controller = new AbortController();
-  const prefetch = explorer.prefetch(rootPosition, controller.signal, { filters, moves: [], next: lineMove });
+  const prefetch = explorer.prefetch(rootPosition, controller.signal, { filters, next: lineMove });
 
   const gameRequests = server.of("games");
   assert.deepEqual(gameRequests.map(({ url }) => url.searchParams.get("fen")), [lineMove.fen, afterMoves("d4")]);
@@ -305,7 +235,7 @@ test("prefetches the games of the line's next move and the top move, under the k
   // Navigating to the line's move keeps the requests already in flight.
   const navigation = new AbortController();
   controller.abort();
-  const next = explorer.load(lineMove.fen, filters, true, navigation.signal, "a2a3");
+  const next = explorer.load(lineMove.fen, filters, true, navigation.signal);
   await Promise.resolve();
   assert.equal(server.calls.length, 6);
   const [tree, otherTree] = [lineMove.fen, afterMoves("d4")]
@@ -322,20 +252,15 @@ test("prefetches the games of the line's next move and the top move, under the k
   assert.equal(server.calls.length, 6);
 });
 
-test("aborts the games prefetch on navigation away and follows the line off the tree", async () => {
+test("aborts the games prefetch on navigation away for an off-tree position", async () => {
   const server = heldRequests();
   const explorer = createXdExplorer(server.fetchImpl);
   const next = { uci: "a2a3", fen: afterMoves("e4", "e5", "a3") };
   const position = { ...rootPosition, fen: afterMoves("e4", "e5"), total: 0, moves: [] };
   const controller = new AbortController();
-  const prefetch = explorer.prefetch(position, controller.signal, { filters: {}, moves: ["e2e4", "e7e5"], next });
+  const prefetch = explorer.prefetch(position, controller.signal, { filters: {}, next });
   assert.equal(server.calls.length, 2);
-  server.of("games")[0].reply({ games: [], nextCursor: null });
-  server.of("tree")[0].reply({ opening: null, total: 0, moves: [] });
-  while (server.calls.length < 3) await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(server.calls[2].url.searchParams.get("line"), "e2e4,e7e5,a2a3");
-  assert.equal(server.calls[2].priority, "low");
   controller.abort();
   await prefetch;
-  assert.equal(server.calls[2].signal.aborted, true);
+  assert.ok(server.calls.every(({ signal }) => signal.aborted));
 });

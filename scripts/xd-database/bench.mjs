@@ -88,10 +88,9 @@ export async function sampleCases(release, samples) {
     target("cold", Math.max(51, Math.ceil(moves.length * 0.75)), Math.min(600, moves.length));
 
     const board = new Chess();
-    const line = [];
     const lastPly = Math.max(0, ...selected.keys());
     for (let ply = 1; ply <= lastPly; ply++) {
-      line.push(board.move(moves[ply - 1]).lan);
+      board.move(moves[ply - 1]);
       const groups = selected.get(ply);
       if (!groups) continue;
       const fen = board.fen();
@@ -129,7 +128,6 @@ export async function sampleCases(release, samples) {
           if (!match) continue;
           query.playerQuery = name;
         }
-        if (group === "cold") query.line = line.join(",");
         cases[group].push({ query, ply, id, warmCount });
         seen.add(`${group}:${key}`);
       }
@@ -147,7 +145,7 @@ export async function sampleCases(release, samples) {
 }
 
 function requestGames({ base, version, mode, key, interval, origin }) {
-  const useKey = version === "4" || (mode === "bypass" && key);
+  const useKey = Boolean(key);
   let nextRequest = 0;
   return async (query) => {
     const url = new URL(`${base.replace(/\/$/, "")}/games`);
@@ -156,6 +154,7 @@ function requestGames({ base, version, mode, key, interval, origin }) {
       if (useKey) url.searchParams.set("__xd_bench", version);
       else url.searchParams.set("__xd_nonce", randomUUID());
     }
+    if (mode === "warm" && useKey) url.searchParams.set("__xd_compare", version);
     if (origin !== undefined) url.searchParams.set("__xd_origin", origin);
     for (let attempt = 0; ; attempt++) {
       await delay(Math.max(0, nextRequest - performance.now()));
@@ -225,7 +224,7 @@ export async function run(argv) {
       !Number.isSafeInteger(samples) || samples < 1 || !Number.isSafeInteger(interval) || interval < 0) {
     throw new Error(USAGE);
   }
-  if (version === "4" && !key) throw new Error("Set XD_STAGING_KEY in the benchmark environment for v4");
+  if (version === "3" && !key) throw new Error("Set XD_STAGING_KEY in the benchmark environment for v3");
   if (origin !== undefined && (!["0", "1"].includes(origin) || mode !== "bypass" || !key)) {
     throw new Error("--origin takes 0 or 1, needs --mode bypass and XD_STAGING_KEY");
   }
@@ -253,7 +252,7 @@ export async function run(argv) {
     const rows = records[type] = [];
     for (const entry of cases[type]) {
       const query = { ...entry.query };
-      if (version === "4") delete query.line;
+      delete query.line;
       if (type === "page2") {
         const first = await queryGames(query);
         if (first.nextCursor === null || first.nextCursor === undefined) {

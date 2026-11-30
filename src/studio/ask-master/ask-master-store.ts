@@ -1,4 +1,5 @@
 import { createStore } from "zustand";
+import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
 import { readAnswerStatus } from "@/src/lib/ask-master/answer-status";
 import type { AnswerPosition } from "@/src/lib/ask-master/answer-lines";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -9,11 +10,11 @@ import { collectPositionPack, type PackPosition } from "./collect-pack";
 export type AnswerSource = AnswerPosition & {
   boardId: string;
   path: readonly number[];
-  xdGames?: Awaited<ReturnType<typeof collectPositionPack>>["xdGames"];
+  xdRelease?: number;
+  xdGames?: readonly { id: string; white: string; black: string; year: number | null }[];
 };
 type Message =
   | { role: "user"; text: string; createdAt?: number }
-  // A conversation reopened from history has no source: its lines show as text.
   | { role: "assistant"; text: string; createdAt?: number; source?: AnswerSource };
 type ChatError = "rateLimit" | "userLimit" | "siteLimit" | "unavailable" | "signInPrompt";
 type ChatStatus = "idle" | "analyzing" | "answering" | "checking" | ChatError;
@@ -95,14 +96,14 @@ export function createAskMasterStore() {
       let answer = "";
       let answerCreatedAt: number | undefined;
       try {
-        const context = await collectPositionPack(position, request.signal);
+        const { xdRelease = XD_DATABASE_VERSION, ...context } = await collectPositionPack(position, request.signal);
         if (request.signal.aborted) return;
-        const answerSource = { ...source, xdGames: context.xdGames };
+        const answerSource = { ...source, xdGames: context.xdGames, xdRelease };
         set({ status: "answering" });
         const response = await fetch("/api/ask-master", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ conversationId, question, locale, history, context, level: context.level, gameTitle, intent }),
+          body: JSON.stringify({ conversationId, question, locale, history, context, xdRelease, level: context.level, gameTitle, intent }),
           signal: request.signal,
         });
         if (!response.ok) {
