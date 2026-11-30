@@ -1,7 +1,11 @@
 from datetime import date
+import json
+from pathlib import Path
 import unittest
 
-from backtest import blend, maia_policy, matched_lift, risk_row, sample_games
+import chess
+
+from backtest import blend, empirical, maia_policy, matched_lift, risk_row, sample_games
 
 
 class BacktestTest(unittest.TestCase):
@@ -32,6 +36,19 @@ class BacktestTest(unittest.TestCase):
         self.assertAlmostEqual(blended["a"], 0.45)
         self.assertAlmostEqual(blended["b"], 0.525)
         self.assertAlmostEqual(sum(blended.values()), 1)
+
+    def test_shared_opponent_model_fixture(self):
+        path = Path(__file__).with_name("fixtures") / "opponent-model.json"
+        fixture = json.loads(path.read_text())
+        legal = sorted(move.uci() for move in chess.Board(fixture["fen"]).legal_moves)
+        maia = maia_policy(fixture["maia"], legal)
+        policy = blend(fixture["own"], 1, 0.5, empirical(fixture["book"], legal), maia)
+        for move, probability in policy.items():
+            self.assertAlmostEqual(probability, fixture["policy"][move])
+        row = {"player": "p", "ply": 1, "volume": "fixture", "elo": 2200,
+               "move": "a8b7", "legal": legal, "key": "fixture", "own": {"18": fixture["own"]}}
+        result = risk_row(row, fixture["stockfish"], [], maia, policy, 18)
+        self.assertAlmostEqual(result["blend"], fixture["lambda"])
 
     def test_matching_standardizes_control_and_handles_ties(self):
         rows = [
