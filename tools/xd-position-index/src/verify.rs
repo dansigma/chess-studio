@@ -24,15 +24,39 @@ struct Target {
 }
 
 // SplitMix64 finalizer for reproducible sampling, independent of FNV key distribution.
-fn mix(mut n: u64) -> u64 {
+pub(crate) fn mix(mut n: u64) -> u64 {
     n = (n ^ (n >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     n = (n ^ (n >> 27)).wrapping_mul(0x94d049bb133111eb);
     n ^ (n >> 31)
 }
 
 pub fn verify(store: &Store, index: &Path, count: usize) -> Result<()> {
+    verify_positions(store, store, index, count, None, None)
+}
+
+pub fn verify_release(
+    old: &Store,
+    new: &Store,
+    index: &Path,
+    old_to_new: &[u32],
+    warm_meta: Option<&[u16]>,
+) -> Result<()> {
+    verify_positions(old, new, index, old.games, Some(old_to_new), warm_meta)
+}
+
+fn verify_positions(
+    store: &Store,
+    indexed: &Store,
+    index: &Path,
+    count: usize,
+    old_to_new: Option<&[u32]>,
+    warm_meta: Option<&[u16]>,
+) -> Result<()> {
     let selection = store.selection(count)?;
-    let all = PageReader::open(index, "all")?;
+    let all = old_to_new
+        .is_none()
+        .then(|| PageReader::open(index, "all"))
+        .transpose()?;
     let warm = PageReader::open(index, "warm")?;
     let cold = ColdReader::open(index)?;
 
@@ -109,33 +133,78 @@ pub fn verify(store: &Store, index: &Path, count: usize) -> Result<()> {
             })
             .collect::<Result<_>>()?;
         for (i, id) in matches.into_iter().flatten() {
-            pool[i].expected.push(id);
+            pool[i]
+                .expected
+                .push(old_to_new.map_or(id, |map| map[id as usize]));
         }
     }
 
     let mut checked = [0; 4];
-    let mut selected = HashSet::new();
+    let mut seen = HashSet::new();
+    let mut selected = Vec::new();
+    for (i, target) in pool.iter().enumerate() {
+        if checked[target.group] < PER_GROUP
+            && (target.group != 3 || target.expected.len() == 1)
+            && seen.insert(target.epd.as_slice())
+        {
+            selected.push(i);
+            checked[target.group] += 1;
+        }
+    }
+    if old_to_new.is_some() {
+        // Small releases may run out of positions in one or more strata.
+        for (i, target) in pool.iter().enumerate() {
+            if selected.len() == 4 * PER_GROUP {
+                break;
+            }
+            if seen.insert(target.epd.as_slice()) {
+                selected.push(i);
+            }
+        }
+    } else {
+        ensure!(
+            checked == [PER_GROUP; 4],
+            "insufficient distinct targets by group: {checked:?}"
+        );
+    }
+
     let mut cold_lookups = 0;
     let mut rejected = 0;
-    for target in pool {
-        if checked[target.group] == PER_GROUP
-            || (target.group == 3 && target.expected.len() != 1)
-            || !selected.insert(target.epd.clone())
-        {
-            continue;
-        }
+    let verified = selected.len();
+    for i in selected {
+        let target = &mut pool[i];
+        target.expected.sort_unstable();
         let expected = &target.expected;
+        if let Some(all) = &all {
+            ensure!(
+                &all.lookup(target.key)? == expected,
+                "layout A mismatch at {}",
+                String::from_utf8_lossy(&target.epd)
+            );
+        }
+        let mut found = if let Some(warm_meta) = warm_meta {
+            let (ids, packed) = warm.lookup_record(target.key, true)?;
+            ensure!(
+                ids.iter()
+                    .zip(&packed)
+                    .all(|(&id, &meta)| warm_meta.get(id as usize) == Some(&meta)),
+                "warm posting metadata mismatch"
+            );
+            ids
+        } else {
+            warm.lookup(target.key)?
+        };
         ensure!(
-            &all.lookup(target.key)? == expected,
-            "layout A mismatch at {}",
+            found.is_empty() == (expected.len() == 1),
+            "position is in the wrong tier at {}",
             String::from_utf8_lossy(&target.epd)
         );
-        let mut found = warm.lookup(target.key)?;
         if found.is_empty() {
             cold_lookups += 1;
             for id in cold.candidates(target.key)? {
                 let id_index = id as usize;
-                let moves = store.block(id_index / BLOCK)?;
+                ensure!(id_index < indexed.games, "cold game id out of range: {id}");
+                let moves = indexed.block(id_index / BLOCK)?;
                 if reaches(&moves[id_index % BLOCK], target.key, &target.epd) {
                     found.push(id);
                 } else {
@@ -148,14 +217,9 @@ pub fn verify(store: &Store, index: &Path, count: usize) -> Result<()> {
             "layout B mismatch at {}",
             String::from_utf8_lossy(&target.epd)
         );
-        checked[target.group] += 1;
     }
-    ensure!(
-        checked == [PER_GROUP; 4],
-        "insufficient distinct targets by group: {checked:?}"
-    );
     println!(
-        "verified=1000 opening={} middlegame={} endgame={} late_singletons={} cold_lookups={cold_lookups} rejected_candidates={rejected}",
+        "verified={verified} opening={} middlegame={} endgame={} late_singletons={} cold_lookups={cold_lookups} rejected_candidates={rejected}",
         checked[0], checked[1], checked[2], checked[3]
     );
     Ok(())

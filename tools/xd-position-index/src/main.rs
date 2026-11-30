@@ -1,5 +1,6 @@
 mod games;
 mod layout;
+mod release;
 mod verify;
 
 use std::{
@@ -25,7 +26,6 @@ fn build(store: &Store, out: &Path, count: usize) -> Result<()> {
         "output directory already exists: {}",
         out.display()
     );
-    let selection = store.selection(count)?;
     let parent = out
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -33,7 +33,22 @@ fn build(store: &Store, out: &Path, count: usize) -> Result<()> {
     let stage = tempfile::Builder::new()
         .prefix(".xd-index-")
         .tempdir_in(parent)?;
-    let scratch = tempfile::tempdir_in(stage.path())?;
+    let start = Instant::now();
+    write_index(store, stage.path(), count, true, None)?;
+    fs::rename(stage.path(), out)?;
+    println!("build_seconds={:.3}", start.elapsed().as_secs_f64());
+    Ok(())
+}
+
+fn write_index(
+    store: &Store,
+    out: &Path,
+    count: usize,
+    prototype: bool,
+    warm_meta: Option<&[u16]>,
+) -> Result<serde_json::Value> {
+    let selection = store.selection(count)?;
+    let scratch = tempfile::tempdir_in(out)?;
     let start = Instant::now();
     let mut piles = (0..SHARDS)
         .map(|i| {
@@ -86,9 +101,9 @@ fn build(store: &Store, out: &Path, count: usize) -> Result<()> {
         start.elapsed().as_secs_f64()
     );
 
-    let mut all = Pages::create(stage.path(), "all")?;
-    let mut warm = Pages::create(stage.path(), "warm")?;
-    let mut cold = Cold::create(stage.path(), if store.games <= 1 << 24 { 3 } else { 4 })?;
+    let mut all = prototype.then(|| Pages::create(out, "all")).transpose()?;
+    let mut warm = Pages::create(out, "warm")?;
+    let mut cold = Cold::create(out, if store.games <= 1 << 24 { 3 } else { 4 })?;
     let mut warm_keys = 0u64;
     let mut warm_pairs = 0u64;
     let mut cold_keys = 0u64;
@@ -118,12 +133,14 @@ fn build(store: &Store, out: &Path, count: usize) -> Result<()> {
             let bucket = shard * 256 + sub;
             while let Some(group) = groups.next_if(|g| (g[0].0 >> 48) as usize == bucket) {
                 let (key, id) = group[0];
-                all.write(key, group)?;
+                if let Some(all) = &mut all {
+                    all.write(key, group, None)?;
+                }
                 if group.len() == 1 {
                     cold.write(key, id);
                     cold_keys += 1;
                 } else {
-                    warm.write(key, group)?;
+                    warm.write(key, group, warm_meta)?;
                     warm_keys += 1;
                     warm_pairs += group.len() as u64;
                 }
@@ -132,7 +149,9 @@ fn build(store: &Store, out: &Path, count: usize) -> Result<()> {
         }
     }
     scratch.close()?;
-    all.finish()?;
+    if let Some(all) = &mut all {
+        all.finish()?;
+    }
     warm.finish()?;
     cold.finish()?;
     ensure!(
@@ -145,23 +164,45 @@ fn build(store: &Store, out: &Path, count: usize) -> Result<()> {
     );
     println!(
         "all_max_page={} warm_max_page={} cold_max_bucket={}",
-        all.max_page, warm.max_page, cold.max_bucket
+        all.as_ref().map_or(0, |all| all.max_page),
+        warm.max_page,
+        cold.max_bucket
     );
-    for name in ["all", "warm", "cold"] {
+    for name in ["all", "warm", "cold"]
+        .into_iter()
+        .filter(|&name| prototype || name != "all")
+    {
         for ext in ["bin", "idx"] {
             let file = format!("{name}.{ext}");
-            println!("{file}={}", fs::metadata(stage.path().join(&file))?.len());
+            println!("{file}={}", fs::metadata(out.join(&file))?.len());
         }
     }
-    drop((all, warm, cold));
-    fs::rename(stage.path(), out)?;
-    println!("build_seconds={:.3}", start.elapsed().as_secs_f64());
-    Ok(())
+    Ok(serde_json::json!({
+        "positions": warm_keys + cold_keys,
+        "warmPositions": warm_keys,
+        "warmPostings": warm_pairs,
+        "coldPositions": cold_keys,
+        "postings": pairs,
+        "truncatedGames": truncated,
+        "scratchBytes": pairs * SCRATCH_RECORD as u64,
+        "maxWarmPageBytes": warm.max_page,
+        "maxColdBucketBytes": cold.max_bucket,
+        "seconds": start.elapsed().as_secs_f64(),
+    }))
 }
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
+        [cmd, source, out] if cmd == "release" => {
+            release::build(Path::new(source), Path::new(out), false)?;
+        }
+        [cmd, source, out, flag] if cmd == "release" && flag == "--warm-meta" => {
+            release::build(Path::new(source), Path::new(out), true)?;
+        }
+        [cmd, source, out] if cmd == "verify" => {
+            release::verify(Path::new(source), Path::new(out))?;
+        }
         [cmd, file] if cmd == "check-fixture" => {
             println!(
                 "fixture_positions={}",
@@ -182,7 +223,7 @@ fn main() -> Result<()> {
             }
         }
         _ => anyhow::bail!(
-            "usage: xd-position-index build|verify <v3 dir> <index dir> <game count|all>\n       xd-position-index check-fixture <fixture.jsonl>"
+            "usage: xd-position-index release <v3 dir> <v4 dir> [--warm-meta]\n       xd-position-index verify <v3 dir> <v4 dir>\n       xd-position-index build|verify <v3 dir> <index dir> <game count|all>\n       xd-position-index check-fixture <fixture.jsonl>"
         ),
     }
     Ok(())

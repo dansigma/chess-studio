@@ -18,7 +18,7 @@ fn varint(mut n: u64, out: &mut Vec<u8>) {
     out.push(n as u8);
 }
 
-fn read_varint(input: &mut &[u8]) -> Result<u64> {
+pub(crate) fn read_varint(input: &mut &[u8]) -> Result<u64> {
     let mut n = 0;
     for shift in (0..64).step_by(7) {
         let b = input
@@ -56,13 +56,22 @@ impl Pages {
         })
     }
 
-    pub fn write(&mut self, key: u64, postings: &[(u64, u32)]) -> Result<()> {
+    pub fn write(
+        &mut self,
+        key: u64,
+        postings: &[(u64, u32)],
+        metadata: Option<&[u16]>,
+    ) -> Result<()> {
         self.record.clear();
         varint(postings.len() as u64, &mut self.record);
         let mut prev_id = 0;
         for &(_, id) in postings {
             varint(u64::from(id - prev_id), &mut self.record);
             prev_id = id;
+            if let Some(metadata) = metadata {
+                self.record
+                    .extend_from_slice(&metadata[id as usize].to_le_bytes());
+            }
         }
         let delta = key - self.last_key;
         if !self.page.is_empty()
@@ -122,9 +131,13 @@ impl PageReader {
     }
 
     pub fn lookup(&self, key: u64) -> Result<Vec<u32>> {
+        Ok(self.lookup_record(key, false)?.0)
+    }
+
+    pub fn lookup_record(&self, key: u64, warm_meta: bool) -> Result<(Vec<u32>, Vec<u16>)> {
         let next = self.index.partition_point(|(first, _)| *first <= key);
         if next == 0 {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         }
         let (mut current, start) = self.index[next - 1];
         let end = self.index.get(next).map_or(self.end, |&(_, offset)| offset);
@@ -138,18 +151,31 @@ impl PageReader {
             }
             let count = read_varint(&mut input)?;
             let mut ids = Vec::new();
-            let mut id = 0;
+            let mut metadata = Vec::new();
+            let mut id = 0u32;
             for _ in 0..count {
-                id += u32::try_from(read_varint(&mut input)?)?;
+                let delta = u32::try_from(read_varint(&mut input)?)?;
+                id = id
+                    .checked_add(delta)
+                    .ok_or_else(|| anyhow::anyhow!("game ID overflow"))?;
+                let packed = if warm_meta {
+                    let bytes = input
+                        .split_off(..2)
+                        .ok_or_else(|| anyhow::anyhow!("truncated warm metadata"))?;
+                    Some(u16::from_le_bytes([bytes[0], bytes[1]]))
+                } else {
+                    None
+                };
                 if current == key {
                     ids.push(id);
+                    metadata.extend(packed);
                 }
             }
             if current == key {
-                return Ok(ids);
+                return Ok((ids, metadata));
             }
         }
-        Ok(Vec::new())
+        Ok((Vec::new(), Vec::new()))
     }
 }
 
@@ -288,10 +314,10 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let mut writer = Pages::create(dir.path(), "all")?;
         let large: Vec<_> = (0..20_000).map(|id| (1_000, id)).collect();
-        writer.write(0, &[(0, 4), (0, 4000)])?;
-        writer.write(254, &[(254, 0), (254, 555)])?;
-        writer.write(1_000, &large)?;
-        writer.write(u64::MAX, &[(u64::MAX, u32::MAX)])?;
+        writer.write(0, &[(0, 4), (0, 4000)], None)?;
+        writer.write(254, &[(254, 0), (254, 555)], None)?;
+        writer.write(1_000, &large, None)?;
+        writer.write(u64::MAX, &[(u64::MAX, u32::MAX)], None)?;
         writer.finish()?;
         assert!(writer.max_page > PAGE_BYTES);
         let reader = PageReader::open(dir.path(), "all")?;
