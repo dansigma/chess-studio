@@ -131,7 +131,8 @@ function yieldToEventLoop(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 0));
 }
 
-const TABLE_URL = "/engine/opening-prep/opening-prep-v1-d18-2000.jsonl.gz";
+export const OPENING_PREP_TABLE_VERSION = "opening-prep-v1-d18-2000";
+const TABLE_URL = `/engine/opening-prep/${OPENING_PREP_TABLE_VERSION}.jsonl.gz`;
 const RETRY_MS = 5 * 60_000;
 let loaded: OpeningPrepTable | undefined;
 let loading: Promise<OpeningPrepTable | "unavailable"> | undefined;

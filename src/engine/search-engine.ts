@@ -25,7 +25,7 @@ const MATE_PAWNS = 900;
 /** A search that ends shallow without a legitimate reason is re-issued this many times. */
 const MAX_RESTARTS = 2;
 
-function toEval(fen: string, info: EngineInfo): PositionEval | null {
+function toEval(fen: string, info: EngineInfo, requireCompleteDepth: boolean | undefined): PositionEval | null {
   if (info.fen !== fen || info.lines.length === 0) {
     return null;
   }
@@ -34,8 +34,10 @@ function toEval(fen: string, info: EngineInfo): PositionEval | null {
     whitePawns: scoreNumber(line, side),
     uci: line.pvUci[0] ?? null,
     pv: line.pvUci,
+    ...(line.wdl && { wdl: line.wdl }),
   }));
-  return { depth: info.depth, lines };
+  const depth = requireCompleteDepth ? Math.min(...info.lines.map(line => line.depth)) : info.depth;
+  return { depth, lines };
 }
 
 /**
@@ -93,20 +95,20 @@ export function createSearchEngine(client: SearchClient, threads: number, isCanc
             finish(null);
             return;
           }
-          const evaluation = toEval(fen, info);
+          const evaluation = toEval(fen, info, options.requireCompleteDepth);
           if (!evaluation) {
             return;
           }
           latest = evaluation;
           const complete = evaluation.lines.length >= expectedLines;
           if (info.running) {
-            if (info.depth >= options.depth && complete) {
+            if (evaluation.depth >= options.depth && complete) {
               finish(evaluation);
             }
             return;
           }
           // !running is terminal for the ACTIVE search; the client discards messages from stopped searches.
-          if (complete && (info.depth >= options.depth || legitimateEarlyEnd(evaluation, options))) {
+          if (complete && (evaluation.depth >= options.depth || legitimateEarlyEnd(evaluation, options))) {
             finish(evaluation);
           } else if (restarts < MAX_RESTARTS) {
             restarts += 1;

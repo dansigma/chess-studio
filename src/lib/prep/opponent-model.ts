@@ -10,7 +10,7 @@ const BOOK_WEIGHT = 0.5;
 const HALF_LIFE_MONTHS = 18;
 const MS_PER_MONTH = (365.2425 / 12) * 86_400_000;
 const OUT_OF_PREPARATION_THRESHOLD = 0.5;
-const ERROR_REGRET_THRESHOLD = 0.10;
+export const ERROR_REGRET_THRESHOLD = 0.10;
 export const REGRET_CALIBRATION_FACTOR = 0.5;
 /** MultiPV of the shipped table: a full set of lines means other legal moves exist. */
 const TABLE_LINES = 5;
@@ -83,7 +83,7 @@ export function buildOpponentHistory(games: readonly PlayerGame[], now: number):
   return history;
 }
 
-function maiaBand(rating: number): MaiaBand {
+export function opponentMaiaBand(rating: number): MaiaBand {
   if (rating > 2500) return 2600;
   if (rating > 2300) return 2400;
   if (rating > 2100) return 2200;
@@ -99,7 +99,7 @@ export function opponentPolicy(
 ): MovePolicy | "unknown" | "unavailable" {
   if (table === "unavailable") return table;
   const key = bookKey(position);
-  const row = table.positionFor(key, maiaBand(opponent.rating));
+  const row = table.positionFor(key, opponentMaiaBand(opponent.rating));
   if (row === "unknown") return row;
 
   let legal: string[];
@@ -127,8 +127,8 @@ export function opponentPolicy(
   }));
 }
 
-export function expectedScore([win, draw]: Wdl, goal: GameGoal = "balanced"): number {
-  return (win + DRAW_WEIGHTS[goal] * draw) / 1000;
+export function expectedScore([win, draw]: Wdl, goal: GameGoal | number = "balanced"): number {
+  return (win + (typeof goal === "number" ? goal : DRAW_WEIGHTS[goal]) * draw) / 1000;
 }
 
 /** Accepts the position's Stockfish lines. The shipped table supplies up to five.
@@ -139,7 +139,7 @@ export function expectedScore([win, draw]: Wdl, goal: GameGoal = "balanced"): nu
 export function difficulty(
   position: readonly EvaluatedMove[],
   policy: MovePolicy | "unknown" | "unavailable",
-  goal: GameGoal = "balanced",
+  goal: GameGoal | number = "balanced",
 ) {
   if (typeof policy === "string") return policy;
   if (!position.length) return "unknown";

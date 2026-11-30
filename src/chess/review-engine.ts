@@ -31,6 +31,8 @@ const RECHECK_TIMEOUT_MS = 12_000;
 /** One scored line, always from White's point of view (pawns). */
 export type EvalLine = {
   whitePawns: number;
+  /** Native Stockfish WDL from the side-to-move perspective, per thousand. */
+  wdl?: readonly [number, number, number];
   uci: string | null;
   /** Full continuation in UCI (best move first); defaults to just `uci`. */
   pv?: string[];
@@ -53,6 +55,8 @@ export type AnalyzeOptions = {
   fresh: boolean;
   /** Legal moves in the position; lets the adapter tell a cut-short search from a legitimately short one. */
   legalMoves?: number;
+  /** Wait for all MultiPV lines to reach the requested depth. */
+  requireCompleteDepth?: boolean;
 };
 
 /**
