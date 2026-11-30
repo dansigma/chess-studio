@@ -446,3 +446,33 @@ with the same bindings and representative traffic. Use Brazil's per-type
 bypass p95 and warm-edge hit latency to decide which placement to recommend.
 [Cloudflare placement](https://developers.cloudflare.com/workers/configuration/placement/)
 [Cloudflare Version URLs](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/)
+
+## Origin vs R2 (SIG-1583)
+
+Compare the [Brazil origin](xd-database.md#brazil-origin) with R2 from a host in Brazil, with the staging
+key in the environment:
+
+```sh
+for origin in 0 1; do
+  node scripts/xd-database/bench.mjs --cases cases.json \
+    --base https://xadrez.digital/api/xd-database \
+    --version 3 --samples 30 --mode bypass --origin "$origin" \
+    --out "xd-br-v3-origin$origin.json"
+done
+```
+
+`--origin` bypasses the full-response cache only. The edge range cache stays active, so a range read by
+the first run is not read from either side in the second. Check the mean R2 reads and origin reads before
+comparing, and run each side on ranges that are not cached yet (a different PoP, or after the cache has
+dropped them). A non-zero fallback count means part of an origin run came from R2.
+
+Wall time in ms, p50 / p95:
+
+| Query type | R2 (`--origin 0`) | Origin (`--origin 1`) |
+| --- | --- | --- |
+| Popular warm | | |
+| Rare warm | | |
+| Cold singleton | | |
+| Rating, year and result filters | | |
+| Player filter | | |
+| Page 2 | | |

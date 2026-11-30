@@ -10,7 +10,7 @@ import { localSource } from "./local-source.mjs";
 const TYPES = ["popular", "rare-warm", "cold", "filtered", "player", "page2"];
 const SEED = 1578;
 const PAGE_SIZE = 20;
-const USAGE = "node scripts/xd-database/bench.mjs (--release DIR [--cases FILE] | --cases FILE) --base URL --version 3|4 --out FILE [--samples 30] [--mode bypass|warm] [--interval-ms 1100]";
+const USAGE = "node scripts/xd-database/bench.mjs (--release DIR [--cases FILE] | --cases FILE) --base URL --version 3|4 --out FILE [--samples 30] [--mode bypass|warm] [--interval-ms 1100] [--origin 0|1]";
 
 export function seededRandom(seed) {
   let state = seed >>> 0;
@@ -48,6 +48,9 @@ export function parseServerTiming(header) {
     r2RangeMs: edge === "hit" ? 0 : numeric(metrics["r2-ranges"]?.dur),
     r2Bytes: edge === "hit" ? 0 : numeric(metrics["r2-bytes"]?.desc),
     decodeMs: edge === "hit" ? 0 : numeric(metrics.decode?.dur),
+    originReads: edge === "hit" ? 0 : numeric(metrics.origin?.desc?.match(/^(\d+) reads$/)?.[1]),
+    originMs: edge === "hit" ? 0 : numeric(metrics.origin?.dur),
+    fallbacks: edge === "hit" ? 0 : numeric(metrics.fallback?.desc),
     rangeCache: metrics.cache?.desc ?? null,
   };
 }
@@ -143,7 +146,7 @@ export async function sampleCases(release, samples) {
   return cases;
 }
 
-function requestGames({ base, version, mode, key, interval }) {
+function requestGames({ base, version, mode, key, interval, origin }) {
   const useKey = version === "4" || (mode === "bypass" && key);
   let nextRequest = 0;
   return async (query) => {
@@ -153,6 +156,7 @@ function requestGames({ base, version, mode, key, interval }) {
       if (useKey) url.searchParams.set("__xd_bench", version);
       else url.searchParams.set("__xd_nonce", randomUUID());
     }
+    if (origin !== undefined) url.searchParams.set("__xd_origin", origin);
     for (let attempt = 0; ; attempt++) {
       await delay(Math.max(0, nextRequest - performance.now()));
       const started = performance.now();
@@ -198,7 +202,7 @@ function formatRow(type, rows) {
     type, measured.length, rows.length - measured.length, unsupported,
     ...[0.5, 0.95, 1].map((p) => percentile(walls, p)?.toFixed(1) ?? "—"),
     measured.filter(({ timing }) => timing.edge === "hit").length,
-    ...["r2Reads", "r2Ranges", "r2Ms", "r2RangeMs", "r2Bytes", "decodeMs", "totalMs"].map(mean),
+    ...["r2Reads", "r2Ranges", "r2Ms", "r2RangeMs", "r2Bytes", "decodeMs", "totalMs", "originReads", "originMs", "fallbacks"].map(mean),
   ].join(" | ");
 }
 
@@ -209,11 +213,11 @@ export async function run(argv) {
       release: { type: "string" }, base: { type: "string" }, version: { type: "string" },
       out: { type: "string" }, cases: { type: "string" }, samples: { type: "string", default: "30" },
       mode: { type: "string", default: "bypass" }, "interval-ms": { type: "string", default: "1100" },
-      help: { type: "boolean" },
+      origin: { type: "string" }, help: { type: "boolean" },
     },
   });
   if (values.help) return process.stdout.write(`${USAGE}\n`);
-  const { release, base, version, out, mode } = values;
+  const { release, base, version, out, mode, origin } = values;
   const samples = Number(values.samples);
   const interval = Number(values["interval-ms"]);
   const key = process.env.XD_STAGING_KEY;
@@ -222,6 +226,9 @@ export async function run(argv) {
     throw new Error(USAGE);
   }
   if (version === "4" && !key) throw new Error("Set XD_STAGING_KEY in the benchmark environment for v4");
+  if (origin !== undefined && (!["0", "1"].includes(origin) || mode !== "bypass" || !key)) {
+    throw new Error("--origin takes 0 or 1, needs --mode bypass and XD_STAGING_KEY");
+  }
   const endpoint = new URL(base);
   if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
       (key && endpoint.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname))) {
@@ -239,7 +246,7 @@ export async function run(argv) {
     cases = await sampleCases(release, samples);
     if (values.cases) await writeFile(values.cases, JSON.stringify(cases) + "\n");
   }
-  const queryGames = requestGames({ base, version, mode, key, interval });
+  const queryGames = requestGames({ base, version, mode, key, interval, origin });
   const records = {};
   const started = new Date().toISOString();
   for (const type of TYPES) {
@@ -259,9 +266,9 @@ export async function run(argv) {
       rows.push({ ...entry, query, primer, ...await queryGames(query) });
     }
   }
-  await writeFile(out, JSON.stringify({ started, base, version, mode, samples, seed: SEED, records }, null, 2) + "\n");
-  console.log(`XD v${version} · ${mode} · seed ${SEED}\n`);
-  const columns = "Type | N | Skipped | Empty/truncated | p50 ms | p95 ms | Max ms | Edge hits | Mean R2 reads | Mean R2 ranges | Mean R2 ms | Mean R2 range ms | Mean R2 bytes | Mean decode ms | Mean Worker ms";
+  await writeFile(out, JSON.stringify({ started, base, version, mode, origin, samples, seed: SEED, records }, null, 2) + "\n");
+  console.log(`XD v${version} · ${mode}${origin === undefined ? "" : ` · origin ${origin}`} · seed ${SEED}\n`);
+  const columns = "Type | N | Skipped | Empty/truncated | p50 ms | p95 ms | Max ms | Edge hits | Mean R2 reads | Mean R2 ranges | Mean R2 ms | Mean R2 range ms | Mean R2 bytes | Mean decode ms | Mean Worker ms | Mean origin reads | Mean origin ms | Mean fallbacks";
   console.log(`| ${columns} |\n| ${columns.split(" | ").map(() => "---").join(" | ")} |`);
   for (const type of TYPES) console.log(`| ${formatRow(type, records[type])} |`);
 }
