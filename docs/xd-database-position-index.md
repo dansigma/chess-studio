@@ -471,12 +471,18 @@ Wall time in ms, p50 / p95:
 
 | Query type | R2 (`--origin 0`) | Origin (`--origin 1`) |
 | --- | --- | --- |
-| Popular warm | | |
-| Rare warm | | |
-| Cold singleton | | |
-| Rating, year and result filters | | |
-| Player filter | | |
-| Page 2 | | |
+| Popular warm | 633 / 784 | 146 / 288 |
+| Rare warm | 341 / 594 | 95 / 173 |
+| Cold singleton | 339 / 367 | 98 / 128 |
+| Rating, year and result filters | 807 / 936 | 175 / 235 |
+| Player filter | 709 / 991 | 173 / 237 |
+| Page 2 | 638 / 773 | 144 / 191 |
+
+Measured on 2026-11-30 after SIG-1582 and SIG-1583 were deployed (master 53764bf). The host was the
+GPU desktop in São Paulo (PoP GRU). Release v4, seed 1578, 30 samples per type, and the same
+`cases.json` as SIG-1578. Every origin run had zero fallbacks. Every type is under the 450 ms p95
+target with the origin, and no type is under it with R2 alone. Requests from other continents skip
+the origin (PR #621). From Frankfurt, forced origin reads timed out and fell back to R2.
 
 ## SIG-1582 changes
 
@@ -532,14 +538,18 @@ and cold buckets over 64 KiB (none in the current release) also add reads.
 from the warm tier still takes two rounds. It is kept: it adds a read, not a
 round.
 
-Production p50 / p95 from Brazil, bypass mode, wall time in ms (to be filled
-in after merge, same `cases.json` as above):
+Production p50 / p95 from Brazil, bypass mode, wall time in ms, same `cases.json` as above:
 
-| Query type | Before v4 p50 / p95 | After v4 p50 / p95 | Mean R2 reads before | Mean R2 reads after |
+| Query type | SIG-1578 v4 p50 / p95 | R2 after SIG-1582 p50 / p95 | Mean R2 reads before | Mean R2 reads after |
 | --- | --- | --- | --- | --- |
-| Popular warm | | | | |
-| Rare warm | | | | |
-| Cold singleton | | | | |
-| Rating, year and result filters | | | | |
-| Player filter | | | | |
-| Page 2 | | | | |
+| Popular warm | 634 / 1,679 | 633 / 784 | 11.2 | 16.0 |
+| Rare warm | 595 / 1,317 | 341 / 594 | 5.6 | 5.6 |
+| Cold singleton | 587 / 946 | 339 / 367 | 2.8 | 3.0 |
+| Rating, year and result filters | 731 / 1,446 | 807 / 936 | 10.1 | 18.6 |
+| Player filter | 2,271 / 2,882 | 709 / 991 | 13.8 | 14.3 |
+| Page 2 | 199 / 606 | 638 / 773 | 5.4 | 14.7 |
+
+The "after" column is the `--origin 0` run above. It skips the edge range cache for ranged reads, and
+the SIG-1578 run did not. So "after" makes more reads, and page 2 can no longer reuse the ranges
+page 1 left in the cache. Despite that, p95 dropped for every type except page 2. The gain comes from
+fewer sequential rounds, not fewer reads.
