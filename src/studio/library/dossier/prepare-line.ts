@@ -9,7 +9,7 @@
 // move instead of revealing the Explorer.
 import { preparationLineTitle, prepareAgainstLine } from "@/src/lib/prep/prep-rows";
 import { selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
-import { openBoardPanel, openExplorerPanel, openStudioPanel } from "../../dock-api";
+import { openBoardPanel, openStudioPanel, revealExplorerPanel } from "../../dock-api";
 
 /**
  * Imports the line on a fresh board oriented to the USER's side and reveals
@@ -37,7 +37,8 @@ function openLine(path: string[], opponentColor: "white" | "black", explore: boo
   const active = selectActiveBoard(useStudioStore.getState());
   openBoardPanel(active.id, active.title);
   if (explore) {
-    openExplorerPanel();
+    // Reuse the Explorer the user already has; each click used to add another.
+    revealExplorerPanel();
   }
   useStudioStore.getState().setWorkspaceView("studio");
 }

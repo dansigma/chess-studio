@@ -16,7 +16,7 @@ import {
 import { lichessDossierCache, type DossierCacheEntry } from "@/src/lib/players/lichess-dossier-cache";
 import { localPlayerGames } from "@/src/lib/players/local-files";
 import type { FileDatabase } from "@/src/lib/user-files";
-import { buildOpponentHistory, type Opponent } from "@/src/lib/prep/opponent-model";
+import { buildOpponentHistoryAsync, type Opponent } from "@/src/lib/prep/opponent-model";
 import type { PreparationHeader } from "@/src/lib/prep/preparation-board";
 import type { WeaponSearchInput } from "@/src/lib/prep/weapon-search";
 import { loadXdPlayerGames } from "@/src/lib/xd-database/players";
@@ -233,7 +233,8 @@ export async function loadPreparationGames(
   return filterGames(results.flat(), filters, Date.now());
 }
 
-export function buildPreparationOpponent(games: readonly PlayerGame[], now: number = Date.now()): Opponent {
+/** The opponent's most recent known rating, or Maia's default when none is known. */
+export function latestOpponentRating(games: readonly PlayerGame[]): number {
   let rating = MAIA_DEFAULT_ELO;
   let latest = -Infinity;
   for (const game of games) {
@@ -244,25 +245,56 @@ export function buildPreparationOpponent(games: readonly PlayerGame[], now: numb
       latest = date;
     }
   }
-  return { rating, history: buildOpponentHistory(games, now) };
+  return rating;
+}
+
+/** The opponent model for a preparation, built without blocking the page. */
+export async function buildPreparationOpponentAsync(
+  games: readonly PlayerGame[],
+  now: number = Date.now(),
+  signal?: AbortSignal,
+): Promise<Opponent> {
+  return { rating: latestOpponentRating(games), history: await buildOpponentHistoryAsync(games, now, signal) };
+}
+
+type AnchorIndex = { byName: Map<string, Set<string>>; byEco: Map<string, Set<string>> };
+let anchorIndex: Promise<AnchorIndex> | undefined;
+
+function addKey(map: Map<string, Set<string>>, name: string, key: string): void {
+  const keys = map.get(name);
+  if (keys) keys.add(key);
+  else map.set(name, new Set([key]));
+}
+
+/** Indexes the catalog once; every opening card resolves its anchor from the same maps. */
+function loadAnchorIndex(): Promise<AnchorIndex> {
+  return (anchorIndex ??= loadCatalog().catch(() => {
+    // Retry the catalog on the next lookup; this one anchors by ECO-less defaults.
+    anchorIndex = undefined;
+    return [];
+  }).then((catalog) => {
+    const index: AnchorIndex = { byName: new Map(), byEco: new Map() };
+    for (const entry of catalog) {
+      const key = openingAnchorKey(entry.fen);
+      addKey(index.byName, entry.name.toLowerCase(), key);
+      addKey(index.byEco, entry.eco, key);
+    }
+    return index;
+  }));
 }
 
 export async function resolveOpeningAnchor(input: WeaponSearchInput, eco?: string | null): Promise<WeaponSearchInput> {
-  const catalog = await loadCatalog().catch(() => []);
   const [line] = input.lines;
   if (!line) return input;
-  const exact = new Set<string>();
-  const byEco = new Set<string>();
-  for (const entry of catalog) {
-    if (entry.name.toLowerCase() === line.opening) exact.add(openingAnchorKey(entry.fen));
-    else if (eco && entry.eco === eco) byEco.add(openingAnchorKey(entry.fen));
-  }
+  const index = await loadAnchorIndex();
+  const exact = index.byName.get(line.opening.toLowerCase()) ?? new Set<string>();
+  const byEco = (eco && index.byEco.get(eco)) || new Set<string>();
   const board = new Chess(line.startFen);
   let ecoPly: number | undefined;
-  for (const [index, move] of line.moves.entries()) {
+  for (const [position, move] of line.moves.entries()) {
     const key = openingAnchorKey(board.move(move).after);
-    if (exact.has(key)) return { ...input, lines: [{ ...line, openingPly: index + 1 }] };
-    if (byEco.has(key)) ecoPly = index + 1;
+    if (exact.has(key)) return { ...input, lines: [{ ...line, openingPly: position + 1 }] };
+    if (byEco.has(key)) ecoPly = position + 1;
   }
   return ecoPly === undefined ? input : { ...input, lines: [{ ...line, openingPly: ecoPly }] };
 }

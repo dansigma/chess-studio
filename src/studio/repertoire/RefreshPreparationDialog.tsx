@@ -20,7 +20,7 @@ import { selectRepertoireBoard } from "@/src/store/slices/selectors";
 import type { BoardOrientation, BoardSession } from "@/src/store/slices/types";
 import { useStudioStore } from "@/src/store/studio-store";
 import {
-  buildPreparationOpponent,
+  buildPreparationOpponentAsync,
   loadPreparationGames,
   resolveOpeningAnchor,
   resolvePreparationSources,
@@ -108,7 +108,8 @@ export function RefreshPreparationDialog({
       );
       signal.throwIfAborted();
 
-      const opponent = buildPreparationOpponent(games);
+      const opponent = await buildPreparationOpponentAsync(games, Date.now(), signal);
+      signal.throwIfAborted();
       const opening = resolvedSources.opening ?? (board.headers.Opening || "Abertura");
       const repertoire = selectRepertoireBoard(store, color)?.tree;
       const searchInput: WeaponSearchInput = {

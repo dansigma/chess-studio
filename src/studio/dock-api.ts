@@ -175,6 +175,18 @@ export function openExplorerPanel(source?: ExplorerSource, explorerUid?: string)
   });
 }
 
+/** Brings an Explorer forward, opening one only when the layout has none. */
+export function revealExplorerPanel(): void {
+  if (!dockApi) return;
+  // Older saved layouts still carry the bare `explorer` panel.
+  const existing = firstExplorerPanel(dockApi) ?? dockApi.getPanel("explorer");
+  if (existing) {
+    existing.api.setActive();
+    return;
+  }
+  openExplorerPanel();
+}
+
 // SIG-908: a panel's own source change via updateParameters does not fire
 // onDidLayoutChange (dockview only saves on add/remove/active/resize), so
 // persist explicitly — same sanitize+persist path as the debounced dock save.

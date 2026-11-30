@@ -9,8 +9,8 @@ import type { PlayerGame } from "@/src/lib/player-types";
 import type { BoardSession } from "@/src/store/slices/types";
 
 const openBoardPanel = mock.fn();
-const openExplorerPanel = mock.fn();
-mock.module("../../dock-api", { namedExports: { openBoardPanel, openExplorerPanel, openStudioPanel: mock.fn() } });
+const revealExplorerPanel = mock.fn();
+mock.module("../../dock-api", { namedExports: { openBoardPanel, revealExplorerPanel, openStudioPanel: mock.fn() } });
 
 const { DossierRepertoireGaps } = await import("./DossierRepertoireGaps.tsx");
 const { importSans } = await import("@/src/chess/pgn.ts");
@@ -75,7 +75,7 @@ afterEach(() => cleanup());
 beforeEach(() => {
   counter = 0;
   openBoardPanel.mock.resetCalls();
-  openExplorerPanel.mock.resetCalls();
+  revealExplorerPanel.mock.resetCalls();
   useStudioStore.setState({
     workspaceView: "library",
     settings: { ...DEFAULT_SETTINGS, locale: "en" },
@@ -228,7 +228,7 @@ test("Prepare line opens the position before the gap move, oriented to the user"
   assert.deepEqual(options, { openInNewBoard: true, title: "Preparation line · 1. e4 e5" });
   assert.equal(flip.mock.callCount(), 1);
   assert.equal(openBoardPanel.mock.callCount(), 1);
-  assert.equal(openExplorerPanel.mock.callCount(), 1);
+  assert.equal(revealExplorerPanel.mock.callCount(), 1);
   assert.equal(useStudioStore.getState().workspaceView, "studio");
 });
 
