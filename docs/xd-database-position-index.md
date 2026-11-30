@@ -279,3 +279,92 @@ has 11,420,052 postings and a 286-byte root table. The position index is 12,791,
 bytes larger than the previous v4 build with inline metadata, an increase of 0.25%.
 The largest warm page in the previous default build was 11,420,057 bytes.
 The verifier matched 1,004 position lookups, including 702 cold lookups.
+
+## Latency on R2 (SIG-1578)
+
+The deployed Worker serves v3 by default. A request with `X-XD-Staging-Key`
+matching the Worker secret `XD_STAGING_KEY` reads `xd-database/v4/` and returns
+`X-XD-Database-Version: 4`. A missing or incorrect key, or an unset secret,
+uses v3. The Studio uses the public v3 path. v4 responses are private and
+carry `Cache-Control: private, no-store`. The Worker's full-response cache,
+R2 range cache and isolate reader caches use separate release versions.
+
+After deploying the staging read path, set the secret on the Worker with
+`npx wrangler secret put XD_STAGING_KEY` and provide the same value in the
+benchmark process environment. Run from a host in Brazil and a US host using
+the same checkout and unpacked v4 release on both hosts. Install the repo's
+dependencies before running the script. Use Node 20.12 or newer. Change `site` on each host.
+
+```sh
+site=br # use us on the US host
+for version in 3 4; do
+  node scripts/xd-database/bench.mjs \
+    --release ~/data/xd-database/out/v4 \
+    --base https://xadrez.digital/api/xd-database \
+    --version "$version" --samples 30 --mode bypass \
+    --out "xd-$site-v$version-bypass.json"
+done
+```
+
+Authenticated `__xd_bench=3` and `__xd_bench=4` select their release and
+bypass the full-response edge cache. The range cache and isolate caches
+remain active. For a v3 baseline on a build without this endpoint behavior,
+unset `XD_STAGING_KEY` in the benchmark environment. The script then sends
+a per-request URL nonce and the existing v3 timing metrics are available.
+The default request interval is 1.1 seconds to stay below the route's
+limiter. Run one benchmark at a time per IP.
+
+Repeat with `--mode warm` and new output filenames to prime each URL and
+measure its repeat. Use the observed edge-hit count to check the cache state.
+The Studio's free-text `playerQuery` path bypasses the full-response cache
+in both modes.
+
+Seed 1578 draws FENs by replaying local games. Popular positions have more
+than 512 warm postings at plies 2–14. Rare warm positions have 2–20 postings
+at plies 20–50. Cold samples come from ply 51 onward in the last quarter of
+the game and must resolve to the sampled game via cold lookup and replay.
+v3 receives the comma-separated UCI continuation for those cold samples.
+v3 can return an empty or truncated response when it cannot resolve the
+position. Filtered queries use popular positions with `minRating=2200`,
+`minYear=2000`, `maxYear=2025` and a sampled result. Player queries use a
+White player name from a popular position's first page. Page 2 follows the
+API's own cursor, with the first request outside the timed sample.
+
+The table on stdout shows wall p50, p95 and max, including response-body
+transfer. JSON includes per-query timing, empty and truncated results,
+skipped pages and the observed Cloudflare response headers. R2 read count,
+bytes and time cover reads completed by the request. Range reads also have
+a separate count and time. Read times sum across concurrent reads. Decode
+timing covers warm pages and tree, player and game block inflation/decoding.
+Decode durations can overlap and the Worker's timer can round short work to zero.
+Inspect R2 read counts and bytes before attributing latency to R2. A bypass
+request can be served entirely by cached ranges. Compare like-for-like
+results and account for empty or truncated v3 responses.
+
+Fill in wall p95 in milliseconds using bypass results. Aim for about 450 ms
+or less per query type. Retain the JSON and warm-mode tables alongside the
+placement comparison.
+
+| Query type | Brazil v3 | Brazil v4 | US v3 | US v4 |
+| --- | --- | --- | --- | --- |
+| Popular warm | | | | |
+| Rare warm | | | | |
+| Cold singleton | | | | |
+| Rating, year and result filters | | | | |
+| Player filter | | | | |
+| Page 2 | | | | |
+
+To compare Smart Placement, build the same revision with a temporary
+Wrangler configuration that sets `placement = { mode = "smart" }`. Use
+`npx wrangler versions upload --config <temporary-config>` with Version URLs
+enabled, and point `--base` at the returned URL plus `/api/xd-database`.
+Use the same R2 binding and staging secret. Compare against an equivalent
+version with default placement on the same hosts. Smart Placement needs
+traffic from multiple locations and can take up to 15 minutes to analyze.
+Confirm the placement status and verify the `cf-placement` request header
+in Worker diagnostics before using the numbers. If the Version URL does not
+gather enough traffic for a placement decision, use a temporary Worker
+with the same bindings and representative traffic. Use Brazil's per-type
+bypass p95 and warm-edge hit latency to decide which placement to recommend.
+[Cloudflare placement](https://developers.cloudflare.com/workers/configuration/placement/)
+[Cloudflare Version URLs](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/)

@@ -1,20 +1,30 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { env } from "cloudflare:workers";
 import { isExplorerFen } from "@/src/lib/request-validation";
 import { clientIp, createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 import { tooManyRequests } from "@/src/lib/rate-limit-response";
-import { XD_DATABASE_PREFIX, XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
+import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
 import type { GameRecord } from "@/src/lib/xd-database/format";
 import { treeKeyOfFen, XdDatabaseReader } from "@/src/lib/xd-database/reader";
 
 import { cacheXdRanges, xdEdgeCache } from "./range-cache";
-import { deferCacheWrite, newTiming, serverTiming, timedR2, withTiming } from "./timing";
+import { deferCacheWrite, newTiming, serverTiming, timedDecode, timedR2, withTiming } from "./timing";
 
 type Bucket = {
   get(key: string, options?: { range: { offset: number; length: number } }):
     Promise<{ size?: number; arrayBuffer(): Promise<ArrayBuffer> } | null>;
 };
 
-const readers = new WeakMap<Bucket, { origin: string; reader: XdDatabaseReader }>();
+const readers = new WeakMap<Bucket, Map<number, { origin: string; reader: XdDatabaseReader }>>();
+const STAGING_VERSION = 4;
+const NO_STORE = "private, no-store";
+
+function validStagingKey(request: Request, secret?: string) {
+  const key = request.headers.get("X-XD-Staging-Key");
+  if (!secret || !key) return false;
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(key), digest(secret));
+}
 const limiter = createRouteLimiter({ limit: 60, windowMs: 60_000, bindingName: "RL_60_MIN" });
 const PUBLIC_CACHE = "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
 const FILTERED_CACHE = "public, max-age=30, s-maxage=60";
@@ -75,10 +85,11 @@ export async function playerLines(
   return { total: player.count, games };
 }
 
-function withServerTiming(response: Response, value: string): Response {
+function withServerTiming(response: Response, value: string, privateResponse: boolean): Response {
   // Responses from the cache may have immutable headers: build a new one.
   const headers = new Headers(response.headers);
   headers.set("Server-Timing", value);
+  if (privateResponse) headers.set("Cache-Control", NO_STORE);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -88,29 +99,47 @@ export async function serve(
   { filtered = false, skipEdgeCache = false } = {},
 ): Promise<Response> {
   const started = performance.now();
-  const edge = skipEdgeCache ? undefined : xdEdgeCache();
-  const edgeState = edge ? "miss" : "off";
+  const bindings = env as { XD_DATABASE?: Bucket; XD_STAGING_KEY?: string };
+  const authorized = validStagingKey(request, bindings.XD_STAGING_KEY);
   const url = new URL(request.url);
-  url.searchParams.set("__xd_version", String(XD_DATABASE_VERSION));
+  // The authenticated benchmark can bypass the response cache on either release.
+  const benchmark = authorized ? url.searchParams.get("__xd_bench") : null;
+  const bypass = benchmark === "3" || benchmark === "4";
+  const version = authorized && benchmark !== "3" ? STAGING_VERSION : XD_DATABASE_VERSION;
+  const privateResponse = version === STAGING_VERSION || bypass;
+  const edge = skipEdgeCache || bypass ? undefined : xdEdgeCache();
+  const edgeState = edge ? "miss" : "off";
+  url.searchParams.set("__xd_version", String(version));
+  if (authorized) url.searchParams.delete("__xd_bench");
   url.searchParams.sort();
   const key = url.href;
   try {
     const cached = await edge?.match(key);
-    if (cached) return withServerTiming(cached, serverTiming(undefined, performance.now() - started, "hit"));
+    if (cached) return withServerTiming(cached, serverTiming(undefined, performance.now() - started, "hit"), privateResponse);
   } catch {
     // The edge cache is optional. Serve from R2 when it is unavailable.
   }
 
   const verdict = await limiter.checkAsync(rateLimitKey("xd-database", clientIp(request.headers)));
-  if (!verdict.ok) return tooManyRequests(verdict);
-  const bucket = (env as unknown as { XD_DATABASE?: Bucket }).XD_DATABASE;
-  if (!bucket) return error("Database unavailable", 503);
+  if (!verdict.ok) {
+    const response = tooManyRequests(verdict);
+    if (privateResponse) response.headers.set("Cache-Control", NO_STORE);
+    return response;
+  }
+  const bucket = bindings.XD_DATABASE;
+  if (!bucket) {
+    const response = error("Database unavailable", 503);
+    if (privateResponse) response.headers.set("Cache-Control", NO_STORE);
+    return response;
+  }
 
   // The reader is shared by the isolate; this request's timing reaches its source through AsyncLocalStorage.
-  let entry = readers.get(bucket);
+  let versions = readers.get(bucket);
+  if (!versions) readers.set(bucket, versions = new Map());
+  let entry = versions.get(version);
   if (entry?.origin !== url.origin) {
     const reader = new XdDatabaseReader(cacheXdRanges(url.origin, (file, range) => timedR2(async () => {
-      const object = await bucket.get(`${XD_DATABASE_PREFIX}${file}`, range && {
+      const object = await bucket.get(`xd-database/v${version}/${file}`, range && {
         range: { offset: range.start, length: range.end - range.start },
       });
       if (!object) throw new Error(`Missing database file ${file}`);
@@ -120,12 +149,12 @@ export async function serve(
         throw new Error(`Short read of database file ${file}`);
       }
       return bytes;
-    })));
+    }, Boolean(range)), version), timedDecode);
     entry = { origin: url.origin, reader };
-    readers.set(bucket, entry);
+    versions.set(version, entry);
   }
   const reader = entry.reader;
-  const timing = newTiming();
+  const timing = newTiming(privateResponse);
   const timingHeader = () => serverTiming(timing, performance.now() - started, edgeState);
 
   let response: Response;
@@ -136,16 +165,17 @@ export async function serve(
     });
   } catch (cause) {
     console.error("[xd-database] read failed", cause);
-    return withServerTiming(error("Database unavailable", 503), timingHeader());
+    return withServerTiming(error("Database unavailable", 503), timingHeader(), privateResponse);
   }
-  if (!response.ok) return withServerTiming(response, timingHeader());
+  if (!response.ok) return withServerTiming(response, timingHeader(), privateResponse);
   response.headers.set("Cache-Control", filtered ? FILTERED_CACHE : PUBLIC_CACHE);
-  response.headers.set("X-XD-Database-Version", String(XD_DATABASE_VERSION));
+  response.headers.set("X-XD-Database-Version", String(version));
   if (edge) {
     // Clone before Server-Timing is set: the cached copy carries no per-request header.
     const stored = response.clone();
     await deferCacheWrite(() => edge.put(key, stored));
   }
+  if (privateResponse) response.headers.set("Cache-Control", NO_STORE);
   response.headers.set("Server-Timing", timingHeader());
   return response;
 }
