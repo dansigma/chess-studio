@@ -2,6 +2,7 @@
 // via the same `setActivity("mygames")` the activity bar uses.
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { GamesPanel } from "./GamesPanel";
@@ -52,7 +53,7 @@ test("v4 loads the next page with the same position and filters and appends the 
   useStudioStore.setState({
     settings: { ...settings, xdExplorerFilters: { ...settings.xdExplorerFilters, minRating: 2500 } },
     explorer: {
-      source: "xadrez-digital", fen, total: 0, index: true, xdRelease: 4, nextCursor: "20-42",
+      source: "xadrez-digital", fen, total: 0, index: true, xdRelease: XD_DATABASE_VERSION, nextCursor: "20-42",
       opening: null, moves: [], white: 0, draws: 0, black: 0,
       games: [{
         id: "42", winner: "white", whiteName: "First White", blackName: "First Black",

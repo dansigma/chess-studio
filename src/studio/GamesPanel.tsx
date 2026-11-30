@@ -5,6 +5,10 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { explorerSourceTitle, type ExplorerGameRow, type ExplorerResponse } from "@/src/lib/explorer-types";
 import { fetchXdGames } from "@/src/lib/xd-database/explorer";
+import { xdSameGameIds } from "@/src/lib/xd-database/manifest";
+
+// Releases that share game ids (v4 and v5) page the same posting lists.
+const sameXdGames = (a?: number, b?: number) => a === b || (a !== undefined && b !== undefined && xdSameGameIds(a, b));
 import { formatYearMonth } from "@/src/lib/game-date";
 import { openXdGame, revealActiveBoard } from "./open-xd-game";
 import { useExplorerData } from "./use-explorer-data";
@@ -71,7 +75,7 @@ export function GamesPanel() {
     setMore({ explorer, rows, cursor, loading: true, error: false });
     try {
       const page = await fetchXdGames(explorer.fen, filters, controller.signal, undefined, cursor);
-      if (page.games.length && page.xdRelease !== explorer.xdRelease) throw new Error("XD release changed during paging");
+      if (page.games.length && !sameXdGames(page.xdRelease, explorer.xdRelease)) throw new Error("XD release changed during paging");
       if (!controller.signal.aborted) {
         setMore({ explorer, rows: [...rows, ...page.games], cursor: page.nextCursor ?? null, loading: false, error: false });
       }

@@ -487,12 +487,14 @@ test("staging authorization isolates response keys, range keys and reader manife
   const stagingReads: string[] = [];
   bindings.XD_DATABASE = {
     async get(key: string, options?: { range: { offset: number; length: number } }) {
-      if (!key.startsWith("xd-database/v4/")) return productionBucket.get(key, options);
-      stagingReads.push(key);
-      const file = key.slice("xd-database/v4/".length);
+      // v4 and later releases are served from their committed fixtures.
+      const release = /^xd-database\/v([45])\//.exec(key)?.[1];
+      if (!release) return productionBucket.get(key, options);
+      if (release === "4") stagingReads.push(key);
+      const file = key.slice(`xd-database/v${release}/`.length);
       const bytes = file === "cold.idx"
-        ? gunzipSync(readFileSync(new URL("./fixtures/v4/cold.idx.gz", import.meta.url)))
-        : readFileSync(new URL(`./fixtures/v4/${file}`, import.meta.url));
+        ? gunzipSync(readFileSync(new URL(`./fixtures/v${release}/cold.idx.gz`, import.meta.url)))
+        : readFileSync(new URL(`./fixtures/v${release}/${file}`, import.meta.url));
       const range = options?.range;
       const body = range ? bytes.subarray(range.offset, range.offset + range.length) : bytes;
       return { arrayBuffer: async () => Uint8Array.from(body).buffer };
@@ -528,7 +530,7 @@ test("staging authorization isolates response keys, range keys and reader manife
       game(request("game/0", query, "192.0.2.21", false), idParams("0"));
     const active = await lookupGame();
     const legacy = await lookupGame({ release: "3" });
-    assert.equal(active.headers.get("X-XD-Database-Version"), "4");
+    assert.equal(active.headers.get("X-XD-Database-Version"), String(XD_DATABASE_VERSION));
     assert.equal(legacy.headers.get("X-XD-Database-Version"), "3");
     const activePgn = await active.text();
     const legacyPgn = await legacy.text();
@@ -536,8 +538,10 @@ test("staging authorization isolates response keys, range keys and reader manife
     assert.notEqual(activePgn, legacyPgn);
     assert.equal(await (await lookupGame()).text(), activePgn);
     assert.equal(await (await lookupGame({ release: "3" })).text(), legacyPgn);
+    // v4 and v5 share game ids: a v4-tagged reference reads the active release.
     assert.equal((await lookupGame({ release: "4" })).status, 200);
-    for (const release of ["", "2", "5", "03"]) assert.equal((await lookupGame({ release })).status, 400);
+    assert.equal(await (await lookupGame({ release: "4" })).text(), activePgn);
+    for (const release of ["", "2", String(XD_DATABASE_VERSION + 1), "03"]) assert.equal((await lookupGame({ release })).status, 400);
   } finally {
     bindings.XD_DATABASE = productionBucket;
     if (descriptor) Object.defineProperty(globalThis, "caches", descriptor);
