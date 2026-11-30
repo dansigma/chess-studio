@@ -356,3 +356,95 @@ test("selects a catalog variation and move cap, updating displayed due counts an
   assert.equal(useStudioStore.getState().training, false);
   assert.deepEqual(useStudioStore.getState().settings.trainingScope.white, { maxMove: 10 });
 });
+
+function seedPreparation(pgn: string, targetPgn?: string) {
+  const prep = {
+    ...emptyBoard("Opponent prep", "prep"),
+    ...importPgn(`[PrepColor "black"]\n\n${pgn}`),
+    title: "Opponent prep",
+    path: [0, 1],
+  };
+  const target = {
+    ...emptyBoard("Black repertoire", "black"),
+    tree: importPgn(targetPgn ?? "1. e4 *").tree,
+    repertoireColor: targetPgn ? "black" as const : null,
+  };
+  useStudioStore.setState({ boards: [prep, target], activeBoardId: prep.id, pendingVariationMerge: null });
+  return { prep, target };
+}
+
+test("adds the whole prep board to the prepared side even when the board is flipped", () => {
+  const { prep, target } = seedPreparation(
+    "{Preparation header} 1. e4 e5 $1 {Prep annotation} (1... c5 $2 {Sicilian}) 2. Nf3 *",
+    "1. e4 {Already annotated} *",
+  );
+  const [e4] = prep.tree.children;
+  e4.comment = "Prep trunk";
+  const [e5] = e4.children;
+  e5.comment = "Prep annotation [%prob 0.7]";
+  e5.commentBefore = "[%xdgames 42] Before the move";
+  e5.probability = 0.7;
+  render(<RepertoirePanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Add to my repertoire" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add whole board" }));
+
+  const active = useStudioStore.getState().active();
+  const [merged] = active.tree.children;
+  assert.equal(active.id, target.id);
+  assert.equal(active.tree.startComment, undefined);
+  assert.equal(merged.comment, "Already annotated\n\nPrep trunk");
+  assert.deepEqual(merged.children.map(({ san }) => san), ["e5", "c5"]);
+  assert.equal(merged.children[0].comment, "Prep annotation");
+  assert.equal(merged.children[0].commentBefore, "Before the move");
+  assert.deepEqual(merged.children[0].nags, [1]);
+  assert.equal(merged.children[0].probability, undefined);
+  assert.equal(e5.probability, 0.7);
+  assert.equal(screen.queryByRole("button", { name: "Add to my repertoire" }), null);
+});
+
+test("adds only the selected subtree and its ancestors", () => {
+  const { prep, target } = seedPreparation("1. e4 e5 (1... c5 2. Nf3 (2. Nc3)) 2. Nf3 *", "1. e4 *");
+  prep.tree.startComment = "Jogador: Teste. Versões da tabela e dos modelos: teste.";
+  prep.tree.children[0].children[1].comment = "Avaliação (E) da arma vs. linha principal: 50% vs. 50%.";
+  useStudioStore.setState({ boards: [{ ...prep, headers: {}, orientation: "white" }, target] });
+  render(<RepertoirePanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Add to my repertoire" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add selected line (c5)" }));
+
+  const [e4] = useStudioStore.getState().active().tree.children;
+  assert.deepEqual(e4.children.map(({ san }) => san), ["c5"]);
+  assert.deepEqual(e4.children[0].children.map(({ san }) => san), ["Nf3", "Nc3"]);
+});
+
+test("uses the shared conflict dialog for prep moves and applies the user's decisions", () => {
+  seedPreparation(
+    "1. e4 (1. d4 d5) e5 (1... c5) *",
+    "1. e4 (1. d4 Nf6) e6 *",
+  );
+  render(<RepertoirePanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Add to my repertoire" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add whole board" }));
+  const choices = screen.getAllByRole("radio", { name: "Use the preparation" });
+  assert.equal(choices.length, 2);
+  assert.ok(screen.getByText(/e5 \/ c5/));
+  fireEvent.click(choices[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+  const [e4, d4] = useStudioStore.getState().active().tree.children;
+  assert.deepEqual(e4.children.map(({ san }) => san), ["e5", "e6", "c5"]);
+  assert.deepEqual(d4.children.map(({ san }) => san), ["Nf6"]);
+});
+
+test("offers to mark a board when the prepared side has no repertoire", () => {
+  const { prep, target } = seedPreparation("1. e4 c5 *");
+  const store = useStudioStore.getState();
+  assert.equal(store.addPreparationToRepertoire(prep.id, []), null);
+  assert.equal(store.boards.length, 2);
+  render(<RepertoirePanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Add to my repertoire" }));
+  assert.ok(screen.getByText(/Mark a board as your black repertoire to see the coverage/i));
+  fireEvent.change(screen.getByRole("combobox", { name: "Select a board" }), { target: { value: target.id } });
+  fireEvent.click(screen.getByRole("button", { name: "Mark a repertoire board" }));
+  assert.equal(useStudioStore.getState().boards.find(({ id }) => id === target.id)?.repertoireColor, "black");
+  assert.ok(screen.getByRole("button", { name: "Add whole board" }));
+});

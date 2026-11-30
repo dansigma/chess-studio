@@ -11,6 +11,7 @@ export function openPreparationBoard(tree: GameTree, input: PreparationInput) {
     pgn: exportPgn(tree, {
       Event: input.title,
       Opening: input.title,
+      PrepColor: input.search.userColor,
       Date: input.date.replaceAll("-", "."),
       [PREPARATION_TRAINING_TAG]: "1",
     }),

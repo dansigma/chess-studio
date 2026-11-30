@@ -12,6 +12,7 @@ import { applyMerge, planMerge, type VariationMergeDecisions } from "@/src/chess
 import { getNodeAt, pathAlongLine, type GameTree } from "@/src/chess/tree";
 import { tPanels } from "@/src/i18n/studio-panel-strings";
 import { tRepertoire } from "@/src/i18n/repertoire-strings";
+import { preparationColor, preparationImportTree } from "@/src/lib/prep/preparation-import";
 import { saveRepertoireProgress } from "@/src/lib/repertoire-progress";
 import { editBoard } from "./board-history";
 import { withActive } from "./board-helpers";
@@ -21,7 +22,7 @@ import type { BoardOrientation, BoardSession, StudioState } from "./types";
 export type RepertoireActionsSlice = Pick<
   StudioState,
   "trainDeviationLine" | "addGapToRepertoire" | "addVariationToRepertoire"
-  | "pendingVariationMerge" | "resolveVariationMerge" | "cancelVariationMerge"
+  | "addPreparationToRepertoire" | "pendingVariationMerge" | "resolveVariationMerge" | "cancelVariationMerge"
 >;
 
 function parseUci(playedUci: string): { from: string; to: string; promotion?: string } | null {
@@ -42,8 +43,9 @@ function finishMerge(
   color: BoardOrientation,
   title: string,
   decisions: VariationMergeDecisions,
+  preparation = false,
 ) {
-  const { tree, addedLines, keptConflicts } = applyMerge(board.tree, book, color, decisions);
+  const { tree, addedLines, keptConflicts } = applyMerge(board.tree, book, color, decisions, preparation);
   // Promoting a continuation can change the indices of the current path.
   const ucis = board.path.map((_, index) => getNodeAt(board.tree, board.path.slice(0, index + 1))?.uci ?? "");
   const { locale } = get().settings;
@@ -63,6 +65,23 @@ function finishMerge(
   return get().active();
 }
 
+function beginMerge(
+  set: StoreApi<StudioState>["setState"],
+  get: StoreApi<StudioState>["getState"],
+  board: BoardSession,
+  book: GameTree,
+  color: BoardOrientation,
+  title: string,
+  preparation = false,
+) {
+  const { conflicts } = planMerge(board.tree, book, color, preparation);
+  if (conflicts.length) {
+    set({ pendingVariationMerge: { boardId: board.id, repertoire: board.tree, book, color, title, conflicts, preparation } });
+    return null;
+  }
+  return finishMerge(set, get, board, book, color, title, {}, preparation);
+}
+
 export const createRepertoireActionsSlice: StateCreator<
   StudioState,
   [],
@@ -80,20 +99,29 @@ export const createRepertoireActionsSlice: StateCreator<
       if (orientation !== color) get().flip();
       return finishMerge(set, get, get().active(), book, color, title, {});
     }
-    const { conflicts } = planMerge(board.tree, book, color);
-    if (conflicts.length) {
-      set({ pendingVariationMerge: { boardId: board.id, repertoire: board.tree, book, color, title, conflicts } });
+    return beginMerge(set, get, board, book, color, title);
+  },
+  addPreparationToRepertoire: (boardId, path) => {
+    const source = get().boards.find((board) => board.id === boardId);
+    const color = source && preparationColor(source);
+    if (!source || !color) return null;
+
+    const board = selectRepertoireBoard(get(), color);
+    if (!board || preparationColor(board)) {
+      set({ statusMessage: tRepertoire(get().settings.locale, "repertoire.deviation.noBoard") });
       return null;
     }
-    return finishMerge(set, get, board, book, color, title, {});
+
+    const book = preparationImportTree(source.tree, path);
+    return book?.children.length ? beginMerge(set, get, board, book, color, source.title, true) : null;
   },
   resolveVariationMerge: (decisions) => {
     const pending = get().pendingVariationMerge;
     if (!pending) return null;
 
-    const { boardId, repertoire, book, color, title } = pending;
+    const { boardId, repertoire, book, color, title, preparation } = pending;
     const board = selectRepertoireBoard(get(), color);
-    if (board?.id !== boardId) {
+    if (board?.id !== boardId || (preparation && preparationColor(board))) {
       set({
         pendingVariationMerge: null,
         statusMessage: tRepertoire(get().settings.locale, "variation.mergeBoardChanged"),
@@ -101,9 +129,9 @@ export const createRepertoireActionsSlice: StateCreator<
       return null;
     }
     if (board.tree !== repertoire) {
-      return get().addVariationToRepertoire(book, color, title);
+      return beginMerge(set, get, board, book, color, title, preparation);
     }
-    return finishMerge(set, get, board, book, color, title, decisions);
+    return finishMerge(set, get, board, book, color, title, decisions, preparation);
   },
   cancelVariationMerge: () => set({ pendingVariationMerge: null }),
   trainDeviationLine: (event: DeviationEvent, color: BoardOrientation) => {

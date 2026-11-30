@@ -8,6 +8,7 @@ export type VariationMergeConflict = {
   mineSan: string;
   bookUci: string;
   bookSan: string;
+  alternativeMoves?: { uci: string; san: string }[];
 };
 
 export type VariationMergeDecisions = Readonly<Record<string, "mine" | "book">>;
@@ -19,13 +20,16 @@ function merge(
   book: GameTree,
   color: "white" | "black",
   decisions?: VariationMergeDecisions,
-  offeredMoves?: ReadonlyMap<string, string>,
+  offeredMoves?: ReadonlyMap<string, readonly string[]>,
+  preparation = false,
 ) {
   const tree = cloneTree(repertoire);
   const root = { fen: tree.startFen, children: tree.children };
   const positions = new Map<string, Position[]>();
   const originalMoves = new Map<string, TreeNode[]>();
   const conflicts = new Map<string, VariationMergeConflict>();
+  let annotated = false;
+  const promoted = new Set<string>();
   const kept = new Set<string>();
   const added = new Set<TreeNode>();
   const newLines = new Set<TreeNode>();
@@ -60,11 +64,17 @@ function merge(
           kept.add(key);
           continue;
         }
-        if (offeredMoves?.get(key) !== move.uci) continue;
+        if (!offeredMoves?.get(key)?.includes(move.uci)) continue;
       } else if (conflict) {
         const previous = conflicts.get(key);
-        // A repeated position shares one decision for the book move shown.
-        if (previous && previous.bookUci !== move.uci) continue;
+        // A repeated position shares one decision for the incoming moves shown.
+        if (previous && previous.bookUci !== move.uci) {
+          if (!preparation) continue;
+          previous.alternativeMoves ??= [];
+          if (!previous.alternativeMoves.some(({ uci }) => uci === move.uci)) {
+            previous.alternativeMoves.push({ uci: move.uci, san: move.san });
+          }
+        }
         conflicts.set(key, previous ?? {
           fen, moveNumber: Number(moveNumber), mineUci: mine.uci, mineSan: mine.san,
           bookUci: move.uci, bookSan: move.san,
@@ -91,10 +101,27 @@ function merge(
           from: move.from, to: move.to, promotion: move.uci[4],
         });
         node = { id: decisions ? newNodeId() : move.id, san, fen: after, from, to, uci: move.uci, children: [] };
-        if (conflict) target.children.unshift(node);
-        else target.children.push(node);
+        if (conflict && (!preparation || !promoted.has(key))) {
+          target.children.unshift(node);
+          promoted.add(key);
+        } else {
+          target.children.push(node);
+        }
         added.add(node);
         index(node);
+      }
+      if (preparation && decisions) {
+        for (const field of ["commentBefore", "comment"] as const) {
+          const incoming = move[field];
+          const current = node[field];
+          if (!incoming || (current && `\n\n${current}\n\n`.includes(`\n\n${incoming}\n\n`))) continue;
+          node[field] = [current, incoming].filter(Boolean).join("\n\n");
+          annotated = true;
+        }
+        if (move.nags?.some((nag) => !node.nags?.includes(nag))) {
+          node.nags = [...new Set([...(node.nags ?? []), ...move.nags])];
+          annotated = true;
+        }
       }
       visit(move.fen, move.children, node, added.has(node) ? node : lastAdded);
     }
@@ -103,7 +130,7 @@ function merge(
   indexRepertoire(root);
   visit(book.startFen, book.children, fenKey(book.startFen) === fenKey(root.fen) ? root : undefined);
   return {
-    tree: added.size ? tree : repertoire,
+    tree: added.size || annotated ? tree : repertoire,
     addedLines: newLines.size,
     keptConflicts: kept.size,
     conflicts: [...conflicts.values()],
@@ -111,8 +138,8 @@ function merge(
 }
 
 /** Count new lines assuming every suggested move is accepted. */
-export function planMerge(repertoire: GameTree, book: GameTree, color: "white" | "black") {
-  const { conflicts, addedLines } = merge(repertoire, book, color);
+export function planMerge(repertoire: GameTree, book: GameTree, color: "white" | "black", preparation = false) {
+  const { conflicts, addedLines } = merge(repertoire, book, color, undefined, undefined, preparation);
   return { conflicts, newLines: addedLines };
 }
 
@@ -121,12 +148,14 @@ export function applyMerge(
   book: GameTree,
   color: "white" | "black",
   decisions: VariationMergeDecisions,
+  preparation = false,
 ) {
   // An upstream "keep mine" can make the first occurrence of a repeated
-  // conflict unreachable. Only accept the exact move offered in the plan.
+  // conflict unreachable. Only accept moves offered in the plan.
   const offeredMoves = Object.values(decisions).includes("book")
-    ? new Map(planMerge(repertoire, book, color).conflicts.map(({ fen, bookUci }) => [fenKey(fen), bookUci]))
+    ? new Map(planMerge(repertoire, book, color, preparation).conflicts.map(({ fen, bookUci, alternativeMoves }) =>
+      [fenKey(fen), [bookUci, ...(alternativeMoves ?? []).map(({ uci }) => uci)]]))
     : undefined;
-  const { tree, addedLines, keptConflicts } = merge(repertoire, book, color, decisions, offeredMoves);
+  const { tree, addedLines, keptConflicts } = merge(repertoire, book, color, decisions, offeredMoves, preparation);
   return { tree, addedLines, keptConflicts };
 }
