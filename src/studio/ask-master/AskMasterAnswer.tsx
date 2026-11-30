@@ -191,7 +191,7 @@ function AnswerBody({ text, source, locale }: { text: string; source?: AnswerSou
   for (const [index, segment] of segments.entries()) {
     if (segment.type === "game") {
       const game = source?.xdGames?.find(({ id }) => id === segment.id);
-      if (source && (game || (!source.boardId && !source.xdGames && /^\d{1,16}$/.test(segment.id)))) {
+      if (source && (game || (!source.boardId && !source.xdGames?.length && /^\d{1,16}$/.test(segment.id)))) {
         const title = game ? citedGameTitle(game) : `#${segment.id}`;
         paragraphs.at(-1)!.push(
           <CitedGame key={index} id={segment.id} title={title} atFen={source.currentFen} locale={locale} xdRelease={source.xdRelease ?? XD_LEGACY_RELEASE} />,

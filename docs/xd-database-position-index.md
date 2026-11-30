@@ -282,16 +282,12 @@ The verifier matched 1,004 position lookups, including 702 cold lookups.
 
 ## Latency on R2 (SIG-1578)
 
-The deployed Worker serves v3 by default. A request with `X-XD-Staging-Key`
-matching the Worker secret `XD_STAGING_KEY` reads `xd-database/v4/` and returns
-`X-XD-Database-Version: 4`. A missing or incorrect key, or an unset secret,
-uses v3. The Studio uses the public v3 path. v4 responses are private and
-carry `Cache-Control: private, no-store`. The Worker's full-response cache,
-R2 range cache and isolate reader caches use separate release versions.
+The Worker serves v4 on the public path. For comparisons, provide the Worker
+staging key in the benchmark process environment as `XD_STAGING_KEY`. The
+authenticated responses carry `Cache-Control: private, no-store`; edge response
+keys, range keys, and isolate readers are versioned independently.
 
-After deploying the staging read path, set the secret on the Worker with
-`npx wrangler secret put XD_STAGING_KEY` and provide the same value in the
-benchmark process environment. Run from a host in Brazil and a US host using
+Run from a host in Brazil and a US host using
 the same checkout and unpacked v4 release on both hosts. Install the repo's
 dependencies before running the script. Use Node 20.12 or newer. Change `site` on each host.
 
@@ -308,9 +304,8 @@ done
 
 Authenticated `__xd_bench=3` and `__xd_bench=4` select their release and
 bypass the full-response edge cache. The range cache and isolate caches
-remain active. For a v3 baseline on a build without this endpoint behavior,
-unset `XD_STAGING_KEY` in the benchmark environment. The script then sends
-a per-request URL nonce and the existing v3 timing metrics are available.
+remain active. In warm mode the script selects the release with authenticated
+`__xd_compare=3|4`, which permits full-response edge cache hits.
 The default request interval is 1.1 seconds to stay below the route's
 limiter. Run one benchmark at a time per IP.
 
@@ -324,9 +319,7 @@ Seed 1578 draws FENs by replaying local games. Popular positions have more
 than 512 warm postings at plies 2–14. Rare warm positions have 2–20 postings
 at plies 20–50. Cold samples come from ply 51 onward in the last quarter of
 the game and must resolve to the sampled game via cold lookup and replay.
-v3 receives the comma-separated UCI continuation for those cold samples.
-v3 can return an empty or truncated response when it cannot resolve the
-position. Filtered queries use popular positions with `minRating=2200`,
+With continuation retired, v3 returns an empty list for these cold positions. Filtered queries use popular positions with `minRating=2200`,
 `minYear=2000`, `maxYear=2025` and a sampled result. Player queries use a
 White player name from a popular position's first page. Page 2 follows the
 API's own cursor, with the first request outside the timed sample.

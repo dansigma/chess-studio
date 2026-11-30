@@ -38,8 +38,14 @@ export function xdResponseRelease(response: Response): number {
 }
 
 export async function loadXdGamePgn(id: string, signal?: AbortSignal, fetchImpl?: typeof fetch, release?: number) {
-  const query = release === undefined || release === XD_DATABASE_VERSION ? "" : `?release=${release}`;
-  const response = await fetchXdDatabase(`game/${encodeURIComponent(id)}${query}`, signal, fetchImpl);
+  const path = `game/${encodeURIComponent(id)}`;
+  const explicit = `${path}?release=${release}`;
+  let response = await fetchXdDatabase(release === undefined || release === XD_DATABASE_VERSION ? path : explicit, signal, fetchImpl);
+  if (release === XD_DATABASE_VERSION && xdResponseRelease(response) !== release) {
+    // A browser can still have a cached unversioned PGN from before the cutover.
+    void response.body?.cancel().catch(() => {});
+    response = await fetchXdDatabase(explicit, signal, fetchImpl);
+  }
   if (release !== undefined && xdResponseRelease(response) !== release) throw new Error("Incorrect XD release");
   return response.text();
 }

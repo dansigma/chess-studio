@@ -51,16 +51,13 @@ function record(value: unknown): Record<string, unknown> {
 
 export function citationSource(context: unknown, release: unknown): CitationSource | undefined {
   const { xdGames } = record(context);
-  if (!Array.isArray(xdGames)) return undefined;
-  const games = xdGames.slice(0, 8).flatMap((value): CitationGame[] => {
+  const xdRelease = typeof release === "number" && Number.isSafeInteger(release) && release > 0 ? release : undefined;
+  const games = (Array.isArray(xdGames) ? xdGames.slice(0, 8) : []).flatMap((value): CitationGame[] => {
     const { id, white, black, year } = record(value);
     return typeof id === "string" && /^\d{1,16}$/.test(id) && typeof white === "string" && typeof black === "string"
       ? [{ id, white, black, year: typeof year === "number" && Number.isSafeInteger(year) ? year : null }] : [];
   });
-  return games.length ? {
-    xdRelease: typeof release === "number" && Number.isSafeInteger(release) && release > 0 ? release : XD_LEGACY_RELEASE,
-    xdGames: games,
-  } : undefined;
+  return xdRelease !== undefined || games.length ? { xdRelease: xdRelease ?? XD_LEGACY_RELEASE, xdGames: games } : undefined;
 }
 
 export async function saveConversationTurn(supabase: SessionClient, turn: {

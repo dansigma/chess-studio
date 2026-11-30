@@ -227,7 +227,7 @@ scripts/xd-database/upload.sh "out/v${version}" "$version"
 ### Deploy and smoke test
 
 When the [Brazil origin](#brazil-origin) is on, copy the release there first. After every size matches, bump the active version in `src/lib/xd-database/manifest.ts`. Open a PR with
-the release date, archive digests, and validation results. Merge and deploy, then query production.
+the release date, archive digests, and validation results. Merge to trigger the production deploy, then query production.
 
 ```bash
 api=https://xadrez.digital/api/xd-database

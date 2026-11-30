@@ -88,10 +88,9 @@ export async function sampleCases(release, samples) {
     target("cold", Math.max(51, Math.ceil(moves.length * 0.75)), Math.min(600, moves.length));
 
     const board = new Chess();
-    const line = [];
     const lastPly = Math.max(0, ...selected.keys());
     for (let ply = 1; ply <= lastPly; ply++) {
-      line.push(board.move(moves[ply - 1]).lan);
+      board.move(moves[ply - 1]);
       const groups = selected.get(ply);
       if (!groups) continue;
       const fen = board.fen();
@@ -129,7 +128,6 @@ export async function sampleCases(release, samples) {
           if (!match) continue;
           query.playerQuery = name;
         }
-        if (group === "cold") query.line = line.join(",");
         cases[group].push({ query, ply, id, warmCount });
         seen.add(`${group}:${key}`);
       }
@@ -254,7 +252,7 @@ export async function run(argv) {
     const rows = records[type] = [];
     for (const entry of cases[type]) {
       const query = { ...entry.query };
-      if (version === "4") delete query.line;
+      delete query.line;
       if (type === "page2") {
         const first = await queryGames(query);
         if (first.nextCursor === null || first.nextCursor === undefined) {
