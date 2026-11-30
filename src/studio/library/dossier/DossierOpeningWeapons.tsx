@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import { bookKey } from "@/src/chess/opening-book";
 import type { CountsBook } from "@/src/chess/opening-book-counts-format";
 import { numberSanLine } from "@/src/chess/pgn-clean";
-import { PREP_TABLE_UNAVAILABLE, runWeaponSearch } from "@/src/engine/weapon-search";
+import { PREP_TABLE_UNAVAILABLE, runPreparation, runWeaponSearch } from "@/src/engine/weapon-search";
 import { readCachedWeaponSearch } from "@/src/engine/weapon-search-cache";
 import { formatDecimal1, formatInteger } from "@/src/i18n/format";
 import { tLibrary } from "@/src/i18n/library-strings";
@@ -14,10 +13,12 @@ import { openingAnchorKey } from "@/src/lib/line-opening";
 import { loadCatalog } from "@/src/lib/openings-catalog";
 import type { DossierOpeningRow } from "@/src/lib/prep/dossier-openings";
 import { DRAW_WEIGHTS, type GameGoal, type Opponent } from "@/src/lib/prep/opponent-model";
+import { PREPARATION_NODE_BUDGET, weaponCardStats } from "@/src/lib/prep/preparation-board";
 import { oppositeSide, type PrepSide } from "@/src/lib/prep/repertoire-coverage";
 import type { WeaponProgress, WeaponResult, WeaponSearchInput, WeaponSearchResult } from "@/src/lib/prep/weapon-search";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "../../ui/Button";
+import { openPreparationBoard } from "./open-preparation-board";
 import { prepareLine } from "./prepare-line";
 
 const MARGINS = [0, 0.1, 0.2, 0.3, 0.5, 1];
@@ -29,11 +30,14 @@ type SearchState = { input: WeaponSearchInput } & (
   | { status: "unavailable" | "error" }
 );
 
-function WeaponCard({ weapon, input, book, locale }: {
+function WeaponCard({ weapon, input, book, locale, checked, disabled, onToggle }: {
   weapon: WeaponResult;
   input: WeaponSearchInput;
   book: CountsBook | null | undefined;
   locale: SiteLocale;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: () => void;
 }) {
   const board = new Chess(weapon.fen);
   const continuation = weapon.line.map((move) => board.move(move).san);
@@ -41,18 +45,18 @@ function WeaponCard({ weapon, input, book, locale }: {
   const deviation = new Chess(weapon.fen).move(weapon.move);
   const moveNumber = weapon.fen.split(" ")[5];
   const move = `${moveNumber}${deviation.color === "w" ? "." : "..."} ${deviation.san}`;
-  const games = input.opponent.history.get(bookKey(deviation.after))?.games ?? 0;
-  const position = book?.positionFor(bookKey(weapon.fen));
-  const share = position?.total
-    ? 100 * (position.moves.find((entry) => entry.uci === weapon.move)?.games ?? 0) / position.total
-    : null;
+  const { games, share } = weaponCardStats(weapon, input.opponent, book);
   const integer = (value: number) => formatInteger(locale, value);
   const percent = (value: number | null) => value === null ? "—" : `${formatDecimal1(locale, 100 * value)}%`;
   const gain = Math.round(weapon.gain * 100);
   return (
     <li className="grid min-w-0 gap-1 rounded border border-studio-border-subtle p-2 text-caption text-studio-muted">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <strong className="text-dense text-studio-fg">{move}</strong>
+        <label className="flex items-center gap-1.5 text-dense text-studio-fg">
+          <input type="checkbox" checked={checked} disabled={disabled} onChange={onToggle}
+            aria-label={tLibrary(locale, "library.dossier.weapons.pick", { move })} />
+          <strong>{move}</strong>
+        </label>
         <span className="rounded bg-studio-hover-strong px-1">{tLibrary(locale, weapon.label === "evita a abertura dele"
           ? "library.dossier.weapons.avoids" : "library.dossier.weapons.inside")}</span>
         {weapon.outOfPreparation && <span>{tLibrary(locale, "library.dossier.weapons.outsidePrep")}</span>}
@@ -62,7 +66,7 @@ function WeaponCard({ weapon, input, book, locale }: {
         {tLibrary(locale, games === 1 ? "library.dossier.weapons.games.one" : "library.dossier.weapons.games.other", { count: integer(games) })}
         {" · "}
         {share === null ? tLibrary(locale, "library.dossier.weapons.bookUnknown")
-          : tLibrary(locale, "library.dossier.weapons.book", { share: integer(share) })}
+          : tLibrary(locale, "library.dossier.weapons.book", { share: integer(100 * share) })}
       </p>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
         <dt title={tLibrary(locale, "library.dossier.weapons.soundnessHelp")}>{tLibrary(locale, "library.dossier.weapons.soundness")}</dt>
@@ -107,13 +111,17 @@ async function withOpeningAnchor(input: WeaponSearchInput, eco: string | null): 
 }
 
 export function DossierOpeningWeapons({
-  row: { key: opening, line: mainLine, eco }, opponent, opponentColor, book, locale,
+  row: { key: opening, line: mainLine, eco }, opponent, opponentColor, book, locale, player, openingLabel, sources, gameCount,
 }: {
   row: DossierOpeningRow;
   opponent: Opponent;
   opponentColor: PrepSide;
   book: CountsBook | null | undefined;
   locale: SiteLocale;
+  player: string;
+  openingLabel: string;
+  sources: readonly string[];
+  gameCount: number;
 }) {
   const userColor = oppositeSide(opponentColor);
   const repertoire = useStudioStore((state) => state.boards.find((board) => board.repertoireColor === userColor)?.tree);
@@ -124,6 +132,8 @@ export function DossierOpeningWeapons({
   const [avoidOpening, setAvoidOpening] = useState(false);
   const [search, setSearch] = useState<SearchState>();
   const [cached, setCached] = useState<{ input: WeaponSearchInput; result: WeaponSearchResult }>();
+  const [selection, setSelection] = useState<{ result: WeaponSearchResult; weapons: ReadonlySet<WeaponResult> }>();
+  const [build, setBuild] = useState<{ result: WeaponSearchResult; nodes: number | "error" }>();
   const controller = useRef<AbortController | null>(null);
   const line = mainLine.join(" ");
   const input = useMemo<WeaponSearchInput>(() => {
@@ -163,6 +173,39 @@ export function DossierOpeningWeapons({
   const running = current?.status === "running";
   const progress = running ? current.progress : undefined;
 
+  const checked = selection?.result === result ? selection?.weapons : undefined;
+  const buildProgress = build?.result === result ? build?.nodes : undefined;
+  const building = typeof buildProgress === "number";
+
+  async function createPreparation() {
+    if (controller.current || !result || !checked?.size) return;
+    const run = new AbortController();
+    controller.current = run;
+    setBuild({ result, nodes: 0 });
+    const preparation = {
+      search: input,
+      weapons: result.results.filter(weapon => checked.has(weapon)),
+      title: `Preparação: ${player} — ${openingLabel}`,
+      player, sources, gameCount, date: new Date().toISOString().slice(0, 10),
+    };
+    try {
+      const tree = await runPreparation(preparation, {
+        signal: run.signal,
+        onProgress: nodes => {
+          if (!run.signal.aborted) setBuild({ result, nodes });
+        },
+      });
+      if (!run.signal.aborted) {
+        openPreparationBoard(tree, preparation);
+        setBuild(undefined);
+      }
+    } catch {
+      if (!run.signal.aborted) setBuild({ result, nodes: "error" });
+    } finally {
+      if (controller.current === run) controller.current = null;
+    }
+  }
+
   async function searchOpening() {
     if (controller.current) return;
     const run = new AbortController();
@@ -190,14 +233,15 @@ export function DossierOpeningWeapons({
   function cancel() {
     controller.current?.abort();
     controller.current = null;
-    setSearch(undefined);
+    if (building) setBuild(undefined);
+    else setSearch(undefined);
   }
 
   const searchLabel = tLibrary(locale, "library.dossier.weapons.title");
   return (
     <section aria-label={searchLabel} className="grid min-w-0 gap-2 border-t border-studio-border-subtle p-2">
       <h5 className="text-caption font-semibold text-studio-fg">{searchLabel}</h5>
-      <fieldset disabled={running} className="flex min-w-0 flex-wrap gap-x-3 gap-y-2 text-caption text-studio-muted">
+      <fieldset disabled={running || building} className="flex min-w-0 flex-wrap gap-x-3 gap-y-2 text-caption text-studio-muted">
         <label className="grid gap-0.5">
           {tLibrary(locale, "library.dossier.weapons.goal")}
           <select className={controlClass} value={goal} onChange={(event) => setGoal(event.target.value as GameGoal)}>
@@ -239,7 +283,7 @@ export function DossierOpeningWeapons({
             </span>
           </>
         ) : (
-          <Button size="sm" variant="secondary" disabled={!input.lines.length} onClick={searchOpening}>
+          <Button size="sm" variant="secondary" disabled={!input.lines.length || building} onClick={searchOpening}>
             {tLibrary(locale, "library.dossier.weapons.search")}
           </Button>
         )}
@@ -254,11 +298,31 @@ export function DossierOpeningWeapons({
             <p role="status" className="text-caption text-studio-muted">{tLibrary(locale, "library.dossier.weapons.partial")}</p>
           )}
           {result.results.length > 0 ? (
-            <ul className="grid min-w-0 gap-1.5">
-              {result.results.map((weapon) => (
-                <WeaponCard key={`${weapon.ply}:${weapon.fen}:${weapon.move}`} weapon={weapon} input={input} book={book} locale={locale} />
-              ))}
-            </ul>
+            <>
+              <ul className="grid min-w-0 gap-1.5">
+                {result.results.map((weapon) => (
+                  <WeaponCard key={`${weapon.ply}:${weapon.fen}:${weapon.move}`} weapon={weapon} input={input} book={book} locale={locale}
+                    checked={checked?.has(weapon) ?? false} disabled={building} onToggle={() => {
+                      const weapons = new Set(checked);
+                      if (!weapons.delete(weapon)) weapons.add(weapon);
+                      setSelection({ result, weapons });
+                    }} />
+                ))}
+              </ul>
+              <div className="flex flex-wrap items-center gap-2 text-caption text-studio-muted">
+                {building ? (
+                  <>
+                    <Button size="sm" variant="secondary" onClick={cancel}>{tLibrary(locale, "library.dossier.weapons.cancel")}</Button>
+                    <span role="status">{tLibrary(locale, "library.dossier.weapons.building")} {buildProgress}/{PREPARATION_NODE_BUDGET}</span>
+                  </>
+                ) : (
+                  <Button size="sm" variant="secondary" disabled={!checked?.size} onClick={createPreparation}>
+                    {tLibrary(locale, "library.dossier.weapons.create")}
+                  </Button>
+                )}
+                {buildProgress === "error" && <span role="status">{tLibrary(locale, "library.dossier.weapons.buildError")}</span>}
+              </div>
+            </>
           ) : (
             <p role="status" className="text-caption text-studio-muted">{tLibrary(locale, "library.dossier.weapons.empty")}</p>
           )}

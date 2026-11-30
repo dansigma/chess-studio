@@ -167,6 +167,9 @@ function walkLine(chess: Chess, parent: TreeNode[], moves: PgnMove[], warnings: 
   if (clockMs !== undefined) {
     node.clockMs = clockMs;
   }
+  const rawProbability = (first.commentDiag as { prob?: string } | undefined)?.prob?.trim();
+  const probability = rawProbability ? Number(rawProbability) : NaN;
+  if (probability >= 0 && probability <= 1) node.probability = probability;
   // SIG-1312: same rule for `[%eval]`; a missing eval is never stored as 0.
   const pgnEval = parsePgnEval(first.commentDiag?.eval);
   if (pgnEval?.mate !== undefined) {
@@ -305,6 +308,7 @@ function absorbTree(dest: GameTree, source: GameTree): void {
           nags: node.nags ? [...node.nags] : undefined,
           marks: node.marks ? structuredClone(node.marks) : undefined,
           clockMs: node.clockMs,
+          probability: node.probability,
           children: [],
         };
         siblings.push(existing);
@@ -321,6 +325,7 @@ function absorbTree(dest: GameTree, source: GameTree): void {
         if (marksAreEmpty(existing.marks) && !marksAreEmpty(node.marks)) {
           existing.marks = structuredClone(node.marks);
         }
+        existing.probability ??= node.probability;
         if (existing.clockMs === undefined && node.clockMs !== undefined) {
           existing.clockMs = node.clockMs;
         }
@@ -508,7 +513,11 @@ function emitFrom(nodes: TreeNode[], startFen: string, plyFromStart: number): st
       parts.push(nagTokens);
     }
     // SIG-1218: write the clock back; nodes without one emit nothing.
-    const comment = [clockToken(node.clockMs), formatCommentWithMarks(node.comment, node.marks)]
+    const comment = [
+      clockToken(node.clockMs),
+      node.probability === undefined ? undefined : `[%prob ${node.probability}]`,
+      formatCommentWithMarks(node.comment, node.marks),
+    ]
       .filter(Boolean)
       .join(" ");
     if (comment) {
