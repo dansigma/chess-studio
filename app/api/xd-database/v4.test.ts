@@ -154,7 +154,7 @@ test("sparse player games page through popular positions in strength order", asy
       return keys.includes(target);
     }).map(({ id }) => id);
     const before = reads.length;
-    const filter = position === start ? { playerQuery: "camila costa" } : { player: player.id };
+    const filter: Record<string, string> = position === start ? { playerQuery: "camila costa" } : { player: player.id };
     const first = await list(position, filter);
     assert.deepEqual(first.ids, expected.slice(0, 20));
     assert.equal(first.nextCursor, `0-${first.ids.at(-1)}`);
