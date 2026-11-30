@@ -1,6 +1,7 @@
 import { Chess } from "chess.js";
 import { bookKey } from "@/src/chess/opening-book";
 import type { CountsBook } from "@/src/chess/opening-book-counts-format";
+import { formatDecimal1, formatInteger } from "@/src/i18n/format";
 import { createEmptyTree, fenKey, type GameTree, type TreeNode } from "@/src/chess/tree";
 import { difficulty, DRAW_WEIGHTS, ERROR_REGRET_THRESHOLD, expectedScore, opponentPolicy } from "./opponent-model";
 import type { Wdl } from "./opening-prep-table";
@@ -39,11 +40,13 @@ export function weaponCardStats(weapon: WeaponResult, opponent: WeaponSearchInpu
 function weaponComment(weapon: WeaponResult, opponent: WeaponSearchInput["opponent"], book?: CountsBook | null) {
   const { games, share } = weaponCardStats(weapon, opponent, book);
   const gain = Math.round(100 * weapon.gain);
+  const integer = (value: number) => formatInteger("pt-br", value);
+  const cardPercent = (value: number | null) => value === null ? "—" : `${formatDecimal1("pt-br", 100 * value)}%`;
   return [
-    `Partidas: ${games}. Frequência no livro: ${share === null ? "—" : percent(Math.round(share * 100) / 100)}.`,
-    `Avaliação (E) da arma vs. linha principal: ${percent(weapon.soundScore)} vs. ${scoreText(weapon.mainSoundScore)}.`,
-    `Lances únicos difíceis: ${weapon.hardOnlyMoves}. Chance de achar todos: ${percent(weapon.findAllChance)}.`,
-    `Chance calibrada de erro: ${percent(weapon.opponentErrorChance)}.`,
+    `Partidas: ${integer(games)}. Frequência no livro: ${share === null ? "—" : `${integer(share * 100)}%`}.`,
+    `Avaliação (E) da arma vs. linha principal: ${cardPercent(weapon.soundScore)} vs. ${cardPercent(weapon.mainSoundScore)}.`,
+    `Lances únicos difíceis: ${weapon.hardOnlyMoves}. Chance de achar todos: ${integer(100 * weapon.findAllChance)}%.`,
+    `Chance calibrada de erro na linha: ${percent(weapon.opponentErrorChance)}.`,
     `Ganho esperado: ${gain > 0 ? "+" : ""}${gain} p.p. Lances para aprender: ${weapon.newMoves}.`,
   ].join(" ");
 }
@@ -232,7 +235,7 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
     if (!replies.some(([uci]) => uci === defence.uci)) {
       replies = [...replies.slice(0, -1), [defence.uci, policy.get(defence.uci) ?? 0]];
     }
-    if (typeof model !== "string") annotate(node, `Chance calibrada de erro: ${percent(model.errorChance)}.`);
+    if (typeof model !== "string") annotate(node, `Chance calibrada de erro nesta posição: ${percent(model.errorChance)}.`);
     for (const [uci, chance] of replies) {
       const next = append(node, board, uci);
       if (ply + 1 < MAX_PLY) reservedAnswers += 1;

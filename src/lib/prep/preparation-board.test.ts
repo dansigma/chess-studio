@@ -12,7 +12,7 @@ board.move("e5");
 const weapon: WeaponResult = {
   opening: "italiana", ply: 3, fen: board.fen(), move: "f1c4", mainMove: "g1f3",
   label: "dentro da variante", line: ["f1c4"],
-  soundScore: 0.55, mainSoundScore: 0.56, expectedScore: 0.62, mainExpectedScore: 0.57,
+  soundScore: 0.4745, mainSoundScore: 0.56, expectedScore: 0.62, mainExpectedScore: 0.57,
   gain: 0.05, newMoves: 3, gainPerNewMove: 0.05 / 3, hardOnlyMoves: 1, findAllChance: 0.45,
   opponentErrorChance: 0.08, outOfPreparation: true, familiarFromOtherSide: false,
 };
@@ -54,7 +54,7 @@ test("builds the ranked weapons with likely replies, plans, metadata and exporta
   assert.equal(e5.probability, 1);
   assert.deepEqual(e5.children.map(move => move.san), ["Bc4", "d4"]);
   for (const move of e5.children) {
-    assert.match(move.comment!, /Partidas: 0.*Frequência no livro: —.*Ganho esperado: \+5 p.p.*Lances para aprender: 3/);
+    assert.match(move.comment!, /Partidas: 0.*Frequência no livro: —.*47,4% vs. 56,0%.*Ganho esperado: \+5 p.p.*Lances para aprender: 3/);
     assert.deepEqual(move.children.map(reply => reply.san), ["Nf6", "d6", "Nc6"]);
     assert.deepEqual(move.children.map(reply => reply.probability), [0.45, 0.30, 0.15]);
     assert.deepEqual(move.children.map(reply => reply.nags), [[2], [4], [1, 7]]);
