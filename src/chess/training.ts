@@ -22,6 +22,20 @@ export function trainingAttempt(tree: GameTree, path: Path, uci: string, filter?
 
 type Color = "w" | "b";
 
+export const PREPARATION_TRAINING_TAG = "OpponentPreparation";
+
+export function usesWeightedTraining(board: {
+  headers: Record<string, string>;
+  repertoireColor?: "white" | "black" | null;
+  tree: GameTree;
+}): boolean {
+  if (board.repertoireColor) return false;
+  // Boards saved before the PGN tag carry the original builder's summary.
+  const summary = board.tree.startComment;
+  return board.headers[PREPARATION_TRAINING_TAG] === "1" ||
+    (summary?.startsWith("Jogador: ") === true && summary.includes("Versões da tabela e dos modelos: "));
+}
+
 export function trainingColor(board: {
   repertoireColor?: "white" | "black" | null;
   orientation: "white" | "black";
@@ -35,13 +49,18 @@ export function pickOpponentReply(
   progress: Record<string, SpacedRepetitionItem>,
   rng: () => number = Math.random,
   filter?: RepertoireScopeFilter,
+  weighted = false,
 ): Path | null {
+  const replies = repertoireMoves(tree, path, filter);
+  const useProbabilities = weighted && replies.some(({ path }) => getNodeAt(tree, path)?.probability !== undefined);
   const userColor = sideFromFen(getFenAt(tree, path)) === "w" ? "b" : "w";
   const now = new Date();
   let bestScore = -1;
   let bestPaths: Path[] = [];
+  let totalWeight = 0;
+  const weightedPaths: { path: Path; cumulativeWeight: number }[] = [];
 
-  for (const move of repertoireMoves(tree, path, filter)) {
+  for (const move of replies) {
     const node = getNodeAt(tree, move.path);
     if (!node) {
       continue;
@@ -53,6 +72,14 @@ export function pickOpponentReply(
       now,
       filter && ((path, fen) => filter([...move.path, ...path], fen)),
     ).length;
+    if (useProbabilities) {
+      if (score === 0) continue;
+      const weight = node.probability ?? 0;
+      if (weight > 0) {
+        totalWeight += weight;
+        weightedPaths.push({ path: move.path, cumulativeWeight: totalWeight });
+      }
+    }
     if (score > bestScore) {
       bestScore = score;
       bestPaths = [move.path];
@@ -61,6 +88,15 @@ export function pickOpponentReply(
     }
   }
 
+  if (weightedPaths.length > 0) {
+    if (weightedPaths.length === 1) return weightedPaths[0].path;
+    const roll = rng() * totalWeight;
+    return weightedPaths.find(({ cumulativeWeight }) => roll < cumulativeWeight)?.path ??
+      weightedPaths[weightedPaths.length - 1].path;
+  }
+
+  // A forced reply can have a model probability of zero. If there is no
+  // positive weight left, use the due-move scores of the remaining replies.
   if (bestPaths.length <= 1) {
     return bestPaths[0] ?? null;
   }

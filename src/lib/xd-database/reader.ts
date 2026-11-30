@@ -91,6 +91,11 @@ export class XdDatabaseReader {
     return this.positionIndex !== null;
   }
 
+  async warmCount(key: bigint): Promise<number> {
+    if (!this.positionIndex) throw new Error("xd-database: position index unavailable");
+    return this.positionIndex.warmCount(key);
+  }
+
   async positionPostings(key: bigint, filters: PositionFilters) {
     if (!this.positionIndex) throw new Error("xd-database: position index unavailable");
     return this.positionIndex.positionPostings(key, filters);
@@ -123,8 +128,14 @@ export class XdDatabaseReader {
 
   private readonly rawSource: XdRangeSource;
 
-  constructor(rawSource: XdRangeSource) {
+  readonly decode: <T>(fn: () => T | Promise<T>) => Promise<T>;
+
+  constructor(
+    rawSource: XdRangeSource,
+    decode: <T>(fn: () => T | Promise<T>) => Promise<T> = async (fn) => fn(),
+  ) {
     this.rawSource = rawSource;
+    this.decode = decode;
     this.source = async (file, range) => {
       const end = range?.end ?? this.fileSizes?.[file]?.bytes;
       const start = range?.start ?? 0;
@@ -170,8 +181,8 @@ export class XdDatabaseReader {
     if (!range) {
       return null;
     }
-    const page = await inflateRaw(await this.source("tree.bin", range));
-    return findInTreePage(page, key);
+    const bytes = await this.source("tree.bin", range);
+    return this.decode(async () => findInTreePage(await inflateRaw(bytes), key));
   }
 
   async positionByFen(fen: string): Promise<TreePosition | null> {
@@ -193,8 +204,7 @@ export class XdDatabaseReader {
         let lines = blocks.get(range.block);
         if (!lines) {
           lines = this.source("games.bin", { start: range.start, end: range.end })
-            .then(inflateRaw)
-            .then((bytes) => new TextDecoder().decode(bytes).split("\n"));
+            .then((bytes) => this.decode(async () => new TextDecoder().decode(await inflateRaw(bytes)).split("\n")));
           blocks.set(range.block, lines);
         }
         const line = (await lines)[range.line];
@@ -238,7 +248,7 @@ export class XdDatabaseReader {
 
   private async playerPage(index: PlayersIndex, page: number): Promise<PlayerEntry[]> {
     const bytes = await this.source("players.bin", { start: index.offsets[page], end: index.offsets[page + 1] });
-    return decodePlayersPage(await inflateRaw(bytes));
+    return this.decode(async () => decodePlayersPage(await inflateRaw(bytes)));
   }
 
   async playerById(id: string): Promise<PlayerEntry | null> {

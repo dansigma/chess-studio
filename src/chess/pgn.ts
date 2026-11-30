@@ -4,6 +4,7 @@ import type { PgnMove } from "@mliebelt/pgn-types";
 import { formatCommentWithMarks, marksAreEmpty, marksFromPgnArrays, mergeMarks, parseMarksFromComment } from "./marks";
 import { applyNullMoveFen, isNullMoveToken, NULL_MOVE_SAN, NULL_MOVE_UCI } from "./null-move";
 import { clockToken, parseClockMs } from "./clock";
+import { modelGameCommand, modelGamePgnSummary, parseModelGameCommand } from "./model-games";
 import { parsePgnEval } from "./pgn-eval";
 import { hasPgnGameHeaders, pgnGameChunks, sanMovesFromPgn } from "./pgn-clean";
 import { formatPgnNagTokens, parseNags } from "./nags";
@@ -146,6 +147,11 @@ function walkLine(chess: Chess, parent: TreeNode[], moves: PgnMove[], warnings: 
     to = played.to;
   }
   const playedComment = parseMarksFromComment(first.commentAfter);
+  const modelGames = parseModelGameCommand((first.commentDiag as { xdgames?: string } | undefined)?.xdgames);
+  const summary = modelGames && modelGamePgnSummary(modelGames);
+  if (summary && playedComment.text?.startsWith(summary)) {
+    playedComment.text = playedComment.text.slice(summary.length).trimStart() || undefined;
+  }
   const node: TreeNode = {
     id: newNodeId(),
     san,
@@ -170,6 +176,7 @@ function walkLine(chess: Chess, parent: TreeNode[], moves: PgnMove[], warnings: 
   const rawProbability = (first.commentDiag as { prob?: string } | undefined)?.prob?.trim();
   const probability = rawProbability ? Number(rawProbability) : NaN;
   if (probability >= 0 && probability <= 1) node.probability = probability;
+  if (modelGames !== undefined) node.modelGames = modelGames;
   // SIG-1312: same rule for `[%eval]`; a missing eval is never stored as 0.
   const pgnEval = parsePgnEval(first.commentDiag?.eval);
   if (pgnEval?.mate !== undefined) {
@@ -309,6 +316,7 @@ function absorbTree(dest: GameTree, source: GameTree): void {
           marks: node.marks ? structuredClone(node.marks) : undefined,
           clockMs: node.clockMs,
           probability: node.probability,
+          modelGames: node.modelGames?.map(game => ({ ...game })),
           children: [],
         };
         siblings.push(existing);
@@ -326,6 +334,7 @@ function absorbTree(dest: GameTree, source: GameTree): void {
           existing.marks = structuredClone(node.marks);
         }
         existing.probability ??= node.probability;
+        existing.modelGames ??= node.modelGames?.map(game => ({ ...game }));
         if (existing.clockMs === undefined && node.clockMs !== undefined) {
           existing.clockMs = node.clockMs;
         }
@@ -516,6 +525,8 @@ function emitFrom(nodes: TreeNode[], startFen: string, plyFromStart: number): st
     const comment = [
       clockToken(node.clockMs),
       node.probability === undefined ? undefined : `[%prob ${node.probability}]`,
+      node.modelGames && modelGameCommand(node.modelGames),
+      node.modelGames && modelGamePgnSummary(node.modelGames),
       formatCommentWithMarks(node.comment, node.marks),
     ]
       .filter(Boolean)

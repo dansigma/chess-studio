@@ -177,7 +177,7 @@ export class PositionIndex {
     if (cached) {
       this.warmPages.delete(range.page);
       this.warmPages.set(range.page, cached);
-      const warm = decodeWarmPage(cached, directory.firstKeys[range.page], this.warmMeta).get(key);
+      const warm = await this.reader.decode(() => decodeWarmPage(cached, directory.firstKeys[range.page], this.warmMeta).get(key));
       return warm ? { warm } : { cold: await this.coldCandidates(key) };
     }
     // Observe speculative errors immediately. Only a cold lookup depends on its result.
@@ -185,7 +185,7 @@ export class PositionIndex {
     const bytes = await this.source("warm.bin", { start: range.start, end: range.end });
     this.warmPages.set(range.page, bytes);
     if (this.warmPages.size > PAGE_CACHE_SIZE) this.warmPages.delete(this.warmPages.keys().next().value!);
-    const warm = decodeWarmPage(bytes, directory.firstKeys[range.page], this.warmMeta).get(key);
+    const warm = await this.reader.decode(() => decodeWarmPage(bytes, directory.firstKeys[range.page], this.warmMeta).get(key));
     if (warm) return { warm };
     const result = await cold;
     if ("error" in result) throw result.error;
@@ -225,6 +225,10 @@ export class PositionIndex {
     return Array.from({ length: count }, () => ({
       first: input.u32(), offset: input.u32(), min: input.u16(), max: input.u16(), mask: input.u8(),
     }));
+  }
+
+  async warmCount(key: bigint): Promise<number> {
+    return (await this.lookup(key)).warm?.count ?? 0;
   }
 
   async positionPostings(key: bigint, filter: PositionFilters): Promise<{ ids: number[]; nextCursor: PositionCursor | null; verified?: { id: number; game: GameRecord }[] }> {

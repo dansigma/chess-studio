@@ -27,7 +27,7 @@ import {
   type DueRepertoireMove,
 } from "@/src/chess/repertoire";
 import { persistBoardClose } from "@/src/lib/close-board-persistence";
-import { pickOpponentReply, trainingAttempt, trainingColor } from "@/src/chess/training";
+import { pickOpponentReply, trainingAttempt, trainingColor, usesWeightedTraining } from "@/src/chess/training";
 import { sideFromFen } from "@/src/chess/move-notation";
 import { parseMovesFromText } from "@/src/chess/parse-moves";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
@@ -131,9 +131,14 @@ function scheduleTrainingReply(
     ) {
       return;
     }
-    const reply = pickOpponentReply(active.tree, active.path, current.repertoireProgress, Math.random, trainingFilter(current, active));
+    const weighted = usesWeightedTraining(active);
+    const reply = pickOpponentReply(
+      active.tree, active.path, current.repertoireProgress, Math.random, trainingFilter(current, active), weighted,
+    );
     if (reply) {
       advanceTraining(set, get, active, reply);
+    } else if (weighted) {
+      set({ statusMessage: tRepertoire(current.settings.locale, "repertoire.training.noReviewsDue") });
     }
   }, TRAINING_REPLY_DELAY_MS);
 }

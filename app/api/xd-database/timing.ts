@@ -6,12 +6,12 @@ import { getRequestExecutionContext } from "vinext/shims/request-context";
  * source closure are shared by every request of an isolate, so the collector
  * travels in AsyncLocalStorage instead of living in the closure.
  */
-export type XdTiming = { r2Reads: number; r2Ms: number; cacheHits: number; cacheMisses: number };
+export type XdTiming = { r2Reads: number; r2Ms: number; details?: { bytes: number; ranges: number; rangeMs: number; decodeMs: number }; cacheHits: number; cacheMisses: number };
 
 const store = new AsyncLocalStorage<XdTiming>();
 
-export function newTiming(): XdTiming {
-  return { r2Reads: 0, r2Ms: 0, cacheHits: 0, cacheMisses: 0 };
+export function newTiming(extended = false): XdTiming {
+  return { r2Reads: 0, r2Ms: 0, cacheHits: 0, cacheMisses: 0, details: extended ? { bytes: 0, ranges: 0, rangeMs: 0, decodeMs: 0 } : undefined };
 }
 
 export function withTiming<T>(timing: XdTiming, fn: () => Promise<T>): Promise<T> {
@@ -25,17 +25,35 @@ export function recordCache(hit: boolean) {
   else timing.cacheMisses++;
 }
 
-export async function timedR2<T>(read: () => Promise<T>): Promise<T> {
+export async function timedR2(read: () => Promise<Uint8Array>, ranged: boolean): Promise<Uint8Array> {
   const timing = store.getStore();
   const started = performance.now();
   try {
-    return await read();
+    const bytes = await read();
+    if (timing?.details) timing.details.bytes += bytes.byteLength;
+    return bytes;
   } finally {
     if (timing) {
       timing.r2Reads++;
       // Parallel reads add up, so this is read time, not wall time.
-      timing.r2Ms += performance.now() - started;
+      const elapsed = performance.now() - started;
+      timing.r2Ms += elapsed;
+      if (ranged && timing.details) {
+        timing.details.ranges++;
+        timing.details.rangeMs += elapsed;
+      }
     }
+  }
+}
+
+export async function timedDecode<T>(decode: () => T | Promise<T>): Promise<T> {
+  const details = store.getStore()?.details;
+  if (!details) return decode();
+  const started = performance.now();
+  try {
+    return await decode();
+  } finally {
+    details.decodeMs += performance.now() - started;
   }
 }
 
@@ -43,6 +61,10 @@ export function serverTiming(timing: XdTiming | undefined, totalMs: number, edge
   const parts = [`total;dur=${Math.round(totalMs)}`];
   if (timing) {
     parts.push(`r2;dur=${Math.round(timing.r2Ms)};desc="${timing.r2Reads} reads"`);
+    if (timing.details) {
+      parts.push(`r2-bytes;desc="${timing.details.bytes}"`, `r2-ranges;dur=${Math.round(timing.details.rangeMs)};desc="${timing.details.ranges}"`,
+        `decode;dur=${Math.round(timing.details.decodeMs)}`);
+    }
     parts.push(`cache;desc="${timing.cacheHits} hit ${timing.cacheMisses} miss"`);
   }
   parts.push(`edge;desc=${edge}`);
