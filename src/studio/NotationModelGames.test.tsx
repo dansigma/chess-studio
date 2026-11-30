@@ -23,8 +23,8 @@ test("Abrir partida opens the actual game on a new board at the transposed weapo
   const state = useStudioStore.getState();
   t.after(() => useStudioStore.setState(state, true));
   t.mock.method(globalThis, "fetch", async (url: string) => {
-    assert.equal(url, "/api/xd-database/game/42");
-    return new Response(pgn);
+    assert.equal(url, "/api/xd-database/game/42?release=3");
+    return new Response(pgn, { headers: { "X-XD-Database-Version": "3" } });
   });
 
   const view = render(<NotationModelGames fen={fen} locale="pt-br" games={[{
