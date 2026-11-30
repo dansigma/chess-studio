@@ -2,6 +2,7 @@ mod games;
 mod large;
 mod layout;
 mod release;
+mod tree;
 mod verify;
 
 use std::{
@@ -218,6 +219,15 @@ fn main() -> Result<()> {
         [cmd, source, out] if cmd == "verify" => {
             release::verify(Path::new(source), Path::new(out))?;
         }
+        [cmd, source, out] if cmd == "release-v5" => {
+            tree::release(Path::new(source), Path::new(out))?;
+        }
+        [cmd, source, out] if cmd == "verify-v5" => {
+            tree::verify(Path::new(source), Path::new(out))?;
+        }
+        [cmd, source, out, count] if cmd == "sample-tree" => {
+            tree::sample(Path::new(source), Path::new(out), count.parse()?)?;
+        }
         [cmd, file] if cmd == "check-fixture" => {
             println!(
                 "fixture_positions={}",
@@ -238,7 +248,7 @@ fn main() -> Result<()> {
             }
         }
         _ => anyhow::bail!(
-            "usage: xd-position-index release <v3 dir> <v4 dir> [--no-warm-meta]\n       xd-position-index verify <v3 dir> <v4 dir>\n       xd-position-index build|verify <v3 dir> <index dir> <game count|all>\n       xd-position-index check-fixture <fixture.jsonl>"
+            "usage: xd-position-index release-v5|verify-v5 <v4 dir> <v5 dir>\n       xd-position-index sample-tree <v4 dir> <sample dir> <game count>\n       xd-position-index release <v3 dir> <v4 dir> [--no-warm-meta]\n       xd-position-index verify <v3 dir> <v4 dir>\n       xd-position-index build|verify <v3 dir> <index dir> <game count|all>\n       xd-position-index check-fixture <fixture.jsonl>"
         ),
     }
     Ok(())

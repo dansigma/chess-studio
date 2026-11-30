@@ -11,6 +11,7 @@ requests. See `src/lib/legal/credits.ts` for the sources and licenses. The sourc
 - API: `app/api/xd-database/` (SIG-1450)
 - Studio source (SIG-1451): to follow
 - [Monthly update runbook](#monthly-update-runbook) (SIG-1452)
+- [Publish v5 from v4](#publish-v5-from-v4) (SIG-1581)
 - [Brazil origin](#brazil-origin) (SIG-1583)
 - [Full position index prototype](xd-database-position-index.md) (SIG-1574)
 
@@ -260,6 +261,45 @@ Keep the latest three releases in addition to any release needed for legacy cita
 backtests. Apply this rule to both R2 and the Brazil origin.
 
 A scheduled automatic monthly build can follow as a separate issue.
+
+## Publish v5 from v4
+
+Use the verified local v4 release as the input. v5 keeps v4 game IDs, games,
+metadata, ratings, position postings and player files. Reuse v4's local
+old-to-new sidecar for v3 ID mapping. The v5 verifier compares SHA-256 digests
+of all shared payload files against the actual v4 files.
+
+```bash
+xd_out="$HOME/data/xd-database/out"
+(cd tools/xd-position-index && cargo build --locked --release)
+xd_position_bin="$PWD/tools/xd-position-index/target/release/xd-position-index"
+/usr/bin/time -v "$xd_position_bin" release-v5 "$xd_out/v4" "$xd_out/v5"
+"$xd_position_bin" verify-v5 "$xd_out/v4" "$xd_out/v5"
+```
+
+Allow at least 12 GB of free space on the output filesystem. The builder
+reclaims the scratch shards before copying the shared payload files.
+See the [sample measurements and full-build estimates](xd-database-position-index.md#v5-all-ply-move-tree).
+
+Upload with `scripts/xd-database/upload.sh "$xd_out/v5" 5` using the existing
+R2 configuration. Follow [Copy a release](#copy-a-release) with `version=5`
+and `"$xd_out/v5/"` as the local source to populate
+`/srv/xd-database/v5/` in Brazil. Verify the file sizes in both locations,
+then open a separate PR setting `XD_DATABASE_VERSION` to 5. Merging that PR
+deploys the cutover. Keep v3 and v4 available.
+
+Prepare two FENs from the local data, a warm position past ply 50 with a
+continuation and a singleton with a legal next move. Record the expected
+total and moves with `node scripts/xd-database/inspect.mjs "$xd_out/v5" --fen "$fen"`
+for each position. After deploy, query `/api/xd-database/tree` with both FENs.
+Confirm the warm W/D/L matches the local tree, and the singleton has total
+one and exactly one move with the game's result. Both responses must report
+`index: true` and `X-XD-Database-Version: 5`. Open a game from the position
+games list, then compare `/api/xd-database/game/0?release=4` with the same ID
+at `?release=5`: the PGNs must match and both must report version 5. The
+explicit `?release=3` lookup must still report version 3.
+
+For rollback, set the active version back to 4.
 
 ## Brazil origin
 

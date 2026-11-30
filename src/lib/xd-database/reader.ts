@@ -4,6 +4,7 @@ import { Chess } from "chess.js";
 import { bookKey } from "../../chess/opening-book.ts";
 import {
   ByteReader,
+  XD_ALL_PLY_TREE_FORMAT,
   GAME_ID_MASK,
   GAME_RESULTS,
   PLAYER_BLACK_BIT,
@@ -176,18 +177,25 @@ export class XdDatabaseReader {
   }
 
   async maxPly(): Promise<number> {
-    return (await this.tree()).maxPly;
+    const { formatVersion, maxPly } = await this.tree();
+    return formatVersion === XD_ALL_PLY_TREE_FORMAT && maxPly === 0 ? Infinity : maxPly;
   }
 
-  /** The tree entry of a position, or null when it is not in the tree (fewer than the build's minimum games, or deeper than its max ply). */
+  /** The move statistics of a position, including cold singletons for the all-ply tree. */
   async position(key: bigint): Promise<TreePosition | null> {
     const index = await this.tree();
     const range = pageFor(index, key);
-    if (!range) {
-      return null;
+    const allPly = index.formatVersion === XD_ALL_PLY_TREE_FORMAT;
+    if (range) {
+      const bytes = await this.source("tree.bin", range);
+      const position = await this.decode(async () => findInTreePage(
+        await inflateRaw(bytes), key, allPly ? index.firstKeys[range.page] : undefined,
+      ));
+      if (position) return position;
     }
-    const bytes = await this.source("tree.bin", range);
-    return this.decode(async () => findInTreePage(await inflateRaw(bytes), key));
+    if (!allPly) return null;
+    await this.hasPositionIndex();
+    return this.positionIndex?.singletonTree(key) ?? null;
   }
 
   async positionByFen(fen: string): Promise<TreePosition | null> {

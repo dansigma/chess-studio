@@ -1,6 +1,6 @@
 import type { GameRecord, TreeMove } from "./format.ts";
 
-import { XD_DATABASE_VERSION } from "./manifest.ts";
+import { XD_DATABASE_VERSION, xdSameGameIds } from "./manifest.ts";
 
 export const XD_DATABASE_SOURCE = "xadrez-digital" as const;
 export type XdGameHeader = Omit<GameRecord, "moves"> & { id: number };
@@ -41,12 +41,12 @@ export async function loadXdGamePgn(id: string, signal?: AbortSignal, fetchImpl?
   const path = `game/${encodeURIComponent(id)}`;
   const explicit = `${path}?release=${release}`;
   let response = await fetchXdDatabase(release === undefined || release === XD_DATABASE_VERSION ? path : explicit, signal, fetchImpl);
-  if (release === XD_DATABASE_VERSION && xdResponseRelease(response) !== release) {
+  if (release === XD_DATABASE_VERSION && !xdSameGameIds(xdResponseRelease(response), release)) {
     // A browser can still have a cached unversioned PGN from before the cutover.
     void response.body?.cancel().catch(() => {});
     response = await fetchXdDatabase(explicit, signal, fetchImpl);
   }
-  if (release !== undefined && xdResponseRelease(response) !== release) throw new Error("Incorrect XD release");
+  if (release !== undefined && !xdSameGameIds(xdResponseRelease(response), release)) throw new Error("Incorrect XD release");
   return response.text();
 }
 
