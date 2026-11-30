@@ -8,6 +8,7 @@ import { fetchXdGames } from "@/src/lib/xd-database/explorer";
 import { formatYearMonth } from "@/src/lib/game-date";
 import { openXdGame, revealActiveBoard } from "./open-xd-game";
 import { useExplorerData } from "./use-explorer-data";
+import { trackGamesList } from "./games-list-visibility";
 import { lockedExplorerData, useLockablePosition } from "./use-lockable-position";
 import { PositionLockButton } from "./PositionLockButton";
 import { LibraryLoadingStatus } from "./library/LibraryLoadingStatus";
@@ -118,7 +119,10 @@ export function GamesPanel() {
   if (!filesHydrated && source.startsWith("file:")) return <LibraryLoadingStatus />;
 
   return (
-    <div className="flex h-full flex-col bg-studio-panel text-dense text-studio-fg">
+    <div
+      ref={position.locked ? undefined : trackGamesList}
+      className="flex h-full flex-col bg-studio-panel text-dense text-studio-fg"
+    >
       <div className="flex items-center justify-between border-b border-studio-border-subtle px-3 py-2 text-caption text-studio-faint">
         {/* SIG-1192: name the source, not the tab ("Games · Games" before). */}
         <span>{tPanels(locale, "games.title", { name: explorerSourceTitle(source, databases, locale) })}</span>

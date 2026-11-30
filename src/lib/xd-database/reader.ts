@@ -63,6 +63,8 @@ function comparePlayers(a: DirectoryPlayer, b: DirectoryPlayer): number {
   return b.count - a.count || compareUtf8(a.searchKey, b.searchKey);
 }
 
+const PLAYER_PAGE_BATCH = 4;
+
 export class XdDatabaseReader {
   // Cache decoded values only. Pending R2 reads belong to their originating request.
   private gamesIndex: GamesIndex | null = null;
@@ -141,17 +143,20 @@ export class XdDatabaseReader {
       const start = range?.start ?? 0;
       if (!this.fileSizes || end === undefined || end - start <= 65536) return rawSource(file, range);
       const bytes = new Uint8Array(end - start);
-      for (let offset = start; offset < end; offset += 65536) {
+      // SIG-1582: the chunks are independent, so they share one round.
+      await Promise.all(Array.from({ length: Math.ceil((end - start) / 65536) }, async (_, i) => {
+        const offset = start + i * 65536;
         const to = Math.min(end, offset + 65536);
         const chunk = await rawSource(file, { start: offset, end: to });
         if (chunk.length !== to - offset) throw new Error(`xd-database: short read of ${file}`);
         bytes.set(chunk, offset - start);
-      }
+      }));
       return bytes;
     };
   }
 
-  private async games(): Promise<GamesIndex> {
+  /** The game block directory, cached by the reader. */
+  async games(): Promise<GamesIndex> {
     this.gamesIndex ??= decodeGamesIndex(await this.source("games.idx"), this.positionIndex ? 4 : undefined);
     return this.gamesIndex;
   }
@@ -294,23 +299,25 @@ export class XdDatabaseReader {
     // Matching records can start in the preceding page when the prefix is a page key.
     while (page > 0 && index.firstKeys[page] === key) page -= 1;
     const found: DirectoryPlayer[] = [];
+    const inRange = (at: number) => at < index.firstKeys.length &&
+      !(at > 0 && compareUtf8(index.firstKeys[at], key) > 0 && !index.firstKeys[at].startsWith(key));
     // A prefix can span several pages; stop at the first entry past the prefix.
-    for (; page < index.firstKeys.length; page += 1) {
-      if (page > 0 && compareUtf8(index.firstKeys[page], key) > 0 && !index.firstKeys[page].startsWith(key)) {
-        break;
-      }
-      const entries = await this.playerPage(index, page);
-      let past = false;
-      for (const [slot, entry] of entries.entries()) {
-        if (entry.searchKey.startsWith(key)) {
-          found.push({ ...entry, id: `${page}-${slot}` });
-        } else if (compareUtf8(entry.searchKey, key) > 0) {
-          past = true;
-          break;
+    // The directory tells which pages can match, so read them a few at a time.
+    while (inRange(page)) {
+      const batch: number[] = [];
+      for (; batch.length < PLAYER_PAGE_BATCH && inRange(page); page += 1) batch.push(page);
+      const pages = await Promise.all(batch.map(async (at) => ({ at, entries: await this.playerPage(index, at) })));
+      for (const { at, entries } of pages) {
+        let past = false;
+        for (const [slot, entry] of entries.entries()) {
+          if (entry.searchKey.startsWith(key)) {
+            found.push({ ...entry, id: `${at}-${slot}` });
+          } else if (compareUtf8(entry.searchKey, key) > 0) {
+            past = true;
+            break;
+          }
         }
-      }
-      if (past || found.length >= 2000) {
-        break;
+        if (past || found.length >= 2000) return found;
       }
     }
     return found;

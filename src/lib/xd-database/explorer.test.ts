@@ -256,3 +256,86 @@ test("v4 loads games for cached off-tree setup positions and never requests a co
   assert.equal(calls.length, 2);
   assert.ok(calls.every((url) => !url.searchParams.has("line")));
 });
+
+/** A server where every request waits until the test answers it. */
+function heldRequests() {
+  const calls: { url: URL; signal: AbortSignal; priority?: RequestPriority; reply: (body: unknown) => void }[] = [];
+  const fetchImpl: typeof fetch = (input, init) => new Promise((resolve, reject) => {
+    const signal = init!.signal!;
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    calls.push({
+      url: new URL(String(input), "https://example.test"), signal, priority: init?.priority,
+      reply: (body) => resolve(Response.json(body)),
+    });
+  });
+  const of = (kind: "tree" | "games") => calls.filter(({ url }) => url.pathname.endsWith(`/${kind}`));
+  return { calls, of, fetchImpl };
+}
+
+const afterMoves = (...sans: string[]) => {
+  const board = new Chess();
+  for (const san of sans) board.move(san);
+  return board.fen();
+};
+const rootPosition = {
+  fen: afterMoves(), source: "xadrez-digital" as const, opening: null, total: 30, white: 0, draws: 0, black: 0, games: [],
+  moves: ([["d2d4", "d4", 12], ["e2e4", "e4", 10], ["c2c4", "c4", 8]] as const)
+    .map(([uci, san, games]) => ({ uci, san, games, white: games, draws: 0, black: 0, averageRating: null })),
+};
+
+test("prefetches the games of the line's next move and the top move, under the keys load uses", async () => {
+  const server = heldRequests();
+  const explorer = createXdExplorer(server.fetchImpl);
+  const filters = { minRating: 2500, sinceYear: 2020 };
+  const lineMove = { uci: "a2a3", fen: afterMoves("a3") };
+  const controller = new AbortController();
+  const prefetch = explorer.prefetch(rootPosition, controller.signal, { filters, moves: [], next: lineMove });
+
+  const gameRequests = server.of("games");
+  assert.deepEqual(gameRequests.map(({ url }) => url.searchParams.get("fen")), [lineMove.fen, afterMoves("d4")]);
+  for (const { url, priority } of gameRequests) {
+    assert.equal(priority, "low");
+    assert.equal(url.searchParams.get("minRating"), "2500");
+    assert.equal(url.searchParams.get("minYear"), "2020");
+    assert.ok(["line", "player", "playerQuery"].every((name) => !url.searchParams.has(name)));
+  }
+  // The three top moves and the line's move.
+  assert.equal(server.of("tree").length, 4);
+
+  // Navigating to the line's move keeps the requests already in flight.
+  const navigation = new AbortController();
+  controller.abort();
+  const next = explorer.load(lineMove.fen, filters, true, navigation.signal, "a2a3");
+  await Promise.resolve();
+  assert.equal(server.calls.length, 6);
+  const [tree, otherTree] = [lineMove.fen, afterMoves("d4")]
+    .map((fen) => server.of("tree").find(({ url }) => url.searchParams.get("fen") === fen)!);
+  assert.equal(tree.signal.aborted, false);
+  assert.equal(gameRequests[0].signal.aborted, false);
+  assert.equal(gameRequests[1].signal.aborted, true);
+  assert.equal(otherTree.signal.aborted, true);
+
+  tree.reply({ opening: null, total: 3, moves: [] });
+  gameRequests[0].reply({ games: [{ id: 5, date: "2025" }], nextCursor: null });
+  assert.deepEqual((await next.games)?.games.map(({ id }) => id), ["5"]);
+  await prefetch;
+  assert.equal(server.calls.length, 6);
+});
+
+test("aborts the games prefetch on navigation away and follows the line off the tree", async () => {
+  const server = heldRequests();
+  const explorer = createXdExplorer(server.fetchImpl);
+  const next = { uci: "a2a3", fen: afterMoves("e4", "e5", "a3") };
+  const position = { ...rootPosition, fen: afterMoves("e4", "e5"), total: 0, moves: [] };
+  const controller = new AbortController();
+  const prefetch = explorer.prefetch(position, controller.signal, { filters: {}, moves: ["e2e4", "e7e5"], next });
+  assert.equal(server.calls.length, 2);
+  server.of("games")[0].reply({ games: [], nextCursor: null });
+  server.of("tree")[0].reply({ opening: null, total: 0, moves: [] });
+  while (server.calls.length < 3) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(server.calls[2].url.searchParams.get("line"), "e2e4,e7e5,a2a3");
+  assert.equal(server.calls[2].priority, "low");
+  controller.abort();
+  await prefetch;
+  assert.equal(server.calls[2].signal.aborted, true);
+});
