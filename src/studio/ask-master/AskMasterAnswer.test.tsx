@@ -31,7 +31,10 @@ test("a heading written on the same line as its text keeps only the title as hea
 });
 
 test("an untagged source requests the legacy game and an unsupported release fails", async (t) => {
-  const fetch = t.mock.method(globalThis, "fetch", async (_url: string) => new Response(null, { status: 400 }));
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.match(url, /^\/api\/xd-database\/game\/42\?release=/);
+    return new Response(null, { status: 400 });
+  });
   const citedSource = { ...source, xdGames: [{ id: "42", white: "White", black: "Black", year: 2025 }] };
   const { rerender } = render(<AskMasterAnswer text="{{game:42}}" source={citedSource} locale="en" />);
   const chip = screen.getByRole("button", { name: "White – Black, 2025" }) as HTMLButtonElement;
