@@ -177,7 +177,9 @@ export function openExplorerPanel(source?: ExplorerSource, explorerUid?: string)
 
 /** Brings an Explorer forward, opening one only when the layout has none. */
 export function revealExplorerPanel(): void {
-  const existing = dockApi && firstExplorerPanel(dockApi);
+  if (!dockApi) return;
+  // Older saved layouts still carry the bare `explorer` panel.
+  const existing = firstExplorerPanel(dockApi) ?? dockApi.getPanel("explorer");
   if (existing) {
     existing.api.setActive();
     return;

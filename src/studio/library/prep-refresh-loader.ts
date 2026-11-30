@@ -16,7 +16,7 @@ import {
 import { lichessDossierCache, type DossierCacheEntry } from "@/src/lib/players/lichess-dossier-cache";
 import { localPlayerGames } from "@/src/lib/players/local-files";
 import type { FileDatabase } from "@/src/lib/user-files";
-import { buildOpponentHistory, buildOpponentHistoryAsync, type Opponent } from "@/src/lib/prep/opponent-model";
+import { buildOpponentHistoryAsync, type Opponent } from "@/src/lib/prep/opponent-model";
 import type { PreparationHeader } from "@/src/lib/prep/preparation-board";
 import type { WeaponSearchInput } from "@/src/lib/prep/weapon-search";
 import { loadXdPlayerGames } from "@/src/lib/xd-database/players";
@@ -248,11 +248,7 @@ export function latestOpponentRating(games: readonly PlayerGame[]): number {
   return rating;
 }
 
-export function buildPreparationOpponent(games: readonly PlayerGame[], now: number = Date.now()): Opponent {
-  return { rating: latestOpponentRating(games), history: buildOpponentHistory(games, now) };
-}
-
-/** {@link buildPreparationOpponent} without blocking the page. */
+/** The opponent model for a preparation, built without blocking the page. */
 export async function buildPreparationOpponentAsync(
   games: readonly PlayerGame[],
   now: number = Date.now(),
@@ -291,7 +287,7 @@ export async function resolveOpeningAnchor(input: WeaponSearchInput, eco?: strin
   const [line] = input.lines;
   if (!line) return input;
   const index = await loadAnchorIndex();
-  const exact = index.byName.get(line.opening) ?? new Set<string>();
+  const exact = index.byName.get(line.opening.toLowerCase()) ?? new Set<string>();
   const byEco = (eco && index.byEco.get(eco)) || new Set<string>();
   const board = new Chess(line.startFen);
   let ecoPly: number | undefined;
