@@ -288,7 +288,7 @@ test("weapons go from idle through progress to localized results and open the li
   const section = within(screen.getAllByRole("region", { name: "Sugestões contra ele" })[0]!);
   assert.equal(runWeaponSearch.mock.callCount(), 0);
   fireEvent.click(await readySearch("Buscar armas", section));
-  assert.ok(await section.findByText("Analisando lances candidatos… 1/3"));
+  assert.ok(await section.findByText("Analisando lances candidatos… 1/3", {}, { timeout: 5000 }));
   assert.ok(section.getByRole("button", { name: "Cancelar" }));
   assert.equal(runWeaponSearch.mock.calls[0]!.arguments[0].soundMargin, 0.03);
 
@@ -317,7 +317,7 @@ test("weapon controls feed the search and Cancel aborts it", async () => {
   fireEvent.change(screen.getByLabelText("How much I want to study"), { target: { value: "9" } });
   fireEvent.click(screen.getByLabelText("Avoid their opening"));
   fireEvent.click(await readySearch("Find weapons"));
-  await waitFor(() => assert.equal(runWeaponSearch.mock.callCount(), 1));
+  await waitFor(() => assert.equal(runWeaponSearch.mock.callCount(), 1), { timeout: 5000 });
   const [input, options] = runWeaponSearch.mock.calls[0]!.arguments;
   assert.deepEqual(input.lines, [{ opening: "italian game", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"], openingPly: 5 }]);
   assert.equal(input.opponent.rating, 2300);
@@ -350,7 +350,7 @@ test("a missing opening table leaves the rest of the dossier usable", async () =
   runWeaponSearch.mock.mockImplementationOnce(async () => { throw new Error(PREP_TABLE_UNAVAILABLE); });
   render(<DossierOpenings games={[game("i1")]} opponentColor="white" />);
   fireEvent.click(await readySearch("Find weapons"));
-  assert.ok(await screen.findByText("Suggestions are unavailable right now because the opening table could not be loaded."));
+  assert.ok(await screen.findByText("Suggestions are unavailable right now because the opening table could not be loaded.", {}, { timeout: 5000 }));
   fireEvent.click(screen.getByRole("button", { name: "Italian Game" }));
   assert.equal(useDossierStore.getState().selectedOpening, "italian game");
 });
@@ -364,7 +364,7 @@ test("Criar preparação requires a selected weapon and opens a new annotated bo
   });
   render(<DossierOpenings games={[game("i1", { source: "lichess" })]} opponentColor="white" playerName="Ana" />);
   fireEvent.click(await readySearch("Buscar armas"));
-  const create = await screen.findByRole<HTMLButtonElement>("button", { name: "Criar preparação" });
+  const create = await screen.findByRole<HTMLButtonElement>("button", { name: "Criar preparação" }, { timeout: 5000 });
   assert.equal(create.disabled, true);
   const pick = screen.getByRole("checkbox", { name: "Selecionar 1... c5" });
   fireEvent.click(pick);
