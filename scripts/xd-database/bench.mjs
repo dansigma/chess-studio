@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { register } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -10,7 +10,7 @@ import { localSource } from "./local-source.mjs";
 const TYPES = ["popular", "rare-warm", "cold", "filtered", "player", "page2"];
 const SEED = 1578;
 const PAGE_SIZE = 20;
-const USAGE = "node scripts/xd-database/bench.mjs --release DIR --base URL --version 3|4 --out FILE [--samples 30] [--mode bypass|warm] [--interval-ms 1100]";
+const USAGE = "node scripts/xd-database/bench.mjs (--release DIR [--cases FILE] | --cases FILE) --base URL --version 3|4 --out FILE [--samples 30] [--mode bypass|warm] [--interval-ms 1100]";
 
 export function seededRandom(seed) {
   let state = seed >>> 0;
@@ -207,7 +207,7 @@ export async function run(argv) {
     args: argv,
     options: {
       release: { type: "string" }, base: { type: "string" }, version: { type: "string" },
-      out: { type: "string" }, samples: { type: "string", default: "30" },
+      out: { type: "string" }, cases: { type: "string" }, samples: { type: "string", default: "30" },
       mode: { type: "string", default: "bypass" }, "interval-ms": { type: "string", default: "1100" },
       help: { type: "boolean" },
     },
@@ -217,7 +217,7 @@ export async function run(argv) {
   const samples = Number(values.samples);
   const interval = Number(values["interval-ms"]);
   const key = process.env.XD_STAGING_KEY;
-  if (!release || !base || !out || !["3", "4"].includes(version) || !["bypass", "warm"].includes(mode) ||
+  if (!(release || values.cases) || !base || !out || !["3", "4"].includes(version) || !["bypass", "warm"].includes(mode) ||
       !Number.isSafeInteger(samples) || samples < 1 || !Number.isSafeInteger(interval) || interval < 0) {
     throw new Error(USAGE);
   }
@@ -227,7 +227,18 @@ export async function run(argv) {
       (key && endpoint.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname))) {
     throw new Error("--base must be an HTTP(S) API URL without credentials, query or fragment. A staging key requires HTTPS outside localhost.");
   }
-  const cases = await sampleCases(release, samples);
+  // --cases reuses a saved sample (so another host can run without the release) or saves a new one.
+  let cases;
+  try {
+    if (values.cases) cases = JSON.parse(await readFile(values.cases, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT" || !release) throw error;
+  }
+  if (!cases) {
+    if (!release) throw new Error(USAGE);
+    cases = await sampleCases(release, samples);
+    if (values.cases) await writeFile(values.cases, JSON.stringify(cases) + "\n");
+  }
   const queryGames = requestGames({ base, version, mode, key, interval });
   const records = {};
   const started = new Date().toISOString();
