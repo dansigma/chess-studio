@@ -94,6 +94,7 @@ export async function parseOpeningPrepTable(gzip: ReadableStream<Uint8Array<Arra
       .pipeThrough(new TextDecoderStream("utf-8", { fatal: true })).getReader();
     try {
       let pending = "";
+      let parsedLines = 0;
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -102,6 +103,8 @@ export async function parseOpeningPrepTable(gzip: ReadableStream<Uint8Array<Arra
         for (let end = chunk.indexOf("\n"); end >= 0; end = chunk.indexOf("\n", start)) {
           if (!readLine(chunk.slice(start, end))) return "unavailable";
           start = end + 1;
+          // Parsing ~71k rows takes seconds; yield so the page stays responsive.
+          if (++parsedLines % YIELD_EVERY_LINES === 0) await yieldToEventLoop();
         }
         pending = chunk.slice(start);
       }
@@ -121,6 +124,11 @@ export async function parseOpeningPrepTable(gzip: ReadableStream<Uint8Array<Arra
       return packed ? unpackRow(packed, band) : "unknown";
     },
   };
+}
+
+const YIELD_EVERY_LINES = 2_000;
+function yieldToEventLoop(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 0));
 }
 
 const TABLE_URL = "/engine/opening-prep/opening-prep-v1-d18-2000.jsonl.gz";
@@ -145,11 +153,15 @@ export function loadOpeningPrepTable({ retry = false } = {}): Promise<OpeningPre
   if (!retry && failedAt !== undefined && Date.now() - failedAt < RETRY_MS) {
     return Promise.resolve("unavailable");
   }
-  loading = download().then(result => {
-    if (result === "unavailable") failedAt = Date.now();
-    else loaded = result;
-    loading = undefined;
-    return result;
-  });
+  loading = download()
+    .catch((): "unavailable" => "unavailable")
+    .then(result => {
+      if (result === "unavailable") failedAt = Date.now();
+      else loaded = result;
+      return result;
+    })
+    .finally(() => {
+      loading = undefined;
+    });
   return loading;
 }
