@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     games::{BLOCK, Store, write_blocks},
+    large,
     layout::read_varint,
     write_index,
 };
@@ -61,8 +62,7 @@ impl Meta {
     }
 
     fn warm(self) -> u16 {
-        // date_number accepts at most four digits, so year fits in 14 bits.
-        self.year | (u16::from(self.result) << 14)
+        large::pack(self.year, self.result)
     }
 }
 
@@ -447,8 +447,11 @@ pub fn build(source: &Path, out: &Path, warm_meta: bool) -> Result<()> {
     let release = Store::open_version(dir, 4)?;
     let mut index = write_index(&release, dir, release.games, false, packed.as_deref())?;
     index["warmMeta"] = json!(warm_meta);
+    index["layout"] = json!("v4.1");
+    index["readLimitBytes"] = json!(large::READ_LIMIT);
     index["warmMetaBytes"] = json!(if warm_meta {
-        2 * index["warmPostings"].as_u64().unwrap()
+        2 * (index["warmPostings"].as_u64().unwrap()
+            + index["largeLists"].as_u64().unwrap() * large::PREVIEW as u64)
     } else {
         0
     });
@@ -494,6 +497,14 @@ pub fn verify(source: &Path, dir: &Path) -> Result<()> {
     let warm_meta = manifest["positionIndex"]["warmMeta"]
         .as_bool()
         .context("missing warmMeta flag")?;
+    ensure!(
+        manifest["positionIndex"]["layout"] == "v4.1",
+        "expected v4.1 position index"
+    );
+    let max_warm_page = manifest["positionIndex"]["maxWarmPageBytes"]
+        .as_u64()
+        .context("missing warm page maximum")?
+        .try_into()?;
     let old = Store::open(source)?;
     let new = Store::open_version(dir, 4)?;
     ensure!(
@@ -574,7 +585,14 @@ pub fn verify(source: &Path, dir: &Path) -> Result<()> {
         new.games,
         cuts.len()
     );
-    crate::verify::verify_release(&old, &new, dir, &old_to_new, warm_meta.then_some(&packed))
+    crate::verify::verify_release(
+        &old,
+        &new,
+        dir,
+        &old_to_new,
+        warm_meta.then_some(&packed),
+        max_warm_page,
+    )
 }
 
 #[cfg(test)]
@@ -618,13 +636,22 @@ mod tests {
         assert_eq!(meta.bytes(), [0, 0, 40, 10, 234, 7, 1, 0]);
         assert_eq!(Meta::decode(&meta.bytes())?, meta);
         for result in 0..=2 {
-            let meta = Meta {
-                result,
-                year: 9999,
-                ..meta
-            };
-            assert_eq!(meta.warm() & 0x3fff, 9999);
-            assert_eq!(meta.warm() >> 14, u16::from(result));
+            for (year, code) in [
+                (0, 0),
+                (1400, 1),
+                (1401, 1),
+                (2026, 626),
+                (2423, 1023),
+                (9999, 1023),
+            ] {
+                let meta = Meta {
+                    result,
+                    year,
+                    ..meta
+                };
+                assert_eq!(meta.warm() & 1023, code);
+                assert_eq!(meta.warm() >> 10, u16::from(result));
+            }
         }
         assert_eq!(game("65535", "65534", "null").meta.average(), 65535);
         Ok(())
@@ -700,14 +727,17 @@ mod tests {
             .collect();
         for warm_meta in [false, true] {
             let out = tempfile::tempdir_in(temp.path())?;
-            write_index(
+            let stats = write_index(
                 &store,
                 out.path(),
                 store.games,
                 false,
                 warm_meta.then_some(&packed),
             )?;
-            let page = PageReader::open(out.path(), "warm")?;
+            let page = PageReader::open_release(
+                out.path(),
+                stats["maxWarmPageBytes"].as_u64().unwrap() as usize,
+            )?;
             let (ids, meta) = page.lookup_record(positions[1], warm_meta)?;
             assert_eq!(ids, [0, 2]);
             if warm_meta {

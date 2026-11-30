@@ -1,4 +1,5 @@
 mod games;
+mod large;
 mod layout;
 mod release;
 mod verify;
@@ -103,6 +104,9 @@ fn write_index(
 
     let mut all = prototype.then(|| Pages::create(out, "all")).transpose()?;
     let mut warm = Pages::create(out, "warm")?;
+    if !prototype {
+        warm.large = Some(large::Writer::create(out)?);
+    }
     let mut cold = Cold::create(out, if store.games <= 1 << 24 { 3 } else { 4 })?;
     let mut warm_keys = 0u64;
     let mut warm_pairs = 0u64;
@@ -177,6 +181,14 @@ fn write_index(
             println!("{file}={}", fs::metadata(out.join(&file))?.len());
         }
     }
+    let max_large_read = warm.large.as_ref().map_or(0, |large| large.max_read);
+    let large_lists = warm.large.as_ref().map_or(0, |large| large.lists);
+    if !prototype {
+        println!(
+            "warm-large.bin={} large_lists={large_lists} max_large_read={max_large_read}",
+            fs::metadata(out.join("warm-large.bin"))?.len()
+        );
+    }
     Ok(serde_json::json!({
         "positions": warm_keys + cold_keys,
         "warmPositions": warm_keys,
@@ -186,6 +198,9 @@ fn write_index(
         "truncatedGames": truncated,
         "scratchBytes": pairs * SCRATCH_RECORD as u64,
         "maxWarmPageBytes": warm.max_page,
+        "largeLists": large_lists,
+        "maxLargeReadBytes": max_large_read,
+        "maxPositionReadBytes": warm.max_page.max(max_large_read).max(cold.max_bucket.min(256 * 5)).max(16),
         "maxColdBucketBytes": cold.max_bucket,
         "seconds": start.elapsed().as_secs_f64(),
     }))
@@ -195,10 +210,10 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [cmd, source, out] if cmd == "release" => {
-            release::build(Path::new(source), Path::new(out), false)?;
-        }
-        [cmd, source, out, flag] if cmd == "release" && flag == "--warm-meta" => {
             release::build(Path::new(source), Path::new(out), true)?;
+        }
+        [cmd, source, out, flag] if cmd == "release" && flag == "--no-warm-meta" => {
+            release::build(Path::new(source), Path::new(out), false)?;
         }
         [cmd, source, out] if cmd == "verify" => {
             release::verify(Path::new(source), Path::new(out))?;
@@ -223,7 +238,7 @@ fn main() -> Result<()> {
             }
         }
         _ => anyhow::bail!(
-            "usage: xd-position-index release <v3 dir> <v4 dir> [--warm-meta]\n       xd-position-index verify <v3 dir> <v4 dir>\n       xd-position-index build|verify <v3 dir> <index dir> <game count|all>\n       xd-position-index check-fixture <fixture.jsonl>"
+            "usage: xd-position-index release <v3 dir> <v4 dir> [--no-warm-meta]\n       xd-position-index verify <v3 dir> <v4 dir>\n       xd-position-index build|verify <v3 dir> <index dir> <game count|all>\n       xd-position-index check-fixture <fixture.jsonl>"
         ),
     }
     Ok(())

@@ -31,7 +31,7 @@ pub(crate) fn mix(mut n: u64) -> u64 {
 }
 
 pub fn verify(store: &Store, index: &Path, count: usize) -> Result<()> {
-    verify_positions(store, store, index, count, None, None)
+    verify_positions(store, store, index, count, None, None, 0)
 }
 
 pub fn verify_release(
@@ -40,8 +40,17 @@ pub fn verify_release(
     index: &Path,
     old_to_new: &[u32],
     warm_meta: Option<&[u16]>,
+    max_warm_page: usize,
 ) -> Result<()> {
-    verify_positions(old, new, index, old.games, Some(old_to_new), warm_meta)
+    verify_positions(
+        old,
+        new,
+        index,
+        old.games,
+        Some(old_to_new),
+        warm_meta,
+        max_warm_page,
+    )
 }
 
 fn verify_positions(
@@ -51,13 +60,19 @@ fn verify_positions(
     count: usize,
     old_to_new: Option<&[u32]>,
     warm_meta: Option<&[u16]>,
+    max_warm_page: usize,
 ) -> Result<()> {
     let selection = store.selection(count)?;
     let all = old_to_new
         .is_none()
         .then(|| PageReader::open(index, "all"))
         .transpose()?;
-    let warm = PageReader::open(index, "warm")?;
+    let release = old_to_new.is_some();
+    let warm = if release {
+        PageReader::open_release(index, max_warm_page)?
+    } else {
+        PageReader::open(index, "warm")?
+    };
     let cold = ColdReader::open(index)?;
 
     let mut pool = Vec::new();
@@ -106,6 +121,22 @@ fn verify_positions(
     pool.sort_unstable_by_key(|target| target.order);
     let mut seen = HashSet::new();
     pool.retain(|target| seen.insert((target.group, target.epd.clone())));
+    let sample_count = pool.len();
+    if release {
+        for (moves, ply) in [("", 0), ("e4", 1), ("d4", 1), ("e4 c5", 2)] {
+            replay(moves, |depth, _, epd, key| {
+                if depth == ply {
+                    pool.push(Target {
+                        key,
+                        epd: epd.to_vec(),
+                        group: 0,
+                        order: 0,
+                        expected: Vec::new(),
+                    });
+                }
+            });
+        }
+    }
     let mut by_key: HashMap<u64, Vec<usize>> = HashMap::new();
     for (i, target) in pool.iter().enumerate() {
         by_key.entry(target.key).or_default().push(i);
@@ -142,7 +173,7 @@ fn verify_positions(
     let mut checked = [0; 4];
     let mut seen = HashSet::new();
     let mut selected = Vec::new();
-    for (i, target) in pool.iter().enumerate() {
+    for (i, target) in pool[..sample_count].iter().enumerate() {
         if checked[target.group] < PER_GROUP
             && (target.group != 3 || target.expected.len() == 1)
             && seen.insert(target.epd.as_slice())
@@ -153,7 +184,7 @@ fn verify_positions(
     }
     if old_to_new.is_some() {
         // Small releases may run out of positions in one or more strata.
-        for (i, target) in pool.iter().enumerate() {
+        for (i, target) in pool[..sample_count].iter().enumerate() {
             if selected.len() == 4 * PER_GROUP {
                 break;
             }
@@ -168,6 +199,8 @@ fn verify_positions(
         );
     }
 
+    let popular = pool.len() - sample_count;
+    selected.extend(sample_count..pool.len());
     let mut cold_lookups = 0;
     let mut rejected = 0;
     let verified = selected.len();
@@ -180,6 +213,16 @@ fn verify_positions(
                 &all.lookup(target.key)? == expected,
                 "layout A mismatch at {}",
                 String::from_utf8_lossy(&target.epd)
+            );
+        }
+        if expected.is_empty() && i >= sample_count {
+            continue;
+        }
+        if i >= sample_count {
+            println!(
+                "popular_position={} postings={}",
+                String::from_utf8_lossy(&target.epd),
+                expected.len()
             );
         }
         let mut found = if let Some(warm_meta) = warm_meta {
@@ -219,7 +262,7 @@ fn verify_positions(
         );
     }
     println!(
-        "verified={verified} opening={} middlegame={} endgame={} late_singletons={} cold_lookups={cold_lookups} rejected_candidates={rejected}",
+        "verified={verified} popular={popular} opening={} middlegame={} endgame={} late_singletons={} cold_lookups={cold_lookups} rejected_candidates={rejected}",
         checked[0], checked[1], checked[2], checked[3]
     );
     Ok(())

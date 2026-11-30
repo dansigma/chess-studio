@@ -130,7 +130,7 @@ extrapolation assumes similar game lengths and position overlap, which will vary
 incoming games. From 16,777,217 games onward the cold format grows by one byte per
 existing and new cold posting.
 
-## v4 release step (SIG-1576)
+## v4 release step (SIG-1576, SIG-1580)
 
 Build v3 with the Node pipeline, then point the Rust tool at the completed folder.
 The Rust step reads the game lines directly from the v3 blocks and replays their stored SAN.
@@ -144,12 +144,63 @@ xd_position_bin="$PWD/tools/xd-position-index/target/release/xd-position-index"
 /usr/bin/time -v "$xd_position_bin" verify "$xd_out/v3" "$xd_out/v4"
 ```
 
-Pass `--warm-meta` to `release` to build the optional warm metadata variant in a fresh
-output directory. The default format uses layout B with plain delta-coded ID lists. With
-the flag, each ID delta is immediately followed by a little-endian u16. The low 14 bits
-hold the year (zero for unknown), and the high two bits hold the result (0 for White,
-1 for a draw, 2 for Black). Readers can decode a strongest-first prefix with its metadata
-in one pass. The manifest records the selected mode.
+### Bounded position reads
+
+The manifest keeps `formatVersion: 4` and sets `positionIndex.layout: "v4.1"`.
+All multibyte fields below are little-endian. Each `warm.idx` entry contains the
+first key and data offset of a page (two u64s). A `warm.bin` page is at most
+16 KiB. Each record starts with a key delta varint (zero for the first record
+on the page) and a total posting count varint. Counts up to 512 are followed
+by the full list. Larger counts are followed by the first 20 postings, then
+a u64 offset and u32 byte length into `warm-large.bin`. These records give page
+one of any warm list in a single warm-page read once its offset is known.
+
+The default appends a u16 to every warm ID delta. Bits 0–9 hold the year minus
+1400, with zero for unknown and known years clamped to 1401–2423. Bits 10–11
+hold the result (0 White, 1 draw, 2 Black). Bits 12–15 are zero. Filters use
+these year codes, and unknown dates match only if included by the query.
+`--no-warm-meta` omits the u16s and disables zone pruning. The manifest reports
+the choice in `positionIndex.warmMeta`.
+
+A large list includes all its postings, including the preview IDs, in blocks
+of 256 with a potentially shorter last block. ID deltas restart from zero in
+each block. A leaf table indexes up to 2,048 consecutive blocks. If the list
+needs just one leaf, it starts at the list offset. Otherwise a root table at
+that offset indexes the leaves. Each leaf is immediately followed by the blocks
+it describes. Both tables use 13-byte entries:
+
+| Field | Width |
+|---|---:|
+| First game ID covered | u32 |
+| Byte offset relative to the start of the list | u32 |
+| Minimum packed year code | u16 |
+| Maximum packed year code | u16 |
+| Result mask (bit N marks result N) | u8 |
+
+If metadata is disabled, the zone fields are `65535, 0, 0`. A reader derives the
+number of blocks, leaves, and table entries from the total posting count. Read
+the root if present, binary-search for the last first ID at or below the cursor,
+then read that leaf and repeat for the block. If the cursor precedes the first
+ID, start at the first entry. Stop once the first ID reaches the exclusive
+rating cut. Skip groups and blocks whose year range or result mask cannot match,
+then apply both filters and the ID bounds to each decoded posting. A block ends at the next block
+offset, the next leaf offset, or the end of the list. A reader can continue from
+a cursor across blocks or leaves without reading `game-meta.bin` for year and
+result. The initial position follows the same layout.
+
+The root is at most 53,248 bytes for the release's 2³¹-game ID limit. A leaf is
+at most 26,624 bytes. A block is at most 1,792 bytes (256 × (5 ID bytes + 2
+metadata bytes)). Cold files retain their v4 encoding. Read the two adjacent
+`cold.idx` offsets, at most 1,280 bytes from the bucket start for its 256 u32
+varint counts, and binary-search the fixed records within the selected
+sub-bucket. Read matching records until the stored key prefix changes, then
+replay their candidate games to confirm each match.
+
+A range reader can binary-search `warm.idx` one entry at a time and fetch
+individual rating cuts and adjacent `games.idx` offsets. Split compressed game
+payloads into ranges of at most 64 KiB and feed those ranges to the same
+inflater in order. The limit applies to individual reads, so selective filters
+and large result pages can still require multiple reads.
 
 Game IDs start at zero and sort by the rounded average of available ratings, highest first.
 Unrated games follow rated games. Ties sort by descending `dateNumber` (unknown date is zero,
@@ -179,47 +230,52 @@ and renumbering stats.
 
 The verifier compares 1,000 deterministic game lines spanning the strength order with their
 v3 originals and checks every per-game metadata record, rating cut, and player posting.
-It also independently replays v3 for the same four position groups described above, maps
-the expected IDs to v4, and checks layout B for all 1,000 positions. For cold hits it replays
-v4 candidates and checks the canonical position. For warm hits in the optional variant
-it also checks each posting's packed metadata. For smaller inputs the verifier uses the
-available game lines and fills sparse position groups with other distinct sampled positions.
+It independently replays v3 to check the 1,000-position sample plus the initial position,
+1.e4, 1.d4, and 1.e4 c5. It checks warm posting order, inline previews, packed metadata,
+block and root offsets, first IDs, and zone maps. For cold hits it replays v4 candidates
+and checks the canonical position. Smaller inputs use the available game lines and fill
+sparse position groups with other distinct sampled positions.
 
-## v4 measurements
+## v4.1 measurements
 
-Both variants were built from the full 11,420,052-game v3 release on the eight-vCPU Linux VM
-with 31 GiB RAM. GNU `time -v` measured both runs on the shared machine while other work
-was active. File sizes exclude the external permutation unless listed separately.
-Release payload totals exclude `manifest.json`.
+Built from the full 11,420,052-game v3 release on an eight-vCPU Linux VM with
+31 GiB RAM. GNU `time -v` measured wall time and peak RSS on the shared machine.
+The payload total excludes the manifest and the external permutation file.
 
-| Metric | Default | With `--warm-meta` |
-|---|---:|---:|
-| Build wall time | 264.28 s | 417.04 s |
-| Build peak RSS | 7636.0 MiB | 7632.3 MiB |
-| Verify wall time | 105.52 s | 156.70 s |
-| Peak scratch bytes | 9,829,147,416 | 9,829,147,416 |
-| `games.bin` bytes | 2,171,308,782 | 2,171,308,782 |
-| `games.idx` bytes | 356,908 | 356,908 |
-| `game-meta.bin` bytes | 91,360,416 | 91,360,416 |
-| `rating-cuts.bin` bytes | 12,004 | 12,004 |
-| `warm.bin` bytes | 1,108,431,799 | 1,787,083,424 |
-| `warm.idx` bytes | 1,016,160 | 1,491,072 |
-| `cold.bin` bytes | 3,341,737,534 | 3,341,737,534 |
-| `cold.idx` bytes | 524,297 | 524,297 |
-| `players.bin` bytes | 13,678,757 | 13,678,757 |
-| `players.idx` bytes | 41,150 | 41,150 |
-| `player-games.bin` bytes | 91,351,900 | 91,351,900 |
-| `tree.bin` bytes | 1,066,194,599 | 1,066,194,599 |
-| `tree.idx` bytes | 1,356,552 | 1,356,552 |
-| `manifest.json` bytes | 4,572 | 4,579 |
-| Position index bytes | 4,451,709,790 | 5,130,836,327 |
-| Packed warm metadata bytes | 0 | 678,797,606 |
-| Release payload bytes | 7,887,370,858 | 8,566,497,395 |
-| Old-to-new sidecar bytes | 45,680,208 | 45,680,208 |
+| Metric | Default v4.1 |
+|---|---:|
+| Build wall time | 414.18 s |
+| Build peak RSS | 7,644.8 MiB |
+| Verify wall time | 106.68 s |
+| Verify peak RSS | 961.8 MiB |
+| Peak scratch bytes | 9,829,147,416 |
+| Largest warm page | 16,384 B |
+| Largest position-index read | 26,624 B |
+| Largest compressed game block | 62,977 B |
+| `games.bin` bytes | 2,171,308,782 |
+| `games.idx` bytes | 356,908 |
+| `game-meta.bin` bytes | 91,360,416 |
+| `rating-cuts.bin` bytes | 12,004 |
+| `warm.bin` bytes | 1,234,346,803 |
+| `warm.idx` bytes | 1,211,632 |
+| `warm-large.bin` bytes | 565,807,753 |
+| `cold.bin` bytes | 3,341,737,534 |
+| `cold.idx` bytes | 524,297 |
+| `players.bin` bytes | 13,678,757 |
+| `players.idx` bytes | 41,150 |
+| `player-games.bin` bytes | 91,351,900 |
+| `tree.bin` bytes | 1,066,194,599 |
+| `tree.idx` bytes | 1,356,552 |
+| `manifest.json` bytes | 4,859 |
+| Position index bytes | 5,143,628,019 |
+| Packed warm metadata bytes (including previews) | 680,173,806 |
+| Release payload bytes | 8,579,289,087 |
+| Old-to-new sidecar bytes | 45,680,208 |
 
-Of the 11,420,052 games, 9,707,972 have at least one rating.
-Renumbering moved 11,420,049 IDs. Both releases indexed 602,591,850 positions and
-893,558,856 position–game postings with zero truncated games. They contain 48,431,797 warm positions with 339,398,803
-postings and 554,160,053 cold singletons. The verifier matched 1,000 game lines,
-all game metadata and player postings, all 3,001 rating cuts, and 1,000 position queries
-for each variant. The default release is the retained v4 output.
+The release indexed 602,591,850 positions and 893,558,856 position–game postings
+with zero truncated games. There are 48,431,797 warm positions, 34,405 of which
+have more than 512 postings, and 554,160,053 cold singletons. The initial position
+has 11,420,052 postings and a 286-byte root table. The position index is 12,791,692
+bytes larger than the previous v4 build with inline metadata, an increase of 0.25%.
+The largest warm page in the previous default build was 11,420,057 bytes.
+The verifier matched 1,004 position lookups, including 702 cold lookups.
