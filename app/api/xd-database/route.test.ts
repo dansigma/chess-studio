@@ -20,6 +20,7 @@ const reads: { key: string; range?: { offset: number; length: number } }[] = [];
 const start = new Chess().fen();
 const scanLimit = Math.floor(65536 / POSITION_GAME_BYTES);
 const opening = "e4 e5 Nf3 Nc6";
+const continuationOpening = ["c4 e5 Nc3 Nf6", ...Array<string>(12).fill("Nb1 Ng8 Nc3 Nf6"), "d4"].join(" ");
 const transposedOpening = "Nc3 e5 e4";
 const transposedCount = 22;
 const playerName = "Álvarez, Ana";
@@ -33,6 +34,12 @@ function fen(sans: string) {
   const board = new Chess();
   for (const san of sans.split(" ")) board.move(san);
   return board.fen();
+}
+
+function lineQuery(sans: string) {
+  const board = new Chess();
+  const line = sans.split(" ").map((san) => board.move(san).lan).join(",");
+  return { fen: board.fen(), line };
 }
 
 function request(path: string, query: Record<string, string> = {}, ip = "192.0.2.20") {
@@ -61,7 +68,7 @@ before(async () => {
       WhiteElo: "2500", BlackElo: "2600", Result: "0-1", Date: "2025.03.04",
     }),
     otb("b3 e5", { White: "Dias, Davi", Date: "2020.01.01" }),
-    ...leitaoDates.map((Date, i) => otb("c4 e5", {
+    ...leitaoDates.map((Date, i) => otb(i === 3 ? continuationOpening : "c4 e5", {
       Date,
       Round: String(i + 1),
       White: i % 2 === 0 ? "Leitao, Rafael" : "Leitao, Nicolau",
@@ -124,6 +131,62 @@ test("missing positions yield empty moves and games", async () => {
     assert.deepEqual((await treeResponse.json()).moves, []);
     const gamesResponse = await games(request("games", { fen: position }));
     assert.deepEqual(await gamesResponse.json(), { games: [], nextCursor: null });
+  }
+});
+
+test("continuation follows a single game outside the tree through its last move", async () => {
+  for (const sans of ["c4 e5 Nc3", continuationOpening]) {
+    const query = lineQuery(sans);
+    const treeBody = await (await tree(request("tree", query, "192.0.2.22"))).json();
+    assert.equal(treeBody.total, 0);
+    const body = await (await games(request("games", query, "192.0.2.22"))).json();
+    assert.deepEqual(body.games.map(({ id }: { id: number }) => id), [sharedGameId]);
+    assert.equal(body.games[0].moves, undefined);
+    assert.equal(body.nextCursor, null);
+    assert.equal(body.continuation, true);
+  }
+});
+
+test("continuation preserves rating, year, result and player filters", async () => {
+  const { players: [player] } = await (await players(request("players", { q: "leitao rafael" }, "192.0.2.22"))).json();
+  const query = {
+    ...lineQuery(continuationOpening), player: player.id, color: "black",
+    minRating: "2200", maxRating: "2200", minYear: "2024", maxYear: "2024", result: "0-1",
+  };
+  const body = await (await games(request("games", query, "192.0.2.22"))).json();
+  assert.deepEqual(body.games.map(({ id }: { id: number }) => id), [sharedGameId]);
+  for (const excluded of [
+    { minRating: "0", maxRating: "2199" },
+    { minYear: "2025", maxYear: "2025" },
+    { result: "1-0" },
+    { color: "white" },
+  ]) {
+    const body = await (await games(request("games", { ...query, ...excluded }, "192.0.2.22"))).json();
+    assert.deepEqual(body, { games: [], nextCursor: null, continuation: true });
+  }
+});
+
+test("illegal, mismatching and oversized continuation lines yield the ordinary empty response", async () => {
+  const query = lineQuery("c4 e5 Nc3");
+  for (const line of ["", "c2c4,e7e5,b1b4", "c2c4,e7e5,g1f3", Array<string>(601).fill("c2c4").join(",")]) {
+    const body = await (await games(request("games", { ...query, line }, "192.0.2.22"))).json();
+    assert.deepEqual(body, { games: [], nextCursor: null });
+  }
+});
+
+test("continuation reports the candidate cap before loading postings or games", async () => {
+  const before = reads.length;
+  const body = await (await games(request("games", lineQuery(opening), "192.0.2.22"))).json();
+  assert.deepEqual(body, { games: [], nextCursor: null, continuation: true, truncated: true });
+  assert.ok(!reads.slice(before).some(({ key }) => /\/(games|position-games)\.bin$/.test(key)));
+});
+
+test("sending a line preserves indexed games and paging", async () => {
+  const query = lineQuery("e4 e5");
+  for (const cursor of ["0", "20"]) {
+    const indexed = await (await games(request("games", { fen: query.fen, cursor }, "192.0.2.22"))).json();
+    assert.equal(indexed.games.length, 20);
+    assert.deepEqual(await (await games(request("games", { ...query, cursor }, "192.0.2.22"))).json(), indexed);
   }
 });
 
@@ -379,6 +442,11 @@ test("edge cache keys use the manifest version and cached hits skip the limiter"
     const beforeGame = reads.length;
     assert.equal((await game(request("game/0"), idParams("0"))).status, 200);
     assert.ok(!reads.slice(beforeGame).some(({ key }) => key.endsWith("/games.bin")));
+    const continuation = lineQuery("c4 e5 Nc3");
+    const offTree = await games(request("games", continuation, "192.0.2.22"));
+    assert.equal((await offTree.json()).continuation, true);
+    const invalid = await games(request("games", { ...continuation, line: "c2c4" }, "192.0.2.22"));
+    assert.deepEqual(await invalid.json(), { games: [], nextCursor: null });
     const byName = request("games", { fen: start, playerQuery: "leitao" });
     assert.equal((await games(byName)).status, 200);
     assert.ok(![...cached.keys()].some((key) => new URL(key).searchParams.has("playerQuery")));

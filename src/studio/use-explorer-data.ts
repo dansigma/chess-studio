@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useActiveFen } from "@/src/store/hooks";
+import { useActiveFen, useActiveUciLine } from "@/src/store/hooks";
 import { useStudioStore } from "@/src/store/studio-store";
 import { studioFilterQuery } from "@/src/lib/explorer-filters";
 import {
@@ -10,7 +10,7 @@ import {
   type ExplorerSource,
 } from "@/src/lib/explorer-types";
 import { lookupChesscomExplorer, lookupFilesExplorer } from "@/src/lib/files-explorer";
-import { xdExplorer } from "@/src/lib/xd-database/explorer";
+import { applyXdGames, xdExplorer } from "@/src/lib/xd-database/explorer";
 import { lookupCuratedIndex } from "@/src/lib/offline-explorer";
 
 export type ExplorerData = {
@@ -42,6 +42,7 @@ export function useExplorerData(
   const activeFen = useActiveFen();
   const fen = fenOverride ?? activeFen;
   const xd = source === "xadrez-digital";
+  const line = useActiveUciLine(enabled && xd && includeGames && fen === activeFen);
   const explorerFilters = useStudioStore((state) => xd ? state.settings.xdExplorerFilters : state.settings.explorerFilters);
   const playerProfile = useStudioStore((state) => source === "chesscom" ? state.playerProfile : null);
   const playerGames = useStudioStore((state) => source === "chesscom" ? state.playerGames : null);
@@ -103,7 +104,7 @@ export function useExplorerData(
       const controller = new AbortController();
       const prefetch = new AbortController();
       const { signal } = controller;
-      const request = xdExplorer.load(fen, explorerFilters, includeGames, signal);
+      const request = xdExplorer.load(fen, explorerFilters, includeGames, signal, line);
       // Observe the games request immediately even if it settles before moves.
       const games = request.games?.catch(() => null);
       setLoading(true);
@@ -118,10 +119,10 @@ export function useExplorerData(
         setExplorer(position);
         setLoading(false);
         if (!document.hidden) void xdExplorer.prefetch(position, prefetch.signal);
-        if (games && position.total) {
-          const rows = await games;
+        if (games && (position.total || line)) {
+          const page = await games;
           if (signal.aborted) return;
-          if (rows) setExplorer({ ...position, games: rows });
+          if (page) setExplorer(applyXdGames(position, page, line));
           else setError("explorer request failed");
         }
         setXdGamesLoading(false);
@@ -173,7 +174,7 @@ export function useExplorerData(
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [fen, source, fileId, personalDatabase, explorerFilters, playerProfile, playerGames, retrySignal, includeGames, xd, enabled]);
+  }, [fen, line, source, fileId, personalDatabase, explorerFilters, playerProfile, playerGames, retrySignal, includeGames, xd, enabled]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   return { explorer, loading, gamesLoading: xd ? xdGamesLoading : loading, error };

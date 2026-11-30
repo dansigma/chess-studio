@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import { getFenAt, getLastMove } from "@/src/chess/tree";
+import { XD_MAX_LINE_PLIES } from "@/src/lib/xd-database/client";
+import { fenKey, getFenAt, getLastMove, START_FEN } from "@/src/chess/tree";
 import {
   selectActiveBoard,
   selectActiveBoardId,
@@ -28,6 +29,24 @@ export function useActiveFen(): string {
   return useStudioStore((state) => {
     const board = selectActiveBoard(state);
     return getFenAt(board.tree, board.path);
+  });
+}
+
+export function useActiveUciLine(enabled: boolean): string | undefined {
+  return useStudioStore((state) => {
+    if (!enabled) return undefined;
+    const { tree, path } = selectActiveBoard(state);
+    if (!path.length || path.length > XD_MAX_LINE_PLIES || fenKey(tree.startFen) !== fenKey(START_FEN)) return undefined;
+
+    const moves: string[] = [];
+    let children = tree.children;
+    for (const index of path) {
+      const node = children[index];
+      if (!node) return undefined;
+      moves.push(node.uci);
+      children = node.children;
+    }
+    return moves.join(",");
   });
 }
 

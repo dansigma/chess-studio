@@ -78,7 +78,7 @@ async function positionMatcher(reader: XdDatabaseReader, key: bigint, fen: strin
 export function replayReaches(moves: string, maxPly: number, key: bigint, target: TargetShape): boolean {
   const board = new Chess();
   const shape = { pawns: { w: 8, b: 8 }, pieces: { w: 16, b: 16 } };
-  for (const san of moves.split(" ", maxPly)) {
+  for (const san of moves.split(" ", maxPly === Infinity ? undefined : maxPly)) {
     if (!san) break;
     let move;
     try {

@@ -38,6 +38,8 @@ export type ExplorerResponse = {
   opening: { eco: string; name: string } | null;
   moves: ExplorerMoveRow[];
   games: ExplorerGameRow[];
+  continuation?: boolean;
+  truncated?: boolean;
   notice?: string;
 };
 

@@ -23,6 +23,12 @@ function explorerGame(game: XdGameHeader): ExplorerGameRow {
   };
 }
 
+type XdGames = Pick<ExplorerResponse, "games" | "continuation" | "truncated">;
+
+export function applyXdGames(position: ExplorerResponse, page: XdGames, line?: string): ExplorerResponse {
+  return position.total || line ? { ...position, ...page } : position;
+}
+
 type XdFilters = Partial<Pick<ExplorerFilters, "minRating" | "sinceYear" | "untilYear">>;
 
 export async function fetchXdMoves(
@@ -59,11 +65,13 @@ export async function fetchXdGames(
   { minRating = 0, sinceYear, untilYear }: XdFilters,
   signal: AbortSignal,
   fetchImpl?: typeof fetch,
-): Promise<ExplorerGameRow[]> {
-  if (sinceYear != null && untilYear != null && sinceYear > untilYear) return [];
+  line?: string,
+): Promise<XdGames> {
+  if (sinceYear != null && untilYear != null && sinceYear > untilYear) return { games: [] };
 
   const query = new URLSearchParams({ fen });
   const rows: ExplorerGameRow[] = [];
+  if (line) query.set("line", line);
   if (minRating > 0) query.set("minRating", String(minRating));
   if (sinceYear != null) query.set("minYear", String(sinceYear));
   if (untilYear != null) query.set("maxYear", String(untilYear));
@@ -73,13 +81,14 @@ export async function fetchXdGames(
 
   for (let request = 0; request < requestLimit; request++) {
     const response = await fetchXdDatabase(`games?${query}`, signal, fetchImpl);
-    const { games, nextCursor }: XdGamePage = await response.json();
+    const { games, nextCursor, continuation, truncated }: XdGamePage = await response.json();
+    if (continuation) return { games: games.map(explorerGame), continuation, truncated };
     const remaining = GAME_PAGE_SIZE - rows.length;
     rows.push(...games.slice(0, remaining).map(explorerGame));
     if (nextCursor == null || rows.length === GAME_PAGE_SIZE) break;
     query.set("cursor", String(nextCursor));
   }
-  return rows;
+  return { games: rows };
 }
 
 const CACHE_CAPACITY = 200;
@@ -162,19 +171,25 @@ function sessionRequests<T>() {
 
 export function createXdExplorer(fetchImpl?: typeof fetch) {
   const moves = sessionRequests<ExplorerResponse>();
-  const games = sessionRequests<ExplorerGameRow[]>();
+  const games = sessionRequests<XdGames>();
 
   return {
-    load(fen: string, filters: XdFilters, includeGames: boolean, signal: AbortSignal) {
+    load(fen: string, filters: XdFilters, includeGames: boolean, signal: AbortSignal, line?: string) {
       const known = moves.get(fen);
       const tree = moves.load(fen, signal, (sharedSignal) => fetchXdMoves(fen, sharedSignal, fetchImpl));
-      const gameKey = JSON.stringify([fen, filters.minRating ?? 0, filters.sinceYear ?? null, filters.untilYear ?? null]);
-      return {
-        moves: tree,
-        games: includeGames && known?.total !== 0
-          ? games.load(gameKey, signal, (sharedSignal) => fetchXdGames(fen, filters, sharedSignal, fetchImpl))
-          : undefined,
-      };
+      const gameKey = (followed?: string) =>
+        JSON.stringify([fen, followed, filters.minRating ?? 0, filters.sinceYear ?? null, filters.untilYear ?? null]);
+      const plain = () => games.load(gameKey(), signal, (sharedSignal) => fetchXdGames(fen, filters, sharedSignal, fetchImpl));
+      const followed = (path: string) =>
+        games.load(gameKey(path), signal, (sharedSignal) => fetchXdGames(fen, filters, sharedSignal, fetchImpl, path));
+      // SIG-1573: send the line only off the tree, so in-tree positions keep one
+      // edge-cached URL whatever move order reached them.
+      let gamesRequest: Promise<XdGames> | undefined;
+      if (!includeGames) gamesRequest = undefined;
+      else if (known?.total === 0) gamesRequest = line ? followed(line) : undefined;
+      else if (known || !line) gamesRequest = plain();
+      else gamesRequest = Promise.all([tree, plain()]).then(([position, page]) => position.total ? page : followed(line));
+      return { moves: tree, games: gamesRequest };
     },
 
     async prefetch(position: ExplorerResponse, signal: AbortSignal) {
