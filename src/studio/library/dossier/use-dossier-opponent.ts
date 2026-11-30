@@ -9,8 +9,8 @@ const SETTLE_MS = 400;
 /**
  * The opponent model for the dossier's weapon search. Replaying a few hundred
  * games takes seconds, so it is built off the render path, in small batches,
- * once the loaded games stop changing. Until then the previous model (or none)
- * stays in place.
+ * starting at once for the first batch and, after that, once the loaded games
+ * stop changing. Until then the previous model (or none) stays in place.
  */
 export function useDossierOpponent(games: readonly PlayerGame[]): Opponent | undefined {
   const [state, setState] = useState<{ games: readonly PlayerGame[]; opponent: Opponent }>();
@@ -24,11 +24,11 @@ export function useDossierOpponent(games: readonly PlayerGame[]): Opponent | und
           if (!controller.signal.aborted) console.error("Dossier opponent model failed", error);
         },
       );
-    }, SETTLE_MS);
+    }, state ? SETTLE_MS : 0);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [games, state?.games]);
+  }, [games, state]);
   return state?.opponent;
 }
