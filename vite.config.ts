@@ -6,10 +6,12 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 export default defineConfig({
   plugins: [
     {
-      name: "maia-worker-isolation",
+      name: "engine-worker-isolation",
       configureServer(server) {
         server.middlewares.use((request, response, next) => {
-          if (request.url?.split("?")[0].endsWith("/src/engine/maia/maia.worker.ts")) {
+          const path = request.url?.split("?")[0];
+          if (path?.endsWith("/src/engine/maia/maia.worker.ts") ||
+              path?.endsWith("/src/engine/weapon-search.worker.ts")) {
             response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
             response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
           }

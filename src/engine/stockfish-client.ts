@@ -43,6 +43,7 @@ export type EngineLine = {
   depth: number;
   scoreCp: number | null;
   mate: number | null;
+  wdl?: [number, number, number];
   pvUci: string[];
   pvSan: string[];
   bound: "upper" | "lower" | null;
@@ -159,6 +160,7 @@ function parseInfo(line: string): Omit<EngineLine, "pvSan"> | null {
   const multiMatch = / multipv (\d+)/.exec(line);
   const mateMatch = / score mate (-?\d+)/.exec(line);
   const cpMatch = / score cp (-?\d+)/.exec(line);
+  const wdlMatch = / wdl (\d+) (\d+) (\d+)/.exec(line);
   const pvMatch = / pv ([a-h1-8qrnbk]+(?: [a-h1-8qrnbk]+)*)/i.exec(line);
   if (!depthMatch || !pvMatch) {
     return null;
@@ -170,6 +172,7 @@ function parseInfo(line: string): Omit<EngineLine, "pvSan"> | null {
     depth: Number(depthMatch[1]),
     scoreCp: cpMatch ? Number(cpMatch[1]) : null,
     mate: mateMatch ? Number(mateMatch[1]) : null,
+    ...(wdlMatch && { wdl: [Number(wdlMatch[1]), Number(wdlMatch[2]), Number(wdlMatch[3])] as [number, number, number] }),
     pvUci,
     bound: boundMatch ? (boundMatch[1] as "upper" | "lower") : null,
   };
@@ -178,6 +181,7 @@ function parseInfo(line: string): Omit<EngineLine, "pvSan"> | null {
 export class StockfishEngine {
   private worker: Worker | null = null;
   readonly build: EngineBuild;
+  private readonly showWdl: boolean;
   private listeners = new Set<Listener>();
   private fen = "";
   private depthTarget = 22;
@@ -234,8 +238,9 @@ export class StockfishEngine {
    * `workerUrl` pins the worker script (SIG-1223: the review pool passes
    * `REVIEW_WORKER_URL`); a pinned worker is always single-threaded.
    */
-  constructor(build: EngineBuild = "lite", options: { workerUrl?: string; includePvSan?: boolean } = {}) {
+  constructor(build: EngineBuild = "lite", options: { workerUrl?: string; includePvSan?: boolean; showWdl?: boolean } = {}) {
     this.build = build;
+    this.showWdl = options.showWdl ?? false;
     this.workerUrl = options.workerUrl ?? null;
     this.includePvSan = options.includePvSan ?? true;
     this.threaded = this.workerUrl === null && supportsEngineThreads();
@@ -459,6 +464,7 @@ export class StockfishEngine {
         this.hashConfigured = true;
       }
       if (!observer || this.threaded) this.send(`setoption name Threads value ${p.threads}`);
+      if (this.showWdl) this.send("setoption name UCI_ShowWDL value true");
       this.send(`setoption name MultiPV value ${p.multiPv}`);
       if (p.fresh) {
         this.send("ucinewgame");

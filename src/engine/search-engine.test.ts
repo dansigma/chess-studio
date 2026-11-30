@@ -154,3 +154,19 @@ test("abort resolves every in-flight search with null and clears the timers", as
   assert.equal(await second, null);
   assert.equal(a.hasListener(), false);
 });
+
+test("strict MultiPV waits for every requested line and preserves side-to-move WDL", async () => {
+  const fake = fakeClient();
+  const engine = createSearchEngine(fake.client as never, 1, () => false);
+  const pending = engine.analyze(FEN, {
+    depth: 12, lines: 2, timeoutMs: 1000, fresh: true, requireCompleteDepth: true,
+  });
+  const best = { ...line(1, 30, "e2e4"), wdl: [60, 936, 4] as [number, number, number] };
+  fake.emit(info({ depth: 12, lines: [best, { ...line(2, 10, "d2d4"), depth: 11 }] }));
+  assert.ok(fake.hasListener());
+  fake.emit(info({ depth: 12, lines: [best, line(2, 5, "d2d4")] }));
+  const result = await pending;
+  assert.equal(result?.depth, 12);
+  assert.deepEqual(result?.lines[0].wdl, [60, 936, 4]);
+  assert.equal(result?.lines[1].whitePawns, 0.05);
+});

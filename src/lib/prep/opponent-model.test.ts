@@ -203,3 +203,29 @@ test("difficulty charges unevaluated policy mass the worst listed regret when al
   assert.ok(typeof short !== "string");
   close(short.lambda, 0);
 });
+
+test("the table keeps the best line's clamped centipawns and each band's Maia value head", async () => {
+  const valued = {
+    key: "00000000000000ab",
+    stockfish: [{ uci: "e2e4", score: { mate: -3 }, wdl: [0, 0, 1000] }],
+    maia: Object.fromEntries(MAIA_BANDS.map((band, i) => [band, {
+      policy: [["e2e4", 1]], wdl: [0.1 * (i + 1), 0.5, 0.5 - 0.1 * (i + 1)],
+    }])),
+  };
+  const plain = { ...valued, key: "00000000000000ac", stockfish: [{ uci: "e2e4", wdl: [0, 0, 1000] }],
+    maia: Object.fromEntries(MAIA_BANDS.map(band => [band, { policy: [["e2e4", 1]] }])) };
+  const lines = [{ format: "opening-prep-v1", records: 2 }, valued, plain].map(value => JSON.stringify(value)).join("\n");
+  const buffer = gzipSync(lines);
+  const table = await parseOpeningPrepTable(new ReadableStream<Uint8Array<ArrayBuffer>>({
+    start(controller) { controller.enqueue(new Uint8Array(buffer)); controller.close(); },
+  }));
+  assert.ok(table !== "unavailable");
+  const at2400 = table.positionFor(0xabn, 2400);
+  assert.ok(at2400 !== "unknown");
+  assert.equal(at2400.cp, -1000);
+  assert.deepEqual(at2400.maiaWdl?.map(value => Math.round(value * 100) / 100), [0.3, 0.5, 0.2]);
+  const bare = table.positionFor(0xacn, 2000);
+  assert.ok(bare !== "unknown");
+  assert.equal(bare.cp, undefined);
+  assert.equal(bare.maiaWdl, undefined);
+});
