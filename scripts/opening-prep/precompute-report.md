@@ -1,6 +1,48 @@
 # SIG-1551 precompute report
 
-This report describes a **sample**, with estimates for the reachable counts keys. A production run can use the same fields with measured values.
+The first section describes the **production run** at depth 18. The sections after it describe the earlier depth-20 sample and its estimates.
+
+## Production run (depth 18)
+
+Danilo chose depth 18 for the first table, so we can check quality before paying for depth 20 (SIG-1572). Opponent prep covers players rated 2000 and up only. The run computed all eight Maia bands. The published file keeps only 2000, 2200, 2400 and 2600, the fine-tuned model's bands.
+
+| Field | Value |
+| --- | --- |
+| Script commit | `700fbf20a1d0605f0e4dd2ea3c0cc07b46736cf2` |
+| Host | RTX 3090 desktop (WSL Ubuntu), 22 workers, Stockfish with one thread and 16 MiB hash each |
+| Stockfish | Stockfish 19, MultiPV 5, depth 18 |
+| Records | 71,471 (every reachable counts key) |
+| Wall time | 13,926 s (3 h 52 min), about 0.19 s per position |
+| Full file, 8 bands | 38,956,349 bytes gzip, 132.8 MB uncompressed, SHA-256 `84f7887d6da3b36d858fe6f331ceb6cbb7524d2c0ebfe6d791765b7d3f2c7b52` (kept on the desktop only) |
+| Published file, 2000+ bands | 18,887,853 bytes gzip, 68.4 MB uncompressed, SHA-256 `0e6fe7d9ee30a6e591b00cde971d3a8d4b8babbedaab4a902fc8dbe1c0000a5e` |
+| R2 key | `engine/opening-prep/opening-prep-v1-d18-2000.jsonl.gz` in `chess-studio-engine`, served at `/engine/opening-prep/opening-prep-v1-d18-2000.jsonl.gz` |
+
+The published header keeps the run's metadata. It replaces `maia` with only the `ft` model at bands `[2000, 2200, 2400, 2600]` and adds `packaging.dropped_bands = [1200, 1400, 1600, 1800]`. Rows keep their order and every other field.
+
+The packaging step validated these properties:
+- keys are sorted and unique;
+- the record count matches the header;
+- every row has the four bands.
+
+### Quality summary
+
+Expected score is E = (W + D/2) from Stockfish's W/D/L for the side to move.
+
+| Measure | Value |
+| --- | --- |
+| Positions with fewer than 5 legal moves for MultiPV | 455 |
+| Positions where the best move wins | 0 |
+| Positions with a gap of at least 0.10 E between the best and second-best moves (only-move candidates) | 7,529 (10.5%) |
+| Median best-to-second gap | 0.009 E |
+
+| Maia band | Top-1 equals Stockfish best | Mean policy coverage |
+| --- | ---: | ---: |
+| 2000 | 55.2% | 0.967 |
+| 2200 | 57.0% | 0.969 |
+| 2400 | 58.0% | 0.970 |
+| 2600 | 58.2% | 0.970 |
+
+About one position in ten is an only-move candidate at depth 18. That is the raw material for the "lance único" signal. SIG-1552 measures whether those positions actually predict errors in Base XD games.
 
 ## Inputs and coverage
 
