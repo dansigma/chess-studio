@@ -202,3 +202,36 @@ test("requests and applies off-tree games by line even when the empty tree is ca
   assert.equal(applied.continuation, true);
   assert.equal(applyXdGames(position, second, alternate).truncated, true);
 });
+
+test("sends the line only when the position is off the tree", async () => {
+  const inTree = new Chess().move("d4").after;
+  const offTree = new Chess().move("a4").after;
+  const requests: { fen: string; line: string | null }[] = [];
+  const explorer = createXdExplorer(async (input) => {
+    const url = new URL(String(input), "https://example.test");
+    const fen = url.searchParams.get("fen")!;
+    if (url.pathname.endsWith("/tree")) {
+      return Response.json({ opening: null, total: fen === inTree ? 2 : 0, moves: [] });
+    }
+    const line = url.searchParams.get("line");
+    requests.push({ fen, line });
+    return Response.json(line
+      ? { games: [{ id: 7, date: "2025" }], nextCursor: null, continuation: true }
+      : { games: fen === inTree ? [{ id: 1, date: "2025" }] : [], nextCursor: null });
+  });
+  const signal = new AbortController().signal;
+
+  const tree = await explorer.load(inTree, {}, true, signal, "d2d4").games;
+  assert.deepEqual(tree?.games.map(({ id }) => id), ["1"]);
+  assert.equal(tree?.continuation, undefined);
+
+  const off = await explorer.load(offTree, {}, true, signal, "a2a4").games;
+  assert.deepEqual(off?.games.map(({ id }) => id), ["7"]);
+  assert.equal(off?.continuation, true);
+
+  assert.deepEqual(requests, [
+    { fen: inTree, line: null },
+    { fen: offTree, line: null },
+    { fen: offTree, line: "a2a4" },
+  ]);
+});
