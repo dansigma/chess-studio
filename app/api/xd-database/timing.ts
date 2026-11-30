@@ -6,7 +6,8 @@ import { getRequestExecutionContext } from "vinext/shims/request-context";
  * source closure are shared by every request of an isolate, so the collector
  * travels in AsyncLocalStorage instead of living in the closure.
  */
-export type XdTiming = { r2Reads: number; r2Ms: number; details?: { bytes: number; ranges: number; rangeMs: number; decodeMs: number }; cacheHits: number; cacheMisses: number };
+export type XdOriginTiming = { reads: number; ms: number; fallbacks: number };
+export type XdTiming = { r2Reads: number; r2Ms: number; origin?: XdOriginTiming; forceOrigin?: boolean; details?: { bytes: number; ranges: number; rangeMs: number; decodeMs: number }; cacheHits: number; cacheMisses: number };
 
 const store = new AsyncLocalStorage<XdTiming>();
 
@@ -16,6 +17,29 @@ export function newTiming(extended = false): XdTiming {
 
 export function withTiming<T>(timing: XdTiming, fn: () => Promise<T>): Promise<T> {
   return store.run(timing, fn);
+}
+
+/** The benchmark's `__xd_origin` choice for this request; undefined = normal. */
+export function forcedOrigin(): boolean | undefined {
+  return store.getStore()?.forceOrigin;
+}
+
+/** An origin read. A failed one is also a fallback: the caller then reads R2. */
+export async function timedOrigin(read: () => Promise<Uint8Array>): Promise<Uint8Array> {
+  const origin = store.getStore()?.origin;
+  const started = performance.now();
+  let ok = false;
+  try {
+    const bytes = await read();
+    ok = true;
+    return bytes;
+  } finally {
+    if (origin) {
+      origin.reads++;
+      origin.ms += performance.now() - started;
+      if (!ok) origin.fallbacks++;
+    }
+  }
 }
 
 export function recordCache(hit: boolean) {
@@ -61,6 +85,9 @@ export function serverTiming(timing: XdTiming | undefined, totalMs: number, edge
   const parts = [`total;dur=${Math.round(totalMs)}`];
   if (timing) {
     parts.push(`r2;dur=${Math.round(timing.r2Ms)};desc="${timing.r2Reads} reads"`);
+    if (timing.origin) {
+      parts.push(`origin;dur=${Math.round(timing.origin.ms)};desc="${timing.origin.reads} reads"`, `fallback;desc="${timing.origin.fallbacks}"`);
+    }
     if (timing.details) {
       parts.push(`r2-bytes;desc="${timing.details.bytes}"`, `r2-ranges;dur=${Math.round(timing.details.rangeMs)};desc="${timing.details.ranges}"`,
         `decode;dur=${Math.round(timing.details.decodeMs)}`);

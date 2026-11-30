@@ -1,6 +1,6 @@
 import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
 import type { XdFileName, XdRangeSource } from "@/src/lib/xd-database/reader";
-import { deferCacheWrite, recordCache } from "./timing";
+import { deferCacheWrite, forcedOrigin, recordCache } from "./timing";
 
 export function xdEdgeCache() {
   return (globalThis.caches as (CacheStorage & { default?: Cache }) | undefined)?.default;
@@ -17,6 +17,9 @@ const WHOLE_FILES = new Set<XdFileName>(["tree.idx", "games.idx", "players.idx",
 export function cacheXdRanges(origin: string, source: XdRangeSource, version = XD_DATABASE_VERSION): XdRangeSource {
   return async (file, range) => {
     if (range ? !RANGED_FILES.has(file) : !WHOLE_FILES.has(file)) return source(file, range);
+    // A benchmark read forced to R2 or the origin measures that source: ranges skip the cache.
+    // Whole index files stay cached, as they are once an isolate is warm.
+    if (range && forcedOrigin() !== undefined) return source(file, range);
 
     const suffix = range ? `${range.start}-${range.end}` : "full";
     const key = `${origin}/api/xd-database/__range/v${version}/${file}/${suffix}`;
