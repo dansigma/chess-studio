@@ -1,37 +1,34 @@
 import { Chess } from "chess.js";
 import { bookKey } from "@/src/chess/opening-book";
-import { OPENING_BOOK_MANIFEST } from "@/src/chess/opening-book-manifest";
 import type { PositionEval } from "@/src/chess/review-engine";
 import { loadCountsBook } from "@/src/lib/opening-book-counts";
 import { opponentMaiaBand } from "@/src/lib/prep/opponent-model";
-import { loadOpeningPrepTable, OPENING_PREP_TABLE_VERSION, type Wdl } from "@/src/lib/prep/opening-prep-table";
-import { searchWeapons, type WeaponEvaluation, type WeaponPosition, type WeaponSearchInput } from "@/src/lib/prep/weapon-search";
+import { loadOpeningPrepTable, type Wdl } from "@/src/lib/prep/opening-prep-table";
+import { PREP_TABLE_UNAVAILABLE, searchWeapons, type WeaponEvaluation, type WeaponPosition, type WeaponSearchInput } from "@/src/lib/prep/weapon-search";
 import { combinedChances } from "./maia/calibration";
 import { MaiaClient } from "./maia/maia-client";
-import { MAIA_MODEL_URLS } from "./maia/model-sessions";
 import { clampMaiaElo, type MaiaChances, type MaiaResult } from "./maia/protocol";
 import { createReviewPool, reviewPoolSize } from "./review-pool";
 import { REVIEW_WORKER_URL, StockfishEngine } from "./stockfish-client";
 import type { WeaponSearchMessage } from "./weapon-search";
-import { readWeaponCache, weaponCacheKey, writeWeaponCache } from "./weapon-search-cache";
+import { readWeaponCache, weaponCacheKey, weaponSearchVersions, writeWeaponCache } from "./weapon-search-cache";
 
-// Bump when search, Stockfish, model calibration or opponent blend semantics change.
-const SEARCH_VERSION = "weapon-search-v2-sf19-opponent-v1-ft-calibration-v1";
 const post = (message: WeaponSearchMessage) => self.postMessage(message);
 
 async function run(input: WeaponSearchInput) {
-  const [table, countsBook] = await Promise.all([loadOpeningPrepTable(), loadCountsBook()]);
-  const key = await weaponCacheKey(input, [
-    SEARCH_VERSION, table === "unavailable" ? "no-table" : OPENING_PREP_TABLE_VERSION,
-    countsBook ? OPENING_BOOK_MANIFEST.countsFile : "no-counts", MAIA_MODEL_URLS.ft,
-  ]).catch(() => undefined);
-  const cached = key && await readWeaponCache(key).catch(() => undefined);
+  const countsBook = await loadCountsBook();
+  const key = await weaponCacheKey(input, weaponSearchVersions(Boolean(countsBook))).catch(() => undefined);
+  const cached = key ? await readWeaponCache(key).catch(() => undefined) : undefined;
   if (cached) {
     for (const opening of new Set(input.lines.map(line => line.opening))) {
       post({ progress: { opening, stage: "done", done: 1, total: 1 } });
     }
     return cached;
   }
+
+  const loadedTable = await loadOpeningPrepTable();
+  if (loadedTable === "unavailable") throw new Error(PREP_TABLE_UNAVAILABLE);
+  const table = loadedTable;
 
   const userBand = clampMaiaElo(input.userRating);
   const opponentBand = opponentMaiaBand(input.opponent.rating);
@@ -91,12 +88,11 @@ async function run(input: WeaponSearchInput) {
     // The table has Maia policies and value heads at 2000+, Stockfish lines and
     // the best line's centipawns. Leaves use the same human-calibrated WDL as
     // live positions, so in-table and off-table lines compare on one scale.
-    const row = table === "unavailable" ? "unknown" :
-      table.positionFor(posKey, opponentMaiaBand(band));
+    const row = table.positionFor(posKey, opponentMaiaBand(band));
     if (row !== "unknown" && row.stockfish.length) {
       if (!position.leaf) return row;
       const otherBand = userTurn ? opponentBand : userBand;
-      const otherRow = otherBand === band || table === "unavailable" ? row :
+      const otherRow = otherBand === band ? row :
         table.positionFor(posKey, opponentMaiaBand(otherBand));
       const leafWdl = row.cp !== undefined && row.maiaWdl && otherRow !== "unknown" && otherRow.maiaWdl ?
         calibratedLeafWdl(board, fen, row.cp, row.maiaWdl, band, otherRow.maiaWdl, otherBand) : undefined;

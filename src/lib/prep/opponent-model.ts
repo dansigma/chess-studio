@@ -20,10 +20,12 @@ export type GameGoal = keyof typeof DRAW_WEIGHTS;
 
 type HistoryEntry = {
   own: Map<string, number>;
+  games: number;
   otherSide: boolean;
 };
 export type OpponentHistory = ReadonlyMap<bigint, {
   own: ReadonlyMap<string, number>;
+  games?: number;
   otherSide: boolean;
 }>;
 export type Opponent = { rating: number; history: OpponentHistory };
@@ -61,20 +63,21 @@ export function buildOpponentHistory(games: readonly PlayerGame[], now: number):
       const fen = board.fen();
       const key = bookKey(fen);
       const otherSide = board.turn() !== playerColor;
-      if (otherSide) {
-        const entry = history.get(key) ?? { own: new Map(), otherSide: true };
-        entry.otherSide = true;
-        history.set(key, entry);
+      const entry = history.get(key) ?? { own: new Map(), otherSide: false, games: 0 };
+      history.set(key, entry);
+      const firstOwnVisit = !otherSide && !seen.has(key);
+      if (otherSide) entry.otherSide = true;
+      if (firstOwnVisit) {
+        seen.add(key);
+        entry.games += 1;
       }
       if (ply === sans.length) break;
       try {
         const played = board.move(sans[ply]);
-        if (otherSide || !weight || seen.has(key)) continue;
-        seen.add(key);
-        const uci = played.lan;
-        const entry = history.get(key) ?? { own: new Map(), otherSide: false };
-        entry.own.set(uci, (entry.own.get(uci) ?? 0) + weight);
-        history.set(key, entry);
+        if (firstOwnVisit && weight) {
+          const uci = played.lan;
+          entry.own.set(uci, (entry.own.get(uci) ?? 0) + weight);
+        }
       } catch {
         break;
       }

@@ -426,7 +426,7 @@ export function LibraryPlayerDossier() {
                   <MyStatsKpiCards locale={locale} kpis={kpis} hideAccuracy />
                 )}
                 <div className="grid min-w-0 grid-cols-1 gap-3 @min-[720px]:grid-cols-2">
-                  <DossierOpenings games={filtered} opponentColor={opponentColor} />
+                  <DossierOpenings games={filtered} historyGames={sourceGames} opponentColor={opponentColor} />
                   <DossierGames games={filtered} />
                 </div>
               </>

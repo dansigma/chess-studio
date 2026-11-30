@@ -9,6 +9,7 @@ import {
 } from "./opponent-model";
 import type { OpeningPrepRow, Wdl } from "./opening-prep-table";
 
+export const PREP_TABLE_UNAVAILABLE = "opening-prep-table-unavailable";
 export const DEFAULT_OPENING_BUDGET_MS = 180_000;
 const MAX_PLY = 40;
 const PREP_PLIES = 6;
@@ -33,6 +34,8 @@ export type WeaponSearchInput = {
   repertoire?: GameTree;
   goal?: GameGoal;
   soundMargin?: number;
+  maxNewMoves?: number;
+  avoidOpening?: boolean;
   openingBudgetMs?: number;
 };
 
@@ -62,6 +65,9 @@ export type WeaponResult = {
   label: "evita a abertura dele" | "dentro da variante";
   /** Illustrative continuation in UCI, starting with the deviation. */
   line: string[];
+  /** Stockfish expected scores at the deviation, with half a point for a draw. */
+  soundScore: number;
+  mainSoundScore: number | null;
   expectedScore: number;
   mainExpectedScore: number;
   gain: number;
@@ -321,6 +327,7 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
       report("shortlist", 0, points.length);
       for (const [index, point] of points.entries()) {
         await branch(async () => {
+          if (input.avoidOpening && point.entered) return;
           const root = await read(point.pos, "shortlist", false);
           const alternatives = root.moves.filter(move => move.uci !== point.mainMove &&
             root.moves[0].score - move.score <= margin + EPSILON);
@@ -353,19 +360,28 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
           if (!alternative || root.moves[0].score - alternative.score > margin + EPSILON) return;
           const next = advance(point.pos, move);
           const trial = await rollout(next, "deep", PREP_PLIES - 1, 0, true);
-          const main = await rollout(advance(point.pos, point.mainMove), "deep", PREP_PLIES - 1, 0, false);
-          const gain = trial.score - main.score;
           const fen = point.pos.board.fen();
           if (!known(fen, move)) trial.learn.add(`${bookKey(fen)}:${move}`);
+          if (trial.learn.size > (input.maxNewMoves ?? Infinity)) return;
           let entered = point.entered || anchors.has(bookKey(next.board.fen()));
           let replay = next;
           for (const reply of trial.line) {
             replay = advance(replay, reply);
             entered ||= anchors.has(bookKey(replay.board.fen()));
           }
+          if (input.avoidOpening && entered) return;
+          const mainPosition = advance(point.pos, point.mainMove);
+          const main = await rollout(mainPosition, "deep", PREP_PLIES - 1, 0, false);
+          const gain = trial.score - main.score;
+          const mainMove = root.moves.find(line => line.uci === point.mainMove);
+          // The dossier move may fall outside MultiPV. Reuse the analyzed
+          // reply position to estimate its score from the user's perspective.
+          const reply = mainMove ? undefined : (await read(mainPosition, "deep", false)).moves[0];
+          const mainSoundScore = mainMove?.score ?? (reply ? 1 - reply.score : null);
           results.push({
             opening, ply: point.pos.ply + 1, fen, move, mainMove: point.mainMove,
             label: entered ? "dentro da variante" : "evita a abertura dele",
+            soundScore: alternative.score, mainSoundScore,
             line: [move, ...trial.line], expectedScore: trial.score, mainExpectedScore: main.score, gain,
             newMoves: trial.learn.size, gainPerNewMove: gain / Math.max(1, trial.learn.size),
             hardOnlyMoves: trial.hard, findAllChance: trial.findAll, opponentErrorChance: trial.errorChance,
