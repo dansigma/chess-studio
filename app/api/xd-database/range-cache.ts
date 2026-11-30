@@ -14,12 +14,12 @@ const RANGED_FILES = new Set<XdFileName>([
 const WHOLE_FILES = new Set<XdFileName>(["tree.idx", "games.idx", "players.idx", "manifest.json", "warm.idx", "cold.idx", "rating-cuts.bin"]);
 
 /** All files are immutable per version, so ranges and whole index files are cached at the edge. */
-export function cacheXdRanges(origin: string, source: XdRangeSource): XdRangeSource {
+export function cacheXdRanges(origin: string, source: XdRangeSource, version = XD_DATABASE_VERSION): XdRangeSource {
   return async (file, range) => {
     if (range ? !RANGED_FILES.has(file) : !WHOLE_FILES.has(file)) return source(file, range);
 
     const suffix = range ? `${range.start}-${range.end}` : "full";
-    const key = `${origin}/api/xd-database/__range/v${XD_DATABASE_VERSION}/${file}/${suffix}`;
+    const key = `${origin}/api/xd-database/__range/v${version}/${file}/${suffix}`;
     const edge = xdEdgeCache();
     if (!edge) return source(file, range);
     const valid = (length: number) => range ? length === range.end - range.start : length > 0;

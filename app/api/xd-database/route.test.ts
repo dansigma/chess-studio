@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import test, { after, before } from "node:test";
 import { Chess } from "chess.js";
 import { buildDatabase } from "../../../scripts/xd-database/build.mjs";
@@ -539,4 +540,77 @@ test("without an edge cache every API still reports Server-Timing", async () => 
     await players(request("players", { q: "alvar" })),
   ];
   for (const response of responses) assert.equal(serverTiming(response).edge, "off");
+});
+
+test("staging authorization isolates response keys, range keys and reader manifests", async () => {
+  const bindings = host.__CF_ENV!;
+  const productionBucket = bindings.XD_DATABASE as { get: (key: string, options?: { range: { offset: number; length: number } }) => Promise<unknown> };
+  const cache = new Map<string, Response>();
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    value: { default: {
+      match: async (key: string) => cache.get(key)?.clone(),
+      put: async (key: string, response: Response) => { cache.set(key, response); },
+    } },
+  });
+  const stagingReads: string[] = [];
+  bindings.XD_DATABASE = {
+    async get(key: string, options?: { range: { offset: number; length: number } }) {
+      if (!key.startsWith("xd-database/v4/")) return productionBucket.get(key, options);
+      stagingReads.push(key);
+      const file = key.slice("xd-database/v4/".length);
+      const bytes = file === "cold.idx"
+        ? gunzipSync(readFileSync(new URL("./fixtures/v4/cold.idx.gz", import.meta.url)))
+        : readFileSync(new URL(`./fixtures/v4/${file}`, import.meta.url));
+      const range = options?.range;
+      const body = range ? bytes.subarray(range.offset, range.offset + range.length) : bytes;
+      return { arrayBuffer: async () => Uint8Array.from(body).buffer };
+    },
+  };
+  const lookup = (key?: string, extra = {}) => {
+    const req = request("games", { fen: fen("e4 e5 Nf3"), ...extra });
+    if (key !== undefined) req.headers.set("X-XD-Staging-Key", key);
+    return games(req);
+  };
+  const assertProduction = async (response: Response) => {
+    assert.equal(response.headers.get("X-XD-Database-Version"), "3");
+    assert.match(response.headers.get("Cache-Control") ?? "", /^public/);
+    assert.equal((await response.json()).index, undefined);
+  };
+  try {
+    await assertProduction(await lookup("test-key"));
+    bindings.XD_STAGING_KEY = "test-key";
+    await assertProduction(await lookup());
+    await assertProduction(await lookup("wrongkey", { __xd_version: "4", __xd_bench: "4" }));
+    assert.deepEqual(stagingReads, []);
+
+    const staging = await lookup("test-key");
+    assert.equal(staging.headers.get("X-XD-Database-Version"), "4");
+    assert.equal(staging.headers.get("Cache-Control"), "private, no-store");
+    assert.match(staging.headers.get("Server-Timing") ?? "", /r2-bytes;desc="[1-9]\d*".*r2-ranges;dur=\d+;desc="[1-9]\d*".*decode;dur=\d+/);
+    assert.equal((await staging.json()).index, true);
+    assert.ok(stagingReads.includes("xd-database/v4/manifest.json"));
+    for (const version of ["3", "4"]) {
+      assert.ok([...cache.keys()].some((key) => new URL(key).searchParams.get("__xd_version") === version));
+      assert.ok([...cache.keys()].some((key) => key.includes(`/__range/v${version}/games.bin/`)));
+    }
+    const repeated = await lookup("test-key");
+    assert.match(repeated.headers.get("Server-Timing") ?? "", /edge;desc=hit/);
+    assert.equal(repeated.headers.get("Cache-Control"), "private, no-store");
+    assert.equal((await repeated.json()).index, true);
+    for (const version of ["3", "4"]) {
+      const bypass = await lookup("test-key", { __xd_bench: version });
+      assert.equal(bypass.headers.get("X-XD-Database-Version"), version);
+      assert.equal(bypass.headers.get("Cache-Control"), "private, no-store");
+      assert.match(bypass.headers.get("Server-Timing") ?? "", /edge;desc=off/);
+      assert.equal((await bypass.json()).index, version === "4" ? true : undefined);
+    }
+    await assertProduction(await lookup());
+  } finally {
+    bindings.XD_DATABASE = productionBucket;
+    delete bindings.XD_STAGING_KEY;
+    if (descriptor) Object.defineProperty(globalThis, "caches", descriptor);
+    else Reflect.deleteProperty(globalThis, "caches");
+  }
 });
