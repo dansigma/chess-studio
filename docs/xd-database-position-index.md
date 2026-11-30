@@ -341,18 +341,63 @@ Inspect R2 read counts and bytes before attributing latency to R2. A bypass
 request can be served entirely by cached ranges. Compare like-for-like
 results and account for empty or truncated v3 responses.
 
-Fill in wall p95 in milliseconds using bypass results. Aim for about 450 ms
-or less per query type. Retain the JSON and warm-mode tables alongside the
-placement comparison.
+To run from a host without the release, sample once with `--cases cases.json`
+next to `--release` (the file is written when missing), copy `cases.json`,
+`bench.mjs`, `bench-loader.mjs`, `local-source.mjs` and `chess.js` there, and
+pass `--cases cases.json` without `--release`. Both hosts then query the same
+positions.
 
-| Query type | Brazil v3 | Brazil v4 | US v3 | US v4 |
+### Results (2026-11-30, master 42e3c29)
+
+Seed 1578, 30 samples per type, one run per release and host, the same
+`cases.json` everywhere. Brazil is a home connection in São Paulo (Cloudflare
+PoP GRU). The second host reached Frankfurt (FRA), not a US PoP, so it is
+labelled Europe. The Worker runs at the PoP (no Smart Placement) and the
+bucket is ENAM. Raw JSON is kept outside the repo in
+`~/data/xd-database/bench/`.
+
+Bypass mode (full-response edge cache skipped; range cache in its normal
+state), wall time in ms, p50 / p95:
+
+| Query type | Brazil v3 | Brazil v4 | Europe v3 | Europe v4 |
 | --- | --- | --- | --- | --- |
-| Popular warm | | | | |
-| Rare warm | | | | |
-| Cold singleton | | | | |
-| Rating, year and result filters | | | | |
-| Player filter | | | | |
-| Page 2 | | | | |
+| Popular warm | 866 / 1,490 | 609 / 1,679 | 1,517 / 2,218 | 672 / 1,848 |
+| Rare warm | 550 / 764 | 595 / 1,317 | 923 / 1,396 | 951 / 2,022 |
+| Cold singleton | 2,390 / 3,397 | 582 / 946 | 3,297 / 4,569 | 947 / 1,321 |
+| Rating, year and result filters | 1,056 / 1,534 | 731 / 1,446 | 1,185 / 1,723 | 930 / 1,858 |
+| Player filter | 9,718 / 17,027 (9 of 30 empty or truncated) | 2,178 / 2,882 | 11,717 / 18,994 (9 empty or truncated) | 2,403 / 3,804 |
+| Page 2 | 584 / 866 | 188 / 606 | 650 / 1,072 | 220 / 845 |
+
+Mean uncached R2 reads per v4 query (Brazil): popular 11.2, rare warm 5.6,
+cold 2.8, filtered 10.1, player 13.8, page 2 5.4. Each uncached R2 read
+costs about 250–330 ms from either PoP, and the Worker issues them in two to
+four sequential rounds, so the miss path lands between 0.6 and 1.7 s. Decode
+time rounds to zero; the cost is R2 round trips, not CPU.
+
+Warm mode (the same URL repeated, served from the full-response edge cache),
+v4 p50 / p95: Brazil 21–22 / 26–37 ms for every type except the player
+filter (75 / 447 ms, never cached), Europe 29–33 / 39–55 ms (player 107 /
+165 ms).
+
+**Reading.** v4 beats v3 where it matters most: cold positions (p95 3.4 s →
+0.95 s in Brazil, and v4 finds every sampled game), player filter (17 s →
+2.9 s, no truncation) and page 2. Popular and filtered queries are about
+even. Rare warm positions are slower at p95 (764 → 1,317 ms in Brazil)
+because v4 makes about one more uncached R2 read than v3 there (5.6 vs
+4.6 reads). Which read it is has not been traced yet. No type meets the 450 ms p95 target on
+a miss; every type meets it on an edge hit.
+
+**Bottleneck and next steps.** Sequential uncached R2 reads at ~300 ms
+each. In order of expected gain:
+
+1. Smart Placement (or a placed sub-Worker for cache misses only), so the
+   rounds run next to the ENAM bucket. Not tested yet: it needs a Worker
+   version with `placement = { mode = "smart" }` (procedure below).
+2. Fewer rounds: trace the sequential R2 rounds per query type and remove
+   the avoidable ones, for example by fetching every game block of a page
+   in one parallel round.
+3. Pre-warm the full-response cache for the most visited positions (the
+   opening tree's top positions) after each release.
 
 To compare Smart Placement, build the same revision with a temporary
 Wrangler configuration that sets `placement = { mode = "smart" }`. Use
