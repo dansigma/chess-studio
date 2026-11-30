@@ -183,3 +183,23 @@ test("difficulty distinguishes an unlikely only move from good alternatives and 
   assert.ok(typeof win !== "string");
   close(win.rightMoveProbability, 0.85);
 });
+
+test("difficulty charges unevaluated policy mass the worst listed regret when all five lines are present", () => {
+  const lines = [
+    { uci: "a1a2", wdl: [500, 500, 0] },
+    { uci: "a1a3", wdl: [480, 520, 0] },
+    { uci: "a1a4", wdl: [450, 550, 0] },
+    { uci: "a1a5", wdl: [400, 600, 0] },
+    { uci: "a1a6", wdl: [300, 600, 100] },
+  ] as const;
+  const policy = new Map([["a1a2", 0.5], ["h1h2", 0.5]]);
+  const metrics = difficulty(lines, policy);
+  assert.ok(typeof metrics !== "string");
+  close(metrics.coverage, 0.5);
+  // best E = 0.75, worst listed E = 0.6 -> floor 0.15 on the unevaluated half
+  close(metrics.lambda, 0.075);
+  close(metrics.errorProbability, 0.5);
+  const short = difficulty(lines.slice(0, 4), policy);
+  assert.ok(typeof short !== "string");
+  close(short.lambda, 0);
+});

@@ -12,6 +12,8 @@ const MS_PER_MONTH = (365.2425 / 12) * 86_400_000;
 const OUT_OF_PREPARATION_THRESHOLD = 0.5;
 const ERROR_REGRET_THRESHOLD = 0.10;
 export const REGRET_CALIBRATION_FACTOR = 0.5;
+/** MultiPV of the shipped table: a full set of lines means other legal moves exist. */
+const TABLE_LINES = 5;
 
 export const DRAW_WEIGHTS = { win: 0.25, balanced: 0.5, solid: 0.7 } as const;
 export type GameGoal = keyof typeof DRAW_WEIGHTS;
@@ -130,8 +132,10 @@ export function expectedScore([win, draw]: Wdl, goal: GameGoal = "balanced"): nu
 }
 
 /** Accepts the position's Stockfish lines. The shipped table supplies up to five.
- * Lambda includes only evaluated moves, so it is a lower bound when coverage < 1.
- * A later caller can supply the remaining evaluations for the full backtest sum. */
+ * With a full set of lines, policy mass on unevaluated moves is charged the worst
+ * evaluated regret, a lower bound on its true regret (those moves rank below every
+ * listed line). Fewer lines mean every legal move was evaluated. `coverage` is the
+ * evaluated mass; a caller can supply more lines for the full backtest sum. */
 export function difficulty(
   position: readonly EvaluatedMove[],
   policy: MovePolicy | "unknown" | "unavailable",
@@ -156,6 +160,12 @@ export function difficulty(
     lambda += probability * regret;
     if (regret === 0) rightMoveProbability += probability;
     if (regret >= ERROR_REGRET_THRESHOLD) errorProbability += probability;
+  }
+  const unevaluated = Math.max(0, 1 - coverage);
+  const floor = ranked.length >= TABLE_LINES ? (best - ranked[ranked.length - 1].score) / 20_000 : 0;
+  if (unevaluated > 1e-9 && floor > 0) {
+    lambda += unevaluated * floor;
+    if (floor >= ERROR_REGRET_THRESHOLD) errorProbability += unevaluated;
   }
   return {
     lambda,
