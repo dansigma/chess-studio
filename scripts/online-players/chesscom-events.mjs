@@ -242,7 +242,7 @@ export function resolveCurrentUsernames(roomGames, pubapiGames) {
     ]) {
       const side = game[sideKey];
       const currentDisplay = pub[pubKey];
-      if (!side || side.fideId == null || !currentDisplay) {
+      if (!side || side.fideId == null || !currentDisplay || !isValidChesscomUsername(currentDisplay)) {
         continue;
       }
       observations.push({
