@@ -12,6 +12,13 @@ import type { OpeningPrepRow, Wdl } from "./opening-prep-table";
 export const PREP_TABLE_UNAVAILABLE = "opening-prep-table-unavailable";
 export const DEFAULT_OPENING_BUDGET_MS = 180_000;
 const MAX_PLY = 40;
+/** A position search looks ahead from its own ply, but never past this ply. */
+const MAX_POSITION_PLY = MAX_PLY + 20;
+
+/** Ply horizon for a search; `endPly` is the position reached by a `searchAtEnd` line. */
+export function searchHorizon(endPly?: number): number {
+  return endPly === undefined ? MAX_PLY : Math.max(MAX_PLY, Math.min(endPly + MAX_PLY, MAX_POSITION_PLY));
+}
 const PREP_PLIES = 6;
 const SHORTLIST_SIZE = 5;
 const FAMILIARITY_DISCOUNT = 0.8;
@@ -198,7 +205,7 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
   const cache = new Map<string, Promise<WeaponEvaluation | null>>();
 
   for (const [opening, { points, anchors }] of openings) {
-    const horizon = Math.max(MAX_PLY, ...points.filter(point => !point.mainMove).map(point => point.pos.ply + MAX_PLY));
+    const horizon = Math.max(MAX_PLY, ...points.filter(point => !point.mainMove).map(point => searchHorizon(point.pos.ply)));
     const budget = input.openingBudgetMs ?? DEFAULT_OPENING_BUDGET_MS;
     const start = options.now?.() ?? 0;
     const deadline = options.deadline?.(budget);
