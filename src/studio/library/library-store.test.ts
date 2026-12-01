@@ -63,3 +63,17 @@ test("new filters set, count as active and reset", () => {
   useLibraryStore.getState().resetFilters();
   assert.equal(hasActiveFilters(useLibraryStore.getState().filters), false);
 });
+
+test("addPlayer deduplicates case-insensitively and ignores blanks", () => {
+  const s = useLibraryStore.getState();
+  s.addPlayer("  ");
+  s.addPlayer(" Matsuura, Everaldo ");
+  s.addPlayer("matsuura, everaldo");
+  s.addPlayer("Marra, Eduardo");
+  const f = useLibraryStore.getState().filters;
+  assert.deepEqual(f.players, ["Matsuura, Everaldo", "Marra, Eduardo"]);
+  assert.ok(hasActiveFilters(f));
+  useLibraryStore.getState().resetFilters();
+  assert.deepEqual(useLibraryStore.getState().filters.players, []);
+  assert.equal(hasActiveFilters(useLibraryStore.getState().filters), false);
+});

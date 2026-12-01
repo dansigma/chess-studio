@@ -6,7 +6,7 @@ import { positionKey } from "@/src/chess/zobrist";
 import { formatTimeClass } from "@/src/lib/game-date";
 import type { Database } from "@/src/lib/supabase/database.types";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
-import { matchesEloRange, normalizedEloRange, normalizedYearRange, searchTokens } from "./filters";
+import { matchesEloRange, matchesPlayers, normalizedEloRange, normalizedYearRange, searchTokens } from "./filters";
 import { addToOverview, emptyOverview, type LibraryOverview } from "./overview";
 import type {
   LibraryFilterState,
@@ -76,8 +76,12 @@ function yearStart(year: number): string {
 }
 
 /** Quotes a LIKE pattern for use inside a PostgREST `or()` filter. */
+function quotePostgrest(pattern: string): string {
+  return `"${pattern.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
 export function ilikeValue(text: string): string {
-  return `"${likePattern(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  return quotePostgrest(likePattern(text));
 }
 
 export function playerResult(row: Pick<Row, "color" | "result">): LibraryResult {
@@ -189,6 +193,13 @@ export function createMyGamesSource(
       if (eco) {
         q = q.ilike("eco", `${likePrefix(eco)}%`);
       }
+      // Summary filters: exact player names (case-insensitive, no wildcards).
+      for (const name of filters.players) {
+        const trimmed = name.trim();
+        if (!trimmed) continue;
+        const v = quotePostgrest(likePrefix(trimmed));
+        q = q.or(`white.ilike.${v},black.ilike.${v}`);
+      }
       const years = normalizedYearRange(filters);
       if (years.from !== null) {
         q = q.gte("played_at", yearStart(years.from));
@@ -220,11 +231,13 @@ export function createMyGamesSource(
         throw new Error(error.message || "Query failed");
       }
       const fetched = ((data ?? []) as unknown as Row[]).map(myGamesRowToItem);
-      // The exact-average check can drop rows from a server page. The cursor and
-      // `total` keep counting server rows (the page may come back short, and the
-      // total is an upper bound while an Elo range is set); "Load more" still
-      // advances through the whole result.
-      const items = eloActive ? fetched.filter((item) => matchesEloRange(item, filters)) : fetched;
+      // The exact-average check (and exact trimmed player names) can drop rows
+      // from a server page. The cursor and `total` keep counting server rows
+      // (the page may come back short, and the total is an upper bound while
+      // an Elo range is set); "Load more" still advances through the whole result.
+      const items = fetched.filter(
+        (item) => (!eloActive || matchesEloRange(item, filters)) && matchesPlayers(item, filters.players),
+      );
       const next = offset + fetched.length;
       const total = typeof count === "number" ? count : null;
       const more = total === null ? fetched.length === limit : next < total;

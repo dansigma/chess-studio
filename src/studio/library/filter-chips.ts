@@ -9,7 +9,7 @@ import {
 } from "@/src/lib/library/types";
 import { limitedSourceLabels } from "./filter-support";
 
-export type ChipField = "sources" | "query" | "opponent" | "color" | "result" | "annotations" | "position" | "player" | "elo" | "eco" | "period";
+export type ChipField = "sources" | "query" | "opponent" | "color" | "result" | "annotations" | "position" | "player" | "players" | "elo" | "eco" | "period";
 
 /** What the chip builder needs to know about one available source. */
 export type ChipSource = {
@@ -28,6 +28,8 @@ export type FilterChip = {
   limitedBy: string[];
   /** Source id for source chips. */
   sourceId?: LibrarySourceId;
+  /** Player name for `players` chips (one chip per name). */
+  value?: string;
 };
 
 const CAPABILITY_KEY: Partial<Record<ChipField, keyof LibrarySourceCapabilities>> = {
@@ -38,6 +40,7 @@ const CAPABILITY_KEY: Partial<Record<ChipField, keyof LibrarySourceCapabilities>
   annotations: "annotations",
   position: "position",
   player: "player",
+  players: "player",
   elo: "eloRange",
   eco: "eco",
   period: "date",
@@ -143,6 +146,9 @@ export function buildFilterChips(
         : ` (${t(filters.playerColor === "white" ? "library.chip.white" : "library.chip.black")})`;
     push("player", "library.chip.player", `${player}${side}`);
   }
+  for (const name of filters.players) {
+    push("players", "library.chip.player", name, { id: `players:${name.toLowerCase()}`, value: name });
+  }
   if (filters.eloMin !== null || filters.eloMax !== null) {
     push("elo", "library.chip.elo", rangeSummary(filters.eloMin, filters.eloMax));
   }
@@ -177,6 +183,8 @@ export function chipRemovalPatch(filters: LibraryFilterState, chip: FilterChip):
       return { position: DEFAULT_LIBRARY_FILTERS.position };
     case "player":
       return { player: DEFAULT_LIBRARY_FILTERS.player, playerColor: DEFAULT_LIBRARY_FILTERS.playerColor };
+    case "players":
+      return { players: filters.players.filter((name) => name !== chip.value) };
     case "elo":
       return { eloMin: null, eloMax: null };
     case "eco":

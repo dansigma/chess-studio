@@ -115,3 +115,17 @@ test("new chips are limited by sources that apply them partly; removal resets th
   assert.deepEqual(chipRemovalPatch(filters, chips[3]), { yearFrom: null, yearTo: null });
   assert.equal(countAdvancedFilters(filters), 4);
 });
+
+test("players chips build one chip per name and remove individually", () => {
+  const partial: ChipSource[] = [
+    { id: "my-games", label: "My Games", capabilities: FULL },
+    { id: "masters", label: "Masters", capabilities: { ...FULL, player: "partial" } },
+  ];
+  const filters = f({ players: ["Carlsen, Magnus", "Matsuura, Everaldo"] });
+  const chips = buildFilterChips(filters, partial, "pt-br");
+  assert.deepEqual(chips.map((c) => c.id), ["players:carlsen, magnus", "players:matsuura, everaldo"]);
+  assert.deepEqual(chips.map((c) => c.label), ["Jogador: Carlsen, Magnus", "Jogador: Matsuura, Everaldo"]);
+  assert.deepEqual(chips.map((c) => c.limitedBy), [["Masters"], ["Masters"]]);
+  assert.deepEqual(chipRemovalPatch(filters, chips[0]), { players: ["Matsuura, Everaldo"] });
+  assert.deepEqual(chipRemovalPatch(filters, chips[1]), { players: ["Carlsen, Magnus"] });
+});

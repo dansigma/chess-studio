@@ -6,8 +6,12 @@ import {
   fetchXdDatabase, loadXdGamePgn, XD_DATABASE_SOURCE, xdGameDate,
   type XdGameHeader, type XdGamePage,
 } from "../xd-database/client.ts";
+import { matchesPlayers } from "./filters.ts";
 import { compareLibraryItems } from "./sort.ts";
 import type { LibraryGameItem, LibrarySourceAdapter } from "./types.ts";
+
+/** Server pages read per `list` call while client-side filters keep emptying them. */
+const MAX_FILTERED_PAGES = 8;
 
 let openingRoots: Promise<ReadonlyMap<string, CatalogLine> | undefined> | undefined;
 
@@ -69,35 +73,49 @@ export function createXdDatabaseSource(fetchImpl?: typeof fetch): LibrarySourceA
       date: "full", sort: "partial", maxResults: null,
     }),
     async list(filters, cursor, limit, signal) {
-      const query = new URLSearchParams({ fen: filters.position?.fen ?? DEFAULT_POSITION });
+      const baseParams = new URLSearchParams({ fen: filters.position?.fen ?? DEFAULT_POSITION });
       const player = filters.player.trim();
-      // The explicit player filter takes precedence over the search box for this source.
-      const playerQuery = player || filters.query.trim();
+      // One name goes to the server (the explicit player filter takes precedence
+      // over the search box); names added from the summary are matched here on
+      // the games the server returns.
+      const playerQuery = player || filters.query.trim() || filters.players[0]?.trim() || "";
       if (playerQuery.length > 120) return { items: [], nextCursor: null, total: null };
-      if (playerQuery) query.set("playerQuery", playerQuery);
-      if (player && filters.playerColor !== "both") query.set("color", filters.playerColor);
-      if (filters.result !== "all") query.set("result", filters.result === "draw" ? "1/2-1/2" : filters.result);
+      if (playerQuery) baseParams.set("playerQuery", playerQuery);
+      if (player && filters.playerColor !== "both") baseParams.set("color", filters.playerColor);
+      if (filters.result !== "all") baseParams.set("result", filters.result === "draw" ? "1/2-1/2" : filters.result);
       for (const [name, value] of [
         ["minRating", filters.eloMin], ["maxRating", filters.eloMax],
         ["minYear", filters.yearFrom], ["maxYear", filters.yearTo],
       ] as const) {
-        if (value !== null) query.set(name, String(value));
+        if (value !== null) baseParams.set(name, String(value));
       }
 
-      const [pageCursor = "0", consumed = "0"] = cursor?.split(":") ?? [];
-      if (!playerQuery || pageCursor !== "0") query.set("cursor", pageCursor);
-      const response = await fetchXdDatabase(`games?${query}`, signal, fetchImpl);
-      const { games, nextCursor, playersCapped }: XdGamePage = await response.json();
-      const roots = games.some((game) => !game.openingName && gameEco(game))
-        ? await loadOpeningRoots()
-        : undefined;
-      const sorted = games.map((game) => mapGame(game, roots)).sort((a, b) => compareLibraryItems(filters.sort, a, b));
-      const offset = Number(consumed);
-      const items = sorted.slice(offset, offset + limit);
-      const cursorAfter = (used: number) => offset + used < sorted.length
-        ? `${pageCursor}:${offset + used}`
-        : nextCursor === null ? null : String(nextCursor);
-      return { items, nextCursor: cursorAfter(items.length), cursorAfter, total: null, playersCapped };
+      const clientFiltered = filters.players.length > 0;
+      let [pageCursor = "0", consumed = "0"] = cursor?.split(":") ?? [];
+      for (let pages = 1; ; pages += 1) {
+        const query = new URLSearchParams(baseParams);
+        if (!playerQuery || pageCursor !== "0") query.set("cursor", pageCursor);
+        const response = await fetchXdDatabase(`games?${query}`, signal, fetchImpl);
+        const { games, nextCursor, playersCapped }: XdGamePage = await response.json();
+        const roots = games.some((game) => !game.openingName && gameEco(game))
+          ? await loadOpeningRoots()
+          : undefined;
+        const mapped = games.map((game) => mapGame(game, roots));
+        const sorted = (clientFiltered ? mapped.filter((item) => matchesPlayers(item, filters.players)) : mapped)
+          .sort((a, b) => compareLibraryItems(filters.sort, a, b));
+        const offset = Number(consumed);
+        if (offset >= sorted.length && nextCursor !== null && clientFiltered && pages < MAX_FILTERED_PAGES) {
+          pageCursor = String(nextCursor);
+          consumed = "0";
+          continue;
+        }
+        const items = sorted.slice(offset, offset + limit);
+        const page = pageCursor;
+        const cursorAfter = (used: number) => offset + used < sorted.length
+          ? `${page}:${offset + used}`
+          : nextCursor === null ? null : String(nextCursor);
+        return { items, nextCursor: cursorAfter(items.length), cursorAfter, total: null, playersCapped };
+      }
     },
     loadPgn: (gameId, signal) => loadXdGamePgn(gameId, signal, fetchImpl),
   };

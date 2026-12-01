@@ -35,11 +35,14 @@ function fold(text: string): string {
 
 /**
  * True when `name` is a player the current filters already select (search box
- * words, the player and opponent fields): the "most frequent players" list
- * shows the people they played against instead.
+ * words, the player and opponent fields, names added from this summary): the
+ * "most frequent players" list shows the people they played against instead.
  */
 export function isFilteredPlayer(name: string, filters: LibraryFilterState): boolean {
   const target = fold(name);
+  if (filters.players.some((player) => fold(player) === target)) {
+    return true;
+  }
   for (const field of [filters.player, filters.opponent]) {
     const needle = fold(field);
     if (needle && target.includes(needle)) {
@@ -67,7 +70,7 @@ export function LibrarySummary() {
   const locale = useStudioStore((s) => s.settings.locale);
   const filters = useLibraryStore((s) => s.filters);
   const setEco = useLibraryStore((s) => s.setEco);
-  const setPlayer = useLibraryStore((s) => s.setPlayer);
+  const addPlayer = useLibraryStore((s) => s.addPlayer);
   const setYearRange = useLibraryStore((s) => s.setYearRange);
   const sourceCount = useLibraryStore((s) => s.filters.sources.length);
   const filtered = hasActiveFilters(filters);
@@ -127,7 +130,6 @@ export function LibrarySummary() {
 
   const { overview, myGamesFailed } = state;
   const ecoFilter = filters.eco.trim().toUpperCase();
-  const playerFilter = filters.player.trim().toLowerCase();
   const avg = averageElo(overview);
   const openings = topEco(overview, TOP_OPENINGS);
   // Ask for every player, then drop the ones already filtered (the list
@@ -247,23 +249,19 @@ export function LibrarySummary() {
         <section data-testid="library-summary-players" className="flex flex-col gap-1">
           <h3 className={HEADING}>{tLibrary(locale, "library.summary.players")}</h3>
           <ul className="flex flex-col gap-0.5">
-            {players.map(({ name, games }) => {
-              const active = playerFilter === name.trim().toLowerCase();
-              return (
-                <li key={name}>
-                  <button
-                    type="button"
-                    aria-pressed={active}
-                    title={tLibrary(locale, "library.summary.filterPlayer", { name })}
-                    onClick={() => setPlayer(active ? "" : name)}
-                    className={`flex items-center justify-between gap-2 text-dense ${itemClass(active)}`}
-                  >
-                    <span className="truncate">{name}</span>
-                    <span className="shrink-0 text-caption tabular-nums">{number(games)}</span>
-                  </button>
-                </li>
-              );
-            })}
+            {players.map(({ name, games }) => (
+              <li key={name}>
+                <button
+                  type="button"
+                  title={tLibrary(locale, "library.summary.filterPlayer", { name })}
+                  onClick={() => addPlayer(name)}
+                  className={`flex items-center justify-between gap-2 text-dense ${itemClass(false)}`}
+                >
+                  <span className="truncate">{name}</span>
+                  <span className="shrink-0 text-caption tabular-nums">{number(games)}</span>
+                </button>
+              </li>
+            ))}
           </ul>
         </section>
       ) : null}
