@@ -34,6 +34,7 @@ export type LibraryState = {
   setEco: (eco: string) => void;
   /** Adds an exact player name (AND); a name already present is kept once. */
   addPlayer: (name: string) => void;
+  setOpening: (opening: LibraryFilterState["opening"]) => void;
   setYearRange: (from: number | null, to: number | null) => void;
   setSort: (sort: LibraryFilterState["sort"]) => void;
   resetFilters: () => void;
@@ -72,6 +73,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
       }
       return { filters: { ...s.filters, players: [...s.filters.players, trimmed] } };
     }),
+  setOpening: (opening) => set((s) => ({ filters: { ...s.filters, opening } })),
   setYearRange: (yearFrom, yearTo) => set((s) => ({ filters: { ...s.filters, yearFrom, yearTo } })),
   setSort: (sort) => set((s) => ({ filters: { ...s.filters, sort } })),
   // Keeps the chosen sources and sort: "clear" removes narrowing filters only.
@@ -97,6 +99,7 @@ export function hasActiveFilters(filters: LibraryFilterState): boolean {
     filters.eloMax !== null ||
     filters.eco.trim() !== "" ||
     filters.players.length > 0 ||
+    filters.opening !== null ||
     filters.yearFrom !== null ||
     filters.yearTo !== null
   );

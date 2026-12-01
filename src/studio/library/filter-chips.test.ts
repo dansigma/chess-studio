@@ -129,3 +129,17 @@ test("players chips build one chip per name and remove individually", () => {
   assert.deepEqual(chipRemovalPatch(filters, chips[0]), { players: ["Matsuura, Everaldo"] });
   assert.deepEqual(chipRemovalPatch(filters, chips[1]), { players: ["Carlsen, Magnus"] });
 });
+
+test("opening chip formats localized label in en and pt-br and removes only opening", () => {
+  const filters = f({ opening: { eco: "B12", name: "Caro-Kann Defense: Advance Variation, Van der Wiel Attack" }, eco: "B" });
+  const enChips = buildFilterChips(filters, sources, "en");
+  const ptChips = buildFilterChips(filters, sources, "pt-br");
+  const enOpening = enChips.find((c) => c.field === "opening")!;
+  const ptOpening = ptChips.find((c) => c.field === "opening")!;
+  assert.equal(enOpening.label, "Opening: B12 Caro-Kann Defense: Advance Variation, Van der Wiel Attack");
+  assert.match(ptOpening.label, /^Abertura: B12 /);
+  assert.deepEqual(chipRemovalPatch(filters, enOpening), { opening: null });
+
+  const unnamed = buildFilterChips(f({ opening: { eco: "B12", name: null } }), sources, "pt-br");
+  assert.equal(unnamed[0].label, "Abertura: B12");
+});

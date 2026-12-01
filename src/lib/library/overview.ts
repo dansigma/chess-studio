@@ -160,6 +160,38 @@ export function topEco(
     .map(([code, { count, openingCounts }]) => ({ code, count, opening: mostFrequentOpening(openingCounts) }));
 }
 
+/**
+ * The `n` most frequent openings by ECO code + exact opening name (games with a
+ * code but no name form their own `opening: null` row), so each row's count is
+ * exactly what an opening filter on that row returns. Ties by code, then name.
+ */
+export function topOpenings(
+  overview: LibraryOverview,
+  n: number,
+): { code: string; count: number; opening: string | null }[] {
+  const rows: { code: string; count: number; opening: string | null }[] = [];
+  for (const [code, { count, openingCounts }] of overview.eco) {
+    let named = 0;
+    for (const [opening, games] of openingCounts) {
+      rows.push({ code, count: games, opening });
+      named += games;
+    }
+    if (count > named) {
+      rows.push({ code, count: count - named, opening: null });
+    }
+  }
+  const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return rows
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        text(a.code, b.code) ||
+        (a.opening === null ? 1 : 0) - (b.opening === null ? 1 : 0) ||
+        text(a.opening ?? "", b.opening ?? ""),
+    )
+    .slice(0, n);
+}
+
 /** The `n` players with most games; ties by display name ascending (then key). */
 export function topPlayers(overview: LibraryOverview, n: number): { name: string; games: number }[] {
   return [...overview.playerGames]

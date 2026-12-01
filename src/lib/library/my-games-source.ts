@@ -6,7 +6,14 @@ import { positionKey } from "@/src/chess/zobrist";
 import { formatTimeClass } from "@/src/lib/game-date";
 import type { Database } from "@/src/lib/supabase/database.types";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
-import { matchesEloRange, matchesPlayers, normalizedEloRange, normalizedYearRange, searchTokens } from "./filters";
+import {
+  matchesEloRange,
+  matchesOpening,
+  matchesPlayers,
+  normalizedEloRange,
+  normalizedYearRange,
+  searchTokens,
+} from "./filters";
 import { addToOverview, emptyOverview, type LibraryOverview } from "./overview";
 import type {
   LibraryFilterState,
@@ -193,12 +200,18 @@ export function createMyGamesSource(
       if (eco) {
         q = q.ilike("eco", `${likePrefix(eco)}%`);
       }
-      // Summary filters: exact player names (case-insensitive, no wildcards).
+      // Summary filters: exact player names (case-insensitive, no wildcards) and one exact opening.
       for (const name of filters.players) {
         const trimmed = name.trim();
         if (!trimmed) continue;
         const v = quotePostgrest(likePrefix(trimmed));
         q = q.or(`white.ilike.${v},black.ilike.${v}`);
+      }
+      if (filters.opening) {
+        q = q.ilike("eco", likePrefix(filters.opening.eco.trim()));
+        q = filters.opening.name
+          ? q.eq("opening", filters.opening.name)
+          : q.or('opening.is.null,opening.eq."",opening.eq."?"');
       }
       const years = normalizedYearRange(filters);
       if (years.from !== null) {
@@ -231,12 +244,15 @@ export function createMyGamesSource(
         throw new Error(error.message || "Query failed");
       }
       const fetched = ((data ?? []) as unknown as Row[]).map(myGamesRowToItem);
-      // The exact-average check (and exact trimmed player names) can drop rows
+      // The exact-average check (and exact trimmed player names / opening) can drop rows
       // from a server page. The cursor and `total` keep counting server rows
       // (the page may come back short, and the total is an upper bound while
       // an Elo range is set); "Load more" still advances through the whole result.
       const items = fetched.filter(
-        (item) => (!eloActive || matchesEloRange(item, filters)) && matchesPlayers(item, filters.players),
+        (item) =>
+          (!eloActive || matchesEloRange(item, filters)) &&
+          matchesPlayers(item, filters.players) &&
+          matchesOpening(item, filters.opening),
       );
       const next = offset + fetched.length;
       const total = typeof count === "number" ? count : null;

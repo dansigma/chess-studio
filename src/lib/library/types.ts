@@ -36,6 +36,8 @@ export type LibrarySortKey =
   | "event"
   | "date";
 
+export type LibraryOpeningFilter = { eco: string; name: string | null };
+
 export type LibraryFilterState = {
   sources: LibrarySourceId[]; // at least one
   query: string; // players, event, opening name, ECO
@@ -52,8 +54,10 @@ export type LibraryFilterState = {
   eloMax: number | null;
   eco: string; // code or prefix, e.g. "C65", "C6", "B"
   // Added from the filter summary: every name in `players` must play the game
-  // (either side, exact name, case-insensitive).
+  // (either side, exact name, case-insensitive), and `opening` is one exact
+  // ECO code + opening name ("variant"); `name: null` = games without a name.
   players: string[];
+  opening: LibraryOpeningFilter | null;
   yearFrom: number | null;
   yearTo: number | null;
   sort: { key: LibrarySortKey; direction: "asc" | "desc" };
@@ -76,6 +80,7 @@ export const DEFAULT_LIBRARY_FILTERS: LibraryFilterState = {
   eloMax: null,
   eco: "",
   players: [],
+  opening: null,
   yearFrom: null,
   yearTo: null,
   sort: { key: "date", direction: "desc" },

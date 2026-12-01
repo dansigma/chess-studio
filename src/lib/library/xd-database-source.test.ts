@@ -208,3 +208,37 @@ test("filters players client-side across server pages and preserves cursor", asy
   assert.deepEqual(second.items.map((g) => g.gameId), ["3"]);
   assert.equal(second.nextCursor, "4");
 });
+
+test("filters exact opening client-side across server pages and declares eco full", async () => {
+  const seen: (string | null)[] = [];
+  const source = createXdDatabaseSource(async (input) => {
+    const query = new URL(String(input), "https://example.test").searchParams;
+    const cursor = query.get("cursor");
+    seen.push(cursor);
+    if (cursor === null) {
+      return Response.json({
+        games: [
+          { id: 1, white: "Marra, Eduardo", black: "A", openingEco: "B12", openingName: "Caro-Kann Defense: Advance Variation", date: "2024" },
+        ],
+        nextCursor: 2,
+      });
+    }
+    return Response.json({
+      games: [
+        { id: 2, white: "Marra, Eduardo", black: "B", openingEco: "B12", openingName: "Caro-Kann Defense: Advance Variation, Van der Wiel Attack", date: "2024" },
+        { id: 3, white: "Marra, Eduardo", black: "C", openingEco: "C20", openingName: "King's Pawn", date: "2023" },
+      ],
+      nextCursor: null,
+    });
+  });
+  assert.equal(source.capabilities().eco, "full");
+  const page = await source.list(
+    { ...filters, query: "Marra", opening: { eco: "B12", name: "Caro-Kann Defense: Advance Variation, Van der Wiel Attack" } },
+    null,
+    10,
+    signal,
+  );
+  assert.deepEqual(page.items.map((g) => g.gameId), ["2"]);
+  assert.equal(page.nextCursor, null);
+  assert.deepEqual(seen, [null, "2"]);
+});

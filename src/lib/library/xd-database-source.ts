@@ -6,7 +6,7 @@ import {
   fetchXdDatabase, loadXdGamePgn, XD_DATABASE_SOURCE, xdGameDate,
   type XdGameHeader, type XdGamePage,
 } from "../xd-database/client.ts";
-import { matchesPlayers } from "./filters.ts";
+import { matchesEco, matchesOpening, matchesPlayers } from "./filters.ts";
 import { compareLibraryItems } from "./sort.ts";
 import type { LibraryGameItem, LibrarySourceAdapter } from "./types.ts";
 
@@ -69,7 +69,7 @@ export function createXdDatabaseSource(fetchImpl?: typeof fetch): LibrarySourceA
     },
     capabilities: () => ({
       textSearch: "partial", opponent: "none", color: "none", result: "full", annotations: "none",
-      position: "full", player: "full", eloRange: "full", eco: "none",
+      position: "full", player: "full", eloRange: "full", eco: "full",
       date: "full", sort: "partial", maxResults: null,
     }),
     async list(filters, cursor, limit, signal) {
@@ -90,7 +90,9 @@ export function createXdDatabaseSource(fetchImpl?: typeof fetch): LibrarySourceA
         if (value !== null) baseParams.set(name, String(value));
       }
 
-      const clientFiltered = filters.players.length > 0;
+      const clientFiltered = filters.players.length > 0 || filters.opening !== null || filters.eco.trim() !== "";
+      const keep = (item: LibraryGameItem) =>
+        matchesPlayers(item, filters.players) && matchesOpening(item, filters.opening) && matchesEco(item, filters.eco);
       let [pageCursor = "0", consumed = "0"] = cursor?.split(":") ?? [];
       for (let pages = 1; ; pages += 1) {
         const query = new URLSearchParams(baseParams);
@@ -101,7 +103,7 @@ export function createXdDatabaseSource(fetchImpl?: typeof fetch): LibrarySourceA
           ? await loadOpeningRoots()
           : undefined;
         const mapped = games.map((game) => mapGame(game, roots));
-        const sorted = (clientFiltered ? mapped.filter((item) => matchesPlayers(item, filters.players)) : mapped)
+        const sorted = (clientFiltered ? mapped.filter(keep) : mapped)
           .sort((a, b) => compareLibraryItems(filters.sort, a, b));
         const offset = Number(consumed);
         if (offset >= sorted.length && nextCursor !== null && clientFiltered && pages < MAX_FILTERED_PAGES) {

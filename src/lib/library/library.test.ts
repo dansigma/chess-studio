@@ -5,7 +5,7 @@ import type { Database } from "@/src/lib/supabase/database.types.ts";
 import type { FileDatabase } from "@/src/lib/user-files.ts";
 import {
   annotationInfo, hasCommentText, matchesAdvancedFilters, matchesAnnotations, matchesEco, matchesEloRange,
-  matchesPlayer, matchesPlayers, matchesYearRange, normalizePgnDate,
+  matchesOpening, matchesPlayer, matchesPlayers, matchesYearRange, normalizePgnDate, openingName,
 } from "./filters.ts";
 import { createFileSource, suggestPlayersFromDatabases, syncFileSources } from "./file-source.ts";
 import { createMyGamesSource, ilikeValue, myGamesPositionKey, myGamesRowToItem } from "./my-games-source.ts";
@@ -360,10 +360,28 @@ describe("advanced filter matchers", () => {
     assert.ok(!matchesPlayers(game, ["Carlsen, Magnus", "Nepomniachtchi, Ian"]));
     assert.ok(!matchesPlayers(game, ["Carlsen"]));
   });
+  it("opening (exact ECO code and exact normalized name, or null name)", () => {
+    assert.equal(openingName(null), null);
+    assert.equal(openingName("  "), null);
+    assert.equal(openingName("?"), null);
+    assert.equal(openingName("  Ruy Lopez  "), "Ruy Lopez");
+
+    const named = g({ eco: " b12 ", opening: " Caro-Kann: Advance " });
+    assert.ok(matchesOpening(named, null));
+    assert.ok(matchesOpening(named, { eco: "B12", name: "Caro-Kann: Advance" }));
+    assert.ok(!matchesOpening(named, { eco: "B12", name: "Caro-Kann" }));
+    assert.ok(!matchesOpening(named, { eco: "B1", name: "Caro-Kann: Advance" }));
+    assert.ok(!matchesOpening(named, { eco: "B12", name: null }));
+
+    const unnamed = g({ eco: "B12", opening: "?" });
+    assert.ok(matchesOpening(unnamed, { eco: "B12", name: null }));
+    assert.ok(!matchesOpening(unnamed, { eco: "B12", name: "Caro-Kann" }));
+  });
   it("combines with AND", () => {
-    const game = g({ white: "A", black: "B", whiteElo: 2500, blackElo: 2500, eco: "C65", date: "2022" });
-    assert.ok(matchesAdvancedFilters(game, filters({ player: "a", playerColor: "white", eloMin: 2400, eco: "C", players: ["b"], yearTo: 2022 })));
+    const game = g({ white: "A", black: "B", whiteElo: 2500, blackElo: 2500, eco: "C65", opening: "Ruy Lopez", date: "2022" });
+    assert.ok(matchesAdvancedFilters(game, filters({ player: "a", playerColor: "white", eloMin: 2400, eco: "C", players: ["b"], opening: { eco: "C65", name: "Ruy Lopez" }, yearTo: 2022 })));
     assert.ok(!matchesAdvancedFilters(game, filters({ player: "a", players: ["c"] })));
+    assert.ok(!matchesAdvancedFilters(game, filters({ player: "a", opening: { eco: "C65", name: "Other" } })));
     assert.ok(!matchesAdvancedFilters(game, filters({ player: "a", eco: "B" })));
   });
 });
