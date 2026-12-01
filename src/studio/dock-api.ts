@@ -693,7 +693,8 @@ export function reconcilePlentyChessPanel(api: DockviewApi | null = dockApi): vo
   const shouldHaveTab = plentychessEnabled && supportsPlentyChess() && plentychessView === "tab";
   if (shouldHaveTab) {
     if (!api.getPanel("plentychess")) {
-      addPlentyChessPanel(api, false);
+      // Restoring a layout must not steal focus from the Engine tab.
+      addPlentyChessPanel(api, true);
     }
   } else if (api.getPanel("plentychess")) {
     closePlentyChessPanel(api);
