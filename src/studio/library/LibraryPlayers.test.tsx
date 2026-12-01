@@ -215,7 +215,7 @@ test("a guest can browse a player and navigate back to Players or into the repor
   assert.ok(screen.getByText("Sign in to prepare against a player"));
 });
 
-test("the player tree filters and sorts games and opens a new Studio board at its position", () => {
+test("the player tree filters and sorts games and opens a new Studio board at its position", async () => {
   const suggestions = openLocalPlayer();
   const hit = suggestions.getByRole("button", { name: /^Magnus/ }).parentElement!;
   fireEvent.click(within(hit).getByTitle("Games as Black"));
@@ -223,28 +223,31 @@ test("the player tree filters and sorts games and opens a new Studio board at it
   const tree = within(screen.getByRole("region", { name: "Openings" }));
   const games = within(screen.getByRole("region", { name: "Games in this position" }));
   assert.ok(tree.getByRole("button", { name: "Black", pressed: true }));
+  // The tree index is built off the render path.
+  await games.findByText("Black loss opponent", {}, { timeout: 5_000 });
   assert.deepEqual(games.getAllByRole("button").map((row) => row.textContent?.includes("Black loss opponent")), [true]);
 
   fireEvent.click(within(tree.getByRole("group", { name: "Color" })).getByRole("button", { name: "All" }));
+  await tree.findByRole("button", { name: /^e4 / }, { timeout: 5_000 });
   assert.match(games.getAllByRole("button")[0].textContent ?? "", /Black loss opponent/);
-  fireEvent.click(tree.getByRole("button", { name: /^d4 / }));
+  fireEvent.click(await tree.findByRole("button", { name: /^d4 / }, { timeout: 5_000 }));
   assert.ok(tree.getByRole("button", { name: "1.d4", current: "location" }));
   assert.equal(games.queryByText("Draw opponent"), null);
   assert.equal(games.getAllByRole("button").length, 2);
 
   fireEvent.click(tree.getByRole("button", { name: "Won" }));
-  assert.ok(games.getByText("White win opponent"));
+  assert.ok(await games.findByText("White win opponent", {}, { timeout: 5_000 }));
   assert.equal(games.queryByText("Black loss opponent"), null);
-  fireEvent.click(tree.getByRole("button", { name: /^e6 / }));
+  fireEvent.click(await tree.findByRole("button", { name: /^e6 / }, { timeout: 5_000 }));
   assert.ok(tree.getByRole("button", { name: "1…e6", current: "location" }));
   fireEvent.click(tree.getByRole("button", { name: "1.d4" }));
   assert.ok(tree.getByRole("button", { name: /^e6 / }));
   fireEvent.click(tree.getByRole("button", { name: "Start" }));
   fireEvent.click(tree.getByRole("button", { name: "Draw" }));
-  assert.ok(games.getByText("Draw opponent"));
+  assert.ok(await games.findByText("Draw opponent", {}, { timeout: 5_000 }));
   assert.equal(games.queryByText("White win opponent"), null);
 
-  fireEvent.click(tree.getByRole("button", { name: /^e4 / }));
+  fireEvent.click(await tree.findByRole("button", { name: /^e4 / }, { timeout: 5_000 }));
   const before = useStudioStore.getState();
   fireEvent.click(games.getByRole("button", { name: /Draw opponent/ }));
   const after = useStudioStore.getState();

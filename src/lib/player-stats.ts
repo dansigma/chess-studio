@@ -15,7 +15,25 @@ type IndexedMove = { san: string; uci: string; after: string; color: "w" | "b" }
 type IndexedLine = { start: string; moves: IndexedMove[] };
 
 const MAX_CACHED_TRANSITIONS = 8_192;
-const indexedLines = new WeakMap<PlayerGame, IndexedLine | null>();
+/** The tree follows each game through move 30; deeper positions are not indexed. */
+export const MAX_INDEXED_PLIES = 60;
+/** Replayed lines by game key, shared by every panel and batch (bounded, oldest first out). */
+const MAX_CACHED_LINES = 20_000;
+const indexedLines = new Map<string, IndexedLine | null>();
+
+function lineKey(game: PlayerGame): string {
+  // The move text makes the key safe even when two sources reuse an id.
+  return `${game.source ?? ""}:${game.id}:${game.moves ?? game.pgn ?? ""}`;
+}
+
+function rememberLine(key: string, line: IndexedLine | null): IndexedLine | null {
+  if (indexedLines.size >= MAX_CACHED_LINES) {
+    const oldest = indexedLines.keys().next().value;
+    if (oldest !== undefined) indexedLines.delete(oldest);
+  }
+  indexedLines.set(key, line);
+  return line;
+}
 
 export type PlayerPositionIndex = {
   moves: Map<string, IndexedHit[]>;
@@ -43,31 +61,30 @@ function sansForGame(game: PlayerGame): string[] {
 }
 
 function indexLine(chess: Chess, game: PlayerGame, transitions: Map<string, IndexedMove>): IndexedLine | null {
-  const cached = indexedLines.get(game);
+  const key = lineKey(game);
+  const cached = indexedLines.get(key);
   if (cached !== undefined) return cached;
   const startFen = game.pgn?.match(/^\s*\[FEN "([^"]+)"\]/m)?.[1];
   if (startFen) {
     try {
       chess.load(startFen);
     } catch {
-      indexedLines.set(game, null);
-      return null;
+      return rememberLine(key, null);
     }
   }
 
   const sans = sansForGame(game);
   if (!game.pgn?.trim() && sans.length === 0) {
-    indexedLines.set(game, null);
-    return null;
+    return rememberLine(key, null);
   }
 
   const start = normalizeFen(startFen ? chess.fen() : START_FEN);
   const line: IndexedLine = { start, moves: [] };
   let position = start;
   let boardPosition = startFen ? start : null;
-  for (const san of sans) {
-    const key = `${position}:${san}`;
-    let move = transitions.get(key);
+  for (const san of sans.slice(0, MAX_INDEXED_PLIES)) {
+    const transition = `${position}:${san}`;
+    let move = transitions.get(transition);
     if (!move) {
       // Common opening moves share a transition. Restore the board only when
       // the line diverges and chess.js is needed to resolve SAN again.
@@ -84,13 +101,34 @@ function indexLine(chess: Chess, game: PlayerGame, transitions: Map<string, Inde
         break;
       }
       boardPosition = move.after;
-      if (transitions.size < MAX_CACHED_TRANSITIONS) transitions.set(key, move);
+      if (transitions.size < MAX_CACHED_TRANSITIONS) transitions.set(transition, move);
     }
     line.moves.push(move);
     position = move.after;
   }
-  indexedLines.set(game, line);
-  return line;
+  return rememberLine(key, line);
+}
+
+/**
+ * Replays the games the cache has not seen yet, yielding to the page every
+ * few milliseconds so thousands of games never freeze it. After it resolves,
+ * `buildPlayerIndex` on the same games only assembles cached lines.
+ */
+export async function indexPlayerLines(games: readonly PlayerGame[], signal?: AbortSignal, sliceMs = 12): Promise<void> {
+  const chess = new Chess();
+  const transitions = new Map<string, IndexedMove>();
+  let sliceStart = performance.now();
+  for (const game of games) {
+    signal?.throwIfAborted();
+    if (indexedLines.has(lineKey(game))) continue;
+    chess.reset();
+    indexLine(chess, game, transitions);
+    if (performance.now() - sliceStart > sliceMs) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      sliceStart = performance.now();
+    }
+  }
+  signal?.throwIfAborted();
 }
 
 export function buildPlayerIndex(games: PlayerGame[]): PlayerPositionIndex {

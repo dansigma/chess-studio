@@ -14,12 +14,13 @@ import { selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
 import { openBoardPanel } from "./dock-api";
 import { openPlayerDossier } from "./library/dossier/open-player-dossier";
 import { GameOpenRow } from "./GameOpenRow";
-import { buildPlayerIndex, filterPlayerGames, playerGamesFromIndex } from "@/src/lib/player-stats";
+import { filterPlayerGames, playerGamesFromIndex } from "@/src/lib/player-stats";
 import { usePlayerGames } from "./use-player-games";
 import { ResultMark } from "./ResultMark";
 import { parsePlayerPanelParams } from "./player-panel-params";
 import { PlayerCell, outcomeFor } from "./ui/PlayerCell";
 import { useLockablePosition } from "./use-lockable-position";
+import { usePlayerIndex } from "./use-player-index";
 
 export function PlayerGamesPanel({ panelId = "player-games", params }: { panelId?: string; params?: unknown } = {}) {
   const locale = useStudioStore((state) => state.settings.locale);
@@ -32,7 +33,7 @@ export function PlayerGamesPanel({ panelId = "player-games", params }: { panelId
     : persisted;
   const { games, loading, notice, loadMore, retry, refresh } = usePlayerGames(player);
   const { fen } = useLockablePosition();
-  const index = useMemo(() => buildPlayerIndex(games), [games]);
+  const { index, indexing } = usePlayerIndex(games);
   const visible = useMemo(
     () => filterPlayerGames(playerGamesFromIndex(index, fen), color, result),
     [index, fen, color, result],
@@ -84,7 +85,7 @@ export function PlayerGamesPanel({ panelId = "player-games", params }: { panelId
         {loadMore && <button type="button" className="p-2 text-studio-accent-text" disabled={loading} onClick={loadMore}>
           {tLibrary(locale, "library.dossier.loadMore")}
         </button>}
-        {!loading && visible.length === 0 ? (
+        {!loading && !indexing && visible.length === 0 ? (
           <div className="px-3 py-4 text-studio-faint">{tPanels(locale, "players.positionGamesEmpty")}</div>
         ) : null}
       </div>
