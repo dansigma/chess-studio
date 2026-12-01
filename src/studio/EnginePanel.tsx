@@ -282,7 +282,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   const setPlentychessDepth = useStudioStore((state) => state.setPlentychessDepth);
   const plentychessLines = useStudioStore((state) => state.settings.plentychessLines);
   const setPlentychessLines = useStudioStore((state) => state.setPlentychessLines);
-  const plentychessThreadsValue = useStudioStore((state) => state.settings.plentychessThreads);
+  const plentychessThreadsSetting = useStudioStore((state) => state.settings.plentychessThreads);
   const setPlentychessThreads = useStudioStore((state) => state.setPlentychessThreads);
   const [plentychessStarted, setPlentychessStarted] = useState(false);
   const [plentychessPaused, setPlentychessPaused] = useState(true);
@@ -450,13 +450,14 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   const plentychessRunning = plentychessShown && plentychessStarted && !plentychessPaused;
   const totalHardwareCores = maxHardwareThreads();
   const maxPlentychessCores = Math.min(totalHardwareCores, PLENTYCHESS_MAX_THREADS);
+  // A value saved on a machine with more cores is clamped to this one, everywhere it shows.
+  const plentychessThreadsValue = Math.min(plentychessThreadsSetting, maxPlentychessCores);
   const plentychessInfo = usePlentyChessLines({
     enabled: plentychessRunning,
     fen,
     depth: plentychessDepth,
     multiPv: plentychessLines,
-    // A value saved on a machine with more cores is clamped to this one.
-    threads: Math.min(plentychessThreadsValue, maxPlentychessCores),
+    threads: plentychessThreadsValue,
   });
   const plentychessBest =
     plentychessInfo && !plentychessInfo.failed
@@ -882,7 +883,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
                         type="range"
                         min={1}
                         max={maxPlentychessCores}
-                        value={Math.min(plentychessThreadsValue, maxPlentychessCores)}
+                        value={plentychessThreadsValue}
                         aria-label={tPanels(locale, "engine.cores.title.other", {
                           count: plentychessThreadsValue,
                         })}
