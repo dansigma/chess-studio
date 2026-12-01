@@ -6,8 +6,8 @@ function printUsage() {
   console.log(`Usage: node scripts/online-players/seed.mjs [options]
 
 Options:
-  --only titled|queue   Run only the titled list import or only queue draining
-  --limit N             Process at most N queue items (or N titled usernames with --only titled)
+  --only titled|linked|queue   Run only the titled list import, linked accounts enqueue, or queue draining
+  --limit N                    Process at most N queue items (or N usernames with --only titled|linked)
   --dry-run             Print what would be written without modifying the database
   --refresh-days N      Skip profiles fetched within the last N days (default: 30)
   -h, --help            Show this help message
@@ -26,6 +26,46 @@ export function createSupabaseDb(supabase) {
         .upsert(rows, { onConflict: "source,username", ignoreDuplicates: true });
       if (error) {
         throw new Error(`enqueueTitled: ${error.message}`);
+      }
+    },
+
+    async fetchLinkedAccounts() {
+      const rows = [];
+      const pageSize = 1000;
+      let offset = 0;
+
+      while (true) {
+        const { data, error } = await supabase
+          .from("linked_accounts")
+          .select("source, username")
+          .order("created_at", { ascending: true })
+          .order("user_id", { ascending: true })
+          .order("source", { ascending: true })
+          .range(offset, offset + pageSize - 1);
+
+        if (error) {
+          throw new Error(`fetchLinkedAccounts: ${error.message}`);
+        }
+        if (!data || data.length === 0) {
+          break;
+        }
+        rows.push(...data);
+        if (data.length < pageSize) {
+          break;
+        }
+        offset += pageSize;
+      }
+
+      return rows;
+    },
+
+    async enqueueLinked(rows) {
+      if (rows.length === 0) return;
+      const { error } = await supabase
+        .from("online_player_queue")
+        .upsert(rows, { onConflict: "source,username", ignoreDuplicates: true });
+      if (error) {
+        throw new Error(`enqueueLinked: ${error.message}`);
       }
     },
 

@@ -18,8 +18,8 @@ SUPABASE_URL=https://... SUPABASE_SERVICE_ROLE_KEY=... \
 
 ### Flags
 
-- `--only titled|queue`: run only the Chess.com titled-lists enqueue step or only queue draining
-- `--limit N`: process at most `N` queue items (or enqueue at most `N` titled usernames when combined with `--only titled`)
+- `--only titled|linked|queue`: run only the Chess.com titled-lists enqueue step, the linked-accounts enqueue step, or queue draining
+- `--limit N`: process at most `N` queue items (or enqueue at most `N` usernames when combined with `--only titled` or `--only linked`)
 - `--dry-run`: print planned writes without modifying the database
 - `--refresh-days N`: skip profiles whose `fetched_at` is newer than `N` days (default: `30`)
 
@@ -31,7 +31,7 @@ The first full run fetches ~17,400 titled Chess.com profiles serially (to respec
 # ~/.config/online-players.env (chmod 600) holds SUPABASE_URL=... and SUPABASE_SERVICE_ROLE_KEY=...
 systemd-run --user --unit=online-players-seed \
   --working-directory="$PWD" \
-  --property=EnvironmentFile=%h/.config/online-players.env \
+  --property=EnvironmentFile="$HOME/.config/online-players.env" \
   node scripts/online-players/seed.mjs
 ```
 
