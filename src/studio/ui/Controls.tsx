@@ -231,7 +231,7 @@ export function Tooltip({
 
 export type SegmentedOption<T extends string> = {
   value: T;
-  label: string;
+  label: ReactNode;
   title?: string;
 };
 

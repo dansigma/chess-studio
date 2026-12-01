@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { PlayerColorFilter, PlayerGame, PlayerHit, PlayerResultFilter } from "@/src/lib/player-types";
 import { bookmarkKey } from "@/src/lib/player-bookmarks";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
@@ -20,6 +20,7 @@ import { useLegacyPlayerGames, usePlayerGames } from "./use-player-games";
 import { PLAYER_TREE_ROW_GRID, PlayerTreeRowCells } from "./PlayerTreeRowCells";
 import { useLockablePosition } from "./use-lockable-position";
 import { PositionLockButton } from "./PositionLockButton";
+import { ColorLabel } from "./ui/ColorSwatch";
 import { usePlayerIndex } from "./use-player-index";
 
 function Chip({
@@ -31,7 +32,7 @@ function Chip({
   active: boolean;
   disabled?: boolean;
   onClick: () => void;
-  children: string;
+  children: ReactNode;
 }) {
   return (
     <button
@@ -185,9 +186,7 @@ function PlayerPositionView({
           <Chip key={value} active={color === value} disabled={colorLocked} onClick={() => setColor(value)}>
             {value === "all"
               ? tPanels(locale, "players.filter.all")
-              : value === "white"
-                ? tPanels(locale, "players.filter.white")
-                : tPanels(locale, "players.filter.black")}
+              : <ColorLabel tone={value} label={tPanels(locale, value === "white" ? "players.filter.white" : "players.filter.black")} />}
           </Chip>
         ))}
         <span className="mx-1 h-4 w-px bg-studio-hover" />
@@ -195,11 +194,10 @@ function PlayerPositionView({
           <Chip key={value} active={result === value} onClick={() => setResult(value)}>
             {value === "all"
               ? tPanels(locale, "players.filter.all")
-              : value === "win"
-                ? tPanels(locale, "players.filter.won")
-                : value === "loss"
-                  ? tPanels(locale, "players.filter.lost")
-                  : tPanels(locale, "players.filter.draw")}
+              : <ColorLabel
+                  tone={value === "win" ? "white" : value === "loss" ? "black" : "draw"}
+                  label={tPanels(locale, value === "win" ? "players.filter.won" : value === "loss" ? "players.filter.lost" : "players.filter.draw")}
+                />}
           </Chip>
         ))}
         <span className="ml-auto flex items-center gap-1 pr-1 text-caption text-studio-faint">
@@ -236,7 +234,11 @@ function PlayerPositionView({
         <div className={`${PLAYER_TREE_ROW_GRID} border-b border-studio-border-subtle py-1.5 text-caption uppercase tracking-wider text-studio-faint`}>
           <span>{tPanels(locale, "players.column.move")}</span>
           <span className="truncate">{tPanels(locale, "players.column.games")}</span>
-          <span className="truncate">{tPanels(locale, "players.column.split")}</span>
+          <span className="flex items-center gap-2.5 normal-case tracking-normal" aria-label={tPanels(locale, "players.column.split")}>
+            <ColorLabel tone="white" label={tPanels(locale, "players.filter.won")} />
+            <ColorLabel tone="draw" label={tPanels(locale, "explorer.legend.draws")} />
+            <ColorLabel tone="black" label={tPanels(locale, "players.filter.lost")} />
+          </span>
         </div>
         {loading || indexing ? (
           <div className="px-3 py-4 text-studio-faint" role="status">

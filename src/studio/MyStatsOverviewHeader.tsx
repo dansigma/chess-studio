@@ -7,6 +7,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { tMyGames } from "@/src/i18n/my-games-strings";
 import type { OverviewColor, OverviewFilters, OverviewKpis } from "@/src/lib/my-games/overview-filters";
 import type { OpeningDatePreset } from "@/src/lib/my-games/opening-rows";
+import { ColorLabel } from "./ui/ColorSwatch";
 import { ResultBar } from "./ui/ResultBar";
 
 const PRESETS: readonly OpeningDatePreset[] = ["m1", "m3", "m6", "m12", "all"];
@@ -90,7 +91,7 @@ export function MyStatsFilterBar({
               onClick={() => onChange({ ...filters, color })}
               className={`rounded px-2 py-0.5 text-caption ${filters.color === color ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
             >
-              {tMyGames(locale, COLOR_KEYS[color])}
+              {color === "all" ? tMyGames(locale, COLOR_KEYS[color]) : <ColorLabel tone={color} label={tMyGames(locale, COLOR_KEYS[color])} />}
             </button>
           ))}
         </div>
@@ -171,9 +172,10 @@ export function MyStatsKpiCards({
           black={kpis.losses}
           label={`${tMyGames(locale, "myGames.statsWins")} ${kpis.wins}, ${tMyGames(locale, "myGames.statsDraws")} ${kpis.draws}, ${tMyGames(locale, "myGames.statsLosses")} ${kpis.losses}`}
         />
-        <span className="text-caption tabular-nums text-studio-faint">
-          {tMyGames(locale, "myGames.statsWins")} {formatInteger(locale, kpis.wins)} · {tMyGames(locale, "myGames.statsDraws")}{" "}
-          {formatInteger(locale, kpis.draws)} · {tMyGames(locale, "myGames.statsLosses")} {formatInteger(locale, kpis.losses)}
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-caption tabular-nums text-studio-faint">
+          <ColorLabel tone="white" label={`${tMyGames(locale, "myGames.statsWins")} ${formatInteger(locale, kpis.wins)}`} />
+          <ColorLabel tone="draw" label={`${tMyGames(locale, "myGames.statsDraws")} ${formatInteger(locale, kpis.draws)}`} />
+          <ColorLabel tone="black" label={`${tMyGames(locale, "myGames.statsLosses")} ${formatInteger(locale, kpis.losses)}`} />
         </span>
       </div>
     </div>

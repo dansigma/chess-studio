@@ -109,7 +109,7 @@ export function PlayerGameRows({ games, libraryFen, studio }: {
 }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const columns = studio
-    ? "min-w-[420px] grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_56px_72px]"
+    ? "min-w-[480px] grid-cols-[44px_minmax(0,1fr)_44px_minmax(0,1fr)_44px_minmax(0,0.8fr)_56px_72px]"
     : "grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_50px_minmax(52px,0.65fr)]";
   const locale = useStudioStore((state) => state.settings.locale);
   const importPlayerGame = useStudioStore((state) => state.importPlayerGame);
@@ -149,7 +149,9 @@ export function PlayerGameRows({ games, libraryFen, studio }: {
       <div className={`grid ${columns} gap-x-2 border-b border-studio-border-subtle px-3 py-1.5 text-[10px] uppercase tracking-wide text-studio-faint`}>
         <span className="truncate">{tPanels(locale, "games.column.result")}</span>
         <span className="truncate">{tPanels(locale, "games.column.white")}</span>
+        {studio && <span className="truncate text-right">{tLibrary(locale, "library.col.whiteElo")}</span>}
         <span className="truncate">{tPanels(locale, "games.column.black")}</span>
+        {studio && <span className="truncate text-right">{tLibrary(locale, "library.col.blackElo")}</span>}
         {studio && <span className="truncate">{tPanels(locale, "players.eventOrTimeControl")}</span>}
         <span className="truncate">{tPanels(locale, "games.column.date")}</span>
         {(libraryFen !== undefined || studio) && <span className="truncate">{tLibrary(locale, "library.dossier.sourceFilter")}</span>}
@@ -168,8 +170,18 @@ export function PlayerGameRows({ games, libraryFen, studio }: {
             onOpenNew={() => openGame(game, true)}
           >
             <ResultMark winner={game.winner} />
-            <PlayerCell name={game.whiteName} rating={game.whiteRating ?? null} outcome={outcomeFor(game.winner, "white")} />
-            <PlayerCell name={game.blackName} rating={game.blackRating ?? null} outcome={outcomeFor(game.winner, "black")} />
+            <PlayerCell name={game.whiteName} rating={studio ? null : (game.whiteRating ?? null)} outcome={outcomeFor(game.winner, "white")} />
+            {studio && (
+              <span className="truncate text-right text-caption tabular-nums text-studio-faint">
+                {game.whiteRating ?? "—"}
+              </span>
+            )}
+            <PlayerCell name={game.blackName} rating={studio ? null : (game.blackRating ?? null)} outcome={outcomeFor(game.winner, "black")} />
+            {studio && (
+              <span className="truncate text-right text-caption tabular-nums text-studio-faint">
+                {game.blackRating ?? "—"}
+              </span>
+            )}
             {studio && <span className="truncate text-studio-muted" title={event ?? undefined}>{event}</span>}
             <span className="truncate tabular-nums text-studio-faint">{formatYearMonth(game.year, game.month)}</span>
             {source && (libraryFen !== undefined || studio) && (

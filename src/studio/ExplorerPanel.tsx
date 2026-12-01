@@ -15,6 +15,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { useActiveLineFens } from "@/src/store/hooks";
 import { ExplorerFiltersBar } from "./ExplorerFiltersBar";
 import { Badge } from "./ui/Controls";
+import { LegendSwatch } from "./ui/ColorSwatch";
 import { ResultBar } from "./ui/ResultBar";
 import { IconButton } from "./ui/Button";
 import { isExplorerPanelId } from "./dock-layout";
@@ -297,9 +298,9 @@ function ExplorerChrome({
             <span className="truncate">{tPanels(locale, "explorer.column.games")}</span>
             {/* SIG-1194: swatches in the bar's own colours replace the text legend. */}
             <span className="flex items-center gap-2.5 normal-case tracking-normal" aria-label={tPanels(locale, "explorer.column.split")}>
-              <LegendSwatch className="bg-studio-win" label={tPanels(locale, "explorer.legend.white")} />
-              <LegendSwatch className="bg-studio-draw" label={tPanels(locale, "explorer.legend.draws")} />
-              <LegendSwatch className="bg-studio-result-black" label={tPanels(locale, "explorer.legend.black")} />
+              <LegendSwatch tone="white" label={tPanels(locale, "explorer.legend.white")} />
+              <LegendSwatch tone="draw" label={tPanels(locale, "explorer.legend.draws")} />
+              <LegendSwatch tone="black" label={tPanels(locale, "explorer.legend.black")} />
             </span>
           </div>
         ) : null}
@@ -394,14 +395,5 @@ function ExplorerChrome({
         </p>
       ) : null}
     </div>
-  );
-}
-
-function LegendSwatch({ className, label }: { className: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className={`h-2 w-2 rounded-[2px] ring-1 ring-studio-border-strong ${className}`} aria-hidden="true" />
-      {label}
-    </span>
   );
 }

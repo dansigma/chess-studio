@@ -12,6 +12,7 @@ import { loadJoinedAccounts } from "@/src/lib/players/joined-players";
 import type { PlayerReport as ReportData } from "@/src/lib/prep/player-report";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button, IconButton } from "../../ui/Button";
+import { ColorLabel } from "../../ui/ColorSwatch";
 import { Dialog } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { PreparationSignInInvite } from "../../PreparationSignInInvite";
@@ -103,7 +104,7 @@ function AccountReports({ route, navigate, tabs, locale }: Parameters<typeof Lib
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="rounded bg-studio-hover px-2 py-0.5 text-caption text-studio-muted">
-                      {tReport(locale, item.myColor === "white" ? "myWhite" : "myBlack")}
+                      <ColorLabel tone={item.myColor} label={tReport(locale, item.myColor === "white" ? "myWhite" : "myBlack")} />
                     </span>
                     <IconButton size="sm" label={tReport(locale, "delete")} onClick={() => setDeleteId(item.id)}><Trash2 size={14} /></IconButton>
                   </div>

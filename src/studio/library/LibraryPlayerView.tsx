@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Chess } from "chess.js";
 import { ArrowLeft, Plus, X } from "lucide-react";
 import { formatSan, sideFromFen } from "@/src/chess/move-notation";
@@ -19,6 +19,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { MyStatsFilterBar } from "../MyStatsOverviewHeader";
 import { PlayerGameRows, playerPositionCount } from "../PlayerGamesPanel";
 import { Button, IconButton } from "../ui/Button";
+import { ColorLabel } from "../ui/ColorSwatch";
 import { Panel } from "../ui/Panel";
 import { PLAYER_TREE_ROW_GRID, PlayerTreeRowCells } from "../PlayerTreeRowCells";
 import { DossierAccountPicker } from "./dossier/DossierAccountPicker";
@@ -136,11 +137,19 @@ export function LibraryPlayerView({ player, initialColor, onBack, onPrepare }: {
             <h3 className="px-3 pt-2 font-semibold">{tLibrary(locale, "library.dossier.openings")}</h3>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2">
               <FilterChips label={tLibrary(locale, "library.playerTree.color")} active={filters.color}
-                options={[["all", tPanels(locale, COLORS.all)], ["white", tPanels(locale, COLORS.white)], ["black", tPanels(locale, COLORS.black)]]}
+                options={[
+                  ["all", tPanels(locale, COLORS.all)],
+                  ["white", <ColorLabel key="white" tone="white" label={tPanels(locale, COLORS.white)} />],
+                  ["black", <ColorLabel key="black" tone="black" label={tPanels(locale, COLORS.black)} />],
+                ]}
                 onChange={(color) => setFilters({ ...filters, color })} />
               <FilterChips label={tLibrary(locale, "library.playerTree.result")} active={result}
-                options={[["all", tLibrary(locale, "library.playerTree.allResults")], ["win", tPanels(locale, RESULTS.win)],
-                  ["loss", tPanels(locale, RESULTS.loss)], ["draw", tPanels(locale, RESULTS.draw)]]}
+                options={[
+                  ["all", tLibrary(locale, "library.playerTree.allResults")],
+                  ["win", <ColorLabel key="win" tone="white" label={tPanels(locale, RESULTS.win)} />],
+                  ["loss", <ColorLabel key="loss" tone="black" label={tPanels(locale, RESULTS.loss)} />],
+                  ["draw", <ColorLabel key="draw" tone="draw" label={tPanels(locale, RESULTS.draw)} />],
+                ]}
                 onChange={setResult} />
             </div>
             <nav aria-label={tLibrary(locale, "library.dossier.moveLines")} className="flex flex-wrap items-center gap-1 border-y border-studio-border-subtle px-2 py-1">
@@ -163,7 +172,11 @@ export function LibraryPlayerView({ player, initialColor, onBack, onPrepare }: {
             <div className={`${PLAYER_TREE_ROW_GRID} border-b border-studio-border-subtle py-1.5 text-caption uppercase text-studio-faint`}>
               <span>{tPanels(locale, "players.column.move")}</span>
               <span>{tPanels(locale, "players.column.games")}</span>
-              <span>{tPanels(locale, "players.column.split")}</span>
+              <span className="flex items-center gap-2.5 normal-case tracking-normal" aria-label={tPanels(locale, "players.column.split")}>
+                <ColorLabel tone="white" label={tPanels(locale, "players.filter.won")} />
+                <ColorLabel tone="draw" label={tPanels(locale, "explorer.legend.draws")} />
+                <ColorLabel tone="black" label={tPanels(locale, "players.filter.lost")} />
+              </span>
             </div>
             {moves.map((row) => (
               <button type="button" key={row.uci} className={`${PLAYER_TREE_ROW_GRID} relative w-full py-1.5 text-left hover:bg-studio-hover`}
@@ -192,7 +205,7 @@ export function LibraryPlayerView({ player, initialColor, onBack, onPrepare }: {
 function FilterChips<T extends string>({ label, active, options, onChange }: {
   label: string;
   active: T;
-  options: [T, string][];
+  options: [T, ReactNode][];
   onChange: (value: T) => void;
 }) {
   return (
