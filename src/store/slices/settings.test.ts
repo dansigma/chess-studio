@@ -566,3 +566,54 @@ test("xdIdentity saves, restores from local persistence, and sanitizes invalid v
     resetSettings();
   }
 });
+
+test("PlentyChess depth, lines and threads clamp, persist, and migrate from Stockfish settings (SIG-1607)", async () => {
+  const { persistSettingsRecord } = await import("../../lib/studio-persistence.ts");
+  const { PLENTYCHESS_MAX_THREADS, plentychessThreads } = await import("../../engine/plentychess.ts");
+  const { maxHardwareThreads } = await import("../../engine/stockfish-client.ts");
+  try {
+    // Migration: user without the new keys inherits Stockfish depth/lines and automatic thread split.
+    storage.set(
+      SETTINGS_KEY,
+      JSON.stringify({ engineDepth: 22, multiPv: 4, engineThreads: 3 }),
+    );
+    actions().hydrateLocalSettings();
+    const migrated = useStudioStore.getState().settings;
+    assert.equal(migrated.plentychessDepth, 22);
+    assert.equal(migrated.plentychessLines, 4);
+    assert.equal(
+      migrated.plentychessThreads,
+      plentychessThreads(migrated.engineThreads, maxHardwareThreads()),
+    );
+
+    // Setters clamp to Stockfish depth/lines bounds and 1..PLENTYCHESS_MAX_THREADS.
+    actions().setPlentychessDepth(999);
+    actions().setPlentychessLines(999);
+    actions().setPlentychessThreads(999);
+    assert.equal(useStudioStore.getState().settings.plentychessDepth, clampDepth(999));
+    assert.equal(useStudioStore.getState().settings.plentychessLines, clampLines(999));
+    assert.equal(useStudioStore.getState().settings.plentychessThreads, PLENTYCHESS_MAX_THREADS);
+
+    actions().setPlentychessDepth(1);
+    actions().setPlentychessLines(0);
+    actions().setPlentychessThreads(0);
+    assert.equal(useStudioStore.getState().settings.plentychessDepth, clampDepth(1));
+    assert.equal(useStudioStore.getState().settings.plentychessLines, clampLines(0));
+    assert.equal(useStudioStore.getState().settings.plentychessThreads, 1);
+
+    // Persisted values survive round-trip.
+    actions().setPlentychessDepth(18);
+    actions().setPlentychessLines(3);
+    actions().setPlentychessThreads(6);
+    await persistSettingsRecord(useStudioStore.getState().settings, null);
+    resetSettings();
+    actions().hydrateLocalSettings();
+    const restored = useStudioStore.getState().settings;
+    assert.equal(restored.plentychessDepth, 18);
+    assert.equal(restored.plentychessLines, 3);
+    assert.equal(restored.plentychessThreads, 6);
+  } finally {
+    storage.delete(SETTINGS_KEY);
+    resetSettings();
+  }
+});

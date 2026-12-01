@@ -248,7 +248,7 @@ test("SIG-1399: EnginePanel pulses only while loading or running", async () => {
     assert.ok(screen.getByText(tPanels("en", "engine.status.paused")), "paused status text kept");
 
     // Picking an engine build while idle sets paused=false without started=true; must stay calm.
-    fireEvent.click(screen.getByRole("button", { name: /Stockfish/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Stockfish 19/ }));
     const radios = screen.getAllByRole("menuitemradio");
     fireEvent.click(radios[0]!);
     assert.equal(container.querySelectorAll(".animate-pulse").length, 0, "no animate-pulse after picking build while not started");

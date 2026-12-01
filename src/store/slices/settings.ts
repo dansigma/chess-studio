@@ -18,7 +18,9 @@ import {
   clampThreads,
   defaultEngineThreads,
   isEngineBuild,
+  maxHardwareThreads,
 } from "@/src/engine/stockfish-client";
+import { PLENTYCHESS_MAX_THREADS, plentychessThreads } from "@/src/engine/plentychess";
 import {
   DEFAULT_EXPLORER_FILTERS,
   XD_RATING_THRESHOLDS,
@@ -63,9 +65,17 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   maiaChancesMode: "classical",
   maiaLines: MAIA_DEFAULT_LINES,
   plentychessEnabled: false,
+  plentychessDepth: 30,
+  plentychessLines: 2,
+  plentychessThreads: 1,
   locale: DEFAULT_SITE_LOCALE,
   xdIdentity: null,
 };
+
+function clampPlentychessThreads(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(PLENTYCHESS_MAX_THREADS, Math.max(1, Math.round(value)));
+}
 
 function readScope(value: unknown): Scope | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -107,6 +117,16 @@ export function loadLocalSettings(): StudioSettings {
       return { ...DEFAULT_SETTINGS, locale: siteLocaleFromLanguage(window.navigator?.language) };
     }
     const parsed = JSON.parse(raw) as Partial<StudioSettings>;
+    const engineDepth =
+      typeof parsed.engineDepth === "number"
+        ? parsed.engineDepth
+        : DEFAULT_SETTINGS.engineDepth;
+    const multiPv =
+      typeof parsed.multiPv === "number" ? parsed.multiPv : DEFAULT_SETTINGS.multiPv;
+    const engineThreads =
+      typeof parsed.engineThreads === "number"
+        ? clampThreads(parsed.engineThreads)
+        : defaultEngineThreads();
     return {
       trainingScope: readTrainingScope(parsed.trainingScope),
       showCoordinates:
@@ -149,16 +169,9 @@ export function loadLocalSettings(): StudioSettings {
         typeof parsed.gamePreviewEnabled === "boolean"
           ? parsed.gamePreviewEnabled
           : DEFAULT_SETTINGS.gamePreviewEnabled,
-      engineDepth:
-        typeof parsed.engineDepth === "number"
-          ? parsed.engineDepth
-          : DEFAULT_SETTINGS.engineDepth,
-      multiPv:
-        typeof parsed.multiPv === "number" ? parsed.multiPv : DEFAULT_SETTINGS.multiPv,
-      engineThreads:
-        typeof parsed.engineThreads === "number"
-          ? clampThreads(parsed.engineThreads)
-          : defaultEngineThreads(),
+      engineDepth,
+      multiPv,
+      engineThreads,
       engineBuild: isEngineBuild(parsed.engineBuild) ? parsed.engineBuild : DEFAULT_SETTINGS.engineBuild,
       sidebarCollapsed:
         typeof parsed.sidebarCollapsed === "boolean"
@@ -185,6 +198,18 @@ export function loadLocalSettings(): StudioSettings {
         typeof parsed.plentychessEnabled === "boolean"
           ? parsed.plentychessEnabled
           : DEFAULT_SETTINGS.plentychessEnabled,
+      plentychessDepth:
+        typeof parsed.plentychessDepth === "number" && Number.isFinite(parsed.plentychessDepth)
+          ? clampDepth(parsed.plentychessDepth)
+          : clampDepth(engineDepth),
+      plentychessLines:
+        typeof parsed.plentychessLines === "number" && Number.isFinite(parsed.plentychessLines)
+          ? clampLines(parsed.plentychessLines)
+          : clampLines(multiPv),
+      plentychessThreads:
+        typeof parsed.plentychessThreads === "number" && Number.isFinite(parsed.plentychessThreads)
+          ? clampPlentychessThreads(parsed.plentychessThreads)
+          : plentychessThreads(engineThreads, maxHardwareThreads()),
       locale: isSiteLocale(parsed.locale) ? parsed.locale : siteLocaleFromLanguage(window.navigator?.language),
       xdIdentity: readXdIdentity(parsed.xdIdentity),
     };
@@ -202,6 +227,9 @@ export type SettingsSlice = Pick<
   | "toggleEngineSparkline"
   | "setMaiaEnabled"
   | "setPlentychessEnabled"
+  | "setPlentychessDepth"
+  | "setPlentychessLines"
+  | "setPlentychessThreads"
   | "setMaiaElo"
   | "setMaiaChancesMode"
   | "setMaiaLines"
@@ -283,6 +311,24 @@ export const createSettingsSlice: StateCreator<StudioState, [], [], SettingsSlic
   },
   setPlentychessEnabled: (plentychessEnabled) => {
     set((state) => ({ settings: { ...state.settings, plentychessEnabled } }));
+  },
+  setPlentychessDepth: (plentychessDepth) => {
+    set((state) => ({
+      settings: { ...state.settings, plentychessDepth: clampDepth(plentychessDepth) },
+    }));
+  },
+  setPlentychessLines: (plentychessLines) => {
+    set((state) => ({
+      settings: { ...state.settings, plentychessLines: clampLines(plentychessLines) },
+    }));
+  },
+  setPlentychessThreads: (plentychessThreads) => {
+    set((state) => ({
+      settings: {
+        ...state.settings,
+        plentychessThreads: clampPlentychessThreads(plentychessThreads),
+      },
+    }));
   },
   setMaiaElo: (elo) => {
     set((state) => ({ settings: { ...state.settings, maiaElo: clampMaiaElo(elo) } }));
@@ -442,6 +488,15 @@ export const createSettingsSlice: StateCreator<StudioState, [], [], SettingsSlic
         ...(partial.multiPv !== undefined ? { multiPv: clampLines(partial.multiPv) } : {}),
         ...(partial.engineThreads !== undefined
           ? { engineThreads: clampThreads(partial.engineThreads) }
+          : {}),
+        ...(partial.plentychessDepth !== undefined
+          ? { plentychessDepth: clampDepth(partial.plentychessDepth) }
+          : {}),
+        ...(partial.plentychessLines !== undefined
+          ? { plentychessLines: clampLines(partial.plentychessLines) }
+          : {}),
+        ...(partial.plentychessThreads !== undefined
+          ? { plentychessThreads: clampPlentychessThreads(partial.plentychessThreads) }
           : {}),
         ...(partial.sidebarWidth !== undefined
           ? { sidebarWidth: clampSidebarWidth(partial.sidebarWidth) }

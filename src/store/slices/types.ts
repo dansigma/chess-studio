@@ -193,6 +193,9 @@ export type StudioSettings = {
   /** SIG-1501: Maia moves shown (1–5, default 3). */
   maiaLines: number;
   plentychessEnabled: boolean;
+  plentychessDepth: number;
+  plentychessLines: number;
+  plentychessThreads: number;
   /** Site language; also drives Game Review explanations (SIG-971). */
   locale: SiteLocale;
   /** SIG-1560: user's picked player in Base Xadrez Digital for head-to-head. */
@@ -328,6 +331,9 @@ export type StudioState = {
   toggleEngineSparkline: () => void;
   setMaiaEnabled: (enabled: boolean) => void;
   setPlentychessEnabled: (enabled: boolean) => void;
+  setPlentychessDepth: (depth: number) => void;
+  setPlentychessLines: (lines: number) => void;
+  setPlentychessThreads: (threads: number) => void;
   setMaiaElo: (elo: number) => void;
   setMaiaChancesMode: (mode: MaiaChancesMode) => void;
   setMaiaLines: (lines: number) => void;
