@@ -4,7 +4,9 @@
 // sources as a whole, replacing the old one-line bar. With a search or filters
 // active it summarizes the filtered set instead ("Filter summary").
 import { tLibrary } from "@/src/i18n/library-strings";
+import { searchTokens } from "@/src/lib/library/filters";
 import { averageElo, topEco, topPlayers, yearBuckets } from "@/src/lib/library/overview";
+import type { LibraryFilterState } from "@/src/lib/library/types";
 import { localizeOpeningName } from "@/src/lib/opening-names";
 import { useStudioStore } from "@/src/store/studio-store";
 import { EcoBadge } from "../ui/EcoBadge";
@@ -25,6 +27,28 @@ const itemClass = (active: boolean) =>
   `w-full rounded px-2 py-1 text-left transition-colors ${
     active ? "bg-studio-accent-soft text-studio-accent-text" : "text-studio-fg hover:bg-studio-hover-subtle"
   }`;
+
+/** Lowercase, accents stripped: names typed in the search box rarely carry them. */
+function fold(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+}
+
+/**
+ * True when `name` is a player the current filters already select (search box
+ * words, the player and opponent fields): the "most frequent players" list
+ * shows the people they played against instead.
+ */
+export function isFilteredPlayer(name: string, filters: LibraryFilterState): boolean {
+  const target = fold(name);
+  for (const field of [filters.player, filters.opponent]) {
+    const needle = fold(field);
+    if (needle && target.includes(needle)) {
+      return true;
+    }
+  }
+  const tokens = searchTokens(fold(filters.query));
+  return tokens.length > 0 && tokens.every((token) => target.includes(token));
+}
 
 function percentOf(value: number, total: number): number {
   return total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0;
@@ -106,7 +130,11 @@ export function LibrarySummary() {
   const playerFilter = filters.player.trim().toLowerCase();
   const avg = averageElo(overview);
   const openings = topEco(overview, TOP_OPENINGS);
-  const players = topPlayers(overview, TOP_PLAYERS);
+  // Ask for every player, then drop the ones already filtered (the list
+  // shows opponents): at most a handful are dropped, so this stays cheap.
+  const players = topPlayers(overview, overview.playerGames.size)
+    .filter(({ name }) => !isFilteredPlayer(name, filters))
+    .slice(0, TOP_PLAYERS);
   const years = yearBuckets(overview).slice(-TOP_YEARS);
   const maxYear = years.reduce((max, bucket) => Math.max(max, bucket.count), 0);
   const results = overview.results;
