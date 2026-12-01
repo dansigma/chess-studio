@@ -9,7 +9,20 @@ function okResponse() {
 test("probes cover the required schema objects", () => {
   assert.deepEqual(
     PROBES.map((probe) => probe.object),
-    ["ask_master_conversations", "ask_master_usage", "linked_accounts", "my_games", "my_game_positions", "my_games.indexed_at", "puzzles", "course_enrollments", "user_settings.layouts", "boards.repertoire_color"],
+    [
+      "ask_master_conversations",
+      "ask_master_usage",
+      "linked_accounts",
+      "my_games",
+      "my_game_positions",
+      "my_games.indexed_at",
+      "puzzles",
+      "course_enrollments",
+      "user_settings.layouts",
+      "boards.repertoire_color",
+      "online_players",
+      "search_online_players",
+    ],
   );
 });
 
@@ -27,6 +40,8 @@ test("all-2xx probes return no failures", async () => {
   assert.equal(seen.length, PROBES.length);
   assert.ok(seen.includes("https://example.supabase.co/rest/v1/ask_master_conversations?select=id&limit=1"));
   assert.ok(seen.includes("https://example.supabase.co/rest/v1/ask_master_usage?select=day&limit=1"));
+  assert.ok(seen.includes("https://example.supabase.co/rest/v1/online_players?select=*&limit=1"));
+  assert.ok(seen.includes("https://example.supabase.co/rest/v1/rpc/search_online_players"));
 });
 
 test("a 404 PGRST205 names the exact failing object", async () => {
