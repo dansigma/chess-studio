@@ -113,7 +113,12 @@ export function RefreshPreparationDialog({
       const opening = resolvedSources.opening ?? (board.headers.Opening || "Abertura");
       const repertoire = selectRepertoireBoard(store, color)?.tree;
       const searchInput: WeaponSearchInput = {
-        lines: [{ opening, moves: lineMoves, startFen: board.tree.startFen }],
+        lines: [{
+          opening,
+          moves: resolvedSources.searchAtEnd ? lineMoves.slice(0, weapons[0].ply - 1) : lineMoves,
+          startFen: board.tree.startFen,
+          searchAtEnd: resolvedSources.searchAtEnd,
+        }],
         opponent,
         userColor: color,
         userRating: store.settings.maiaElo,

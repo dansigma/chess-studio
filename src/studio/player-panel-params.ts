@@ -4,6 +4,7 @@ export type PlayerPanelParams = {
   player: PlayerHit | null;
   color: PlayerColorFilter;
   result: PlayerResultFilter;
+  colorLocked?: boolean;
 };
 
 function record(value: unknown): Record<string, unknown> {
@@ -13,7 +14,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 export function parsePlayerPanelParams(value: unknown): PlayerPanelParams {
-  const { player, color, result } = record(value);
+  const { player, color, result, colorLocked } = record(value);
   const { id, source, username, displayName, subtitle, title, inDatabases } = record(player);
   const validPlayer = typeof id === "string" && id.trim() &&
     (source === "lichess" || source === "chesscom" || source === "studio" || source === "xadrez-digital") &&
@@ -25,6 +26,7 @@ export function parsePlayerPanelParams(value: unknown): PlayerPanelParams {
       ...(typeof title === "string" ? { title } : {}),
       ...(typeof inDatabases === "boolean" ? { inDatabases } : {}),
     } : null,
+    ...(colorLocked === true && (color === "white" || color === "black") ? { colorLocked } : {}),
     color: color === "white" || color === "black" ? color : "all",
     result: result === "win" || result === "loss" || result === "draw" ? result : "all",
   };

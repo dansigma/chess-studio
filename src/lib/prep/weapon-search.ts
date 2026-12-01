@@ -12,6 +12,13 @@ import type { OpeningPrepRow, Wdl } from "./opening-prep-table";
 export const PREP_TABLE_UNAVAILABLE = "opening-prep-table-unavailable";
 export const DEFAULT_OPENING_BUDGET_MS = 180_000;
 const MAX_PLY = 40;
+/** A position search looks ahead from its own ply, but never past this ply. */
+const MAX_POSITION_PLY = MAX_PLY + 20;
+
+/** Ply horizon for a search; `endPly` is the position reached by a `searchAtEnd` line. */
+export function searchHorizon(endPly?: number): number {
+  return endPly === undefined ? MAX_PLY : Math.max(MAX_PLY, Math.min(endPly + MAX_PLY, MAX_POSITION_PLY));
+}
 const PREP_PLIES = 6;
 const SHORTLIST_SIZE = 5;
 const FAMILIARITY_DISCOUNT = 0.8;
@@ -22,8 +29,11 @@ export type WeaponLine = {
   /** SAN or UCI, from the standard start position or startFen. */
   moves: readonly string[];
   startFen?: string;
-  /** One-based ply at which the opening is entered. Defaults to ply four or the end of a shorter line. */
+  /** Ply at which the opening is entered (zero for a matching start FEN).
+   * Opening-line searches default to ply four or the end of a shorter line. */
   openingPly?: number;
+  /** Evaluate candidate moves only at the position reached by the entire line. */
+  searchAtEnd?: boolean;
 };
 
 export type WeaponSearchInput = {
@@ -94,7 +104,7 @@ export type WeaponSearchOptions = {
 };
 
 type Position = { board: Chess; fens: readonly string[]; keys: readonly bigint[]; ply: number };
-type Point = { pos: Position; mainMove: string; inRepertoire: boolean; entered: boolean };
+type Point = { pos: Position; mainMove?: string; inRepertoire: boolean; entered: boolean };
 type Move = { uci: string; score: number };
 type Reply = { stockfish: OpeningPrepRow["stockfish"]; moves: Move[]; policy: ReadonlyMap<string, number>; leafScore: number };
 type Rollout = {
@@ -106,7 +116,7 @@ type Rollout = {
   errorChance: number;
   familiar: boolean;
 };
-type Candidate = { point: Point; move: string; score: number; familiar: boolean };
+type Candidate = { point: Point; mainMove: string; move: string; score: number; familiar: boolean };
 
 const EXPIRED = Symbol("opening budget");
 const MISSING = Symbol("missing evaluation");
@@ -130,11 +140,13 @@ function collectPoints(lines: readonly WeaponLine[], side: "w" | "b", known: (fe
     openings.set(line.opening, opening);
     const board = new Chess(line.startFen);
     let pos: Position = { board, fens: [board.fen()], keys: [bookKey(board.fen())], ply: 0 };
-    const anchorPly = Math.min(line.openingPly ?? 4, line.moves.length, MAX_PLY);
-    for (const token of line.moves.slice(0, MAX_PLY)) {
+    const moves = line.searchAtEnd ? line.moves : line.moves.slice(0, MAX_PLY);
+    // Without a catalog anchor, both modes treat ply four (or a shorter line's end) as entering the opening.
+    const anchorPly = line.searchAtEnd ? line.openingPly ?? Math.min(4, moves.length) : Math.min(line.openingPly ?? 4, moves.length);
+    for (const token of moves) {
       const child = advance(pos, token);
       const move = child.board.history({ verbose: true })[0].lan;
-      if (pos.board.turn() === side) {
+      if (!line.searchAtEnd && pos.board.turn() === side) {
         const key = `${bookKey(pos.board.fen())}:${move}:${pos.ply}`;
         if (!opening.seen.has(key)) {
           opening.seen.add(key);
@@ -146,6 +158,9 @@ function collectPoints(lines: readonly WeaponLine[], side: "w" | "b", known: (fe
       }
       if (child.ply >= anchorPly) opening.anchors.add(bookKey(child.board.fen()));
       pos = child;
+    }
+    if (line.searchAtEnd && pos.board.turn() === side) {
+      opening.points.push({ pos, entered: pos.ply >= anchorPly, inRepertoire: false });
     }
   }
   return openings;
@@ -190,6 +205,7 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
   const cache = new Map<string, Promise<WeaponEvaluation | null>>();
 
   for (const [opening, { points, anchors }] of openings) {
+    const horizon = Math.max(MAX_PLY, ...points.filter(point => !point.mainMove).map(point => searchHorizon(point.pos.ply)));
     const budget = input.openingBudgetMs ?? DEFAULT_OPENING_BUDGET_MS;
     const start = options.now?.() ?? 0;
     const deadline = options.deadline?.(budget);
@@ -246,10 +262,10 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
     async function rollout(pos: Position, stage: WeaponPosition["stage"], remaining: number, humanPly: number,
       rejectNarrow: boolean): Promise<Rollout> {
       const human = remaining <= 0;
-      const atHorizon = pos.ply >= MAX_PLY || (human && humanPly >= 2);
+      const atHorizon = pos.ply >= horizon || (human && humanPly >= 2);
       const node = await read(pos, stage, atHorizon || stage === "shortlist");
       const { moves, policy, leafScore } = node;
-      if (!moves.length || pos.ply >= MAX_PLY) return staticRollout(leafScore);
+      if (!moves.length || pos.ply >= horizon) return staticRollout(leafScore);
       const best = moves[0];
       const userTurn = pos.board.turn() === side;
       const fen = pos.board.fen();
@@ -329,10 +345,12 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
         await branch(async () => {
           if (input.avoidOpening && point.entered) return;
           const root = await read(point.pos, "shortlist", false);
-          const alternatives = root.moves.filter(move => move.uci !== point.mainMove &&
+          const mainMove = point.mainMove ?? root.moves[0]?.uci;
+          if (!mainMove) return;
+          const alternatives = root.moves.filter(move => move.uci !== mainMove &&
             root.moves[0].score - move.score <= margin + EPSILON);
           if (!alternatives.length) return;
-          const main = await rollout(advance(point.pos, point.mainMove), "shortlist", 0, 0, false);
+          const main = await rollout(advance(point.pos, mainMove), "shortlist", 0, 0, false);
           const fresh = alternatives.filter(move => {
             const id = `${bookKey(point.pos.board.fen())}:${move.uci}`;
             if (seen.has(id)) return false;
@@ -341,7 +359,7 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
           });
           const trials = await Promise.all(fresh.map(move => branch(async () => {
             const trial = await rollout(advance(point.pos, move.uci), "shortlist", 0, 0, false);
-            return { point, move: move.uci, score: trial.score - main.score, familiar: trial.familiar };
+            return { point, mainMove, move: move.uci, score: trial.score - main.score, familiar: trial.familiar };
           })));
           for (const trial of trials) if (trial) candidates.push(trial);
         });
@@ -353,7 +371,7 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
         || Number(b.point.inRepertoire) - Number(a.point.inRepertoire)
         || a.point.pos.ply - b.point.pos.ply || compare(a.move, b.move)).slice(0, SHORTLIST_SIZE);
       report("deep", 0, shortlist.length);
-      for (const [index, { point, move }] of shortlist.entries()) {
+      for (const [index, { point, move, mainMove }] of shortlist.entries()) {
         await branch(async () => {
           const root = await read(point.pos, "deep", false);
           const alternative = root.moves.find(line => line.uci === move);
@@ -370,16 +388,16 @@ export async function searchWeapons(input: WeaponSearchInput, options: WeaponSea
             entered ||= anchors.has(bookKey(replay.board.fen()));
           }
           if (input.avoidOpening && entered) return;
-          const mainPosition = advance(point.pos, point.mainMove);
+          const mainPosition = advance(point.pos, mainMove);
           const main = await rollout(mainPosition, "deep", PREP_PLIES - 1, 0, false);
           const gain = trial.score - main.score;
-          const mainMove = root.moves.find(line => line.uci === point.mainMove);
+          const mainEvaluation = root.moves.find(line => line.uci === mainMove);
           // The dossier move may fall outside MultiPV. Reuse the analyzed
           // reply position to estimate its score from the user's perspective.
-          const reply = mainMove ? undefined : (await read(mainPosition, "deep", false)).moves[0];
-          const mainSoundScore = mainMove?.score ?? (reply ? 1 - reply.score : null);
+          const reply = mainEvaluation ? undefined : (await read(mainPosition, "deep", false)).moves[0];
+          const mainSoundScore = mainEvaluation?.score ?? (reply ? 1 - reply.score : null);
           results.push({
-            opening, ply: point.pos.ply + 1, fen, move, mainMove: point.mainMove,
+            opening, ply: point.pos.ply + 1, fen, move, mainMove,
             label: entered ? "dentro da variante" : "evita a abertura dele",
             soundScore: alternative.score, mainSoundScore,
             line: [move, ...trial.line], expectedScore: trial.score, mainExpectedScore: main.score, gain,

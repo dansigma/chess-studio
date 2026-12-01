@@ -16,6 +16,7 @@ import { LICHESS_DOSSIER_PERFS } from "@/src/lib/players/lichess-dossier";
 import type { PlayerGame, PlayerSource } from "@/src/lib/player-types";
 import { oppositeSide, type PrepSide } from "@/src/lib/prep/repertoire-coverage";
 import { useStudioStore } from "@/src/store/studio-store";
+import { openPreparationLayout } from "../../open-preparation-layout";
 import { MyStatsFilterBar, MyStatsKpiCards } from "../../MyStatsOverviewHeader";
 import { Button, IconButton } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
@@ -90,8 +91,6 @@ export function playerYearRange(games: readonly PlayerGame[]): [number, number] 
 export function LibraryPlayerDossier() {
   const isMobile = useIsMobile();
   const locale = useStudioStore((state) => state.settings.locale);
-  const openPlayerView = useStudioStore((state) => state.openPlayerView);
-  const setWorkspaceView = useStudioStore((state) => state.setWorkspaceView);
   const player = useDossierStore((state) => state.player);
   const joinedAccounts = useDossierStore((state) => state.joinedAccounts);
   const sourceFilter = useDossierStore((state) => state.sourceFilter);
@@ -187,8 +186,10 @@ export function LibraryPlayerDossier() {
     if (!player) {
       return;
     }
-    openPlayerView({ ...player, displayName: games.displayName ?? player.displayName }, opponentColor);
-    setWorkspaceView("studio");
+    const accounts = sourceFilter === "all" ? allAccounts : allAccounts.filter(account => account.source === sourceFilter);
+    openPreparationLayout({
+      accounts, opponentColor, displayName: displayName ?? player.displayName, filters: opponentFilters, gameLimit, path: [],
+    });
   }
 
   return (

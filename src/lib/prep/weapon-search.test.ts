@@ -185,3 +185,19 @@ test("search respects the study limit and skips positions inside the opening whe
   assert.ok(options.calls.some(call => call.stage === "shortlist" && call.fen === DEFAULT_POSITION));
   assert.ok(!options.calls.some(call => call.stage === "shortlist" && new Chess(call.fen).moveNumber() === 2));
 });
+
+test("position searches compare engine alternatives at the end of the SAN path", async () => {
+  const board = new Chess();
+  const moves = ["e4", "e5", "Nf3", "Nc6"];
+  for (const move of moves) board.move(move);
+  const fen = board.fen();
+  const { calls, evaluate } = fixture();
+  const { results } = await searchWeapons({
+    ...base, lines: [{ opening: "Position", moves, searchAtEnd: true }],
+  }, { evaluate });
+  assert.ok(results.length > 0);
+  assert.ok(results.every(result => result.ply === moves.length + 1 && result.fen === fen));
+  assert.ok(results.every(result => result.move !== result.mainMove));
+  assert.equal(calls[0].fen, fen);
+  assert.equal(calls[0].fens.length, moves.length + 1);
+});

@@ -13,14 +13,19 @@ import { GameOpenRow } from "./GameOpenRow";
 import { filterPlayerGames } from "@/src/lib/player-stats";
 import { useLegacyPlayerGames } from "./use-player-games";
 import { ResultMark } from "./ResultMark";
+import { parsePlayerPanelParams } from "./player-panel-params";
 import { PlayerCell, outcomeFor } from "./ui/PlayerCell";
 
-export function PlayerGamesPanel() {
+export function PlayerGamesPanel({ params }: { params?: unknown } = {}) {
   const locale = useStudioStore((state) => state.settings.locale);
-  const player = useStudioStore((state) => state.playerProfile);
+  const persisted = parsePlayerPanelParams(params);
+  const profile = useStudioStore((state) => state.playerProfile);
+  const player = persisted.colorLocked ? persisted.player : profile;
   const { games, loading, notice } = useLegacyPlayerGames(player);
-  const color = useStudioStore((state) => state.playerColorFilter);
-  const result = useStudioStore((state) => state.playerResultFilter);
+  const colorFilter = useStudioStore((state) => state.playerColorFilter);
+  const color = persisted.colorLocked ? persisted.color : colorFilter;
+  const resultFilter = useStudioStore((state) => state.playerResultFilter);
+  const result = persisted.colorLocked ? persisted.result : resultFilter;
   const visible = useMemo(() => filterPlayerGames(games, color, result), [games, color, result]);
 
   const countString =

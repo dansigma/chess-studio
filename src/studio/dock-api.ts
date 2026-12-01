@@ -11,8 +11,9 @@ import {
   sanitizeDockLayout,
   type DockPresetId,
 } from "./dock-layout";
+import type { PrepPanelParams } from "./prep-panel-params";
 import { parsePlayerPanelParams, type PlayerPanelParams } from "./player-panel-params";
-import { explorerSourceTitle, type ExplorerSource } from "@/src/lib/explorer-types";
+import { isExplorerSource, explorerSourceTitle, type ExplorerSource } from "@/src/lib/explorer-types";
 
 export type StudioPanelId =
   | "engine"
@@ -26,7 +27,8 @@ export type StudioPanelId =
   | "fileGames"
   | "positionSearch"
   | "myStats"
-  | "opponentPrep";
+  | "opponentPrep"
+  | "prepWeapons";
 
 const BOARD_TITLE: Record<SiteLocale, string> = {
   en: "Board",
@@ -73,6 +75,7 @@ const STATIC_PANEL_KEYS: Record<StudioPanelId, StudioPanelStringKey> = {
   positionSearch: "panels.positionSearch",
   myStats: "panels.myStats",
   opponentPrep: "panels.opponentPrep",
+  prepWeapons: "panels.prepWeapons",
 };
 
 /** Localized tab title for a static dock panel (player panels handled separately). */
@@ -176,15 +179,35 @@ export function openExplorerPanel(source?: ExplorerSource, explorerUid?: string)
 }
 
 /** Brings an Explorer forward, opening one only when the layout has none. */
-export function revealExplorerPanel(): void {
+export function revealExplorerPanel(source?: ExplorerSource): void {
   if (!dockApi) return;
-  // Older saved layouts still carry the bare `explorer` panel.
-  const existing = firstExplorerPanel(dockApi) ?? dockApi.getPanel("explorer");
-  if (existing) {
-    existing.api.setActive();
+  const { databaseSource, files } = useStudioStore.getState();
+  const fallback = firstExplorerPanel(dockApi) ?? dockApi.getPanel("explorer");
+  // A panel this function opened for `source` keeps a stable id, so it is found
+  // again even before dockview has its parameters.
+  const ownUid = source && `for-${source.replace(/[^a-z0-9-]/gi, "-")}`;
+  const own = ownUid ? dockApi.getPanel(explorerPanelId(ownUid)) : undefined;
+  const matching = own ?? (source && dockApi.panels.find(panel => {
+    if (panel.id === "explorer") return databaseSource === source;
+    if (!isExplorerPanelId(panel.id)) return false;
+    const panelSource = panel.api.getParameters()?.source;
+    return (isExplorerSource(panelSource) ? panelSource : databaseSource) === source;
+  }));
+  // Never retarget an Explorer the user set to another source: open one instead.
+  const existing = source ? matching : fallback;
+  if (!existing) {
+    openExplorerPanel(source, ownUid || undefined);
     return;
   }
-  openExplorerPanel();
+  if (source) {
+    if (existing.id === "explorer") {
+      useStudioStore.getState().setDatabaseSource(source);
+      existing.setTitle(explorerTitleForSource(source, files.databases, currentLocale()));
+    } else if (existing.api.getParameters()?.source !== source) {
+      persistExplorerSource(existing.id, source);
+    }
+  }
+  existing.api.setActive();
 }
 
 // SIG-908: a panel's own source change via updateParameters does not fire
@@ -203,11 +226,16 @@ export function persistExplorerSource(panelId: string, source: ExplorerSource): 
 export function openPlayerPanel(referenceId?: string, current?: PlayerPanelParams): void {
   const api = dockApi;
   if (!api) return;
+  if (current?.colorLocked && current.player) {
+    ensurePlayerPanels(api, current.player.displayName, current);
+    persistCurrentDockLayout();
+    return;
+  }
   const sibling = (referenceId ? api.getPanel(referenceId) : undefined)
     ?? api.panels.find((panel) => isPlayerPanelId(panel.id) || panel.id === "player-explorer");
   const notation = api.getPanel("notation");
   const board = firstBoardPanel(api);
-  if (sibling?.id === "player-explorer" && current) {
+  if (sibling?.id === "player-explorer" && current && !parsePlayerPanelParams(sibling.api.getParameters()).colorLocked) {
     sibling.api.updateParameters(current);
   }
   api.addPanel({
@@ -224,10 +252,82 @@ export function openPlayerPanel(referenceId?: string, current?: PlayerPanelParam
   persistCurrentDockLayout();
 }
 
+export function ensurePlayerPanels(api: DockviewApi, title: string, preparation?: PlayerPanelParams): void {
+  const { settings: { locale }, playerProfile, playerColorFilter, playerResultFilter } = useStudioStore.getState();
+  let explorer = api.getPanel("player-explorer");
+  const previous = parsePlayerPanelParams(explorer?.api.getParameters());
+  if (!preparation && previous.colorLocked && previous.player?.id === playerProfile?.id) return;
+  const params = preparation ?? { player: playerProfile, color: playerColorFilter, result: playerResultFilter, colorLocked: false };
+  const board = firstBoardPanel(api);
+  const reference = api.getPanel("notation") ?? board;
+  const explorerTitle = playerExplorerTitle(locale, title);
+  const gamesTitle = playerGamesTitle(locale, title);
+  if (!explorer) {
+    explorer = api.addPanel({
+      id: "player-explorer",
+      component: "playerExplorer",
+      title: explorerTitle,
+      params,
+      position: reference ? {
+        referencePanel: reference.id,
+        direction: preparation && reference === board ? "right" : undefined,
+      } : undefined,
+    });
+  } else {
+    explorer.api.updateParameters(params);
+    explorer.setTitle(explorerTitle);
+    if (preparation && board && explorer.group.id === board.group.id) {
+      explorer.api.moveTo({ group: board.group, position: "right" });
+    }
+  }
+  const games = api.getPanel("player-games");
+  if (!games) {
+    api.addPanel({
+      id: "player-games",
+      component: "playerGames",
+      title: gamesTitle,
+      params,
+      position: preparation && board
+        ? { referencePanel: board.id, direction: "below" }
+        : { referencePanel: "player-explorer" },
+    });
+  } else {
+    games.api.updateParameters(params);
+    games.setTitle(gamesTitle);
+    if (preparation && board && (games.group.id === explorer.group.id || games.group.id === board.group.id)) {
+      games.api.moveTo({ group: board.group, position: "bottom" });
+    }
+  }
+  api.getPanel(preparation ? "player-explorer" : "player-games")?.api.setActive();
+}
+
+export function openPrepWeaponsPanel(params: PrepPanelParams): void {
+  const api = dockApi;
+  if (!api) return;
+  const existing = api.getPanel("prepWeapons");
+  if (existing) {
+    existing.api.updateParameters(params);
+    existing.api.setActive();
+  } else {
+    const reference = api.getPanel("player-explorer") ?? api.getPanel("notation") ?? firstBoardPanel(api);
+    api.addPanel({
+      id: "prepWeapons",
+      component: "prepWeapons",
+      title: panelTitleForId(currentLocale(), "prepWeapons"),
+      params,
+      position: reference ? { referencePanel: reference.id, direction: "below" } : undefined,
+    });
+  }
+  persistCurrentDockLayout();
+}
+
 export function updatePlayerPanel(panelId: string, params: PlayerPanelParams): void {
   const panel = dockApi?.getPanel(panelId);
   if (!panel) return;
   panel.api.updateParameters(params);
+  if (panelId === "player-explorer" && params.colorLocked) {
+    dockApi?.getPanel("player-games")?.api.updateParameters(params);
+  }
   panel.setTitle(params.player?.displayName ?? tPanels(currentLocale(), "panels.player"));
   persistCurrentDockLayout();
 }

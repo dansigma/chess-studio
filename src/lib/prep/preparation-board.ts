@@ -9,9 +9,9 @@ import { difficulty, DRAW_WEIGHTS, ERROR_REGRET_THRESHOLD, expectedScore, oppone
 import { findModelGames } from "./model-games";
 import type { Wdl } from "./opening-prep-table";
 import type { WeaponPosition, WeaponResult, WeaponSearchInput, WeaponSearchOptions } from "./weapon-search";
+import { searchHorizon } from "./weapon-search";
 
 export const PREPARATION_NODE_BUDGET = 240;
-const MAX_PLY = 40;
 const REPLY_COVERAGE = 0.9;
 const MIN_LINE_PROBABILITY = 0.02;
 const BLUNDER_THRESHOLD = 0.20;
@@ -235,7 +235,8 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
   options.onProgress?.(nodes);
   let parent: GameTree | TreeNode = tree;
   const lastPoint = Math.max(...weapons.map(weapon => weapon.ply));
-  if (lastPoint > MAX_PLY || lastPoint < 1) throw new Error("Desvio fora da abertura");
+  const horizon = searchHorizon(line.searchAtEnd ? line.moves.length : undefined);
+  if (lastPoint > Math.min(horizon, line.moves.length + 1) || lastPoint < 1) throw new Error("Desvio fora da abertura");
   for (let ply = 1; ply <= lastPoint; ply += 1) {
     for (const weapon of weapons.filter(weapon => weapon.ply === ply)) {
       if (fenKey(weapon.fen) !== fenKey(start.fen()) || start.turn() !== side) {
@@ -277,7 +278,7 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
   // spending the remaining budget on deeper continuations.
   let reservedAnswers = 0;
   for (const branch of queue) {
-    if (branch.answerReply && branch.ply < MAX_PLY) reservedAnswers -= 1;
+    if (branch.answerReply && branch.ply < horizon) reservedAnswers -= 1;
     const { node, ply, fens, probability } = branch;
     signal.throwIfAborted();
     options.onProgress?.(nodes);
@@ -288,7 +289,7 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
       continue;
     }
     const unlikely = probability < MIN_LINE_PROBABILITY && !branch.answerReply;
-    const leaf = ply >= MAX_PLY || unlikely;
+    const leaf = ply >= horizon || unlikely;
     const atBudget = nodes + reservedAnswers >= PREPARATION_NODE_BUDGET;
     const row = atBudget ? null : await read(fens, leaf);
     const best = row?.stockfish[0];
@@ -337,7 +338,7 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
     if (typeof model !== "string") annotate(node, `Chance calibrada de erro nesta posição: ${percent(model.errorChance)}.`);
     for (const [uci, chance] of replies) {
       const next = append(node, board, uci);
-      if (ply + 1 < MAX_PLY) reservedAnswers += 1;
+      if (ply + 1 < horizon) reservedAnswers += 1;
       annotateProbability(next, chance);
       const score = scores.get(uci);
       if (uci === defence.uci) {

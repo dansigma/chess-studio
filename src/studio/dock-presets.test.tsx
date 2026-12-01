@@ -2,8 +2,10 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { createDockview, type DockviewApi } from "dockview-core";
-import { DOCK_PRESET_SEEDS, reconcileBoardPanels, registerStudioDock } from "./dock-api.ts";
-import { emptyBoard, useStudioStore } from "../store/studio-store.ts";
+import { DOCK_PRESET_SEEDS, ensurePlayerPanels, openExplorerPanel, reconcileBoardPanels, registerStudioDock, seedEssentialLayout } from "./dock-api.ts";
+import { getNodeAt } from "@/src/chess/tree";
+import { openPreparationLayout } from "./open-preparation-layout";
+import { emptyBoard, selectActiveBoard, useStudioStore } from "../store/studio-store.ts";
 import {
   DOCK_LAYOUT_VERSION,
   DOCK_PRESET_IDS,
@@ -162,4 +164,62 @@ test("SIG-1444: a restored dock reconciles its board tabs with hydrated sessions
     api.dispose();
     saved.dispose();
   }
+});
+
+test("preparation opens a fresh oriented board and reuses the four tool panels", (t) => {
+  const api = makeApi();
+  t.after(() => {
+    registerStudioDock(null);
+    api.dispose();
+  });
+  registerStudioDock(api);
+  const initial = selectActiveBoard(useStudioStore.getState());
+  seedEssentialLayout(api, initial.title, initial.id);
+  const params = {
+    accounts: [{ id: "lichess:ana", source: "lichess", username: "ana", displayName: "Ana", subtitle: "Lichess" }],
+    displayName: "Ana",
+    opponentColor: "white",
+    filters: { color: "white", preset: "m6", timeClass: "rapid" },
+    gameLimit: 500,
+  } as const;
+
+  useStudioStore.getState().openPlayerView(params.accounts[0]);
+  ensurePlayerPanels(api, params.displayName);
+  openExplorerPanel("masters", "existing");
+  const existing = ["player-explorer", "player-games", "explorer:existing"].map(id => api.getPanel(id));
+
+  openPreparationLayout({ ...params, path: ["e4"] });
+  const first = selectActiveBoard(useStudioStore.getState());
+  assert.notEqual(first.id, initial.id);
+  assert.equal(first.orientation, "black");
+  assert.equal(getNodeAt(first.tree, first.path)?.san, "e4");
+  assert.equal(useStudioStore.getState().workspaceView, "studio");
+
+  const ids = ["player-explorer", "player-games", "prepWeapons"];
+  const panels = ids.map(id => api.getPanel(id));
+  assert.ok(panels.every(Boolean));
+  const explorer = api.getPanel("explorer:existing");
+  assert.deepEqual([panels[0], panels[1], explorer], existing);
+  assert.notEqual(panels[0]?.group.id, panels[1]?.group.id);
+  // The user's Masters Explorer is left alone; Base XD opens beside it, once.
+  assert.equal(api.panels.filter(panel => panel.id.startsWith("explorer:")).length, 2);
+  assert.equal(api.getPanel("player-explorer")?.api.getParameters().colorLocked, true);
+
+  const previousCount = api.panels.length;
+  openPreparationLayout({
+    ...params, opponentColor: "black", filters: { ...params.filters, color: "black" }, path: [],
+  });
+  const second = selectActiveBoard(useStudioStore.getState());
+  assert.notEqual(second.id, first.id);
+  assert.equal(second.orientation, "white");
+  assert.deepEqual(second.path, []);
+  assert.equal(api.panels.length, previousCount + 1);
+  ids.forEach((id, index) => assert.equal(api.getPanel(id), panels[index]));
+  assert.equal(api.getPanel(explorer!.id), explorer);
+  assert.equal(api.getPanel("player-explorer")?.api.getParameters().color, "black");
+  assert.equal(api.getPanel("player-games")?.api.getParameters().color, "black");
+  assert.equal(api.getPanel("prepWeapons")?.api.getParameters().opponentColor, "black");
+  const snapshot = sanitizeDockLayout({ version: DOCK_LAYOUT_VERSION, dock: api.toJSON() });
+  assert.ok(snapshot);
+  ids.forEach(id => assert.ok(Object.hasOwn(snapshot.dock.panels as object, id)));
 });

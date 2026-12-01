@@ -23,10 +23,12 @@ import { PositionLockButton } from "./PositionLockButton";
 
 function Chip({
   active,
+  disabled,
   onClick,
   children,
 }: {
   active: boolean;
+  disabled?: boolean;
   onClick: () => void;
   children: string;
 }) {
@@ -35,6 +37,7 @@ function Chip({
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      disabled={disabled}
       className={`rounded px-2 py-0.5 text-caption ${
         active ? "bg-studio-hover-strong text-studio-fg" : "text-studio-faint hover:bg-studio-hover-subtle hover:text-studio-fg"
       }`}
@@ -51,8 +54,8 @@ export function PlayerExplorerPanel({ params }: { params?: unknown }) {
   const result = useStudioStore((state) => state.playerResultFilter);
   const setColor = useStudioStore((state) => state.setPlayerColorFilter);
   const setResult = useStudioStore((state) => state.setPlayerResultFilter);
-  const data = useLegacyPlayerGames(player ?? persisted.player);
-  const current = player ? { player, color, result } : persisted;
+  const current = player && !persisted.colorLocked ? { player, color, result } : persisted;
+  const data = useLegacyPlayerGames(current.player);
 
   return (
     <PlayerPositionView
@@ -64,7 +67,7 @@ export function PlayerExplorerPanel({ params }: { params?: unknown }) {
         updatePlayerPanel("player-explorer", { ...current, color: value });
       }}
       setResult={(value) => {
-        if (player) setResult(value);
+        if (player && !persisted.colorLocked) setResult(value);
         updatePlayerPanel("player-explorer", { ...current, result: value });
       }}
     />
@@ -139,7 +142,7 @@ function FindPlayer({ onSelect }: { onSelect: (player: PlayerHit) => void }) {
 }
 
 function PlayerPositionView({
-  panelId, player, games, loading, notice, color, result, setColor, setResult,
+  panelId, player, games, loading, notice, color, result, colorLocked, setColor, setResult,
 }: {
   panelId: string;
   player: PlayerHit | null;
@@ -147,6 +150,7 @@ function PlayerPositionView({
   loading: boolean;
   notice: string | null;
   color: PlayerColorFilter;
+  colorLocked?: boolean;
   result: PlayerResultFilter;
   setColor: (color: PlayerColorFilter) => void;
   setResult: (result: PlayerResultFilter) => void;
@@ -178,8 +182,8 @@ function PlayerPositionView({
   return (
     <div className="flex h-full flex-col bg-studio-panel text-body text-studio-fg">
       <div className="flex flex-wrap items-center gap-1 border-b border-studio-border-subtle px-2 py-1.5">
-        {(["all", "white", "black"] as const).map((value) => (
-          <Chip key={value} active={color === value} onClick={() => setColor(value)}>
+        {(colorLocked ? [color] : (["all", "white", "black"] as const)).map((value) => (
+          <Chip key={value} active={color === value} disabled={colorLocked} onClick={() => setColor(value)}>
             {value === "all"
               ? tPanels(locale, "players.filter.all")
               : value === "white"

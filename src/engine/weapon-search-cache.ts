@@ -59,7 +59,9 @@ export async function weaponCacheKey(input: WeaponSearchInput, versions: readonl
     historyDigest(input.opponent.history),
     input.repertoire ? repertoireDigest(input.repertoire) : undefined,
   ]);
-  const lines = input.lines.map(line => [line.opening, line.startFen, line.openingPly, line.moves.slice(0, 40)]);
+  const lines = input.lines.map(line => line.searchAtEnd
+    ? [line.opening, line.startFen, line.openingPly, line.moves, true]
+    : [line.opening, line.startFen, line.openingPly, line.moves.slice(0, 40)]);
   return sha256(JSON.stringify([versions, lines, history, moves, input.opponent.rating,
     input.userColor, input.userRating, input.goal, input.soundMargin, input.maxNewMoves, input.avoidOpening, input.openingBudgetMs]));
 }

@@ -26,6 +26,7 @@ import { MyStatsPanel } from "./MyStatsPanel";
 import { OpponentPrepPanel } from "./OpponentPrepPanel";
 import { RepertoirePanel } from "./RepertoirePanel";
 import { ComparisonPlayerPanel, PlayerExplorerPanel } from "./PlayerExplorerPanel";
+import { PrepWeaponsPanel } from "./PrepWeaponsPanel";
 import { PlayerGamesPanel } from "./PlayerGamesPanel";
 import {
   BookOpen,
@@ -58,6 +59,7 @@ import {
   explorerTitleForSource,
   firstBoardPanel,
   openBoardPanel,
+  ensurePlayerPanels,
   reconcileBoardPanels,
   panelTitleForId,
   playerExplorerTitle,
@@ -174,7 +176,8 @@ const components = {
   opponentPrep: () => <OpponentPrepPanel />,
   playerExplorer: (props: IDockviewPanelProps) => <PlayerExplorerPanel params={props.params} />,
   player: (props: IDockviewPanelProps) => <ComparisonPlayerPanel panelId={props.api.id} params={props.params} />,
-  playerGames: () => <PlayerGamesPanel />,
+  playerGames: (props: IDockviewPanelProps) => <PlayerGamesPanel params={props.params} />,
+  prepWeapons: (props: IDockviewPanelProps) => <PrepWeaponsPanel params={props.params} />,
 };
 
 const STATIC_TITLE_IDS: Record<string, true> = {
@@ -186,6 +189,7 @@ const STATIC_TITLE_IDS: Record<string, true> = {
   notation: true,
   repertoire: true,
   positionSearch: true,
+  prepWeapons: true,
 };
 
 function ensureReviewPanel(api: DockviewReadyEvent["api"]): void {
@@ -251,39 +255,6 @@ function ensureRepertoirePanel(api: DockviewReadyEvent["api"]): void {
     inactive: true,
     position: reference ? { referencePanel: reference.id } : undefined,
   });
-}
-
-function ensurePlayerPanels(api: DockviewReadyEvent["api"], title: string) {
-  const { settings: { locale }, playerProfile, playerColorFilter, playerResultFilter } = useStudioStore.getState();
-  const params = { player: playerProfile, color: playerColorFilter, result: playerResultFilter };
-  const reference = api.getPanel("notation") ?? api.panels.find((panel) => isBoardPanelId(panel.id));
-  const explorerTitle = playerExplorerTitle(locale, title);
-  const gamesTitle = playerGamesTitle(locale, title);
-  const explorer = api.getPanel("player-explorer");
-  if (!explorer) {
-    api.addPanel({
-      id: "player-explorer",
-      component: "playerExplorer",
-      title: explorerTitle,
-      params,
-      position: reference ? { referencePanel: reference.id } : undefined,
-    });
-  } else {
-    explorer.api.updateParameters(params);
-    explorer.setTitle(explorerTitle);
-  }
-  const games = api.getPanel("player-games");
-  if (!games) {
-    api.addPanel({
-      id: "player-games",
-      component: "playerGames",
-      title: gamesTitle,
-      position: { referencePanel: "player-explorer" },
-    });
-  } else {
-    games.setTitle(gamesTitle);
-  }
-  api.getPanel("player-games")?.api.setActive();
 }
 
 export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
@@ -469,15 +440,15 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         continue;
       }
       if (id === "player-explorer") {
-        const { player } = parsePlayerPanelParams(panel.toJSON().params);
-        const name = (state.playerProfile ?? player)?.displayName;
+        const { colorLocked, player } = parsePlayerPanelParams(panel.toJSON().params);
+        const name = (colorLocked ? player : state.playerProfile ?? player)?.displayName;
         if (name) {
           panel.setTitle(playerExplorerTitle(locale, name));
         }
         continue;
       }
       if (id === "player-games") {
-        const name = state.playerProfile?.displayName;
+        const name = (parsePlayerPanelParams(panel.toJSON().params).player ?? state.playerProfile)?.displayName;
         if (name) {
           panel.setTitle(playerGamesTitle(locale, name));
         }
@@ -494,7 +465,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
       if (id === "fileGames") {
         continue;
       }
-      if (id === "engine" || id === "evalGraph" || id === "review" || id === "insights" || id === "myStats" || id === "notation" || id === "repertoire" || id === "positionSearch") {
+      if (id === "engine" || id === "evalGraph" || id === "review" || id === "insights" || id === "myStats" || id === "notation" || id === "repertoire" || id === "positionSearch" || id === "prepWeapons") {
         panel.setTitle(panelTitleForId(locale, id));
       }
     }
