@@ -8,6 +8,7 @@ import type { PlayerHit } from "@/src/lib/player-types";
 import { difficulty, DRAW_WEIGHTS, ERROR_REGRET_THRESHOLD, expectedScore, opponentPolicy, type GameGoal } from "./opponent-model";
 import { findModelGames } from "./model-games";
 import type { Wdl } from "./opening-prep-table";
+import { WEAPON_COMMENT_MARKER } from "./preparation-import";
 import type { WeaponPosition, WeaponResult, WeaponSearchInput, WeaponSearchOptions } from "./weapon-search";
 import { searchHorizon } from "./weapon-search";
 
@@ -136,7 +137,7 @@ function weaponComment(weapon: WeaponResult, opponent: WeaponSearchInput["oppone
   const cardPercent = (value: number | null) => value === null ? "—" : `${formatDecimal1("pt-br", 100 * value)}%`;
   return [
     `Partidas: ${integer(games)}. Frequência no livro: ${share === null ? "—" : `${integer(share * 100)}%`}.`,
-    `Avaliação (E) da arma vs. linha principal: ${cardPercent(weapon.soundScore)} vs. ${cardPercent(weapon.mainSoundScore)}.`,
+    `${WEAPON_COMMENT_MARKER} ${cardPercent(weapon.soundScore)} vs. ${cardPercent(weapon.mainSoundScore)}.`,
     `Lances únicos difíceis: ${weapon.hardOnlyMoves}. Chance de achar todos: ${integer(100 * weapon.findAllChance)}%.`,
     `Chance calibrada de erro na linha: ${percent(weapon.opponentErrorChance)}.`,
     `Ganho esperado: ${gain > 0 ? "+" : ""}${gain} p.p. Lances para aprender: ${weapon.newMoves}.`,
@@ -240,7 +241,7 @@ export async function buildPreparationBoard(input: PreparationInput, options: Pi
   for (let ply = 1; ply <= lastPoint; ply += 1) {
     for (const weapon of weapons.filter(weapon => weapon.ply === ply)) {
       if (fenKey(weapon.fen) !== fenKey(start.fen()) || start.turn() !== side) {
-        throw new Error("A arma não corresponde à linha de abertura");
+        throw new Error("A surpresa não corresponde à linha de abertura");
       }
       const node = append(parent, start, weapon.move);
       node.comment = weaponComment(weapon, search.opponent, countsBook);

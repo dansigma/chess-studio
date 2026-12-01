@@ -64,7 +64,7 @@ test("builds the ranked weapons with likely replies, plans, metadata and exporta
   assert.equal(e5.probability, 1);
   assert.deepEqual(e5.children.map(move => move.san), ["Bc4", "d4"]);
   for (const move of e5.children) {
-    assert.match(move.comment!, /Partidas: 0.*Frequência no livro: —.*47,4% vs. 56,0%.*Ganho esperado: \+5 p.p.*Lances para aprender: 3/);
+    assert.match(move.comment!, /Partidas: 0.*Frequência no livro: —.*Avaliação \(E\) da surpresa vs\. linha principal: 47,4% vs. 56,0%.*Ganho esperado: \+5 p.p.*Lances para aprender: 3/);
     assert.deepEqual(move.children.map(reply => reply.san), ["Nf6", "d6", "Nc6"]);
     assert.deepEqual(move.children.map(reply => reply.probability), [0.45, 0.30, 0.15]);
     assert.deepEqual(move.children.map(reply => reply.nags), [[2], [4], [1, 7]]);

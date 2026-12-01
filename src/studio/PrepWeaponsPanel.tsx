@@ -5,7 +5,7 @@ import type { GameTree, Path } from "@/src/chess/tree";
 import { tLibrary } from "@/src/i18n/library-strings";
 import type { Opponent } from "@/src/lib/prep/opponent-model";
 import { selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
-import { WeaponSearchSection } from "./library/dossier/WeaponSearchSection";
+import { PreparationSignInInvite, WeaponSearchSection } from "./library/dossier/WeaponSearchSection";
 import { useCountsBook } from "./library/dossier/use-counts-book";
 import { buildPreparationOpponentAsync, loadPreparationGames } from "./library/prep-refresh-loader";
 import { parsePrepPanelParams, type PrepPanelParams } from "./prep-panel-params";
@@ -29,7 +29,10 @@ function positionFromPath(tree: GameTree, path: Path) {
 
 export function PrepWeaponsPanel({ params }: { params?: unknown }) {
   const context = useMemo(() => parsePrepPanelParams(params), [params]);
-  return context && <PositionWeapons key={JSON.stringify(context)} context={context} />;
+  const user = useStudioStore(state => state.user);
+  const locale = useStudioStore(state => state.settings.locale);
+  if (!user) return <PreparationSignInInvite locale={locale} />;
+  return context && <PositionWeapons key={JSON.stringify([user.id, context])} context={context} />;
 }
 
 function PositionWeapons({ context }: { context: PrepPanelParams }) {

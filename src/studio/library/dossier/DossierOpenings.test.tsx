@@ -71,6 +71,7 @@ beforeEach(() => {
   const state = useStudioStore.getState();
   const active = selectActiveBoard(state);
   useStudioStore.setState({
+    user: { id: "account", email: null },
     workspaceView: "library",
     settings: { ...DEFAULT_SETTINGS, locale: "en" },
     importPlayerGame: realImportPlayerGame,
@@ -273,6 +274,22 @@ const weaponFixture: WeaponSearchResult = {
   }],
 };
 
+test("guests get a sign-in invite and signing in reveals the surprise controls", async () => {
+  useStudioStore.setState({ user: null });
+  render(<DossierOpenings games={[game("i1")]} opponentColor="white" />);
+  assert.ok(screen.getByText("Sign in to prepare against a player"));
+  assert.equal(screen.getByRole("link", { name: "Sign in" }).getAttribute("href"), "/login?next=%2Fstudio");
+  assert.equal(screen.queryByRole("button", { name: "Find surprises" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Create preparation" }), null);
+  assert.equal(screen.queryByLabelText("Goal"), null);
+  assert.equal(runWeaponSearch.mock.callCount(), 0);
+
+  act(() => useStudioStore.setState({ user: { id: "account", email: null } }));
+  assert.ok(await readySearch("Find surprises"));
+  assert.ok(screen.getByLabelText("Goal"));
+  assert.equal(screen.queryByText("Sign in to prepare against a player"), null);
+});
+
 test("weapons go from idle through progress to localized results and open the line as Black", async () => {
   useStudioStore.getState().setLocale("pt-br");
   loadCountsBook.mock.mockImplementationOnce(async () => ({
@@ -285,9 +302,9 @@ test("weapons go from idle through progress to localized results and open the li
     return new Promise((resolve) => { finish = resolve; });
   });
   render(<DossierOpenings games={[game("i1"), game("i2", { moves: "e4 c5 Nf3", opening: "Sicilian Defense" })]} opponentColor="white" />);
-  const section = within(screen.getAllByRole("region", { name: "Sugestões contra ele" })[0]!);
+  const section = within(screen.getAllByRole("region", { name: "Surpresas contra ele" })[0]!);
   assert.equal(runWeaponSearch.mock.callCount(), 0);
-  fireEvent.click(await readySearch("Buscar armas", section));
+  fireEvent.click(await readySearch("Buscar surpresas", section));
   assert.ok(await section.findByText("Analisando lances candidatos… 1/3", {}, { timeout: 15000 }));
   assert.ok(section.getByRole("button", { name: "Cancelar" }));
   assert.equal(runWeaponSearch.mock.calls[0]!.arguments[0].soundMargin, 0.03);
@@ -316,7 +333,7 @@ test("weapon controls feed the search and Cancel aborts it", async () => {
   fireEvent.change(screen.getByLabelText("Soundness margin"), { target: { value: "0.5" } });
   fireEvent.change(screen.getByLabelText("How much I want to study"), { target: { value: "9" } });
   fireEvent.click(screen.getByLabelText("Avoid their opening"));
-  fireEvent.click(await readySearch("Find weapons"));
+  fireEvent.click(await readySearch("Find surprises"));
   await waitFor(() => assert.equal(runWeaponSearch.mock.callCount(), 1), { timeout: 15000 });
   const [input, options] = runWeaponSearch.mock.calls[0]!.arguments;
   assert.deepEqual(input.lines, [{ opening: "italian game", moves: ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"], openingPly: 5 }]);
@@ -329,10 +346,10 @@ test("weapon controls feed the search and Cancel aborts it", async () => {
   assert.equal(input.avoidOpening, true);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   assert.ok(options?.signal?.aborted);
-  assert.ok(screen.getByRole("button", { name: "Find weapons" }));
+  assert.ok(screen.getByRole("button", { name: "Find surprises" }));
 });
 
-test("cached weapons render without starting a search", async (t) => {
+test("cached surprises are looked up only after sign-in and render without starting a search", async (t) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
   Object.defineProperty(globalThis, "indexedDB", { value: {}, configurable: true });
   t.after(() => {
@@ -340,7 +357,13 @@ test("cached weapons render without starting a search", async (t) => {
     else Reflect.deleteProperty(globalThis, "indexedDB");
   });
   readCachedWeaponSearch.mock.mockImplementationOnce(async () => weaponFixture);
-  render(<DossierOpenings games={[game("i1")]} opponentColor="white" />);
+  useStudioStore.setState({ user: null });
+  await act(async () => {
+    render(<DossierOpenings games={[game("i1")]} opponentColor="white" />);
+  });
+  assert.equal(readCachedWeaponSearch.mock.callCount(), 0);
+
+  act(() => useStudioStore.setState({ user: { id: "account", email: null } }));
   await waitFor(() => assert.equal(readCachedWeaponSearch.mock.callCount(), 1));
   assert.ok(await screen.findByRole("button", { name: "View on board" }));
   assert.equal(runWeaponSearch.mock.callCount(), 0);
@@ -349,8 +372,8 @@ test("cached weapons render without starting a search", async (t) => {
 test("a missing opening table leaves the rest of the dossier usable", async () => {
   runWeaponSearch.mock.mockImplementationOnce(async () => { throw new Error(PREP_TABLE_UNAVAILABLE); });
   render(<DossierOpenings games={[game("i1")]} opponentColor="white" />);
-  fireEvent.click(await readySearch("Find weapons"));
-  assert.ok(await screen.findByText("Suggestions are unavailable right now because the opening table could not be loaded.", {}, { timeout: 15000 }));
+  fireEvent.click(await readySearch("Find surprises"));
+  assert.ok(await screen.findByText("Surprises are unavailable right now because the opening table could not be loaded.", {}, { timeout: 15000 }));
   fireEvent.click(screen.getByRole("button", { name: "Italian Game" }));
   assert.equal(useDossierStore.getState().selectedOpening, "italian game");
 });
@@ -363,7 +386,7 @@ test("Criar preparação requires a selected weapon and opens a new annotated bo
     return importPgn("1. e4 c5 2. Nf3 $1 {[%prob 0.45] Melhor defesa dele.} *").tree;
   });
   render(<DossierOpenings games={[game("i1", { source: "lichess" })]} opponentColor="white" playerName="Ana" />);
-  fireEvent.click(await readySearch("Buscar armas"));
+  fireEvent.click(await readySearch("Buscar surpresas"));
   const create = await screen.findByRole<HTMLButtonElement>("button", { name: "Criar preparação" }, { timeout: 15000 });
   assert.equal(create.disabled, true);
   const pick = screen.getByRole("checkbox", { name: "Selecionar 1... c5" });

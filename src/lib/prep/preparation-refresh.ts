@@ -3,8 +3,8 @@ import type { ModelGame } from "@/src/chess/model-games";
 import { cloneTree, fenKey, type GameTree, type TreeNode } from "@/src/chess/tree";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { updatePreparationHeader } from "./preparation-board";
+import { hasWeaponComment } from "./preparation-import";
 
-const WEAPON_COMMENT_MARKER = "Avaliação (E) da arma vs. linha principal:";
 const DROPPED_PATTERN = /\s*\(não joga mais desde \d{4}\)/g;
 // The builder writes "Probabilidade: 45%." or "Probabilidade indisponível.".
 const PROB_COMMENT_PATTERN = /Probabilidade(?::\s*(?:[\d.,]+%|indisponível)|\s+indisponível)\./;
@@ -58,7 +58,7 @@ export function extractPreparationWeapons(tree: GameTree, userColor: "white" | "
     for (const node of children) {
       const nextPath = [...pathSans, node.san];
       const side = parentFen.split(" ")[1];
-      if (side === userSide && node.comment?.includes(WEAPON_COMMENT_MARKER)) {
+      if (side === userSide && hasWeaponComment(node.comment)) {
         weapons.push({ ply, fen: parentFen, move: node.uci, san: node.san });
         if (nextPath.length > longestPath.length) {
           longestPath = nextPath;
