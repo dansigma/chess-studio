@@ -317,7 +317,8 @@ test("searchPlayers lets rename hit win dedupe over plain index and live hits", 
     source: "chesscom",
     username: "e_marra",
     displayName: "E_Marra",
-    subtitle: "Chess.com · E_Marra · antes slowdgehammer",
+    subtitle: "Chess.com · E_Marra",
+    formerUsername: "slowdgehammer",
   };
   state.indexHits = [
     {
@@ -343,7 +344,7 @@ test("searchPlayers lets rename hit win dedupe over plain index and live hits", 
     const result = await searchPlayers("slowdgehammer");
     assert.equal(result.players.length, 1);
     assert.equal(result.players[0].id, "chesscom:e_marra");
-    assert.equal(result.players[0].subtitle, "Chess.com · E_Marra · antes slowdgehammer");
+    assert.equal(result.players[0].formerUsername, "slowdgehammer");
   } finally {
     state.renameHit = null;
     state.indexHits = [];

@@ -19,6 +19,11 @@ export type PlayerHit = {
    * leave it unset.
    */
   inDatabases?: boolean;
+  /**
+   * Chess.com only: set when the search was the account's old username,
+   * typed exactly (SIG-1613). Shown next to the subtitle for that hit only.
+   */
+  formerUsername?: string;
 };
 
 export type PlayerGame = {

@@ -29,6 +29,7 @@ export const STUDIO_SIDEBAR_STRING_KEYS = [
   "sidebar.player.gamesBlack",
   "sidebar.player.removeBookmark",
   "sidebar.player.bookmark",
+  "sidebar.player.formerUsername",
 ] as const;
 
 export type StudioSidebarStringKey = (typeof STUDIO_SIDEBAR_STRING_KEYS)[number];
@@ -48,6 +49,7 @@ const EN: Record<StudioSidebarStringKey, string> = {
   "sidebar.bookmarks.title": "Bookmarks",
   "sidebar.bookmarks.empty":
     "No bookmarked players yet. Use the bookmark icon next to a search result.",
+  "sidebar.player.formerUsername": "formerly {name}",
   "sidebar.player.gamesWhite": "Games as White",
   "sidebar.player.gamesBlack": "Games as Black",
   "sidebar.player.removeBookmark": "Remove bookmark",
@@ -69,6 +71,7 @@ const PT_BR: Record<StudioSidebarStringKey, string> = {
   "sidebar.bookmarks.title": "Favoritos",
   "sidebar.bookmarks.empty":
     "Sem jogadores favoritados ainda. Use o ícone de favorito ao lado de um resultado de busca.",
+  "sidebar.player.formerUsername": "antes {name}",
   "sidebar.player.gamesWhite": "Partidas de Brancas",
   "sidebar.player.gamesBlack": "Partidas de Pretas",
   "sidebar.player.removeBookmark": "Remover favorito",

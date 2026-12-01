@@ -136,8 +136,9 @@ test("hitFromRenameRow appends old_username note to subtitle", () => {
     source: "chesscom",
     username: "e_marra",
     displayName: "E_Marra",
-    subtitle: "Chess.com · E_Marra · antes slowdgehammer",
+    subtitle: "Chess.com · E_Marra",
     title: undefined,
+    formerUsername: "slowdgehammer",
   });
 });
 
@@ -209,7 +210,8 @@ test("resolveOnlinePlayerRename calls RPC only for exact username queries", asyn
       args: { p_source: "chesscom", p_username: "slowdgehammer" },
     },
   ]);
-  assert.equal(hit?.subtitle, "Chess.com · E_Marra · antes slowdgehammer");
+  assert.equal(hit?.subtitle, "Chess.com · E_Marra");
+  assert.equal(hit?.formerUsername, "slowdgehammer");
 
   resetState();
   assert.equal(await resolveOnlinePlayerRename("marra, eduardo"), null);

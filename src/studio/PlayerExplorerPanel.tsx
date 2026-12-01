@@ -8,7 +8,7 @@ import { formatInteger } from "@/src/i18n/format.ts";
 import { playerMoveStatsFromIndex, filterPlayerGames, playerGamesFromIndex } from "@/src/lib/player-stats";
 import { useStudioStore } from "@/src/store/studio-store";
 import { formatSan, sideFromFen } from "@/src/chess/move-notation";
-import { BookmarkStar } from "./PlayerHitRow";
+import { BookmarkStar, playerHitSubtitle } from "./PlayerHitRow";
 import { tLibrary } from "@/src/i18n/library-strings";
 import { tSidebar } from "@/src/i18n/studio-sidebar-strings";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
@@ -128,7 +128,7 @@ function FindPlayer({ onSelect }: { onSelect: (player: PlayerHit) => void }) {
             className="block w-full rounded px-2 py-1.5 text-left hover:bg-studio-hover"
           >
             <span className="block truncate">{hit.displayName}</span>
-            <span className="block truncate text-caption text-studio-faint">{hit.subtitle}</span>
+            <span className="block truncate text-caption text-studio-faint">{playerHitSubtitle(hit, locale)}</span>
           </button>
         ))}
         {searching && !loading && hits.length === 0 ? (

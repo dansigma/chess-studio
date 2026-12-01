@@ -5,6 +5,14 @@ import { tSidebar } from "@/src/i18n/studio-sidebar-strings";
 import type { PlayerColorFilter, PlayerHit } from "@/src/lib/player-types";
 import { useStudioStore } from "@/src/store/studio-store";
 
+/** Subtitle plus, for an exact old-username search, "formerly <name>". */
+export function playerHitSubtitle(player: PlayerHit, locale: Parameters<typeof tSidebar>[0]): string {
+  if (!player.formerUsername) {
+    return player.subtitle;
+  }
+  return `${player.subtitle} · ${tSidebar(locale, "sidebar.player.formerUsername", { name: player.formerUsername })}`;
+}
+
 function ColorChip({
   label,
   title,
@@ -89,7 +97,7 @@ export function PlayerHitRow({
       ) : null}
       <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpen()}>
         <div className="truncate text-body text-studio-fg">{player.displayName}</div>
-        <div className="truncate text-caption text-studio-faint">{player.subtitle}</div>
+        <div className="truncate text-caption text-studio-faint">{playerHitSubtitle(player, locale)}</div>
       </button>
       {!hideColors && (
         <>

@@ -22,7 +22,10 @@ export type OnlineRenameRow = OnlineIndexRow & {
  * Maps a row from `search_online_players` into a `PlayerHit` matching the live
  * Chess.com and Lichess hit formats so `${source}:${username}` dedupes cleanly.
  */
-export function hitFromIndexRow(row: OnlineIndexRow): PlayerHit | null {
+export function hitFromIndexRow(row: OnlineIndexRow | null | undefined): PlayerHit | null {
+  if (!row || typeof row !== "object") {
+    return null;
+  }
   if (row.source !== "chesscom" && row.source !== "lichess") {
     return null;
   }
@@ -48,21 +51,13 @@ export function hitFromIndexRow(row: OnlineIndexRow): PlayerHit | null {
  * Maps a row from `resolve_online_player_rename` into a `PlayerHit` whose
  * subtitle notes the old username for that exact-username search only.
  */
-export function hitFromRenameRow(row: OnlineRenameRow): PlayerHit | null {
+export function hitFromRenameRow(row: OnlineRenameRow | null | undefined): PlayerHit | null {
   const hit = hitFromIndexRow(row);
-  if (!hit) {
-    return null;
-  }
-  const displayUsername = row.display_username?.trim() || hit.username;
-  const oldUsername = row.old_username?.trim();
-  if (!oldUsername) {
+  const oldUsername = row?.old_username?.trim();
+  if (!hit || !oldUsername) {
     return hit;
   }
-  const sourceLabel = hit.source === "chesscom" ? "Chess.com" : "Lichess";
-  return {
-    ...hit,
-    subtitle: `${sourceLabel} · ${displayUsername} · antes ${oldUsername}`,
-  };
+  return { ...hit, formerUsername: oldUsername };
 }
 
 /**
@@ -86,7 +81,7 @@ export async function searchOnlineIndex(query: string): Promise<PlayerHit[]> {
     if (error || !Array.isArray(data)) {
       return [];
     }
-    return data.map(hitFromIndexRow).filter((hit): hit is PlayerHit => hit !== null);
+    return data.map((row) => hitFromIndexRow(row)).filter((hit): hit is PlayerHit => hit !== null);
   } catch {
     return [];
   }
