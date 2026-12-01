@@ -28,6 +28,8 @@ type PlayerReportsState = {
 export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
   let userId: string | null = null;
   let hydration = 0;
+  // Ids deleted while the current hydration's remote list is in flight.
+  let deletedDuringHydration = new Set<string>();
   let remoteQueue = Promise.resolve();
 
   // Keep writes in local edit order, including a delete following an upsert.
@@ -40,17 +42,16 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
   }
 
   function storeReports(reports: PlayerReport[]) {
-    saveLocalReports(reports, userId);
+    if (userId) saveLocalReports(reports, userId);
     set({ reports });
   }
 
   function saveReport(report: PlayerReport) {
-    const reports = get().reports.filter((item) => item.id !== report.id);
     const owner = userId;
+    if (!owner) return;
+    const reports = get().reports.filter((item) => item.id !== report.id);
     storeReports(mergeReports([report], reports));
-    if (owner) {
-      void enqueueRemote(() => persistRemoteReport(report, owner));
-    }
+    void enqueueRemote(() => persistRemoteReport(report, owner));
   }
 
   function editReport(id: string, changes: Partial<PlayerReportSettings & { name: string }>) {
@@ -73,12 +74,16 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
     hydrate: async (owner) => {
       userId = owner;
       const request = ++hydration;
-      const local = loadLocalReports(owner);
-      set({ reports: local });
+      // Reports need an account; a guest sees none.
       if (!owner) {
+        set({ reports: [] });
         return;
       }
-      const initialIds = new Set(local.map((report) => report.id));
+      const local = loadLocalReports(owner);
+      set({ reports: local });
+      deletedDuringHydration = new Set();
+      const deleted = deletedDuringHydration;
+      const cached = new Map(local.map((report) => [report.id, report.updatedAt]));
       await enqueueRemote(async () => {
         if (request !== hydration) {
           return;
@@ -87,16 +92,17 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
         if (request !== hydration) {
           return;
         }
-        const current = get().reports;
-        const currentIds = new Set(current.map((report) => report.id));
-        // A report deleted while the list was in flight must stay deleted.
-        const surviving = remote.filter((report) => !initialIds.has(report.id) || currentIds.has(report.id));
-        storeReports(mergeReports(current, surviving));
+        // The account is the source of truth: the cached copy only survives
+        // for reports created or edited while the list was in flight, and a
+        // report deleted meanwhile stays deleted.
+        const edited = get().reports.filter((report) => cached.get(report.id) !== report.updatedAt);
+        const surviving = remote.filter((report) => !deleted.has(report.id));
+        storeReports(mergeReports(edited, surviving));
       });
     },
     create: ({ accounts, myColor, filters, gameLimit, name, locale }) => {
       const player = accounts[0];
-      if (!player) {
+      if (!player || !userId) {
         return null;
       }
       const now = Date.now();
@@ -120,10 +126,10 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
         return;
       }
       const owner = userId;
+      if (!owner) return;
+      deletedDuringHydration.add(id);
       storeReports(remaining);
-      if (owner) {
-        void enqueueRemote(() => deleteRemoteReport(id, owner));
-      }
+      void enqueueRemote(() => deleteRemoteReport(id, owner));
     },
     touch: (id) => editReport(id, {}),
     update: editReport,

@@ -66,6 +66,7 @@ const input: CreatePlayerReport = {
   locale: "pt-br",
 };
 
+const USER = "signed-in-user";
 let storage: Map<string, string>;
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 beforeEach(async () => {
@@ -77,7 +78,7 @@ beforeEach(async () => {
   listRemote = async () => [];
   upsert.mock.resetCalls();
   remove.mock.resetCalls();
-  await store().hydrate(null);
+  await store().hydrate(USER);
 });
 
 afterEach(() => {
@@ -118,14 +119,22 @@ test("validates stored reports and keeps all supported account sources", () => {
   for (const patch of invalid) {
     assert.equal(readPlayerReport({ ...report, ...patch }), null);
   }
-  const [key] = storage.keys();
+  saveLocalReports([report], USER);
+  const key = [...storage.keys()].find((item) => !item.endsWith(":owner"))!;
   storage.set(key, JSON.stringify([null, { ...report, id: "bad" }, report, report]));
-  assert.deepEqual(loadLocalReports(), [report]);
+  assert.deepEqual(loadLocalReports(USER), [report]);
   storage.set(key, "{");
-  assert.deepEqual(loadLocalReports(), []);
+  assert.deepEqual(loadLocalReports(USER), []);
 });
 
-test("creates, renames, updates, touches and deletes reports in local storage", async () => {
+test("guests have no reports and cannot create them", async () => {
+  await store().hydrate(null);
+  assert.deepEqual(store().reports, []);
+  assert.equal(store().create(input), null);
+  assert.equal(upsert.mock.callCount(), 0);
+});
+
+test("creates, renames, updates, touches and deletes reports, syncing each change", async () => {
   const first = store().create(input);
   const second = store().create({ ...input, name: "Second" });
   assert.ok(first && second);
@@ -143,45 +152,33 @@ test("creates, renames, updates, touches and deletes reports in local storage", 
   assert.equal(updated.createdAt, first.createdAt);
   assert.ok(updated.updatedAt > first.updatedAt);
   assert.ok(touched.updatedAt > second.updatedAt);
+  assert.deepEqual(loadLocalReports(USER), [updated, touched]);
 
-  await store().hydrate(null);
-  assert.deepEqual(store().reports, [updated, touched]);
   store().delete(first.id);
-  await store().hydrate(null);
   assert.deepEqual(store().reports, [touched]);
-  assert.equal(upsert.mock.callCount(), 0);
-  assert.equal(remove.mock.callCount(), 0);
-});
-
-test("merges on sign-in and syncs signed-in changes", async () => {
-  const shared = store().create(input);
-  const guest = store().create({ ...input, name: "Guest report" });
-  assert.ok(shared && guest);
-  const newest = { ...shared, name: "Remote rename", updatedAt: Math.max(shared.updatedAt, guest.updatedAt) + 1 };
-  const remoteOnly = { ...newest, id: crypto.randomUUID(), name: "Remote only", updatedAt: newest.updatedAt + 1 };
-  listRemote = async () => [remoteRow(remoteOnly), remoteRow(newest), remoteRow({ ...newest, gameLimit: 0 })];
-
-  await store().hydrate("signed-in-user");
-  assert.deepEqual(store().reports, [remoteOnly, newest, guest]);
-  assert.deepEqual(loadLocalReports(), store().reports);
-
-  listRemote = async () => [];
-  store().rename(shared.id, "Signed-in rename");
-  const renamed = store().reports.find((report) => report.id === shared.id);
-  assert.ok(renamed && renamed.updatedAt > newest.updatedAt);
-  store().delete(shared.id);
-  await store().hydrate("signed-in-user");
-  assert.deepEqual(upsert.mock.calls[0]?.arguments, [
-    { ...remoteRow(renamed), user_id: "signed-in-user" },
+  await store().hydrate(USER); // flushes the remote queue
+  assert.ok(upsert.mock.callCount() >= 2);
+  assert.deepEqual(remove.mock.calls.at(-1)?.arguments, [USER, first.id]);
+  assert.deepEqual(upsert.mock.calls.at(-1)?.arguments, [
+    { ...remoteRow(updated), user_id: USER },
     { onConflict: "user_id,id" },
   ]);
-  assert.deepEqual(remove.mock.calls[0]?.arguments, ["signed-in-user", shared.id]);
-  assert.deepEqual(store().reports, [remoteOnly, guest]);
 });
 
-test("a remote list in flight does not restore a locally deleted report", async () => {
+test("the account list replaces the cached copy on sign-in", async () => {
+  const cachedOnly = store().create({ ...input, name: "Deleted on another device" });
+  assert.ok(cachedOnly);
+  const remote = { ...cachedOnly, id: crypto.randomUUID(), name: "Remote", updatedAt: cachedOnly.updatedAt + 1 };
+  listRemote = async () => [remoteRow(remote), remoteRow({ ...remote, gameLimit: 0 })];
+  await store().hydrate(USER);
+  assert.deepEqual(store().reports, [remote]);
+  assert.deepEqual(loadLocalReports(USER), [remote]);
+});
+
+test("a remote list in flight does not restore a report deleted meanwhile", async () => {
   const report = store().create(input);
   assert.ok(report);
+  const remoteOnly = { ...report, id: crypto.randomUUID(), name: "Remote only" };
   const remote = Promise.withResolvers<ReturnType<typeof remoteRow>[]>();
   const started = Promise.withResolvers<void>();
   listRemote = () => {
@@ -189,23 +186,18 @@ test("a remote list in flight does not restore a locally deleted report", async 
     return remote.promise;
   };
 
-  const hydration = store().hydrate("signed-in-user");
+  const hydration = store().hydrate(USER);
   await started.promise;
   store().delete(report.id);
-  remote.resolve([remoteRow(report)]);
+  remote.resolve([remoteRow(report), remoteRow(remoteOnly)]);
   await hydration;
-  assert.deepEqual(store().reports, []);
-  assert.deepEqual(loadLocalReports(), []);
-  await store().hydrate("signed-in-user");
+  assert.deepEqual(store().reports.map((item) => item.id), [remoteOnly.id]);
 });
 
-test("a local copy saved by one account is hidden from another account and from guests", () => {
+test("a cached copy belongs to one account", async () => {
   const report = store().create(input)!;
-  saveLocalReports([report], "user-a");
-  assert.deepEqual(loadLocalReports("user-a"), [report]);
-  assert.deepEqual(loadLocalReports("user-b"), []);
-  assert.deepEqual(loadLocalReports(null), []);
-  // An unmarked guest copy merges into whichever account signs in.
-  saveLocalReports([report], null);
-  assert.deepEqual(loadLocalReports("user-b"), [report]);
+  assert.deepEqual(loadLocalReports(USER), [report]);
+  assert.deepEqual(loadLocalReports("someone-else"), []);
+  await store().hydrate("someone-else");
+  assert.deepEqual(store().reports, []);
 });

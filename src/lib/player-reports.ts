@@ -123,17 +123,16 @@ export function mergeReports(local: PlayerReport[], remote: PlayerReport[]): Pla
 }
 
 /**
- * Reads the local copy. With `owner` given (null = guest), a copy saved by a
- * different signed-in account is ignored, so a shared browser never shows one
- * account's reports to another; an unmarked guest copy merges into the account.
+ * Reports are an account feature: the browser keeps only a cached copy of the
+ * signed-in account's list, marked with its owner, so another account (or a
+ * guest) on the same browser never reads it.
  */
-export function loadLocalReports(owner?: string | null): PlayerReport[] {
+export function loadLocalReports(owner: string): PlayerReport[] {
   if (typeof window === "undefined") {
     return [];
   }
   try {
-    const storedOwner = window.localStorage.getItem(PLAYER_REPORTS_OWNER_KEY);
-    if (owner !== undefined && storedOwner && storedOwner !== owner) {
+    if (window.localStorage.getItem(PLAYER_REPORTS_OWNER_KEY) !== owner) {
       return [];
     }
     const parsed: unknown = JSON.parse(window.localStorage.getItem(PLAYER_REPORTS_KEY) ?? "[]");
@@ -146,13 +145,16 @@ export function loadLocalReports(owner?: string | null): PlayerReport[] {
   }
 }
 
-export function saveLocalReports(reports: PlayerReport[], owner: string | null = null): void {
+export function saveLocalReports(reports: PlayerReport[], owner: string): void {
   if (typeof window === "undefined") {
     return;
   }
-  window.localStorage.setItem(PLAYER_REPORTS_KEY, JSON.stringify(reports));
-  if (owner) window.localStorage.setItem(PLAYER_REPORTS_OWNER_KEY, owner);
-  else window.localStorage.removeItem(PLAYER_REPORTS_OWNER_KEY);
+  try {
+    window.localStorage.setItem(PLAYER_REPORTS_KEY, JSON.stringify(reports));
+    window.localStorage.setItem(PLAYER_REPORTS_OWNER_KEY, owner);
+  } catch {
+    // The account copy is the source of truth; a full or blocked cache only costs the instant first paint.
+  }
 }
 
 export async function persistRemoteReport(report: PlayerReport, userId: string): Promise<void> {
