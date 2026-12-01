@@ -61,6 +61,25 @@ begin
     raise exception 'unavailable account appeared in search: %', v_users;
   end if;
 
+  -- Blank queries return nothing.
+  select array_agg(username) into v_users
+  from public.search_online_players('   ');
+  if v_users is not null then
+    raise exception 'blank query returned rows: %', v_users;
+  end if;
+
+  -- Invalid reason is rejected.
+  v_raised := false;
+  begin
+    perform public.queue_online_players('chesscom', array['someone'], 'bogus');
+  exception
+    when raise_exception then
+      v_raised := true;
+  end;
+  if not v_raised then
+    raise exception 'queue_online_players should reject an invalid reason';
+  end if;
+
   -- 4. Old usernames never appear in name/partial search.
   select array_agg(username) into v_users
   from public.search_online_players('slowdgehammer');
@@ -92,11 +111,13 @@ begin
   reset role;
 
   -- 7. queue_online_players drops invalid names, dedupes/lowercases valid ones, and raises on 51.
+  set local role anon;
   select public.queue_online_players(
     'chesscom',
     array['Valid_User', 'valid_user', 'a', 'has space', 'bad!char', 'second-user'],
     'search'
   ) into v_queued;
+  reset role;
   if v_queued <> 2 then
     raise exception 'expected 2 queued rows, got %', v_queued;
   end if;
@@ -130,9 +151,10 @@ begin
     raise exception 'resolve_online_player_rename mismatch: %', v_resolved;
   end if;
 
+  v_resolved := null;
   select * into v_resolved
   from public.resolve_online_player_rename('chesscom', 'slowdge');
-  if found then
+  if v_resolved.old_username is not null then
     raise exception 'resolve_online_player_rename should not match partial username';
   end if;
 

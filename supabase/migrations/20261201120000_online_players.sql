@@ -2,6 +2,9 @@
 
 create extension if not exists unaccent with schema extensions;
 
+-- Declared immutable so it can feed the stored search_text column. If the
+-- unaccent dictionary ever changes, recompute search_text (e.g. update
+-- online_players set name = name) so stored values match runtime queries.
 create or replace function public.immutable_unaccent(text)
 returns text
 language sql
@@ -195,7 +198,7 @@ as $$
     on p.source = r.source
    and p.username = r.current_username
   where r.source = p_source
-    and r.old_username = lower(p_username)
+    and r.old_username = lower(btrim(p_username))
     and p.status = 'active'
   limit 1;
 $$;
@@ -218,6 +221,10 @@ declare
 begin
   if p_source is null or p_source not in ('chesscom', 'lichess') then
     raise exception 'Invalid source: %', p_source;
+  end if;
+
+  if p_reason is null or p_reason not in ('search', 'games', 'opponent', 'linked', 'titled', 'event') then
+    raise exception 'Invalid reason: %', p_reason;
   end if;
 
   if p_usernames is null or coalesce(cardinality(p_usernames), 0) = 0 then
