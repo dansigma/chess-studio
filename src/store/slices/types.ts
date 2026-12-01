@@ -376,7 +376,7 @@ export type StudioState = {
   }) => void;
   /** SIG-1406: apply a merged live broadcast tree to a board without clearing variations. */
   applyLiveMerge: (boardId: string, tree: GameTree, path: Path, result?: string) => void;
-  importPlayerGame: (game: PlayerGame, options?: { openInNewBoard?: boolean; title?: string }) => void;
+  importPlayerGame: (game: PlayerGame, options?: { openInNewBoard?: boolean; title?: string; atFen?: string }) => void;
   exportActivePgn: () => string;
   pruneAfter: () => void;
   promoteVariation: () => void;

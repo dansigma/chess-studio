@@ -282,9 +282,10 @@ export const createBoardEditSlice: StateCreator<StudioState, [], [], BoardEditSl
       // placeholder players ("Opening line vs Opening line").
       title: options?.title ?? `${game.whiteName} vs ${game.blackName}`,
       pgn: game.pgn,
-      moves: game.moves,
+      moves: game.pgn && /^\s*\[FEN "/m.test(game.pgn) ? undefined : game.moves,
       headers,
       openInNewBoard: options?.openInNewBoard,
+      atFen: options?.atFen,
     });
   },
   exportActivePgn: () => {

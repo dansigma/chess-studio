@@ -88,3 +88,17 @@ test("an unknown player returns 404", async () => {
   const response = await lines(request("players/9999-0/lines"), { params: Promise.resolve({ id: "9999-0" }) });
   assert.equal(response.status, 404);
 });
+
+test("lines can page through older games and return complete move lists", async () => {
+  const id = await playerId("lima");
+  const opts = { params: Promise.resolve({ id }) };
+  const first = await (await lines(request(`players/${id}/lines`), opts)).json();
+  const older = await (await lines(request(`players/${id}/lines`, "offset=200&full=1"), opts)).json();
+  assert.equal(older.games.length, 31);
+  assert.equal(new Set([...first.games, ...older.games].map((game) => game.id)).size, many + 1);
+
+  const other = await playerId("mota");
+  const complete = await (await lines(request(`players/${other}/lines`, "offset=0&full=1"), { params: Promise.resolve({ id: other }) })).json();
+  assert.equal(complete.games[0].moves.split(" ").length, 60);
+  assert.equal((await lines(request(`players/${id}/lines`, "offset=-1"), opts)).status, 400);
+});

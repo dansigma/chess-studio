@@ -20,14 +20,20 @@ export function ResultBar({
    * explorer (light / grey / dark), not green / red. No in-bar labels (the
    * caller shows the counts).
    */
-  perspective?: "color" | "player";
+  perspective?: "color" | "player" | "player-colored";
   label?: string;
   /** Smallest segment that shows its %; wide bars (the Maia block) can label thinner segments. */
   minLabelPercent?: number;
 }) {
   const total = Math.max(1, white + draws + black);
-  const player = perspective === "player";
-  const segments = player
+  const player = perspective !== "color";
+  const segments = perspective === "player-colored"
+    ? [
+        { key: "win", value: white, className: "bg-green-700 text-white" },
+        { key: "draws", value: draws, className: "bg-neutral-500 text-white" },
+        { key: "loss", value: black, className: "bg-red-700 text-white" },
+      ]
+    : player
     ? [
         { key: "win", value: white, className: "bg-studio-win text-studio-loss" },
         { key: "draws", value: draws, className: "bg-studio-draw text-studio-loss" },
@@ -57,7 +63,7 @@ export function ResultBar({
             data-segment={segment.key}
             style={{ width: `${percent}%` }}
           >
-            {!player && percent >= minLabelPercent ? `${Math.round(percent)}%` : ""}
+            {perspective !== "player" && percent >= minLabelPercent ? `${Math.round(percent)}%` : ""}
           </span>
         );
       })}

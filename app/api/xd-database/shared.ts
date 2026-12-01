@@ -67,8 +67,10 @@ export const LINES_PLIES = 50;
 export async function playerLines(
   reader: XdDatabaseReader,
   player: { start: number; count: number },
+  offset = 0,
+  full = false,
 ) {
-  const postings = await reader.playerGameIds(player, 0, LINES_GAMES);
+  const postings = await reader.playerGameIds(player, offset, LINES_GAMES);
   const loaded = postings.length ? await reader.gamesById(postings.map((row) => row.id)) : [];
   const byId = new Map(loaded.map((row) => [row.id, row.game]));
   const games = postings.flatMap(({ id, color }) => {
@@ -80,7 +82,7 @@ export async function playerLines(
       : (result === "1-0") === (color === "white") ? "win" as const : "loss" as const;
     return [{
       id, white, black, whiteElo, blackElo, result, date, event, eco: eco ?? openingEco, opening: openingName, color, playerResult,
-      moves: moves.split(" ").slice(0, LINES_PLIES).join(" "),
+      moves: full ? moves : moves.split(" ").slice(0, LINES_PLIES).join(" "),
     }];
   });
   return { total: player.count, games };

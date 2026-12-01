@@ -74,8 +74,8 @@ export function xdLinesGame(game: XdLinesGame): PlayerGame {
   };
 }
 
-export async function loadXdPlayerGames(player: PlayerHit, fetchImpl?: typeof fetch, signal?: AbortSignal): Promise<PlayerGamesResponse> {
-  const response = await fetchXdDatabase(`players/${encodeURIComponent(player.username)}/lines`, signal, fetchImpl);
+export async function loadXdPlayerGames(player: PlayerHit, fetchImpl?: typeof fetch, signal?: AbortSignal, offset?: number): Promise<PlayerGamesResponse> {
+  const response = await fetchXdDatabase(`players/${encodeURIComponent(player.username)}/lines${offset === undefined ? "" : `?offset=${offset}&full=1`}`, signal, fetchImpl);
   const { name, total, games }: XdLines = await response.json();
   return {
     player: name ? { ...player, displayName: name } : player,

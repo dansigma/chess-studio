@@ -3,7 +3,7 @@
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { PlayerHit } from "@/src/lib/player-types";
 import { PlayerGamesPanel } from "./PlayerGamesPanel";
 import { useDossierStore } from "./library/dossier/dossier-store";
@@ -52,4 +52,42 @@ test("Prepare against selects the player and switches to the Library's Players m
   assert.equal(useStudioStore.getState().workspaceView, "library");
   assert.equal(useLibraryStore.getState().mode, "players");
   assert.equal(useDossierStore.getState().player?.id, PLAYER.id);
+});
+
+test("the Studio games panel streams the full Chess.com history and shows the total at an unrelated position", async () => {
+  useStudioStore.setState({ playerProfile: { ...PLAYER, id: "chesscom:magnus", source: "chesscom" } });
+  act(() => {
+    useStudioStore.getState().openListedGame({ title: "Current board", moves: "d4", openInNewBoard: true });
+    useStudioStore.getState().goPath([0]);
+  });
+
+  const base = "https://api.chess.com/pub/player/magnus/games";
+  let finishOlderMonth!: (response: Response) => void;
+  const olderMonth = new Promise<Response>((resolve) => { finishOlderMonth = resolve; });
+  function archive(start: number, length: number) {
+    return Response.json({
+      games: Array.from({ length }, (_, index) => ({
+        url: `https://www.chess.com/game/live/${start + index}`, time_class: "bullet",
+        white: { username: "magnus", rating: 2800, result: "win" },
+        black: { username: "opponent", rating: 2750, result: "checkmated" },
+        pgn: "1. e4 e5 1-0",
+      })),
+    });
+  }
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url === `${base}/archives`) return Response.json({ archives: [`${base}/2015/01`, `${base}/2026/01`] });
+    if (url === `${base}/2026/01`) return archive(1, 150);
+    if (url === `${base}/2015/01`) return olderMonth;
+    throw new Error(`Unexpected request ${url}`);
+  };
+
+  render(<PlayerGamesPanel />);
+  assert.ok(await screen.findByText("150 games · 0 in this position"));
+  assert.ok(screen.getByText("Loading games… 150"));
+  await act(async () => finishOlderMonth(archive(151, 1107)));
+  assert.ok(await screen.findByText("1,257 games · 0 in this position"));
+  assert.equal(screen.queryByText(/recent Chess.com games/), null);
+  act(() => useStudioStore.getState().goPath([]));
+  assert.ok(screen.getByText("1,257 games · 1,257 in this position"));
 });

@@ -27,6 +27,7 @@ import { LibraryPartialNotice } from "./LibraryPartialNotice";
 import type { LibraryGameItem } from "@/src/lib/library/types";
 import { LibraryPreview } from "./LibraryPreview";
 import { LibraryLoadingStatus } from "./LibraryLoadingStatus";
+import { LibraryPlayerView } from "./LibraryPlayerView";
 import { LibraryPlayers } from "./LibraryPlayers";
 import { useDossierStore } from "./dossier/dossier-store";
 import { LibraryReports, type ReportRoute } from "./reports/LibraryReports";
@@ -49,9 +50,9 @@ export function LibraryView(slots: LibraryViewSlots = {}) {
   const setMode = useLibraryStore((s) => s.setMode);
   const linkedPlayer = useDossierStore((state) => state.player);
   const linkedColor = useDossierStore((state) => state.filters.color);
+  const prepareLinkedPlayer = useDossierStore((state) => state.prepare);
   const [reportRoute, setReportRoute] = useState<ReportRoute>({ screen: "list" });
-  // Legacy player URLs open the same report flow with their player preselected.
-  const linkedRoute: ReportRoute | null = mode === "players" && linkedPlayer ? {
+  const linkedRoute: ReportRoute | null = mode === "players" && linkedPlayer && prepareLinkedPlayer ? {
     screen: "player",
     player: linkedPlayer,
     reuse: true,
@@ -74,7 +75,7 @@ export function LibraryView(slots: LibraryViewSlots = {}) {
           aria-selected={activeTab === item}
           onClick={() => {
             if (item === "reports" && mode !== "reports") setReportRoute({ screen: "list" });
-            if (item === "players") useDossierStore.getState().closePlayer();
+            if (item === "players" && (mode === "players" || prepareLinkedPlayer)) useDossierStore.getState().closePlayer();
             setMode(item);
           }}
           className={`rounded px-2.5 py-1 text-dense ${activeTab === item ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
@@ -106,14 +107,23 @@ export function LibraryView(slots: LibraryViewSlots = {}) {
           <div className="flex shrink-0 items-center gap-2" data-testid="library-header">
             {tabs}
           </div>
-          <LibraryPlayers onOpen={(player, color) => {
-            navigateToReport({
-              screen: "player",
-              player,
-              reuse: true,
-              myColor: color && color !== "all" ? oppositeSide(color) : undefined,
-            });
-          }} />
+          <div className={linkedPlayer ? "hidden" : "flex min-h-0 flex-1"}>
+            <LibraryPlayers onOpen={useDossierStore.getState().openPlayer} />
+          </div>
+          {linkedPlayer && (
+            <LibraryPlayerView
+              key={linkedPlayer.id}
+              player={linkedPlayer}
+              initialColor={linkedColor}
+              onBack={useDossierStore.getState().closePlayer}
+              onPrepare={(player, color) => navigateToReport({
+                screen: "player",
+                player,
+                reuse: true,
+                myColor: color === "all" ? undefined : oppositeSide(color),
+              })}
+            />
+          )}
         </>
       ) : (
         <LibraryGames {...slots} tabs={tabs} />

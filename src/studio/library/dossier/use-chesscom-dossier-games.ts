@@ -22,8 +22,9 @@ export function useChesscomDossierGames(
   timeClass: string,
   limit: number,
   retryToken: number,
+  fullHistory = false,
 ) {
-  const key = username === null ? null : JSON.stringify([username, color, timeClass, retryToken]);
+  const key = username === null ? null : JSON.stringify([username, color, timeClass, retryToken, fullHistory]);
   const session = useRef<{ key: string; archive: ChesscomDossierSession; result: ChesscomDossierResult } | null>(null);
   const [state, setState] = useState<State | null>(null);
 
@@ -45,10 +46,10 @@ export function useChesscomDossierGames(
     }
 
     void downloadChesscomDossierGames(active.archive, {
-      username, color, timeClass, limit, signal,
+      username, color, timeClass, limit, signal, fullHistory,
       onProgress: (result) => {
         // Keep the existing window visible while replaying cached months on load-more.
-        if (result.games.length >= active.result.games.length) {
+        if (result.games.length > active.result.games.length) {
           active.result = result;
           publish();
         }
@@ -59,7 +60,9 @@ export function useChesscomDossierGames(
       },
     }).then((result) => {
       paused = false;
-      active.result = result;
+      active.result = result.games.length === active.result.games.length
+        ? { ...result, games: active.result.games }
+        : result;
       publish(false);
     }, () => {
       paused = false;
@@ -67,7 +70,7 @@ export function useChesscomDossierGames(
     });
 
     return () => controller.abort();
-  }, [key, username, color, timeClass, limit]);
+  }, [key, username, color, timeClass, limit, fullHistory]);
 
   const visible = key !== null && state?.key === key ? state : null;
   return {
