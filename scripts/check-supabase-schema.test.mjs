@@ -28,11 +28,13 @@ test("probes cover the required schema objects", () => {
 
 test("all-2xx probes return no failures", async () => {
   const seen = [];
+  const inits = new Map();
   const failures = await probeSchema({
     url: "https://example.supabase.co",
     key: "dummy-key",
-    fetchFn: async (endpoint) => {
+    fetchFn: async (endpoint, init) => {
       seen.push(String(endpoint));
+      inits.set(String(endpoint), init);
       return okResponse();
     },
   });
@@ -42,6 +44,11 @@ test("all-2xx probes return no failures", async () => {
   assert.ok(seen.includes("https://example.supabase.co/rest/v1/ask_master_usage?select=day&limit=1"));
   assert.ok(seen.includes("https://example.supabase.co/rest/v1/online_players?select=*&limit=1"));
   assert.ok(seen.includes("https://example.supabase.co/rest/v1/rpc/search_online_players"));
+  const rpcInit = inits.get("https://example.supabase.co/rest/v1/rpc/search_online_players");
+  assert.equal(rpcInit.method, "POST");
+  assert.equal(rpcInit.headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(rpcInit.body), { q: "zq", max_rows: 1 });
+  assert.equal(inits.get("https://example.supabase.co/rest/v1/online_players?select=*&limit=1").method, undefined);
 });
 
 test("a 404 PGRST205 names the exact failing object", async () => {

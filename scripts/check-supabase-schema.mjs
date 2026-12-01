@@ -18,7 +18,7 @@ export const PROBES = [
   { object: "user_settings.layouts", table: "user_settings", select: "layouts" },
   { object: "boards.repertoire_color", table: "boards", select: "repertoire_color" },
   { object: "online_players", table: "online_players", select: "*" },
-  { object: "search_online_players", rpc: "search_online_players", args: { q: "a", max_rows: 1 } },
+  { object: "search_online_players", rpc: "search_online_players", args: { q: "zq", max_rows: 1 } },
 ];
 
 export function getSchemaCheckEnv(env = process.env) {
