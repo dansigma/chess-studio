@@ -1,0 +1,22 @@
+diff --git a/src/nnue.cpp b/src/nnue.cpp
+--- a/src/nnue.cpp
++++ b/src/nnue.cpp
+@@ -18,12 +18,18 @@
+ #undef _MSC_VER
+ #endif
+ 
++#ifdef __EMSCRIPTEN__
++alignas(64) static const unsigned char gNETWORKData[] = {
++#embed "../processed.bin"
++};
++#else
+ #include "incbin/incbin.h"
+ // This will define the following variables:
+ // const unsigned char        gNETWORKData[];
+ // const unsigned char *const gNETWORKEnd;
+ // const unsigned int         gNETWORKSize;
+ INCBIN(NETWORK, EVALFILE);
++#endif
+ 
+ #ifdef SP_MSVC
+ #pragma pop_macro("_MSC_VER")
