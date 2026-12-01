@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Cpu, ListPlus, Pause, Play, RotateCcw, Settings2 } from "lucide-react";
+import { Cpu, ListPlus } from "lucide-react";
 import { useMenuKeyDown } from "./ui/use-menu-keyboard";
 import {
   ENGINE_BUILD_INFO,
@@ -19,7 +19,7 @@ import {
   type EngineInfo,
   type EngineLine,
 } from "@/src/engine/stockfish-client";
-import { PLENTYCHESS_INFO, plentychessThreads, supportsPlentyChess } from "@/src/engine/plentychess";
+import { PLENTYCHESS_INFO, PLENTYCHESS_MAX_THREADS, supportsPlentyChess } from "@/src/engine/plentychess";
 import { acquire, type SharedEngineLease } from "@/src/engine/shared-engine";
 import { useActiveFen, useSideToMove } from "@/src/store/hooks";
 import { useStudioStore } from "@/src/store/studio-store";
@@ -35,6 +35,7 @@ import { throttleLatest } from "@/src/lib/throttle";
 import { formatSanAtPly } from "@/src/chess/move-notation";
 import { IconButton } from "./ui/Button";
 import { Stepper } from "./ui/Controls";
+import { EngineHeader, SharedCoresBar } from "./EngineHeader";
 import { EvalSparkline } from "./EvalGraphPanel";
 import { TABLEBASE_OUTCOMES } from "@/src/lib/tablebase/lichess";
 import { MaiaLines } from "./MaiaLines";
@@ -203,18 +204,23 @@ function toggledLine(current: ReadonlySet<number>, multipv: number): ReadonlySet
 function plentychessStatusLine(
   locale: SiteLocale,
   info: EngineInfo | null,
+  started: boolean,
+  paused: boolean,
   running: boolean,
   depthTarget: number,
 ): string {
   if (info?.failed) {
     return tPanels(locale, "engine.status.failed");
   }
-  if (!running) {
+  if (!started) {
+    return tPanels(locale, "engine.status.paused");
+  }
+  if (paused || (info && info.ready && !info.running)) {
     return info && info.depth >= depthTarget && info.depth > 0
       ? tPanels(locale, "engine.status.lineMax", { depth: info.depth, target: depthTarget })
       : tPanels(locale, "engine.status.stopped");
   }
-  if (!info || !info.ready) {
+  if (!running || !info || !info.ready) {
     return tPanels(locale, "engine.status.loading");
   }
   const nps = formatNps(info.nps);
@@ -272,6 +278,16 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   const setMaiaChancesMode = useStudioStore((state) => state.setMaiaChancesMode);
   const plentychessEnabled = useStudioStore((state) => state.settings.plentychessEnabled);
   const setPlentychessEnabled = useStudioStore((state) => state.setPlentychessEnabled);
+  const plentychessDepth = useStudioStore((state) => state.settings.plentychessDepth);
+  const setPlentychessDepth = useStudioStore((state) => state.setPlentychessDepth);
+  const plentychessLines = useStudioStore((state) => state.settings.plentychessLines);
+  const setPlentychessLines = useStudioStore((state) => state.setPlentychessLines);
+  const plentychessThreadsSetting = useStudioStore((state) => state.settings.plentychessThreads);
+  const setPlentychessThreads = useStudioStore((state) => state.setPlentychessThreads);
+  const [plentychessStarted, setPlentychessStarted] = useState(false);
+  const [plentychessPaused, setPlentychessPaused] = useState(true);
+  const [plentychessRunId, setPlentychessRunId] = useState(0);
+  const [plentychessSettingsOpen, setPlentychessSettingsOpen] = useState(false);
   const toggleSparkline = useStudioStore((state) => state.toggleEngineSparkline);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelSize = usePanelSize(rootRef);
@@ -432,16 +448,57 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   }, [toggleRequest]);
   const plentychessAvailable = !mobile && supportsPlentyChess();
   const plentychessShown = plentychessEnabled && plentychessAvailable && inStudio && !retryActive;
-  // PlentyChess follows the panel's play/pause, so pausing stops both engines.
-  const plentychessRunning = plentychessShown && started && !paused;
+  const plentychessRunning = plentychessShown && plentychessStarted && !plentychessPaused;
+  const totalHardwareCores = maxHardwareThreads();
+  const maxPlentychessCores = Math.min(totalHardwareCores, PLENTYCHESS_MAX_THREADS);
+  // A value saved on a machine with more cores is clamped to this one, everywhere it shows.
+  const plentychessThreadsValue = Math.min(plentychessThreadsSetting, maxPlentychessCores);
   const plentychessInfo = usePlentyChessLines({
     enabled: plentychessRunning,
     fen,
-    depth: depthTarget,
-    multiPv,
-    threads: plentychessThreads(threads, maxHardwareThreads()),
+    depth: plentychessDepth,
+    multiPv: plentychessLines,
+    threads: plentychessThreadsValue,
+    runId: plentychessRunId,
   });
-  const plentychessStatus = plentychessStatusLine(locale, plentychessInfo, plentychessRunning, depthTarget);
+  const plentychessBest =
+    plentychessInfo && !plentychessInfo.failed
+      ? (plentychessInfo.lines.find((line) => line.multipv === 1) ?? plentychessInfo.lines[0])
+      : undefined;
+  const plentychessEvalLabel = formatScore(plentychessBest, side);
+  const plentychessIsPaused =
+    plentychessPaused ||
+    !plentychessStarted ||
+    Boolean(plentychessInfo && plentychessInfo.ready && !plentychessInfo.running);
+  const plentychessIsRunning =
+    plentychessRunning &&
+    !plentychessInfo?.failed &&
+    (Boolean(plentychessInfo?.running) || !plentychessInfo?.ready);
+  const togglePlentychessPlay = (): void => {
+    if (plentychessIsRunning) {
+      setPlentychessPaused(true);
+      return;
+    }
+    if (!plentychessStarted) {
+      setPlentychessStarted(true);
+      setPlentychessPaused(false);
+      return;
+    }
+    if (plentychessPaused) {
+      setPlentychessPaused(false);
+      return;
+    }
+    // Finished at the target depth: play starts a new search, like Stockfish.
+    setPlentychessRunId((value) => value + 1);
+  };
+  const plentychessStatus = plentychessStatusLine(
+    locale,
+    plentychessInfo,
+    plentychessStarted,
+    plentychessPaused,
+    plentychessRunning,
+    plentychessDepth,
+  );
   const placeholderLines = live ? Math.max(0, multiPv - lines.length) : 0;
 
   if (retryActive) {
@@ -461,265 +518,242 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
     <div ref={rootRef} className="flex h-full flex-col bg-studio-panel text-body text-studio-fg">
       {/* SIG-1195: one 32px control row. Depth, lines and cores moved into the
           gear popover; status lives in the row's depth text. */}
-      <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-studio-border pl-1 pr-1.5">
-        <IconButton
-          size="sm"
-          label={paused || !info.running ? tPanels(locale, "engine.start") : tPanels(locale, "engine.pause")}
-          active={running}
-          onClick={togglePlay}
-        >
-          {paused || !info.running ? <Play size={13} fill="currentColor" /> : <Pause size={13} fill="currentColor" />}
-        </IconButton>
-        <span className="min-w-[3.25rem] text-[16px] font-bold leading-none tabular-nums text-studio-fg" aria-hidden="true">
-          {display.label || "–"}
-        </span>
-        {display.label ? (
-          <span className="sr-only">{tPanels(locale, "engine.evaluation", { label: display.label })}</span>
-        ) : null}
-        <div className="relative min-w-0 shrink">
-          <button
-            type="button"
-            aria-expanded={buildOpen}
-            aria-haspopup="menu"
-            className="flex max-w-[10rem] items-center rounded-md px-1 py-0.5 text-dense text-studio-muted hover:bg-studio-hover-strong hover:text-studio-fg"
-            onClick={() => setBuildOpen((open) => !open)}
-          >
-            <span className="truncate">{engineInfo.label}</span>
-          </button>
-          {buildOpen ? (
-            <>
-              <button
-                className="fixed inset-0 z-10 cursor-default"
-                aria-label={tPanels(locale, "engine.closeMenu")}
-                onClick={() => setBuildOpen(false)}
-              />
-              <div
-                ref={buildMenuRef}
-                role="menu"
-                aria-label={tPanels(locale, "engine.buildMenu")}
-                onKeyDown={handleBuildMenuKeyDown}
-                className="absolute left-0 top-7 z-20 w-64 rounded-[9px] border border-studio-border-strong bg-studio-elevated p-1.5 shadow-2xl"
-              >
-                {ENGINE_BUILDS.map((build) => {
-                  const item = ENGINE_BUILD_INFO[build];
-                  const selected = build === engineBuild;
-                  return (
-                    <button
-                      key={build}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={selected}
-                      className={`flex w-full flex-col rounded-md px-2 py-1.5 text-left hover:bg-studio-hover ${
-                        selected ? "bg-studio-hover" : ""
-                      }`}
-                      onClick={() => {
-                        setEngineBuild(build);
-                        setBuildOpen(false);
-                        setPaused(false);
-                      }}
-                    >
-                      <span className="text-dense font-medium text-studio-fg">{item.label}</span>
-                      <span className="text-caption text-studio-faint">
-                        {item.detail} · {item.size}
-                      </span>
-                    </button>
-                  );
-                })}
-                <p className="px-2 pb-1 pt-1.5 text-caption text-studio-faint">
-                  {tPanels(locale, "engine.buildNote", { size: "99 MB" })}
-                </p>
-              </div>
-            </>
-          ) : null}
-        </div>
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-caption tabular-nums text-studio-faint" role="status">
-          {running ? (
-            <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-studio-success" aria-hidden="true" />
-          ) : null}
-          <span className="truncate">{statusLine}</span>
-          {info.failed ? (
+      <EngineHeader
+        locale={locale}
+        running={running}
+        isPaused={paused || !info.running}
+        failed={info.failed}
+        startLabel={tPanels(locale, "engine.start")}
+        pauseLabel={tPanels(locale, "engine.pause")}
+        onTogglePlay={togglePlay}
+        evalLabel={display.label}
+        nameSlot={
+          <div className="relative min-w-0 shrink">
             <button
               type="button"
-              className="shrink-0 rounded-md border border-studio-border-strong px-1.5 py-0.5 text-caption font-medium text-studio-fg hover:bg-studio-hover"
-              onClick={() => engineRef.current?.restart()}
+              aria-expanded={buildOpen}
+              aria-haspopup="menu"
+              className="flex max-w-[10rem] items-center rounded-md px-1 py-0.5 text-dense font-semibold text-studio-fg hover:bg-studio-hover-strong"
+              onClick={() => setBuildOpen((open) => !open)}
             >
-              <span className="inline-flex items-center gap-1">
-                <RotateCcw size={12} aria-hidden="true" />
-                {tPanels(locale, "engine.restart")}
-              </span>
+              <span className="truncate">{engineInfo.label}</span>
             </button>
-          ) : null}
-        </div>
-        <IconButton
-          size="sm"
-          label={tPanels(locale, "engine.insertLines")}
-          disabled={lines.length === 0}
-          onClick={() =>
-            insertEngineLines(
-              fen,
-              lines.map((line) => ({ pvUci: line.pvUci, evalLabel: formatScore(line, side) })),
-            )
-          }
-        >
-          <ListPlus size={14} />
-        </IconButton>
-        <div className="relative">
+            {buildOpen ? (
+              <>
+                <button
+                  className="fixed inset-0 z-10 cursor-default"
+                  aria-label={tPanels(locale, "engine.closeMenu")}
+                  onClick={() => setBuildOpen(false)}
+                />
+                <div
+                  ref={buildMenuRef}
+                  role="menu"
+                  aria-label={tPanels(locale, "engine.buildMenu")}
+                  onKeyDown={handleBuildMenuKeyDown}
+                  className="absolute left-0 top-7 z-20 w-64 rounded-[9px] border border-studio-border-strong bg-studio-elevated p-1.5 shadow-2xl"
+                >
+                  {ENGINE_BUILDS.map((build) => {
+                    const item = ENGINE_BUILD_INFO[build];
+                    const selected = build === engineBuild;
+                    return (
+                      <button
+                        key={build}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        className={`flex w-full flex-col rounded-md px-2 py-1.5 text-left hover:bg-studio-hover ${
+                          selected ? "bg-studio-hover" : ""
+                        }`}
+                        onClick={() => {
+                          setEngineBuild(build);
+                          setBuildOpen(false);
+                          setPaused(false);
+                        }}
+                      >
+                        <span className="text-dense font-medium text-studio-fg">{item.label}</span>
+                        <span className="text-caption text-studio-faint">
+                          {item.detail} · {item.size}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  <p className="px-2 pb-1 pt-1.5 text-caption text-studio-faint">
+                    {tPanels(locale, "engine.buildNote", { size: "99 MB" })}
+                  </p>
+                </div>
+              </>
+            ) : null}
+          </div>
+        }
+        statusLine={statusLine}
+        coresCount={threads}
+        onRestart={() => engineRef.current?.restart()}
+        actionsSlot={
           <IconButton
             size="sm"
-            label={tPanels(locale, "engine.settings")}
-            active={settingsOpen}
-            aria-expanded={settingsOpen}
-            onClick={() => setSettingsOpen((open) => !open)}
+            label={tPanels(locale, "engine.insertLines")}
+            disabled={lines.length === 0}
+            onClick={() =>
+              insertEngineLines(
+                fen,
+                lines.map((line) => ({ pvUci: line.pvUci, evalLabel: formatScore(line, side) })),
+              )
+            }
           >
-            <Settings2 size={14} />
+            <ListPlus size={14} />
           </IconButton>
-          {settingsOpen ? (
-            <>
-              <button
-                className="fixed inset-0 z-10 cursor-default"
-                aria-label={tPanels(locale, "engine.closeSettings")}
-                onClick={() => setSettingsOpen(false)}
+        }
+        settingsLabel={tPanels(locale, "engine.settings")}
+        closeSettingsLabel={tPanels(locale, "engine.closeSettings")}
+        settingsOpen={settingsOpen}
+        onToggleSettings={() => setSettingsOpen((open) => !open)}
+        onCloseSettings={() => setSettingsOpen(false)}
+        settingsContent={
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-dense text-studio-muted">{tPanels(locale, "engine.depth")}</span>
+              <Stepper
+                label={tPanels(locale, "engine.depth")}
+                hideLabel
+                decrementLabel={tPanels(locale, "engine.depth.decrease")}
+                incrementLabel={tPanels(locale, "engine.depth.increase")}
+                value={
+                  <span>
+                    {display.depth}
+                    <span className="text-studio-faint"> / {depthTarget}</span>
+                  </span>
+                }
+                canDecrement={depthTarget > MIN_DEPTH}
+                canIncrement={depthTarget < MAX_DEPTH}
+                onDecrement={() => setEngineDepth(depthTarget - 1)}
+                onIncrement={() => setEngineDepth(depthTarget + 1)}
               />
-              <div
-                role="dialog"
-                aria-label={tPanels(locale, "engine.settings")}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    setSettingsOpen(false);
-                  }
-                }}
-                className="absolute right-0 top-7 z-20 flex w-64 flex-col gap-3 rounded-[9px] border border-studio-border-strong bg-studio-elevated p-3 shadow-2xl"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-dense text-studio-muted">{tPanels(locale, "engine.depth")}</span>
-                  <Stepper
-                    label={tPanels(locale, "engine.depth")}
-                    hideLabel
-                    decrementLabel={tPanels(locale, "engine.depth.decrease")}
-                    incrementLabel={tPanels(locale, "engine.depth.increase")}
-                    value={
-                      <span>
-                        {display.depth}
-                        <span className="text-studio-faint"> / {depthTarget}</span>
-                      </span>
-                    }
-                    canDecrement={depthTarget > MIN_DEPTH}
-                    canIncrement={depthTarget < MAX_DEPTH}
-                    onDecrement={() => setEngineDepth(depthTarget - 1)}
-                    onIncrement={() => setEngineDepth(depthTarget + 1)}
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-dense text-studio-muted">{tPanels(locale, "engine.lines")}</span>
-                  <Stepper
-                    label={tPanels(locale, "engine.lines")}
-                    hideLabel
-                    decrementLabel={tPanels(locale, "engine.lines.decrease")}
-                    incrementLabel={tPanels(locale, "engine.lines.increase")}
-                    value={multiPv}
-                    canDecrement={multiPv > MIN_LINES}
-                    canIncrement={multiPv < MAX_LINES}
-                    onDecrement={() => setMultiPv(multiPv - 1)}
-                    onIncrement={() => setMultiPv(multiPv + 1)}
-                  />
-                </div>
-                <label className="flex cursor-pointer items-center justify-between gap-2 text-dense text-studio-muted">
-                  {tPanels(locale, "engine.sparkline")}
-                  <input
-                    type="checkbox"
-                    checked={showSparkline}
-                    onChange={toggleSparkline}
-                    className="h-3.5 w-3.5 accent-studio-accent"
-                  />
-                </label>
-                <label className="flex cursor-pointer items-center justify-between gap-2 text-dense text-studio-muted">
-                  {tPanels(locale, "maia.enabled")}
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={maiaEnabled}
-                    onChange={(event) => setMaiaEnabled(event.target.checked)}
-                    className="h-3.5 w-3.5 accent-studio-accent"
-                  />
-                </label>
-                {maiaEnabled ? (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-dense text-studio-muted">{tPanels(locale, "maia.lines")}</span>
-                      <Stepper
-                        label={tPanels(locale, "maia.lines")}
-                        hideLabel
-                        decrementLabel={tPanels(locale, "maia.lines.decrease")}
-                        incrementLabel={tPanels(locale, "maia.lines.increase")}
-                        value={maiaLines}
-                        canDecrement={maiaLines > MAIA_MIN_LINES}
-                        canIncrement={maiaLines < MAIA_MAX_LINES}
-                        onDecrement={() => setMaiaLines(maiaLines - 1)}
-                        onIncrement={() => setMaiaLines(maiaLines + 1)}
-                      />
-                    </div>
-                    <label className="flex items-center justify-between gap-2 text-dense text-studio-muted">
-                      {tPanels(locale, "maia.chances.mode")}
-                      <select
-                        value={maiaChancesMode}
-                        onChange={(event) => { if (isMaiaChancesMode(event.target.value)) setMaiaChancesMode(event.target.value); }}
-                        className="h-6 cursor-pointer rounded-[5px] border-0 bg-studio-elevated px-1.5 text-dense text-studio-fg ring-1 ring-studio-border-strong"
-                      >
-                        <option value="classical">{tPanels(locale, "maia.chances.mode.classical")}</option>
-                        <option value="online">{tPanels(locale, "maia.chances.mode.online")}</option>
-                      </select>
-                    </label>
-                  </>
-                ) : null}
-                {plentychessAvailable ? (
-                  <div>
-                    <label className="flex cursor-pointer items-center justify-between gap-2 text-dense text-studio-muted">
-                      {tPanels(locale, "plentychess.enabled")}
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={plentychessEnabled}
-                        onChange={(event) => setPlentychessEnabled(event.target.checked)}
-                        className="h-3.5 w-3.5 accent-studio-accent"
-                      />
-                    </label>
-                    <p className="mt-0.5 text-caption text-studio-faint">
-                      {tPanels(locale, "plentychess.downloadHint", { size: PLENTYCHESS_INFO.size })}
-                    </p>
-                  </div>
-                ) : null}
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between text-dense text-studio-muted">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Cpu size={13} aria-hidden="true" />
-                      {threads === 1
-                        ? tPanels(locale, "engine.cores.title.one", { count: threads })
-                        : tPanels(locale, "engine.cores.title.other", { count: threads })}
-                    </span>
-                    <span className="font-semibold tabular-nums text-studio-fg">{threads}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={maxCores}
-                    value={Math.min(threads, maxCores)}
-                    aria-label={tPanels(locale, "engine.cores.title.other", { count: threads })}
-                    onChange={(event) => setEngineThreads(Number(event.target.value))}
-                    className="w-full accent-studio-accent"
-                  />
-                  {!supportsEngineThreads() ? (
-                    <p className="mt-1.5 text-caption text-studio-warning-fg">
-                      {tPanels(locale, "engine.cores.singleThreadWarning")}
-                    </p>
-                  ) : (
-                    <p className="mt-1.5 text-caption text-studio-faint">{tPanels(locale, "engine.cores.available", { count: maxCores })}</p>
-                  )}
-                </div>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-dense text-studio-muted">{tPanels(locale, "engine.lines")}</span>
+              <Stepper
+                label={tPanels(locale, "engine.lines")}
+                hideLabel
+                decrementLabel={tPanels(locale, "engine.lines.decrease")}
+                incrementLabel={tPanels(locale, "engine.lines.increase")}
+                value={multiPv}
+                canDecrement={multiPv > MIN_LINES}
+                canIncrement={multiPv < MAX_LINES}
+                onDecrement={() => setMultiPv(multiPv - 1)}
+                onIncrement={() => setMultiPv(multiPv + 1)}
+              />
+            </div>
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-dense text-studio-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <Cpu size={13} aria-hidden="true" />
+                  {threads === 1
+                    ? tPanels(locale, "engine.cores.title.one", { count: threads })
+                    : tPanels(locale, "engine.cores.title.other", { count: threads })}
+                </span>
+                <span className="font-semibold tabular-nums text-studio-fg">{threads}</span>
               </div>
-            </>
-          ) : null}
-        </div>
-      </div>
+              <input
+                type="range"
+                min={1}
+                max={maxCores}
+                value={Math.min(threads, maxCores)}
+                aria-label={tPanels(locale, "engine.cores.title.other", { count: threads })}
+                onChange={(event) => setEngineThreads(Number(event.target.value))}
+                className="w-full accent-studio-accent"
+              />
+              {!supportsEngineThreads() ? (
+                <p className="mt-1.5 text-caption text-studio-warning-fg">
+                  {tPanels(locale, "engine.cores.singleThreadWarning")}
+                </p>
+              ) : plentychessAvailable && plentychessEnabled ? (
+                <SharedCoresBar
+                  locale={locale}
+                  stockfishThreads={threads}
+                  plentychessThreads={plentychessThreadsValue}
+                  totalCores={totalHardwareCores}
+                />
+              ) : (
+                <p className="mt-1.5 text-caption text-studio-faint">
+                  {tPanels(locale, "engine.cores.available", { count: maxCores })}
+                </p>
+              )}
+            </div>
+            <label className="flex cursor-pointer items-center justify-between gap-2 text-dense text-studio-muted">
+              {tPanels(locale, "engine.sparkline")}
+              <input
+                type="checkbox"
+                checked={showSparkline}
+                onChange={toggleSparkline}
+                className="h-3.5 w-3.5 accent-studio-accent"
+              />
+            </label>
+            <div className="flex flex-col gap-2.5 border-t border-studio-border pt-2.5">
+              <span className="text-caption font-semibold uppercase tracking-wide text-studio-faint">
+                {tPanels(locale, "engine.enginesSection")}
+              </span>
+              <label className="flex cursor-pointer items-center justify-between gap-2 text-dense text-studio-muted">
+                {tPanels(locale, "maia.enabled")}
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={maiaEnabled}
+                  onChange={(event) => setMaiaEnabled(event.target.checked)}
+                  className="h-3.5 w-3.5 accent-studio-accent"
+                />
+              </label>
+              {maiaEnabled ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-dense text-studio-muted">{tPanels(locale, "maia.lines")}</span>
+                    <Stepper
+                      label={tPanels(locale, "maia.lines")}
+                      hideLabel
+                      decrementLabel={tPanels(locale, "maia.lines.decrease")}
+                      incrementLabel={tPanels(locale, "maia.lines.increase")}
+                      value={maiaLines}
+                      canDecrement={maiaLines > MAIA_MIN_LINES}
+                      canIncrement={maiaLines < MAIA_MAX_LINES}
+                      onDecrement={() => setMaiaLines(maiaLines - 1)}
+                      onIncrement={() => setMaiaLines(maiaLines + 1)}
+                    />
+                  </div>
+                  <label className="flex items-center justify-between gap-2 text-dense text-studio-muted">
+                    {tPanels(locale, "maia.chances.mode")}
+                    <select
+                      value={maiaChancesMode}
+                      onChange={(event) => {
+                        if (isMaiaChancesMode(event.target.value)) setMaiaChancesMode(event.target.value);
+                      }}
+                      className="h-6 cursor-pointer rounded-[5px] border-0 bg-studio-elevated px-1.5 text-dense text-studio-fg ring-1 ring-studio-border-strong"
+                    >
+                      <option value="classical">{tPanels(locale, "maia.chances.mode.classical")}</option>
+                      <option value="online">{tPanels(locale, "maia.chances.mode.online")}</option>
+                    </select>
+                  </label>
+                </>
+              ) : null}
+              {plentychessAvailable ? (
+                <div>
+                  <label className="flex cursor-pointer items-center justify-between gap-2 text-dense text-studio-muted">
+                    {tPanels(locale, "plentychess.enabled")}
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={plentychessEnabled}
+                      onChange={(event) => setPlentychessEnabled(event.target.checked)}
+                      className="h-3.5 w-3.5 accent-studio-accent"
+                    />
+                  </label>
+                  <p className="mt-0.5 text-caption text-studio-faint">
+                    {tPanels(locale, "plentychess.downloadHint", { size: PLENTYCHESS_INFO.size })}
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          </>
+        }
+      />
 
       {/* SIG-1196: the line's eval at a glance; walks only once the engine was started. */}
       {/* SIG-1197: short panels drop the sparkline so at least one line shows. */}
@@ -784,12 +818,95 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
           ))}
           {plentychessShown ? (
             <section data-plentychess-lines className="border-t border-studio-border-strong">
-              <div className="flex items-center gap-2 px-2 py-1">
-                <span className="text-dense font-semibold text-studio-fg">{tPanels(locale, "plentychess.enabled")}</span>
-                <span className="min-w-0 flex-1 truncate text-caption tabular-nums text-studio-faint">
-                  {plentychessStatus}
-                </span>
-              </div>
+              <EngineHeader
+                locale={locale}
+                running={plentychessIsRunning}
+                isPaused={plentychessIsPaused}
+                failed={Boolean(plentychessInfo?.failed)}
+                startLabel={tPanels(locale, "plentychess.start")}
+                pauseLabel={tPanels(locale, "plentychess.pause")}
+                onTogglePlay={togglePlentychessPlay}
+                evalLabel={plentychessEvalLabel}
+                nameSlot={
+                  <span className="max-w-[10rem] shrink-0 truncate px-1 text-dense font-semibold text-studio-fg">
+                    {tPanels(locale, "plentychess.enabled")}
+                  </span>
+                }
+                statusLine={plentychessStatus}
+                coresCount={plentychessThreadsValue}
+                settingsLabel={tPanels(locale, "plentychess.settings")}
+                closeSettingsLabel={tPanels(locale, "plentychess.closeSettings")}
+                settingsOpen={plentychessSettingsOpen}
+                onToggleSettings={() => setPlentychessSettingsOpen((open) => !open)}
+                onCloseSettings={() => setPlentychessSettingsOpen(false)}
+                settingsContent={
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-dense text-studio-muted">{tPanels(locale, "engine.depth")}</span>
+                      <Stepper
+                        label={tPanels(locale, "engine.depth")}
+                        hideLabel
+                        decrementLabel={tPanels(locale, "engine.depth.decrease")}
+                        incrementLabel={tPanels(locale, "engine.depth.increase")}
+                        value={
+                          <span>
+                            {plentychessInfo && !plentychessInfo.failed ? plentychessInfo.depth : 0}
+                            <span className="text-studio-faint"> / {plentychessDepth}</span>
+                          </span>
+                        }
+                        canDecrement={plentychessDepth > MIN_DEPTH}
+                        canIncrement={plentychessDepth < MAX_DEPTH}
+                        onDecrement={() => setPlentychessDepth(plentychessDepth - 1)}
+                        onIncrement={() => setPlentychessDepth(plentychessDepth + 1)}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-dense text-studio-muted">{tPanels(locale, "engine.lines")}</span>
+                      <Stepper
+                        label={tPanels(locale, "engine.lines")}
+                        hideLabel
+                        decrementLabel={tPanels(locale, "engine.lines.decrease")}
+                        incrementLabel={tPanels(locale, "engine.lines.increase")}
+                        value={plentychessLines}
+                        canDecrement={plentychessLines > MIN_LINES}
+                        canIncrement={plentychessLines < MAX_LINES}
+                        onDecrement={() => setPlentychessLines(plentychessLines - 1)}
+                        onIncrement={() => setPlentychessLines(plentychessLines + 1)}
+                      />
+                    </div>
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-dense text-studio-muted">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Cpu size={13} aria-hidden="true" />
+                          {plentychessThreadsValue === 1
+                            ? tPanels(locale, "engine.cores.title.one", { count: plentychessThreadsValue })
+                            : tPanels(locale, "engine.cores.title.other", { count: plentychessThreadsValue })}
+                        </span>
+                        <span className="font-semibold tabular-nums text-studio-fg">
+                          {plentychessThreadsValue}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={1}
+                        max={maxPlentychessCores}
+                        value={plentychessThreadsValue}
+                        aria-label={tPanels(locale, "engine.cores.title.other", {
+                          count: plentychessThreadsValue,
+                        })}
+                        onChange={(event) => setPlentychessThreads(Number(event.target.value))}
+                        className="w-full accent-studio-accent"
+                      />
+                      <SharedCoresBar
+                        locale={locale}
+                        stockfishThreads={threads}
+                        plentychessThreads={plentychessThreadsValue}
+                        totalCores={totalHardwareCores}
+                      />
+                    </div>
+                  </>
+                }
+              />
               {plentychessInfo && !plentychessInfo.failed
                 ? plentychessInfo.lines.map((line) => (
                     <EngineLineRow

@@ -160,7 +160,7 @@ test("Maia is lazy, renders human moves alongside Stockfish, and isolates failur
   const view = render(<EnginePanel />);
   fireEvent.click(view.getByRole("button", { name: "Start engine" }));
   emitLine();
-  fireEvent.click(view.getByRole("button", { name: "Engine settings" }));
+  fireEvent.click(view.getByRole("button", { name: "Stockfish settings" }));
   const toggle = view.getByRole("switch", { name: "Human moves (Maia)" });
   assert.ok(toggle instanceof window.HTMLInputElement);
   act(() => t.mock.timers.tick(150));
