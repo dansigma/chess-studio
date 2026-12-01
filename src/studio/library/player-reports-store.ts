@@ -40,7 +40,7 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
   }
 
   function storeReports(reports: PlayerReport[]) {
-    saveLocalReports(reports);
+    saveLocalReports(reports, userId);
     set({ reports });
   }
 
@@ -73,7 +73,7 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
     hydrate: async (owner) => {
       userId = owner;
       const request = ++hydration;
-      const local = loadLocalReports();
+      const local = loadLocalReports(owner);
       set({ reports: local });
       if (!owner) {
         return;

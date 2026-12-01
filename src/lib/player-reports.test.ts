@@ -49,7 +49,7 @@ mock.module("@/src/lib/supabase/client.ts", {
   },
 });
 
-const { defaultReportName, loadLocalReports, readPlayerReport } = await import("@/src/lib/player-reports");
+const { defaultReportName, loadLocalReports, readPlayerReport, saveLocalReports } = await import("@/src/lib/player-reports");
 const { usePlayerReportsStore } = await import("@/src/studio/library/player-reports-store");
 const store = usePlayerReportsStore.getState;
 
@@ -72,7 +72,7 @@ beforeEach(async () => {
   storage = new Map();
   Object.defineProperty(globalThis, "window", {
     configurable: true,
-    value: { localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) } },
+    value: { localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage), removeItem: storage.delete.bind(storage) } },
   });
   listRemote = async () => [];
   upsert.mock.resetCalls();
@@ -197,4 +197,15 @@ test("a remote list in flight does not restore a locally deleted report", async 
   assert.deepEqual(store().reports, []);
   assert.deepEqual(loadLocalReports(), []);
   await store().hydrate("signed-in-user");
+});
+
+test("a local copy saved by one account is hidden from another account and from guests", () => {
+  const report = store().create(input)!;
+  saveLocalReports([report], "user-a");
+  assert.deepEqual(loadLocalReports("user-a"), [report]);
+  assert.deepEqual(loadLocalReports("user-b"), []);
+  assert.deepEqual(loadLocalReports(null), []);
+  // An unmarked guest copy merges into whichever account signs in.
+  saveLocalReports([report], null);
+  assert.deepEqual(loadLocalReports("user-b"), [report]);
 });

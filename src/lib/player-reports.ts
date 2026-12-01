@@ -3,8 +3,8 @@ import type { OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import type { PlayerHit, PlayerSource } from "@/src/lib/player-types";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { toJson } from "@/src/lib/supabase/database.types";
+import { PLAYER_REPORTS_KEY, PLAYER_REPORTS_OWNER_KEY } from "@/src/lib/local-cache";
 
-const REPORTS_KEY = "studio-clone-player-reports";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ReportColor = "white" | "black";
@@ -122,12 +122,21 @@ export function mergeReports(local: PlayerReport[], remote: PlayerReport[]): Pla
   return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function loadLocalReports(): PlayerReport[] {
+/**
+ * Reads the local copy. With `owner` given (null = guest), a copy saved by a
+ * different signed-in account is ignored, so a shared browser never shows one
+ * account's reports to another; an unmarked guest copy merges into the account.
+ */
+export function loadLocalReports(owner?: string | null): PlayerReport[] {
   if (typeof window === "undefined") {
     return [];
   }
   try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(REPORTS_KEY) ?? "[]");
+    const storedOwner = window.localStorage.getItem(PLAYER_REPORTS_OWNER_KEY);
+    if (owner !== undefined && storedOwner && storedOwner !== owner) {
+      return [];
+    }
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(PLAYER_REPORTS_KEY) ?? "[]");
     if (!Array.isArray(parsed)) {
       return [];
     }
@@ -137,10 +146,13 @@ export function loadLocalReports(): PlayerReport[] {
   }
 }
 
-export function saveLocalReports(reports: PlayerReport[]): void {
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(REPORTS_KEY, JSON.stringify(reports));
+export function saveLocalReports(reports: PlayerReport[], owner: string | null = null): void {
+  if (typeof window === "undefined") {
+    return;
   }
+  window.localStorage.setItem(PLAYER_REPORTS_KEY, JSON.stringify(reports));
+  if (owner) window.localStorage.setItem(PLAYER_REPORTS_OWNER_KEY, owner);
+  else window.localStorage.removeItem(PLAYER_REPORTS_OWNER_KEY);
 }
 
 export async function persistRemoteReport(report: PlayerReport, userId: string): Promise<void> {
