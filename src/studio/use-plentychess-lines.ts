@@ -10,6 +10,8 @@ export type UsePlentyChessLinesOptions = {
   depth: number;
   multiPv: number;
   threads: number;
+  /** Bump to restart a finished search on the same position. */
+  runId?: number;
 };
 
 /**
@@ -23,6 +25,7 @@ export function usePlentyChessLines({
   depth,
   multiPv,
   threads,
+  runId = 0,
 }: UsePlentyChessLinesOptions): EngineInfo | null {
   const engineRef = useRef<StockfishEngine | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
@@ -48,7 +51,7 @@ export function usePlentyChessLines({
       unsubscribeRef.current = engine.subscribe(setInfo);
     }
     engineRef.current.analyze(fen, depth, multiPv, threads);
-  }, [enabled, fen, depth, multiPv, threads]);
+  }, [enabled, fen, depth, multiPv, threads, runId]);
 
   if (!info || info.fen !== fen) {
     return null;

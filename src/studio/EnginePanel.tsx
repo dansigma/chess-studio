@@ -286,6 +286,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   const setPlentychessThreads = useStudioStore((state) => state.setPlentychessThreads);
   const [plentychessStarted, setPlentychessStarted] = useState(false);
   const [plentychessPaused, setPlentychessPaused] = useState(true);
+  const [plentychessRunId, setPlentychessRunId] = useState(0);
   const [plentychessSettingsOpen, setPlentychessSettingsOpen] = useState(false);
   const toggleSparkline = useStudioStore((state) => state.toggleEngineSparkline);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -458,6 +459,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
     depth: plentychessDepth,
     multiPv: plentychessLines,
     threads: plentychessThreadsValue,
+    runId: plentychessRunId,
   });
   const plentychessBest =
     plentychessInfo && !plentychessInfo.failed
@@ -482,7 +484,12 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
       setPlentychessPaused(false);
       return;
     }
-    setPlentychessPaused(false);
+    if (plentychessPaused) {
+      setPlentychessPaused(false);
+      return;
+    }
+    // Finished at the target depth: play starts a new search, like Stockfish.
+    setPlentychessRunId((value) => value + 1);
   };
   const plentychessStatus = plentychessStatusLine(
     locale,
