@@ -190,6 +190,16 @@ function EngineLineRow({
   );
 }
 
+function toggledLine(current: ReadonlySet<number>, multipv: number): ReadonlySet<number> {
+  const next = new Set(current);
+  if (next.has(multipv)) {
+    next.delete(multipv);
+  } else {
+    next.add(multipv);
+  }
+  return next;
+}
+
 function plentychessStatusLine(
   locale: SiteLocale,
   info: EngineInfo | null,
@@ -745,17 +755,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
               locale={locale}
               moveNotation={moveNotation}
               expanded={expandedLines.has(line.multipv)}
-              onToggleExpand={() =>
-                setExpandedLines((current) => {
-                  const next = new Set(current);
-                  if (next.has(line.multipv)) {
-                    next.delete(line.multipv);
-                  } else {
-                    next.add(line.multipv);
-                  }
-                  return next;
-                })
-              }
+              onToggleExpand={() => setExpandedLines((current) => toggledLine(current, line.multipv))}
               previewKey={previewKey}
               tablebase={tablebase}
               onPlay={playUciSequence}
@@ -800,17 +800,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
                       locale={locale}
                       moveNotation={moveNotation}
                       expanded={expandedPlentyChessLines.has(line.multipv)}
-                      onToggleExpand={() =>
-                        setExpandedPlentyChessLines((current) => {
-                          const next = new Set(current);
-                          if (next.has(line.multipv)) {
-                            next.delete(line.multipv);
-                          } else {
-                            next.add(line.multipv);
-                          }
-                          return next;
-                        })
-                      }
+                      onToggleExpand={() => setExpandedPlentyChessLines((current) => toggledLine(current, line.multipv))}
                       previewKey={previewKey}
                       keyPrefix="pc-"
                       onPlay={playUciSequence}
