@@ -4,6 +4,7 @@
 // by at least 60% of the group. Same grain as `resultsByOpening`: total
 // functions, no throws, deterministic, null results count as 0 points.
 import type { PlayerGame } from "@/src/lib/player-types";
+import { gamePoints, performancePct, ratedGameDelta } from "./elo-performance";
 import { sanMovesForGame } from "./game-sans";
 import { openingGroupKey } from "./opening-group";
 
@@ -251,12 +252,10 @@ export function dossierOpenings(
     const [playerRating, opponentRating] = color === "white"
       ? [game.whiteRating, game.blackRating]
       : [game.blackRating, game.whiteRating];
-    if (playerRating !== null && opponentRating !== null &&
-      Number.isFinite(playerRating) && Number.isFinite(opponentRating)) {
-      const expected = 1 / (1 + 10 ** ((opponentRating - playerRating) / 400));
-      const actual = game.playerResult === "win" ? 1 : game.playerResult === "draw" ? 0.5 : 0;
+    const delta = ratedGameDelta(gamePoints(game.playerResult), playerRating, opponentRating);
+    if (delta !== null) {
       group.ratedGames += 1;
-      group.performance += actual - expected;
+      group.performance += delta;
     }
     const date = gameDate(game);
     if (Number.isFinite(date) && date <= now) {
@@ -297,7 +296,7 @@ export function dossierOpenings(
       scorePct: Math.round((100 * (group.wins + 0.5 * group.draws)) / group.games),
       lastYear: group.lastYear,
       line,
-      performancePct: group.ratedGames < 5 ? null : (100 * group.performance) / group.ratedGames,
+      performancePct: performancePct(group.performance, group.ratedGames, 5),
       recency: recency(group, recent, stale),
       predictability: predictability(group.lines, line, color),
     });
