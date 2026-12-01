@@ -120,7 +120,7 @@ export function LibraryPlayerView({ player, initialColor, onBack, onPrepare }: {
               </Button>
             )}
           </div>
-          {data.loading && <p role="status" className="text-caption text-studio-muted">
+          {(data.loading || indexing) && <p role="status" className="text-caption text-studio-muted">
             {tLibrary(locale, "library.playerTree.progress", { count: formatInteger(locale, data.games.length) })}
           </p>}
           {(data.error || data.partial || data.truncated) && (

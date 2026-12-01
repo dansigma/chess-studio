@@ -238,7 +238,7 @@ function PlayerPositionView({
           <span className="truncate">{tPanels(locale, "players.column.games")}</span>
           <span className="truncate">{tPanels(locale, "players.column.split")}</span>
         </div>
-        {loading ? (
+        {loading || indexing ? (
           <div className="px-3 py-4 text-studio-faint" role="status">
             {tLibrary(locale, "library.playerTree.progress", { count: formatInteger(locale, games.length) })}
           </div>
