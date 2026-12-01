@@ -161,11 +161,11 @@ export function SharedCoresBar({
         aria-hidden="true"
       >
         <div
-          className={overLimit ? "h-full bg-studio-warning" : "h-full bg-studio-accent"}
+          className={overLimit ? "h-full bg-studio-warning-fg" : "h-full bg-studio-accent"}
           style={{ width: `${sfPct}%` }}
         />
         <div
-          className={overLimit ? "h-full bg-studio-warning/70" : "h-full bg-studio-success"}
+          className={overLimit ? "h-full bg-studio-warning-fg/60" : "h-full bg-studio-success"}
           style={{ width: `${pcPct}%` }}
         />
       </div>
