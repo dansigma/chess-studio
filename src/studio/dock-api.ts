@@ -8,6 +8,7 @@ import {
   isBoardPanelId,
   isExplorerPanelId,
   isPlayerPanelId,
+  isPlayerGamesPanelId,
   sanitizeDockLayout,
   type DockPresetId,
 } from "./dock-layout";
@@ -231,13 +232,16 @@ export function openPlayerPanel(referenceId?: string, current?: PlayerPanelParam
     persistCurrentDockLayout();
     return;
   }
+  const search = api.panels.find((panel) =>
+    isPlayerPanelId(panel.id) && !parsePlayerPanelParams(panel.api.getParameters()).player);
+  if (search) {
+    search.api.setActive();
+    return;
+  }
   const sibling = (referenceId ? api.getPanel(referenceId) : undefined)
     ?? api.panels.find((panel) => isPlayerPanelId(panel.id) || panel.id === "player-explorer");
   const notation = api.getPanel("notation");
   const board = firstBoardPanel(api);
-  if (sibling?.id === "player-explorer" && current && !parsePlayerPanelParams(sibling.api.getParameters()).colorLocked) {
-    sibling.api.updateParameters(current);
-  }
   api.addPanel({
     id: `player:${crypto.randomUUID()}`,
     component: "player",
@@ -256,12 +260,12 @@ export function ensurePlayerPanels(api: DockviewApi, title: string, preparation?
   const { settings: { locale }, playerProfile, playerColorFilter, playerResultFilter } = useStudioStore.getState();
   let explorer = api.getPanel("player-explorer");
   const previous = parsePlayerPanelParams(explorer?.api.getParameters());
-  if (!preparation && previous.colorLocked && previous.player?.id === playerProfile?.id) return;
-  const params = preparation ?? { player: playerProfile, color: playerColorFilter, result: playerResultFilter, colorLocked: false };
+  const params = preparation ?? (previous.colorLocked && previous.player?.id === playerProfile?.id
+    ? previous
+    : { player: playerProfile, color: playerColorFilter, result: playerResultFilter });
   const board = firstBoardPanel(api);
   const reference = api.getPanel("notation") ?? board;
   const explorerTitle = playerExplorerTitle(locale, title);
-  const gamesTitle = playerGamesTitle(locale, title);
   if (!explorer) {
     explorer = api.addPanel({
       id: "player-explorer",
@@ -274,31 +278,38 @@ export function ensurePlayerPanels(api: DockviewApi, title: string, preparation?
       } : undefined,
     });
   } else {
-    explorer.api.updateParameters(params);
+    explorer.api.updateParameters({ ...params, colorLocked: params.colorLocked === true });
     explorer.setTitle(explorerTitle);
     if (preparation && board && explorer.group.id === board.group.id) {
       explorer.api.moveTo({ group: board.group, position: "right" });
     }
   }
-  const games = api.getPanel("player-games");
-  if (!games) {
-    api.addPanel({
-      id: "player-games",
-      component: "playerGames",
-      title: gamesTitle,
-      params,
-      position: preparation && board
-        ? { referencePanel: board.id, direction: "below" }
-        : { referencePanel: "player-explorer" },
-    });
-  } else {
-    games.api.updateParameters(params);
-    games.setTitle(gamesTitle);
-    if (preparation && board && (games.group.id === explorer.group.id || games.group.id === board.group.id)) {
-      games.api.moveTo({ group: board.group, position: "bottom" });
+  ensurePairedPlayerGames(api, explorer.id, params);
+  explorer.api.setActive();
+}
+
+export function ensurePairedPlayerGames(api: DockviewApi, treeId: string, params: PlayerPanelParams): void {
+  if (!params.player) return;
+  const tree = api.getPanel(treeId);
+  if (!tree) return;
+  const id = treeId === "player-explorer" ? "player-games" : treeId.replace(/^player:/, "player-games:");
+  const title = playerGamesTitle(currentLocale(), params.player.displayName);
+  const games = api.getPanel(id);
+  if (games) {
+    games.api.updateParameters({ ...params, colorLocked: params.colorLocked === true });
+    games.setTitle(title);
+    if (games.group.id === tree.group.id) {
+      games.api.moveTo({ group: tree.group, position: "bottom" });
     }
+  } else {
+    api.addPanel({
+      id,
+      component: "playerGames",
+      title,
+      params,
+      position: { referencePanel: treeId, direction: "below" },
+    });
   }
-  api.getPanel(preparation ? "player-explorer" : "player-games")?.api.setActive();
 }
 
 export function openPrepWeaponsPanel(params: PrepPanelParams): void {
@@ -322,13 +333,33 @@ export function openPrepWeaponsPanel(params: PrepPanelParams): void {
 }
 
 export function updatePlayerPanel(panelId: string, params: PlayerPanelParams): void {
-  const panel = dockApi?.getPanel(panelId);
-  if (!panel) return;
-  panel.api.updateParameters(params);
-  if (panelId === "player-explorer" && params.colorLocked) {
-    dockApi?.getPanel("player-games")?.api.updateParameters(params);
+  const api = dockApi;
+  let panel = api?.getPanel(panelId);
+  if (!api || !panel) return;
+  if (params.player && isPlayerPanelId(panelId) && !parsePlayerPanelParams(panel.api.getParameters()).player) {
+    const playerId = params.player.id;
+    const existing = api.panels.find((candidate) =>
+      (isPlayerPanelId(candidate.id) || isPlayerGamesPanelId(candidate.id) && candidate.id !== "player-games")
+      && parsePlayerPanelParams(candidate.api.getParameters()).player?.id === playerId);
+    if (existing) {
+      const treeId = existing.id.replace(/^player-games:/, "player:");
+      const existingParams = parsePlayerPanelParams(existing.api.getParameters());
+      const searchPanel = panel;
+      panel = api.getPanel(treeId) ?? api.addPanel({
+        id: treeId,
+        component: "player",
+        title: params.player.displayName,
+        params: existingParams,
+        position: { referencePanel: existing.id, direction: "above" },
+      });
+      searchPanel.api.close();
+      params = existingParams;
+    }
   }
+  panel.api.updateParameters(params);
   panel.setTitle(params.player?.displayName ?? tPanels(currentLocale(), "panels.player"));
+  ensurePairedPlayerGames(api, panel.id, params);
+  panel.api.setActive();
   persistCurrentDockLayout();
 }
 

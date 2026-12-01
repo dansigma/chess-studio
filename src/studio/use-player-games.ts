@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { tLibrary } from "@/src/i18n/library-strings";
 import { tPanels } from "@/src/i18n/studio-panel-strings";
 import type { PlayerHit } from "@/src/lib/player-types";
+import { localPlayerGames } from "@/src/lib/players/local-files";
 import { PLAYER_HISTORY_BATCH_SIZE } from "@/src/lib/players/dossier-download";
 import { useStudioStore } from "@/src/store/studio-store";
 import { usePlayerGames as useDossierGames } from "./library/use-player-games";
@@ -12,9 +13,13 @@ export function usePlayerGames(player: PlayerHit | null) {
   const locale = useStudioStore((state) => state.settings.locale);
   const [history, setHistory] = useState<{ id: string; limit: number }>();
   const limit = history && history.id === player?.id ? history.limit : PLAYER_HISTORY_BATCH_SIZE;
-  const data = useDossierGames(player, undefined, limit, true);
+  const databases = useStudioStore((state) => state.files.databases);
+  const localName = player?.inDatabases ? player.username : undefined;
+  const local = useMemo(() => localName ? localPlayerGames(databases, localName) : [], [databases, localName]);
+  const data = useDossierGames(local.length ? null : player, undefined, limit, true);
   return {
-    games: data.games,
+    games: local.length ? local : data.games,
+    refresh: data.retry,
     loading: data.loading,
     notice: data.error
       ? tPanels(locale, "players.loadError")

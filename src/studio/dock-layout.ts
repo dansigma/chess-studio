@@ -16,7 +16,6 @@ const STUDIO_PANELS = new Set([
   "myStats",
   "opponentPrep",
   "prepWeapons",
-  "player-games",
 ]);
 
 // SIG-907: per-board panels are `board:<boardId>` sharing contentComponent
@@ -46,8 +45,12 @@ export function isPlayerPanelId(id: string): boolean {
   return /^player:[^\s]+$/.test(id);
 }
 
+export function isPlayerGamesPanelId(id: string): boolean {
+  return id === "player-games" || /^player-games:[^\s]+$/.test(id);
+}
+
 function isAllowedPanelId(id: string): boolean {
-  return STUDIO_PANELS.has(id) || isBoardPanelId(id) || isExplorerPanelId(id) || isPlayerPanelId(id) || id === "player-explorer";
+  return STUDIO_PANELS.has(id) || isBoardPanelId(id) || isExplorerPanelId(id) || isPlayerPanelId(id) || isPlayerGamesPanelId(id) || id === "player-explorer";
 }
 
 export const DOCK_LAYOUT_VERSION = "board-tabs-1";
@@ -297,7 +300,7 @@ export function sanitizeDockLayout(
       if (panel.contentComponent !== "player") continue;
     } else if (id === "player-explorer") {
       if (panel.contentComponent !== "playerExplorer" || !parsePlayerPanelParams(panel.params).player) continue;
-    } else if (id === "player-games") {
+    } else if (isPlayerGamesPanelId(id)) {
       const params = parsePlayerPanelParams(panel.params);
       if (panel.contentComponent !== "playerGames" || !params.player) continue;
     } else if (id === "prepWeapons") {
@@ -340,7 +343,7 @@ export function sanitizeDockLayout(
   const panels: Record<string, unknown> = {};
   for (const [id, panel] of Object.entries(dock.panels)) {
     if (referenced.has(id) && isRecord(panel)) {
-      panels[id] = isPlayerPanelId(id) || id === "player-explorer" || id === "player-games"
+      panels[id] = isPlayerPanelId(id) || id === "player-explorer" || isPlayerGamesPanelId(id)
         ? { ...panel, params: parsePlayerPanelParams(panel.params) }
         : panel;
     }

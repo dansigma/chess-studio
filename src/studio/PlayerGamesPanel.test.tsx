@@ -32,6 +32,8 @@ beforeEach(() => {
     workspaceView: "studio",
     settings: { ...DEFAULT_SETTINGS, locale: "en" },
     playerProfile: PLAYER,
+    playerColorFilter: "all",
+    playerResultFilter: "all",
     playerGames: [],
     playerGamesLoading: false,
     playerGamesNotice: null,
@@ -87,7 +89,44 @@ test("the Studio games panel streams the full Chess.com history and shows the to
   assert.ok(screen.getByText("Loading games… 150"));
   await act(async () => finishOlderMonth(archive(151, 1107)));
   assert.ok(await screen.findByText("1,257 games · 0 in this position"));
+  assert.equal(screen.queryByText("opponent"), null);
   assert.equal(screen.queryByText(/recent Chess.com games/), null);
   act(() => useStudioStore.getState().goPath([]));
   assert.ok(screen.getByText("1,257 games · 1,257 in this position"));
+});
+
+test("the games tab shows only games at the board position that match both player filters", async () => {
+  const player = { ...PLAYER, id: "lichess:position-test", username: "position-test" };
+  const games = [
+    { id: "1", moves: "e4 e5", winner: "white", color: "white", opponent: "White win" },
+    { id: "2", moves: "e4 c5", winner: "black", color: "white", opponent: "White loss" },
+    { id: "3", moves: "e4 e6", winner: "black", color: "black", opponent: "Black win" },
+    { id: "4", moves: "d4 d5", winner: "white", color: "white", opponent: "Other position" },
+  ];
+  globalThis.fetch = async () => new Response(games.map(({ color, opponent, ...game }) => {
+    const own = { user: { name: player.username }, rating: 2500 };
+    const other = { user: { name: opponent }, rating: 2400 };
+    return JSON.stringify({
+      ...game, speed: "blitz", createdAt: Date.UTC(2025, 5, 1),
+      players: color === "white" ? { white: own, black: other } : { white: other, black: own },
+    });
+  }).join("\n"));
+  act(() => {
+    useStudioStore.getState().openListedGame({ title: "Test board", moves: "e4", openInNewBoard: true });
+    useStudioStore.getState().goPath([0]);
+  });
+  const panelId = "player-games:position-test";
+  const view = render(<PlayerGamesPanel panelId={panelId} params={{ player }} />);
+  await screen.findByText("4 games · 3 in this position");
+  assert.ok(screen.getByText("White loss"));
+  assert.ok(screen.getByText("Black win"));
+  assert.equal(screen.queryByText("Other position"), null);
+
+  view.rerender(<PlayerGamesPanel panelId={panelId} params={{ player, color: "white", result: "win" }} />);
+  assert.ok(screen.getByText("4 games · 1 in this position"));
+  assert.ok(screen.getByText("White win"));
+  assert.equal(screen.queryByText("White loss"), null);
+  assert.equal(screen.queryByText("Black win"), null);
+  act(() => useStudioStore.getState().goPath([]));
+  assert.ok(screen.getByText("Other position"));
 });

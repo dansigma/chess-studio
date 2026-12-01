@@ -112,7 +112,13 @@ test("two Studio player panels follow the board and restore their independent fi
   await first.getByRole("button", { name: "Won", exact: true }).click();
   await expect(second.getByRole("button", { name: "White", exact: true })).toHaveAttribute("aria-pressed", "false");
   await expect(second.getByRole("button", { name: "Won", exact: true })).toHaveAttribute("aria-pressed", "false");
-  await expect(second.getByText("Other opponent")).toBeVisible();
+  const games = (name: string) => page.locator(".dv-groupview", {
+    has: page.getByRole("tab", { name: `${name} — Games`, exact: true }),
+  });
+  const firstGames = games(PLAYER.displayName);
+  const secondGames = games(other.displayName);
+  await expect(secondGames.getByText("Other opponent")).toBeVisible();
+  await expect(second.getByText("Other opponent")).toHaveCount(0);
 
   await page.reload();
   await expect(first.getByRole("button", { name: "White", exact: true })).toHaveAttribute("aria-pressed", "true", {
@@ -120,8 +126,8 @@ test("two Studio player panels follow the board and restore their independent fi
   });
   await expect(first.getByRole("button", { name: "Won", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(second.getByRole("button", { name: "Won", exact: true })).toHaveAttribute("aria-pressed", "false");
-  await expect(first.getByText("First opponent")).toBeVisible();
+  await expect(firstGames.getByText("First opponent")).toBeVisible();
   await first.getByRole("button", { name: /^e4\b/ }).click();
-  await expect(first.getByText("First opponent")).toBeVisible();
-  await expect(second.getByText("No games reached this position.")).toBeVisible();
+  await expect(firstGames.getByText("First opponent")).toBeVisible();
+  await expect(secondGames.getByText("No games reached this position.")).toBeVisible();
 });

@@ -12,10 +12,9 @@ import { BookmarkStar } from "./PlayerHitRow";
 import { tLibrary } from "@/src/i18n/library-strings";
 import { tSidebar } from "@/src/i18n/studio-sidebar-strings";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
-import { localPlayerGames } from "@/src/lib/players/local-files";
 import { openPlayerPanel, updatePlayerPanel } from "./dock-api";
 import { parsePlayerPanelParams } from "./player-panel-params";
-import { PlayerGameRows, playerPositionCount } from "./PlayerGamesPanel";
+import { playerPositionCount } from "./PlayerGamesPanel";
 import { usePlayerSearch } from "./library/use-player-search";
 import { useLegacyPlayerGames, usePlayerGames } from "./use-player-games";
 import { PLAYER_TREE_ROW_GRID, PlayerTreeRowCells } from "./PlayerTreeRowCells";
@@ -78,10 +77,7 @@ export function PlayerExplorerPanel({ params }: { params?: unknown }) {
 export function ComparisonPlayerPanel({ panelId, params }: { panelId: string; params?: unknown }) {
   const current = parsePlayerPanelParams(params);
   const { player } = current;
-  const databases = useStudioStore((state) => state.files.databases);
-  const localName = player?.inDatabases ? player.username : undefined;
-  const local = useMemo(() => localName ? localPlayerGames(databases, localName) : [], [databases, localName]);
-  const data = usePlayerGames(local.length > 0 ? null : player);
+  const data = usePlayerGames(player);
 
   if (!player) {
     return (
@@ -93,7 +89,6 @@ export function ComparisonPlayerPanel({ panelId, params }: { panelId: string; pa
     <PlayerPositionView
       {...current}
       {...data}
-      games={local.length > 0 ? local : data.games}
       panelId={panelId}
       setColor={(color) => updatePlayerPanel(panelId, { ...current, color })}
       setResult={(result) => updatePlayerPanel(panelId, { ...current, result })}
@@ -276,16 +271,9 @@ function PlayerPositionView({
             </button>
           );
         })}
-        <h3 className="border-y border-studio-border-subtle px-3 py-1.5 text-caption font-medium">
-          {tPanels(locale, "players.positionGames")}
-        </h3>
-        <PlayerGameRows key={fen} games={reached} />
         {loadMore && <button type="button" className="p-2 text-studio-accent-text" disabled={loading} onClick={loadMore}>
           {tLibrary(locale, "library.dossier.loadMore")}
         </button>}
-        {!loading && reached.length === 0 ? (
-          <div className="px-3 py-4 text-studio-faint">{tPanels(locale, "players.positionGamesEmpty")}</div>
-        ) : null}
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ const EMPTY: DossierCacheEntry = { games: [], exhausted: false };
 type Session = {
   key: string;
   entry: DossierCacheEntry;
-  refreshed: boolean;
+  refreshedAt: number;
 };
 
 export function useLichessDossierGames(
@@ -96,12 +96,12 @@ export function useLichessDossierGames(
 
       async function save() {
         signal.throwIfAborted();
-        if (key !== null) session.current = { key, entry, refreshed: true };
+        if (key !== null) session.current = { key, entry, refreshedAt: retryToken };
         await lichessDossierCache.write(cacheUsername, filter, entry);
       }
 
       const newest = entry.games[0]?.playedAt;
-      if (!current?.refreshed && newest != null) {
+      if (current?.refreshedAt !== retryToken && newest != null) {
         const max = Math.max(limit, entry.games.length);
         const { count, incoming } = await download(max, { since: newest + 1 });
         if (count >= max) {
@@ -111,7 +111,7 @@ export function useLichessDossierGames(
         await save();
       }
 
-      if (entry.games.length < limit && (!entry.exhausted || (!current?.refreshed && newest == null))) {
+      if (entry.games.length < limit && (!entry.exhausted || (current?.refreshedAt !== retryToken && newest == null))) {
         const oldest = entry.games.at(-1)?.playedAt;
         const max = limit - entry.games.length;
         historyStart = entry;

@@ -186,21 +186,12 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   closeSettings: () => set({ settingsDialog: CLOSED_SETTINGS_DIALOG }),
   setNotationEditor: (notationEditor) => set({ notationEditor }),
   openPlayerView: (player, color = "all") => {
-    const current = get().playerProfile;
-    if (current?.id === player.id) {
-      set({
-        playerColorFilter: color,
-        playerResultFilter: "all",
-      });
-      return;
-    }
+    const samePlayer = get().playerProfile?.id === player.id;
     set({
-      playerProfile: player,
+      playerProfile: { ...player },
       playerColorFilter: color,
       playerResultFilter: "all",
-      playerGames: [],
-      playerGamesLoading: true,
-      playerGamesNotice: null,
+      ...(!samePlayer && { playerGames: [], playerGamesLoading: true, playerGamesNotice: null }),
     });
   },
   setPlayerGames: (playerGames, notice) =>
