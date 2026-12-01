@@ -170,7 +170,7 @@ function PlayerPositionView({
 
   const included = useMemo(() => new Set(filterPlayerGames(games, color, result)), [games, color, result]);
   const index = useMemo(() => buildPlayerIndex(games), [games]);
-  const moves = useMemo(() => playerMoveStatsFromIndex(index, fen, true, included), [index, fen, included]);
+  const moves = useMemo(() => playerMoveStatsFromIndex(index, fen, false, included), [index, fen, included]);
   const reached = useMemo(() => playerGamesFromIndex(index, fen, included), [index, fen, included]);
   const maxGames = Math.max(1, ...moves.map((row) => row.games));
 
