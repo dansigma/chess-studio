@@ -7,7 +7,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 /** A piece of text, optionally a link. */
 export type CreditSegment = string | { text: string; href: string };
 
-export type CreditRow = { id: "engine" | "maia" | "explorer" | "book" | "catalog" | "puzzles" | "xd-database"; label: string; segments: CreditSegment[] };
+export type CreditRow = { id: "engine" | "plentychess" | "maia" | "explorer" | "book" | "catalog" | "puzzles" | "xd-database"; label: string; segments: CreditSegment[] };
 
 export const LICENSE_URLS = {
   cc0: "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -20,6 +20,12 @@ export const LICENSE_URLS = {
 export const STOCKFISH_SOURCE_URLS = {
   wasm: "https://github.com/nmrugg/stockfish.js",
   official: "https://github.com/official-stockfish/Stockfish",
+} as const;
+
+/** SIG-1602: PlentyChess optional second engine in the Studio. */
+export const PLENTYCHESS_URLS = {
+  source: "https://github.com/Yoshie2000/PlentyChess",
+  build: "https://github.com/dansigma/chess-studio/tree/master/scripts/engine/plentychess",
 } as const;
 
 /** SIG-1501: Maia-3 human move predictions in the Engine panel. */
@@ -179,6 +185,8 @@ type Copy = {
   engineBefore: string;
   engineLicense: string;
   engineSource: string;
+  plentychessBefore: string;
+  plentychessBuild: string;
   and: string;
   maia: string;
   maiaBefore: string;
@@ -205,6 +213,8 @@ const COPY: Record<SiteLocale, Copy> = {
     engineBefore: "Stockfish 19 lite, runs locally. License ",
     engineLicense: "GPLv3",
     engineSource: ". Source code: ",
+    plentychessBefore: "PlentyChess by Yoshie2000, runs locally when turned on. License ",
+    plentychessBuild: "our build script and patches",
     and: " and ",
     maia: "Human moves",
     maiaBefore: " by CSSLab, University of Toronto (",
@@ -228,6 +238,8 @@ const COPY: Record<SiteLocale, Copy> = {
     engineBefore: "Stockfish 19 lite, executado localmente. Licença ",
     engineLicense: "GPLv3",
     engineSource: ". Código-fonte: ",
+    plentychessBefore: "PlentyChess, de Yoshie2000, roda localmente quando ativado. Licença ",
+    plentychessBuild: "nosso script de build e patches",
     and: " e ",
     maia: "Lances humanos",
     maiaBefore: ", da CSSLab, Universidade de Toronto (",
@@ -304,6 +316,19 @@ export function creditRows(locale: SiteLocale, manifest: BookManifestLike = OPEN
         { text: "stockfish.js", href: STOCKFISH_SOURCE_URLS.wasm },
         copy.and,
         { text: "Stockfish", href: STOCKFISH_SOURCE_URLS.official },
+        ".",
+      ],
+    },
+    {
+      id: "plentychess",
+      label: "PlentyChess",
+      segments: [
+        copy.plentychessBefore,
+        { text: copy.engineLicense, href: LICENSE_URLS.gpl },
+        copy.engineSource,
+        { text: "PlentyChess", href: PLENTYCHESS_URLS.source },
+        copy.and,
+        { text: copy.plentychessBuild, href: PLENTYCHESS_URLS.build },
         ".",
       ],
     },

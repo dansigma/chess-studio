@@ -38,7 +38,7 @@ test("v2 manifest (no sources) credits only Lichess, CC0, no CC BY-SA claim", ()
 
 test("the deployed manifest renders", () => {
   const rows = creditRows("en");
-  assert.deepEqual(rows.map((r) => r.id), ["engine", "maia", "explorer", "book", "catalog", "puzzles", "xd-database"]);
+  assert.deepEqual(rows.map((r) => r.id), ["engine", "plentychess", "maia", "explorer", "book", "catalog", "puzzles", "xd-database"]);
 });
 
 test("v3-shaped manifest lists all sources and the CC BY-SA statement", () => {
@@ -149,4 +149,32 @@ test("Maia-3 is credited to CSSLab with its source, weights and AGPLv3 license",
       AGPLv3: "https://www.gnu.org/licenses/agpl-3.0.html",
     });
   }
+});
+
+test("PlentyChess row links the GPLv3 text, upstream source, and build script in both locales", () => {
+  const en = creditRows("en").find(({ id }) => id === "plentychess");
+  assert.ok(en);
+  assert.equal(en.label, "PlentyChess");
+  assert.equal(
+    text(en.segments),
+    "PlentyChess by Yoshie2000, runs locally when turned on. License GPLv3. Source code: PlentyChess and our build script and patches.",
+  );
+  assert.deepEqual(links(en.segments), {
+    GPLv3: "/engine/Copying.txt",
+    PlentyChess: "https://github.com/Yoshie2000/PlentyChess",
+    "our build script and patches": "https://github.com/dansigma/chess-studio/tree/master/scripts/engine/plentychess",
+  });
+
+  const pt = creditRows("pt-br").find(({ id }) => id === "plentychess");
+  assert.ok(pt);
+  assert.equal(pt.label, "PlentyChess");
+  assert.equal(
+    text(pt.segments),
+    "PlentyChess, de Yoshie2000, roda localmente quando ativado. Licença GPLv3. Código-fonte: PlentyChess e nosso script de build e patches.",
+  );
+  assert.deepEqual(links(pt.segments), {
+    GPLv3: "/engine/Copying.txt",
+    PlentyChess: "https://github.com/Yoshie2000/PlentyChess",
+    "nosso script de build e patches": "https://github.com/dansigma/chess-studio/tree/master/scripts/engine/plentychess",
+  });
 });
