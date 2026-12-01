@@ -1,5 +1,6 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
+import { runWithExecutionContext } from "vinext/shims/request-context";
 
 type RpcCall = { fn: string; args: Record<string, unknown> };
 
@@ -8,43 +9,54 @@ const state = {
   rpcCalls: [] as RpcCall[],
   searchResult: { data: [] as unknown[] | null, error: null as unknown },
   renameResult: { data: [] as unknown[] | null, error: null as unknown },
+  queueResult: { data: 0 as number | null, error: null as unknown },
   throwOnRpc: false,
 };
 
+function fakeClient() {
+  return {
+    rpc: async (fn: string, args: Record<string, unknown>) => {
+      state.rpcCalls.push({ fn, args });
+      if (state.throwOnRpc) {
+        throw new Error("supabase rpc exploded");
+      }
+      if (fn === "search_online_players") {
+        return state.searchResult;
+      }
+      if (fn === "resolve_online_player_rename") {
+        return state.renameResult;
+      }
+      if (fn === "queue_online_players") {
+        return state.queueResult;
+      }
+      return { data: null, error: new Error(`unexpected rpc ${fn}`) };
+    },
+  };
+}
+
 mock.module("@/src/lib/supabase/server.ts", {
   namedExports: {
-    createServerSupabase: async () => {
-      if (!state.supabaseConfigured) {
-        return null;
-      }
-      return {
-        rpc: async (fn: string, args: Record<string, unknown>) => {
-          state.rpcCalls.push({ fn, args });
-          if (state.throwOnRpc) {
-            throw new Error("supabase rpc exploded");
-          }
-          if (fn === "search_online_players") {
-            return state.searchResult;
-          }
-          if (fn === "resolve_online_player_rename") {
-            return state.renameResult;
-          }
-          return { data: null, error: new Error(`unexpected rpc ${fn}`) };
-        },
-      };
-    },
+    createServerSupabase: async () => (state.supabaseConfigured ? fakeClient() : null),
+    createPublicServerSupabase: () => (state.supabaseConfigured ? fakeClient() : null),
   },
 });
 
-const { hitFromIndexRow, hitFromRenameRow, resolveOnlinePlayerRename, searchOnlineIndex } = await import(
-  "@/src/lib/players/online-index.ts"
-);
+const {
+  deferBackgroundWork,
+  extractOpponentUsernames,
+  hitFromIndexRow,
+  hitFromRenameRow,
+  queueOnlinePlayers,
+  resolveOnlinePlayerRename,
+  searchOnlineIndex,
+} = await import("@/src/lib/players/online-index.ts");
 
 function resetState() {
   state.supabaseConfigured = true;
   state.rpcCalls = [];
   state.searchResult = { data: [], error: null };
   state.renameResult = { data: [], error: null };
+  state.queueResult = { data: 0, error: null };
   state.throwOnRpc = false;
 }
 
@@ -256,4 +268,94 @@ test("resolveOnlinePlayerRename swallows errors", async () => {
   resetState();
   state.renameResult = { data: null, error: { message: "boom" } };
   assert.equal(await resolveOnlinePlayerRename("slowdgehammer"), null);
+});
+
+test("queueOnlinePlayers normalizes, dedupes, filters invalid names, and caps at 50", async () => {
+  resetState();
+  state.queueResult = { data: 50, error: null };
+  const many = [
+    "Hikaru",
+    "hikaru",
+    " bad name ",
+    "x",
+    ...Array.from({ length: 60 }, (_, i) => `Player_${i}`),
+  ];
+  const count = await queueOnlinePlayers("chesscom", many, "opponent");
+  assert.equal(count, 50);
+  assert.equal(state.rpcCalls.length, 1);
+  assert.equal(state.rpcCalls[0].fn, "queue_online_players");
+  const args = state.rpcCalls[0].args as { p_source: string; p_usernames: string[]; p_reason: string };
+  assert.equal(args.p_source, "chesscom");
+  assert.equal(args.p_reason, "opponent");
+  assert.equal(args.p_usernames.length, 50);
+  assert.equal(args.p_usernames[0], "hikaru");
+  assert.equal(args.p_usernames[1], "player_0");
+  assert.equal(args.p_usernames[49], "player_48");
+});
+
+test("queueOnlinePlayers skips non-online sources, empty lists, and swallows errors", async () => {
+  resetState();
+  assert.equal(await queueOnlinePlayers("studio", ["hikaru"], "games"), 0);
+  assert.equal(await queueOnlinePlayers("xadrez-digital", ["hikaru"], "games"), 0);
+  assert.equal(await queueOnlinePlayers("lichess", ["bad name!", "a"], "search"), 0);
+  assert.equal(state.rpcCalls.length, 0);
+
+  state.supabaseConfigured = false;
+  assert.equal(await queueOnlinePlayers("lichess", ["hikaru"], "search"), 0);
+
+  resetState();
+  state.queueResult = { data: null, error: { message: "rpc error" } };
+  assert.equal(await queueOnlinePlayers("lichess", ["hikaru"], "search"), 0);
+
+  resetState();
+  state.throwOnRpc = true;
+  assert.equal(await queueOnlinePlayers("lichess", ["hikaru"], "search"), 0);
+});
+
+test("extractOpponentUsernames dedupes, excludes player, validates usernames, and caps at 50", () => {
+  const games = [
+    { whiteName: "Hikaru", blackName: "MagnusCarlsen" },
+    { whiteName: "magnuscarlsen", blackName: "hikaru" },
+    { whiteName: "hikaru", blackName: "hikaru" },
+    { whiteName: "hikaru", blackName: "Invalid Name!" },
+    { whiteName: "hikaru", blackName: "a" },
+    ...Array.from({ length: 60 }, (_, i) => ({
+      whiteName: "HIKARU",
+      blackName: `Opp_${i}`,
+    })),
+  ];
+  const opponents = extractOpponentUsernames(games, "hikaru");
+  assert.equal(opponents.length, 50);
+  assert.equal(opponents[0], "magnuscarlsen");
+  assert.equal(opponents[1], "opp_0");
+  assert.equal(opponents[49], "opp_48");
+  assert.ok(!opponents.includes("hikaru"));
+});
+
+test("deferBackgroundWork schedules via waitUntil when execution context is present", async () => {
+  const pending: Promise<unknown>[] = [];
+  let finished = false;
+  await runWithExecutionContext(
+    {
+      waitUntil: (promise: Promise<unknown>) => {
+        pending.push(promise);
+      },
+    } as never,
+    async () => {
+      await deferBackgroundWork(async () => {
+        await Promise.resolve();
+        finished = true;
+      });
+      assert.equal(pending.length, 1);
+      assert.equal(finished, false);
+    },
+  );
+  await Promise.all(pending);
+  assert.equal(finished, true);
+});
+
+test("deferBackgroundWork swallows rejections", async () => {
+  await deferBackgroundWork(async () => {
+    throw new Error("background boom");
+  });
 });

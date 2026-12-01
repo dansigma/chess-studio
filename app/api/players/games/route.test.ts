@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import {
   makeGetRequest,
   mockPlayersServer,
+  mockSupabaseModules,
   nextTestIp,
+  type FakeSupabaseState,
 } from "@/src/test-utils/route-test.ts";
 
 const stubs: {
@@ -18,6 +20,20 @@ const stubs: {
   ) => Promise<unknown>;
 } = {};
 mockPlayersServer(stubs);
+
+const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+let throwOnQueueRpc = false;
+const fakeClient = {
+  rpc: async (fn: string, args: Record<string, unknown>) => {
+    rpcCalls.push({ fn, args });
+    if (throwOnQueueRpc) {
+      throw new Error("queue rpc exploded");
+    }
+    return { data: 1, error: null };
+  },
+};
+const supabaseState: FakeSupabaseState = { server: fakeClient, public: fakeClient };
+mockSupabaseModules(supabaseState);
 
 const { GET } = await import("./route.ts");
 
@@ -122,4 +138,74 @@ test("rate-limits after 30 requests from one IP", async () => {
     last = res.status;
   }
   assert.equal(last, 429);
+});
+
+test("queues player and up to 50 distinct valid opponents for chesscom/lichess", async () => {
+  rpcCalls.length = 0;
+  throwOnQueueRpc = false;
+  const games = [
+    { id: "g1", whiteName: "Hikaru", blackName: "MagnusCarlsen" },
+    { id: "g2", whiteName: "magnuscarlsen", blackName: "hikaru" },
+    { id: "g3", whiteName: "hikaru", blackName: "hikaru" },
+    { id: "g4", whiteName: "hikaru", blackName: "Bad Name!" },
+    ...Array.from({ length: 55 }, (_, i) => ({
+      id: `extra-${i}`,
+      whiteName: "HIKARU",
+      blackName: `Opp_${i}`,
+    })),
+  ];
+  stubs.loadPlayerGames = async () => ({
+    player: { id: "chesscom:hikaru", source: "chesscom", username: "Hikaru", displayName: "Hikaru", subtitle: "Chess.com" },
+    games,
+    truncated: false,
+  });
+
+  const { res } = await get("?source=chesscom&username=Hikaru");
+  assert.equal(res.status, 200);
+  assert.equal(rpcCalls.length, 2);
+  assert.deepEqual(rpcCalls[0], {
+    fn: "queue_online_players",
+    args: { p_source: "chesscom", p_usernames: ["hikaru"], p_reason: "games" },
+  });
+  assert.equal(rpcCalls[1].fn, "queue_online_players");
+  const oppArgs = rpcCalls[1].args as { p_source: string; p_usernames: string[]; p_reason: string };
+  assert.equal(oppArgs.p_source, "chesscom");
+  assert.equal(oppArgs.p_reason, "opponent");
+  assert.equal(oppArgs.p_usernames.length, 50);
+  assert.equal(oppArgs.p_usernames[0], "magnuscarlsen");
+  assert.equal(oppArgs.p_usernames[49], "opp_48");
+  assert.ok(!oppArgs.p_usernames.includes("hikaru"));
+});
+
+test("studio source never queues player or opponents", async () => {
+  rpcCalls.length = 0;
+  stubs.loadPlayerGames = async () => ({
+    player: { id: "studio:club", source: "studio", username: "Club Player", displayName: "Club Player", subtitle: "Studio" },
+    games: [{ id: "s1", whiteName: "Club Player", blackName: "opponent1" }],
+    truncated: false,
+  });
+
+  const { res } = await get("?source=studio&username=Club%20Player");
+  assert.equal(res.status, 200);
+  assert.equal(rpcCalls.length, 0);
+});
+
+test("throwing queue RPC still returns games unchanged", async () => {
+  rpcCalls.length = 0;
+  throwOnQueueRpc = true;
+  const payload = {
+    player: { id: "lichess:hikaru", source: "lichess", username: "hikaru", displayName: "hikaru", subtitle: "Lichess" },
+    games: [{ id: "g1", whiteName: "hikaru", blackName: "firouzja2003" }],
+    truncated: false,
+  };
+  stubs.loadPlayerGames = async () => payload;
+
+  try {
+    const { res, body } = await get("?source=lichess&username=hikaru");
+    assert.equal(res.status, 200);
+    assert.deepEqual(body, payload);
+    assert.equal(rpcCalls.length, 2);
+  } finally {
+    throwOnQueueRpc = false;
+  }
 });

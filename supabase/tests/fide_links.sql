@@ -13,7 +13,8 @@ insert into public.online_players (
   ('chesscom', 'e_marra', 'E_Marra', 1001, 'Eduardo Marra', 'FM', 'BR', 'active', now(), now()),
   ('chesscom', 'edumarra', 'edumarra', 1003, 'Luis Eduardo Marra', null, 'BR', 'active', now(), now()),
   ('chesscom', 'ricardosantana', 'RicardoSantana', 1005, 'Ricardo Santana', 'FM', 'BR', 'active', now(), now()),
-  ('chesscom', 'closed_fide', 'closed_fide', 1006, 'Someone Closed', 'FM', 'BR', 'unavailable', now(), now());
+  ('chesscom', 'closed_fide', 'closed_fide', 1006, 'Someone Closed', 'FM', 'BR', 'unavailable', now(), now()),
+  ('lichess', 'dey2580', 'dey2580', null, null, 'IM', 'PE', 'active', now(), now());
 
 insert into public.online_player_renames (
   source, old_username, current_username, evidence, old_last_seen
@@ -25,14 +26,16 @@ insert into public.fide_players (
 ) values
   (2106990, 'Marra, Eduardo da Costa', 'BRA', 'FM', 'M', 1984, 2166, 2120, 2105, '2026-12-01'),
   (2100001, 'Sant''ana, Ricardo', 'BRA', 'FM', 'M', 1990, 2240, null, null, '2026-12-01'),
-  (2100002, 'Closed, Someone', 'BRA', 'FM', 'M', 1980, 2300, null, null, '2026-12-01');
+  (2100002, 'Closed, Someone', 'BRA', 'FM', 'M', 1980, 2300, null, null, '2026-12-01'),
+  (3801934, 'Cori T., Deysi', 'PER', 'IM', 'F', 1993, 2380, null, null, '2026-12-01');
 
 insert into public.online_player_fide_links (
   source, username, fide_id, method
 ) values
   ('chesscom', 'e_marra', 2106990, 'titled-auto'),
   ('chesscom', 'ricardosantana', 2100001, 'titled-auto'),
-  ('chesscom', 'closed_fide', 2100002, 'titled-auto');
+  ('chesscom', 'closed_fide', 2100002, 'titled-auto'),
+  ('lichess', 'dey2580', 3801934, 'broadcast');
 
 do $$
 declare
@@ -83,6 +86,49 @@ begin
      or v_row.rating_standard is not null then
     raise exception 'unlinked row should have null fide_id/rating_standard: %', v_row;
   end if;
+
+  -- 3b. Broadcast-linked Lichess account (dey2580 -> 3801934) is found by FIDE name.
+  select * into v_row
+  from public.search_online_players('Deysi Cori')
+  where source = 'lichess' and username = 'dey2580';
+  if v_row.username is distinct from 'dey2580'
+     or v_row.fide_id is distinct from 3801934
+     or v_row.rating_standard is distinct from 2380 then
+    raise exception 'broadcast-linked FIDE name search for dey2580 failed: %', v_row;
+  end if;
+
+  -- 3c. chesscom-event method is accepted and invalid link method is rejected.
+  insert into public.online_player_fide_links (source, username, fide_id, method)
+  values ('chesscom', 'edumarra', 2106990, 'chesscom-event');
+  delete from public.online_player_fide_links where source = 'chesscom' and username = 'edumarra';
+
+  begin
+    insert into public.online_player_fide_links (source, username, fide_id, method)
+    values ('chesscom', 'edumarra', 2106990, 'invalid-method');
+    raise exception 'invalid method should have been rejected';
+  exception
+    when check_violation then
+      null;
+  end;
+
+  -- 3d. queue_online_players accepts reason 'broadcast' and rejects invalid reasons.
+  if public.queue_online_players('lichess', array['dey2580'], 'broadcast') <> 1 then
+    raise exception 'queue_online_players should enqueue dey2580 with reason broadcast';
+  end if;
+  if not exists (
+    select 1 from public.online_player_queue
+    where source = 'lichess' and username = 'dey2580' and reason = 'broadcast'
+  ) then
+    raise exception 'online_player_queue missing broadcast row for dey2580';
+  end if;
+
+  begin
+    perform public.queue_online_players('lichess', array['dey2580'], 'invalid-reason');
+    raise exception 'invalid queue reason should have been rejected';
+  exception
+    when raise_exception then
+      null;
+  end;
 
   -- 4. Unavailable linked accounts never appear in search results.
   select array_agg(username) into v_users

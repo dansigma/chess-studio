@@ -1,8 +1,13 @@
+import { getRequestExecutionContext } from "vinext/shims/request-context";
 import { usableDisplayName } from "@/src/lib/player-search";
-import type { PlayerHit } from "@/src/lib/player-types";
-import { createServerSupabase } from "@/src/lib/supabase/server";
+import type { PlayerGame, PlayerHit } from "@/src/lib/player-types";
+import { createPublicServerSupabase, createServerSupabase } from "@/src/lib/supabase/server";
 
 const USERNAME_RE = /^[A-Za-z0-9_-]{2,30}$/;
+const QUEUE_MAX_USERNAMES = 50;
+const DEFER_FALLBACK_TIMEOUT_MS = 300;
+
+export type QueueReason = "search" | "games" | "opponent" | "linked" | "titled" | "event";
 
 export type OnlineIndexRow = {
   source: string;
@@ -119,5 +124,122 @@ export async function resolveOnlinePlayerRename(query: string): Promise<PlayerHi
     return hitFromRenameRow(data[0]);
   } catch {
     return null;
+  }
+}
+
+/**
+ * Normalizes, dedupes, validates, and caps usernames, then enqueues them into
+ * `online_player_queue` via `queue_online_players`. Only accepts `chesscom` and
+ * `lichess`. Best-effort: never throws.
+ */
+export async function queueOnlinePlayers(
+  source: string,
+  usernames: readonly string[],
+  reason: QueueReason,
+): Promise<number> {
+  if (source !== "chesscom" && source !== "lichess") {
+    return 0;
+  }
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const raw of usernames) {
+    if (typeof raw !== "string") {
+      continue;
+    }
+    const name = raw.trim().toLowerCase();
+    if (!USERNAME_RE.test(name) || seen.has(name)) {
+      continue;
+    }
+    seen.add(name);
+    normalized.push(name);
+    if (normalized.length >= QUEUE_MAX_USERNAMES) {
+      break;
+    }
+  }
+  if (normalized.length === 0) {
+    return 0;
+  }
+  try {
+    // Cookie-free client: this runs inside waitUntil after the response,
+    // where cookies() is no longer available. The RPC is granted to anon.
+    const supabase = createPublicServerSupabase();
+    if (!supabase) {
+      return 0;
+    }
+    const { data, error } = await supabase.rpc("queue_online_players", {
+      p_source: source,
+      p_usernames: normalized,
+      p_reason: reason,
+    });
+    if (error) {
+      return 0;
+    }
+    return typeof data === "number" ? data : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Extracts distinct, valid opponent usernames from a player's loaded games,
+ * matching the player side case-insensitively and excluding the player.
+ */
+export function extractOpponentUsernames(
+  games: readonly Pick<PlayerGame, "whiteName" | "blackName">[],
+  playerUsername: string,
+  limit = QUEUE_MAX_USERNAMES,
+): string[] {
+  const playerLower = playerUsername.trim().toLowerCase();
+  const seen = new Set<string>();
+  const opponents: string[] = [];
+  for (const game of games) {
+    const whiteLower = typeof game.whiteName === "string" ? game.whiteName.trim().toLowerCase() : "";
+    const blackLower = typeof game.blackName === "string" ? game.blackName.trim().toLowerCase() : "";
+    let opponent = "";
+    if (whiteLower === playerLower && blackLower !== playerLower) {
+      opponent = blackLower;
+    } else if (blackLower === playerLower && whiteLower !== playerLower) {
+      opponent = whiteLower;
+    }
+    if (!opponent || opponent === playerLower || !USERNAME_RE.test(opponent) || seen.has(opponent)) {
+      continue;
+    }
+    seen.add(opponent);
+    opponents.push(opponent);
+    if (opponents.length >= limit) {
+      break;
+    }
+  }
+  return opponents;
+}
+
+/**
+ * Runs background work via `ExecutionContext.waitUntil` on Cloudflare Workers
+ * so responses return immediately; falls back to a bounded 300ms race in Node.
+ * Never throws.
+ */
+export async function deferBackgroundWork(work: () => Promise<unknown>): Promise<void> {
+  const task = Promise.resolve().then(work).catch(() => {});
+  const ctx = getRequestExecutionContext();
+  if (ctx) {
+    try {
+      ctx.waitUntil(task);
+      return;
+    } catch {
+      // No usable context: fall through to bounded wait.
+    }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      task,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, DEFER_FALLBACK_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
   }
 }

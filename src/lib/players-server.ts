@@ -2,7 +2,12 @@ import { createLruCache } from "@/src/lib/lru";
 import type { PlayerGame, PlayerGamesResponse, PlayerHit, PlayerSource } from "@/src/lib/player-types";
 import { chesscomGamesDetailed, searchChesscom } from "./players/chesscom";
 import { lichessGames, searchLichess } from "./players/lichess";
-import { resolveOnlinePlayerRename, searchOnlineIndex } from "./players/online-index";
+import {
+  deferBackgroundWork,
+  queueOnlinePlayers,
+  resolveOnlinePlayerRename,
+  searchOnlineIndex,
+} from "./players/online-index";
 import { GAMES_CACHE_TTL_MS, MAX_PLAYER_GAMES, isSource } from "./players/shared";
 import { searchStudioDatabase, studioGames } from "./players/studio";
 
@@ -39,6 +44,21 @@ export async function searchPlayers(query: string): Promise<SearchPlayersResult>
   const failedSources: PlayerSource[] = [lichess.failed, chesscom.failed, studio.failed].filter(
     (source): source is PlayerSource => source !== null,
   );
+  // SIG-1614: queue live Chess.com/Lichess search hits without delaying the response.
+  const chesscomUsernames = chesscom.hits.map((hit) => hit.username);
+  const lichessUsernames = lichess.hits.map((hit) => hit.username);
+  if (chesscomUsernames.length > 0 || lichessUsernames.length > 0) {
+    await deferBackgroundWork(async () => {
+      await Promise.all([
+        chesscomUsernames.length > 0
+          ? queueOnlinePlayers("chesscom", chesscomUsernames, "search")
+          : Promise.resolve(0),
+        lichessUsernames.length > 0
+          ? queueOnlinePlayers("lichess", lichessUsernames, "search")
+          : Promise.resolve(0),
+      ]);
+    });
+  }
   const merged: PlayerHit[] = [];
   const seen = new Set<string>();
   const candidates = [

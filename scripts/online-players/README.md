@@ -18,8 +18,8 @@ SUPABASE_URL=https://... SUPABASE_SERVICE_ROLE_KEY=... \
 
 ### Flags
 
-- `--only titled|queue`: run only the Chess.com titled-lists enqueue step or only queue draining
-- `--limit N`: process at most `N` queue items (or enqueue at most `N` titled usernames when combined with `--only titled`)
+- `--only titled|linked|queue`: run only the Chess.com titled-lists enqueue step, the linked-accounts enqueue step, or queue draining
+- `--limit N`: process at most `N` queue items (or enqueue at most `N` usernames when combined with `--only titled` or `--only linked`)
 - `--dry-run`: print planned writes without modifying the database
 - `--refresh-days N`: skip profiles whose `fetched_at` is newer than `N` days (default: `30`)
 
@@ -31,7 +31,7 @@ The first full run fetches ~17,400 titled Chess.com profiles serially (to respec
 # ~/.config/online-players.env (chmod 600) holds SUPABASE_URL=... and SUPABASE_SERVICE_ROLE_KEY=...
 systemd-run --user --unit=online-players-seed \
   --working-directory="$PWD" \
-  --property=EnvironmentFile=%h/.config/online-players.env \
+  --property=EnvironmentFile="$HOME/.config/online-players.env" \
   node scripts/online-players/seed.mjs
 ```
 
@@ -59,6 +59,27 @@ systemd-run --user --unit=fide-match \
 
 - `import-fide.mjs <path>`: accepts `.zip` (streamed via `unzip -p`) or extracted `.xml`. Supports `--list-month YYYY-MM` (default: current UTC month), `--limit N`, and `--dry-run`.
 - `match-fide.mjs`: links unique `titled-auto` (FIDE titles) and `national-auto` (Brazilian `NM`/`WNM`) matches without overwriting `confirmed` links. Supports `--limit N` and `--dry-run`.
+
+## Linking Lichess Accounts from Lichess Broadcasts
+
+`link-broadcasts.mjs` streams Lichess broadcast PGN dumps (`https://database.lichess.org/broadcast/list.txt`, CC BY-SA 4.0), keeps games with `Site` pointing to a Lichess game (`https://lichess.org/<id>`) and `WhiteFideId`/`BlackFideId`, resolves Lichess usernames via `POST /api/games/export/_ids?moves=false`, fetches missing `online_players` rows via `POST /api/users`, writes `broadcast` links (never overwriting `confirmed`; replacing `titled-auto`/`national-auto` when the FIDE id differs), and queues linked accounts with reason `broadcast`:
+
+```bash
+# Stream monthly broadcast dumps from database.lichess.org:
+systemd-run --user --unit=link-broadcasts \
+  --working-directory="$PWD" \
+  --property=EnvironmentFile=%h/.config/online-players.env \
+  node scripts/online-players/link-broadcasts.mjs --months 2026-01..2026-11
+
+# Or test against a local .pgn or .pgn.zst file:
+node scripts/online-players/link-broadcasts.mjs --file /path/to/broadcast.pgn.zst --dry-run
+```
+
+### Broadcast script flags
+
+- `--months SPEC`: month or inclusive range from `list.txt` (e.g. `2026-01..2026-11` or `2026-10`)
+- `--file PATH`: local `.pgn` or `.pgn.zst` file (may be repeated)
+- `--dry-run`: compute links and print conflicts, missing FIDE ids, and replacements without writing to Supabase
 
 ## Titled Tuesday Event Linking (`chesscom-event`)
 

@@ -18,6 +18,7 @@ export const DEFAULT_RETRY_AFTER_SECONDS = 60;
 export const DEFAULT_5XX_RETRIES = 3;
 export const DEFAULT_429_RETRIES = 8;
 export const QUEUE_UPSERT_BATCH_SIZE = 500;
+const USERNAME_RE = /^[A-Za-z0-9_-]{2,30}$/;
 // A hung request would stall the serial queue for hours; abort and retry instead.
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
@@ -283,8 +284,8 @@ export function parseArgs(argv) {
     }
     if (arg === "--only") {
       const value = argv[++i];
-      if (value !== "titled" && value !== "queue") {
-        throw new Error(`Invalid --only value: ${value ?? "(missing)"}. Expected "titled" or "queue".`);
+      if (value !== "titled" && value !== "linked" && value !== "queue") {
+        throw new Error(`Invalid --only value: ${value ?? "(missing)"}. Expected "titled", "linked", or "queue".`);
       }
       options.only = value;
       continue;
@@ -370,6 +371,48 @@ export async function seedTitledPlayers({
     await db.enqueueTitled(rows.slice(i, i + QUEUE_UPSERT_BATCH_SIZE));
   }
   log(`Enqueued ${rows.length} titled chesscom usernames`);
+  return { enqueued: rows.length };
+}
+
+export async function seedLinkedAccounts({
+  db,
+  dryRun = false,
+  limit = null,
+  log = console.log,
+}) {
+  const accounts = await db.fetchLinkedAccounts();
+  const seen = new Set();
+  const rows = [];
+
+  for (const account of accounts ?? []) {
+    const source = account?.source;
+    if (source !== "chesscom" && source !== "lichess") {
+      continue;
+    }
+    const rawUsername = typeof account?.username === "string" ? account.username.trim().toLowerCase() : "";
+    if (!USERNAME_RE.test(rawUsername)) {
+      continue;
+    }
+    const key = `${source}:${rawUsername}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    rows.push({ source, username: rawUsername, reason: "linked" });
+    if (limit != null && rows.length >= limit) {
+      break;
+    }
+  }
+
+  if (dryRun) {
+    log(`[dry-run] would enqueue ${rows.length} linked accounts`);
+    return { enqueued: rows.length };
+  }
+
+  for (let i = 0; i < rows.length; i += QUEUE_UPSERT_BATCH_SIZE) {
+    await db.enqueueLinked(rows.slice(i, i + QUEUE_UPSERT_BATCH_SIZE));
+  }
+  log(`Enqueued ${rows.length} linked accounts`);
   return { enqueued: rows.length };
 }
 
@@ -657,7 +700,7 @@ export async function runSeedJob({
   log = console.log,
   retryOptions = {},
 }) {
-  const result = { titled: null, queue: null };
+  const result = { titled: null, linked: null, queue: null };
 
   if (options.only === null || options.only === "titled") {
     result.titled = await seedTitledPlayers({
@@ -668,6 +711,15 @@ export async function runSeedJob({
       limit: options.only === "titled" ? options.limit : null,
       log,
       retryOptions,
+    });
+  }
+
+  if (options.only === null || options.only === "linked") {
+    result.linked = await seedLinkedAccounts({
+      db,
+      dryRun: options.dryRun,
+      limit: options.only === "linked" ? options.limit : null,
+      log,
     });
   }
 

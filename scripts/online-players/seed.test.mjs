@@ -13,17 +13,30 @@ import {
 } from "./lib.mjs";
 import { main } from "./seed.mjs";
 
-function makeFakeDb({ players = [], queue = [], renames = [] } = {}) {
+function makeFakeDb({ players = [], queue = [], renames = [], linkedAccounts = [] } = {}) {
   const state = {
     players: new Map(players.map((p) => [`${p.source}:${p.username}`, { ...p }])),
     queue: new Map(queue.map((q) => [`${q.source}:${q.username}`, { ...q }])),
     renames: new Map(renames.map((r) => [`${r.source}:${r.old_username}`, { ...r }])),
+    linkedAccounts: linkedAccounts.map((a) => ({ ...a })),
     writes: 0,
   };
 
   return {
     state,
     async enqueueTitled(rows) {
+      state.writes += 1;
+      for (const row of rows) {
+        const key = `${row.source}:${row.username}`;
+        if (!state.queue.has(key)) {
+          state.queue.set(key, { ...row, requested_at: "2026-12-01T00:00:00.000Z" });
+        }
+      }
+    },
+    async fetchLinkedAccounts() {
+      return state.linkedAccounts.map((a) => ({ ...a }));
+    },
+    async enqueueLinked(rows) {
       state.writes += 1;
       for (const row of rows) {
         const key = `${row.source}:${row.username}`;
@@ -528,4 +541,66 @@ test("a failed rename write keeps the queue row for the next run", async () => {
 
   assert.equal(stats.errors, 1);
   assert.equal(db.state.queue.has("chesscom:e_marra"), true);
+});
+
+test("--only linked enqueues linked accounts with reason linked", async () => {
+  const db = makeFakeDb({
+    linkedAccounts: [
+      { source: "chesscom", username: "EduMarra" },
+      { source: "chesscom", username: "edumarra" },
+      { source: "lichess", username: "PloGrinder" },
+      { source: "studio", username: "ignored" },
+    ],
+  });
+
+  const summary = await runSeedJob({
+    options: parseArgs(["--only", "linked"]),
+    fetchFn: async () => {
+      throw new Error("should not fetch");
+    },
+    db,
+    sleep: async () => {},
+    log: () => {},
+  });
+
+  assert.equal(summary.titled, null);
+  assert.equal(summary.queue, null);
+  assert.deepEqual(summary.linked, { enqueued: 2 });
+  assert.equal(db.state.queue.get("chesscom:edumarra")?.reason, "linked");
+  assert.equal(db.state.queue.get("lichess:plogrinder")?.reason, "linked");
+});
+
+test("runSeedJob without --only enqueues linked accounts before draining the queue", async () => {
+  const db = makeFakeDb({
+    linkedAccounts: [
+      { source: "lichess", username: "edumarra" },
+      { source: "chesscom", username: "e_marra" },
+    ],
+  });
+
+  const summary = await runSeedJob({
+    options: parseArgs([]),
+    fetchFn: async (url) => {
+      if (url.startsWith("https://api.chess.com/pub/titled/")) {
+        return jsonResponse({ players: [] });
+      }
+      if (url === "https://lichess.org/api/users") {
+        return jsonResponse([{ id: "edumarra", username: "Edumarra" }]);
+      }
+      if (url === "https://api.chess.com/pub/player/e_marra") {
+        return jsonResponse({ username: "E_Marra", player_id: 99 });
+      }
+      return jsonResponse({}, 404);
+    },
+    db,
+    sleep: async () => {},
+    nowFn: () => new Date("2026-12-01T12:00:00.000Z"),
+    log: () => {},
+  });
+
+  assert.deepEqual(summary.linked, { enqueued: 2 });
+  assert.equal(summary.queue.upserted, 2);
+  assert.equal(db.state.players.has("lichess:edumarra"), true);
+  assert.equal(db.state.players.has("chesscom:e_marra"), true);
+  assert.equal(db.state.queue.size, 0);
 });
