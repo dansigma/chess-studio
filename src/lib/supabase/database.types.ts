@@ -1092,6 +1092,32 @@ export type Database = {
         Args: { p_token_hash: string; p_email: string; p_user_id: string };
         Returns: { ok: boolean; code: string };
       };
+      // SIG-1611 / SIG-1613: online profile index search and rename resolution.
+      search_online_players: {
+        Args: { q: string; max_rows?: number };
+        Returns: Array<{
+          source: string;
+          username: string;
+          display_username: string;
+          name: string | null;
+          title: string | null;
+          country: string | null;
+          last_online: string | null;
+        }>;
+      };
+      resolve_online_player_rename: {
+        Args: { p_source: string; p_username: string };
+        Returns: Array<{
+          source: string;
+          username: string;
+          display_username: string;
+          name: string | null;
+          title: string | null;
+          country: string | null;
+          last_online: string | null;
+          old_username: string;
+        }>;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

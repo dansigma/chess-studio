@@ -17,6 +17,12 @@ const state = {
   failChesscom: false,
   chesscomPartial: false,
   failStudio: false,
+  failIndex: false,
+  indexHits: [] as PlayerHit[],
+  renameHit: null as PlayerHit | null,
+  chesscomHits: null as PlayerHit[] | null,
+  lichessHits: null as PlayerHit[] | null,
+  studioHits: null as PlayerHit[] | null,
 };
 
 function game(id: string, playedAt: number): PlayerGame {
@@ -44,7 +50,7 @@ mock.module("@/src/lib/players/studio.ts", {
       if (state.failStudio) {
         throw new Error("studio down");
       }
-      return [hit("studio:club-night", "studio")];
+      return state.studioHits ?? [hit("studio:club-night", "studio")];
     },
     studioGames: async () => {
       state.studioCalls += 1;
@@ -61,7 +67,7 @@ mock.module("@/src/lib/players/lichess.ts", {
       if (state.failLichess) {
         throw new Error("lichess down");
       }
-      return [hit("lichess:hikaru", "lichess")];
+      return state.lichessHits ?? [hit("lichess:hikaru", "lichess")];
     },
     lichessGames: async () => {
       state.lichessCalls += 1;
@@ -75,9 +81,25 @@ mock.module("@/src/lib/players/chesscom.ts", {
       if (state.failChesscom) {
         throw new Error("chesscom down");
       }
-      return [hit("chesscom:hikaru", "chesscom")];
+      return state.chesscomHits ?? [hit("chesscom:hikaru", "chesscom")];
     },
     chesscomGamesDetailed: async () => ({ games: [], partial: state.chesscomPartial }),
+  },
+});
+mock.module("@/src/lib/players/online-index.ts", {
+  namedExports: {
+    searchOnlineIndex: async () => {
+      if (state.failIndex) {
+        throw new Error("index down");
+      }
+      return state.indexHits;
+    },
+    resolveOnlinePlayerRename: async () => {
+      if (state.failIndex) {
+        throw new Error("index down");
+      }
+      return state.renameHit;
+    },
   },
 });
 mock.module("@/src/lib/players/fide.ts", { namedExports: { searchFidePlayers: async () => [] } });
@@ -171,5 +193,163 @@ test("loadPlayerGames exposes partial and does not cache it when Chess.com month
     assert.equal(second.notice, undefined);
   } finally {
     state.chesscomPartial = false;
+  }
+});
+
+test("searchPlayers dedupes index and live hits with index winning", async () => {
+  state.indexHits = [
+    {
+      id: "chesscom:marreta84",
+      source: "chesscom",
+      username: "marreta84",
+      displayName: "FM Eduardo Marra",
+      subtitle: "Chess.com · marreta84",
+      title: "FM",
+    },
+    {
+      id: "lichess:plogrinder",
+      source: "lichess",
+      username: "plogrinder",
+      displayName: "FM EDUARDO MARRA",
+      subtitle: "Lichess · PloGrinder",
+      title: "FM",
+    },
+  ];
+  state.chesscomHits = [
+    {
+      id: "chesscom:marreta84",
+      source: "chesscom",
+      username: "marreta84",
+      displayName: "marreta84",
+      subtitle: "Chess.com · marreta84",
+    },
+  ];
+  state.lichessHits = [];
+  state.studioHits = [];
+  try {
+    const result = await searchPlayers("marra, eduardo");
+    assert.deepEqual(result.failedSources, []);
+    assert.deepEqual(
+      result.players.map((p) => ({ id: p.id, displayName: p.displayName })),
+      [
+        { id: "chesscom:marreta84", displayName: "FM Eduardo Marra" },
+        { id: "lichess:plogrinder", displayName: "FM EDUARDO MARRA" },
+      ],
+    );
+  } finally {
+    state.indexHits = [];
+    state.chesscomHits = null;
+    state.lichessHits = null;
+    state.studioHits = null;
+  }
+});
+
+test("searchPlayers swallows index failures without affecting live results or failedSources", async () => {
+  state.failIndex = true;
+  state.failLichess = false;
+  state.failChesscom = false;
+  state.failStudio = false;
+  try {
+    const result = await searchPlayers("hikaru");
+    assert.deepEqual(result.failedSources, []);
+    assert.deepEqual(
+      result.players.map((player) => player.id),
+      ["studio:club-night", "chesscom:hikaru", "lichess:hikaru"],
+    );
+  } finally {
+    state.failIndex = false;
+  }
+});
+
+test("searchPlayers ranks titled accounts before untitled ones across index and live hits", async () => {
+  state.indexHits = [
+    {
+      id: "chesscom:e_marra",
+      source: "chesscom",
+      username: "e_marra",
+      displayName: "E_Marra",
+      subtitle: "Chess.com · E_Marra",
+    },
+    {
+      id: "lichess:edumarra",
+      source: "lichess",
+      username: "edumarra",
+      displayName: "Luis Eduardo Marra",
+      subtitle: "Lichess · Edumarra",
+    },
+    {
+      id: "lichess:plogrinder",
+      source: "lichess",
+      username: "plogrinder",
+      displayName: "FM EDUARDO MARRA",
+      subtitle: "Lichess · PloGrinder",
+      title: "FM",
+    },
+    {
+      id: "chesscom:marreta84",
+      source: "chesscom",
+      username: "marreta84",
+      displayName: "FM Eduardo Marra",
+      subtitle: "Chess.com · marreta84",
+      title: "FM",
+    },
+  ];
+  state.chesscomHits = [];
+  state.lichessHits = [];
+  state.studioHits = [];
+  try {
+    const result = await searchPlayers("marra, eduardo");
+    assert.deepEqual(
+      result.players.map((p) => p.id),
+      ["chesscom:marreta84", "lichess:plogrinder", "chesscom:e_marra", "lichess:edumarra"],
+    );
+  } finally {
+    state.indexHits = [];
+    state.chesscomHits = null;
+    state.lichessHits = null;
+    state.studioHits = null;
+  }
+});
+
+test("searchPlayers lets rename hit win dedupe over plain index and live hits", async () => {
+  state.renameHit = {
+    id: "chesscom:e_marra",
+    source: "chesscom",
+    username: "e_marra",
+    displayName: "E_Marra",
+    subtitle: "Chess.com · E_Marra",
+    formerUsername: "slowdgehammer",
+  };
+  state.indexHits = [
+    {
+      id: "chesscom:e_marra",
+      source: "chesscom",
+      username: "e_marra",
+      displayName: "E_Marra",
+      subtitle: "Chess.com · E_Marra",
+    },
+  ];
+  state.chesscomHits = [
+    {
+      id: "chesscom:e_marra",
+      source: "chesscom",
+      username: "e_marra",
+      displayName: "e_marra",
+      subtitle: "Chess.com · e_marra",
+    },
+  ];
+  state.lichessHits = [];
+  state.studioHits = [];
+  try {
+    const result = await searchPlayers("slowdgehammer");
+    assert.equal(result.players.length, 1);
+    assert.equal(result.players[0].id, "chesscom:e_marra");
+    assert.equal(result.players[0].formerUsername, "slowdgehammer");
+  } finally {
+    state.renameHit = null;
+    state.indexHits = [];
+    state.chesscomHits = null;
+    state.lichessHits = null;
+    state.studioHits = null;
   }
 });
