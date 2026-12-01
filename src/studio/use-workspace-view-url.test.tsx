@@ -62,8 +62,6 @@ beforeEach(() => {
   useDossierStore.setState({
     player: null,
     filters: DEFAULT_OVERVIEW_FILTERS,
-    selectedLine: null,
-    selectedOpening: null,
   });
   navigateTo("/studio");
 });
@@ -260,4 +258,15 @@ test("a color without a player is removed", () => {
 
   assert.equal(useDossierStore.getState().player, null);
   assert.equal(window.location.search, PLAYERS_URL);
+});
+
+test("Reports round-trips through the Library URL and drops old player params", () => {
+  navigateTo(`/studio${LICHESS_URL}&color=black`);
+  render(<Harness />);
+  act(() => useLibraryStore.getState().setMode("reports"));
+  assert.equal(window.location.search, "?view=library&mode=reports");
+
+  navigateTo("/studio?view=library&mode=reports");
+  act(() => window.dispatchEvent(new window.Event("popstate")));
+  assert.equal(useLibraryStore.getState().mode, "reports");
 });

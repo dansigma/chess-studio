@@ -17,6 +17,10 @@ export type CreatePlayerReport = PlayerReportSettings & { name?: string; locale:
 
 type PlayerReportsState = {
   reports: PlayerReport[];
+  ownerId: string | null;
+  gameCounts: Record<string, number>;
+  rememberGameCount: (id: string, count: number) => void;
+  hydrating: boolean;
   hydrate: (userId: string | null) => Promise<void>;
   create: (input: CreatePlayerReport) => PlayerReport | null;
   rename: (id: string, name: string) => void;
@@ -43,7 +47,12 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
 
   function storeReports(reports: PlayerReport[]) {
     if (userId) saveLocalReports(reports, userId);
-    set({ reports });
+    set((state) => ({
+      reports,
+      gameCounts: Object.fromEntries(reports.flatMap(({ id }) =>
+        state.gameCounts[id] === undefined ? [] : [[id, state.gameCounts[id]]],
+      )),
+    }));
   }
 
   function saveReport(report: PlayerReport) {
@@ -71,16 +80,24 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
 
   return {
     reports: [],
+    ownerId: null,
+    gameCounts: {},
+    rememberGameCount: (id, count) => set((state) =>
+      state.reports.some((report) => report.id === id) && state.gameCounts[id] !== count
+        ? { gameCounts: { ...state.gameCounts, [id]: count } }
+        : state,
+    ),
+    hydrating: false,
     hydrate: async (owner) => {
       userId = owner;
       const request = ++hydration;
       // Reports need an account; a guest sees none.
       if (!owner) {
-        set({ reports: [] });
+        set({ reports: [], ownerId: null, hydrating: false, gameCounts: {} });
         return;
       }
       const local = loadLocalReports(owner);
-      set({ reports: local });
+      set({ reports: local, ownerId: owner, hydrating: true, gameCounts: {} });
       deletedDuringHydration = new Set();
       const deleted = deletedDuringHydration;
       const cached = new Map(local.map((report) => [report.id, report.updatedAt]));
@@ -99,6 +116,7 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
         const surviving = remote.filter((report) => !deleted.has(report.id));
         storeReports(mergeReports(edited, surviving));
       });
+      if (request === hydration) set({ hydrating: false });
     },
     create: ({ accounts, myColor, filters, gameLimit, name, locale }) => {
       const player = accounts[0];
