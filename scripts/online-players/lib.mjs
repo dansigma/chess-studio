@@ -18,6 +18,8 @@ export const DEFAULT_RETRY_AFTER_SECONDS = 60;
 export const DEFAULT_5XX_RETRIES = 3;
 export const DEFAULT_429_RETRIES = 8;
 export const QUEUE_UPSERT_BATCH_SIZE = 500;
+// A hung request would stall the serial queue for hours; abort and retry instead.
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 export function chesscomHeaders() {
   return {
@@ -174,6 +176,7 @@ export async function fetchWithRetry(
     max5xxRetries = DEFAULT_5XX_RETRIES,
     baseBackoffMs = 1000,
     defaultRetryAfterSeconds = DEFAULT_RETRY_AFTER_SECONDS,
+    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
     log = () => {},
   } = {},
 ) {
@@ -183,7 +186,10 @@ export async function fetchWithRetry(
   while (true) {
     let response;
     try {
-      response = await fetchFn(url, init);
+      response = await fetchFn(
+        url,
+        timeoutMs > 0 && !init.signal ? { ...init, signal: AbortSignal.timeout(timeoutMs) } : init,
+      );
     } catch (error) {
       if (attempt5xx >= max5xxRetries) {
         throw error;
@@ -351,6 +357,10 @@ export async function seedTitledPlayers({
     }
   }
 
+  if (limit != null && rows.length >= limit) {
+    log(`--limit ${limit} reached: titled lists after the current one were not read`);
+  }
+
   if (dryRun) {
     log(`[dry-run] would enqueue ${rows.length} titled chesscom usernames`);
     return { enqueued: rows.length };
@@ -411,7 +421,6 @@ async function processChesscomItem({
     log(`[dry-run] would delete queue row chesscom:${username}`);
   } else {
     await db.upsertPlayer(row);
-    await db.deleteQueueRows("chesscom", [username]);
   }
 
   if (row.player_id != null) {
@@ -427,6 +436,12 @@ async function processChesscomItem({
         await db.applyRenames(plan.renamesToUpsert, plan.repointFromUsernames, row.username);
       }
     }
+  }
+
+  // Only after the profile and any rename are stored, so a failure leaves the
+  // queue row for the next run.
+  if (!dryRun) {
+    await db.deleteQueueRows("chesscom", [username]);
   }
 
   return { upserted: 1, unavailable: 0, renames: renamesCount };
@@ -534,6 +549,9 @@ export async function drainQueue({
 
     while (limit == null || stats.processed < limit) {
       const remaining = limit == null ? batchSize : Math.min(batchSize, limit - stats.processed);
+      if (remaining <= 0) {
+        break;
+      }
       const queueRows = await db.fetchQueueBatch({
         source,
         limit: remaining,

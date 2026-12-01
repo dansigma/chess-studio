@@ -497,3 +497,35 @@ test("main refuses to start without SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY",
     /SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY/,
   );
 });
+
+test("a failed rename write keeps the queue row for the next run", async () => {
+  const db = makeFakeDb({
+    players: [
+      {
+        source: "chesscom",
+        username: "slowdgehammer",
+        display_username: "slowdgehammer",
+        player_id: 48106838,
+        status: "unavailable",
+        last_online: "2026-02-17T20:00:00.000Z",
+        fetched_at: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    queue: [{ source: "chesscom", username: "e_marra", reason: "titled" }],
+  });
+  db.applyRenames = async () => {
+    throw new Error("db down");
+  };
+
+  const stats = await drainQueue({
+    fetchFn: async () =>
+      jsonResponse({ username: "E_Marra", player_id: 48106838, name: "Eduardo Marra", title: "FM" }),
+    db,
+    sleep: async () => {},
+    nowFn: () => new Date("2026-12-01T12:00:00.000Z"),
+    log: () => {},
+  });
+
+  assert.equal(stats.errors, 1);
+  assert.equal(db.state.queue.has("chesscom:e_marra"), true);
+});
