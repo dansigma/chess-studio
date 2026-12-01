@@ -1,26 +1,103 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hitFromLichessUser, lichessGames, lichessGamesSince, lichessWinner } from "./lichess.ts";
+import { hitFromLichessUser, lichessGames, lichessGamesSince, lichessWinner, searchLichess } from "./lichess.ts";
 import { NoPublicGamesError } from "./shared.ts";
 import { mockFetch } from "@/src/test-utils/route-test.ts";
 import { UpstreamPayloadTooLargeError } from "../read-capped.ts";
 
-test("hitFromLichessUser builds a Lichess hit with a title", () => {
-  const hit = hitFromLichessUser({ id: "DrNykterstein", name: "Magnus Carlsen", title: "GM" }, "fallback");
+test("hitFromLichessUser builds a Lichess hit with a title and real name", () => {
+  const hit = hitFromLichessUser(
+    {
+      id: "plogrinder",
+      username: "PloGrinder",
+      title: "FM",
+      profile: { realName: "EDUARDO MARRA" },
+    },
+    "fallback",
+  );
   assert.deepEqual(hit, {
-    id: "lichess:DrNykterstein",
+    id: "lichess:plogrinder",
     source: "lichess",
-    username: "DrNykterstein",
-    displayName: "GM Magnus Carlsen",
-    subtitle: "Lichess",
-    title: "GM",
+    username: "plogrinder",
+    displayName: "FM EDUARDO MARRA",
+    subtitle: "Lichess · PloGrinder",
+    title: "FM",
   });
+});
+
+test("hitFromLichessUser falls back to username when profile.realName is missing, blank, or has no letters", () => {
+  assert.deepEqual(
+    hitFromLichessUser({ id: "plogrinder", username: "PloGrinder", title: "FM" }, "fallback"),
+    {
+      id: "lichess:plogrinder",
+      source: "lichess",
+      username: "plogrinder",
+      displayName: "FM PloGrinder",
+      subtitle: "Lichess · PloGrinder",
+      title: "FM",
+    },
+  );
+  assert.equal(
+    hitFromLichessUser(
+      { id: "plogrinder", username: "PloGrinder", profile: { realName: "   " } },
+      "fallback",
+    )?.displayName,
+    "PloGrinder",
+  );
+  assert.equal(
+    hitFromLichessUser(
+      { id: "plogrinder", username: "PloGrinder", profile: { realName: "12345" } },
+      "fallback",
+    )?.displayName,
+    "PloGrinder",
+  );
 });
 
 test("hitFromLichessUser falls back to the query when the payload has no names", () => {
   const hit = hitFromLichessUser({}, "Hikaru");
   assert.equal(hit?.username, "Hikaru");
   assert.equal(hit?.displayName, "Hikaru");
+  assert.equal(hit?.subtitle, "Lichess · Hikaru");
+});
+
+test("searchLichess hydrates autocomplete results with profile.realName", async (t) => {
+  mockFetch(t, (url) => {
+    if (url.includes("lichess.org/api/user/")) {
+      return new Response("{}", { status: 404 });
+    }
+    if (url.includes("lichess.org/api/player/autocomplete")) {
+      return new Response(
+        JSON.stringify({ result: [{ id: "plogrinder", name: "PloGrinder" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (url.includes("lichess.org/api/users")) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: "plogrinder",
+            username: "PloGrinder",
+            title: "FM",
+            profile: { realName: "EDUARDO MARRA" },
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return null;
+  });
+
+  const hits = await searchLichess("plogr");
+  assert.deepEqual(hits, [
+    {
+      id: "lichess:plogrinder",
+      source: "lichess",
+      username: "plogrinder",
+      displayName: "FM EDUARDO MARRA",
+      subtitle: "Lichess · PloGrinder",
+      title: "FM",
+    },
+  ]);
 });
 
 test("hitFromLichessUser returns null for closed or empty accounts", () => {

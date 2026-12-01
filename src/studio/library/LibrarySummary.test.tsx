@@ -2,7 +2,7 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { LibrarySummary } from "./LibrarySummary";
+import { isFilteredPlayer, LibrarySummary } from "./LibrarySummary";
 import { useLibraryStore } from "./library-store";
 import { useStudioStore } from "@/src/store/studio-store";
 import { overviewFromItems, type LibraryOverview, type OverviewRow } from "@/src/lib/library/overview";
@@ -128,20 +128,65 @@ test("clicking an ECO tag sets the filter, clicking it again clears it", async (
   assert.equal(useLibraryStore.getState().filters.eco, "");
 });
 
-test("clicking a player sets and clears the player filter, matching case-insensitively", async () => {
-  useLibraryStore.setState((s) => ({ filters: { ...s.filters, player: "magnus" } }));
+test("clicking a player sets the player filter and hides the selected player from the list", async () => {
   render(<LibrarySummary />);
-  await flush();
-  const player = (name: RegExp) =>
-    within(screen.getByTestId("library-summary-players")).getByRole("button", { name });
-  assert.equal(player(/Magnus/).getAttribute("aria-pressed"), "true");
-  fireEvent.click(player(/Magnus/));
-  assert.equal(useLibraryStore.getState().filters.player, "");
+  const players = () => within(screen.getByTestId("library-summary-players"));
+  const player = (name: RegExp) => players().getByRole("button", { name });
   assert.equal(player(/Magnus/).getAttribute("aria-pressed"), "false");
   fireEvent.click(player(/Magnus/));
   assert.equal(useLibraryStore.getState().filters.player, "Magnus");
   await flush();
-  assert.equal(player(/Magnus/).getAttribute("aria-pressed"), "true");
+  assert.equal(players().queryByRole("button", { name: /Magnus/i }), null);
+  assert.ok(player(/Hikaru/));
+  act(() => useLibraryStore.getState().setPlayer(""));
+  await flush();
+  assert.equal(player(/Magnus/).getAttribute("aria-pressed"), "false");
+});
+
+test("with a search query, filtered players are omitted from the players list and opponents remain", async () => {
+  useLibraryStore.setState((s) => ({ filters: { ...s.filters, query: "magnus" } }));
+  render(<LibrarySummary />);
+  await flush();
+  const names = within(screen.getByTestId("library-summary-players"))
+    .getAllByRole("button")
+    .map((button) => button.textContent ?? "");
+  assert.ok(!names.some((name) => /magnus/i.test(name)));
+  assert.equal(names.length, 3); // Hikaru, Nepo, Z
+  assert.ok(names.some((name) => /Hikaru/.test(name)));
+  assert.ok(names.some((name) => /Nepo/.test(name)));
+  assert.ok(names.some((name) => /Z/.test(name)));
+});
+
+test("isFilteredPlayer matches query tokens, player, and opponent case- and accent-insensitively", () => {
+  assert.equal(isFilteredPlayer("Marra, Eduardo da Costa", DEFAULT_LIBRARY_FILTERS), false);
+  assert.equal(
+    isFilteredPlayer("Marra, Eduardo da Costa", { ...DEFAULT_LIBRARY_FILTERS, query: "marra, edu" }),
+    true,
+  );
+  assert.equal(
+    isFilteredPlayer("Marra, Eduardo da Costa", { ...DEFAULT_LIBRARY_FILTERS, query: "eduardo marra" }),
+    true,
+  );
+  assert.equal(
+    isFilteredPlayer("José da Silva", { ...DEFAULT_LIBRARY_FILTERS, query: "jose" }),
+    true,
+  );
+  assert.equal(
+    isFilteredPlayer("Jose da Silva", { ...DEFAULT_LIBRARY_FILTERS, query: "josé" }),
+    true,
+  );
+  assert.equal(
+    isFilteredPlayer("Marra, Eduardo da Costa", { ...DEFAULT_LIBRARY_FILTERS, player: "marra" }),
+    true,
+  );
+  assert.equal(
+    isFilteredPlayer("José da Silva", { ...DEFAULT_LIBRARY_FILTERS, opponent: "jose" }),
+    true,
+  );
+  assert.equal(
+    isFilteredPlayer("Hikaru", { ...DEFAULT_LIBRARY_FILTERS, query: "magnus" }),
+    false,
+  );
 });
 
 test("clicking a year sets a single-year filter and clears it", async () => {

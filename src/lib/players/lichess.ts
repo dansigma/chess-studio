@@ -33,27 +33,30 @@ export function lichessHeaders(): Record<string, string> {
 
 export type LichessUser = {
   id?: string;
-  name?: string;
   title?: string;
   username?: string;
   disabled?: boolean;
+  profile?: {
+    realName?: string;
+  };
 };
 
 export function hitFromLichessUser(user: LichessUser, fallback: string): PlayerHit | null {
   if (isClosedLichessUser(user)) {
     return null;
   }
-  const username = user.id ?? user.username ?? user.name ?? fallback;
+  const username = user.id ?? user.username ?? fallback;
   if (!username) {
     return null;
   }
-  const display = usableDisplayName(user.name ?? user.username, username);
+  const displayUsername = user.username ?? username;
+  const display = usableDisplayName(user.profile?.realName, displayUsername);
   return {
     id: `lichess:${username}`,
     source: "lichess",
     username,
     displayName: user.title ? `${user.title} ${display}` : display,
-    subtitle: "Lichess",
+    subtitle: `Lichess · ${displayUsername}`,
     title: user.title,
   };
 }
