@@ -38,8 +38,8 @@ test("studio panel interpolated strings render whole sentences with vars", () =>
   assert.equal(tPanels("pt-br", "explorer.column.split"), "Brancas · Empates · Pretas");
   assert.equal(tPanels("en", "players.column.split"), "Wins · Draws · Losses");
   assert.equal(tPanels("pt-br", "players.column.split"), "Vitórias · Empates · Derrotas");
-  assert.equal(tPanels("en", "panels.playerGames", { title: "Magnus" }), "Magnus — games");
-  assert.equal(tPanels("pt-br", "panels.playerGames", { title: "Magnus" }), "Magnus — partidas");
+  assert.equal(tPanels("en", "panels.playerGames", { title: "Magnus" }), "Magnus — Games");
+  assert.equal(tPanels("pt-br", "panels.playerGames", { title: "Magnus" }), "Magnus — Partidas");
   assert.equal(tPanels("en", "panels.playerExplorer", { title: "Magnus" }), "Magnus");
   assert.equal(tPanels("pt-br", "notation.toolbar.skipForward"), "Avançar vários lances");
 });

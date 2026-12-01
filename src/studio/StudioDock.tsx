@@ -60,6 +60,7 @@ import {
   firstBoardPanel,
   openBoardPanel,
   ensurePlayerPanels,
+  ensurePairedPlayerGames,
   reconcileBoardPanels,
   panelTitleForId,
   playerExplorerTitle,
@@ -76,6 +77,7 @@ import {
   isBoardPanelId,
   isExplorerPanelId,
   isPlayerPanelId,
+  isPlayerGamesPanelId,
   markPanelsEnsured,
   panelsEnsured,
   readStoredDockLayout,
@@ -122,6 +124,7 @@ function StudioTab(props: IDockviewPanelHeaderProps) {
   } else if (!Icon && isPlayerPanelId(props.api.id)) {
     Icon = UserSearch;
   }
+  if (!Icon && isPlayerGamesPanelId(props.api.id)) Icon = Users;
   // SIG-1542: board tabs close through closeBoardAndPanel so the last board's
   // replacement takes its group before the old panel (and group) is removed.
   const closeActionOverride = boardId ? () => closeBoardAndPanel(boardId, props.containerApi) : undefined;
@@ -176,7 +179,7 @@ const components = {
   opponentPrep: () => <OpponentPrepPanel />,
   playerExplorer: (props: IDockviewPanelProps) => <PlayerExplorerPanel params={props.params} />,
   player: (props: IDockviewPanelProps) => <ComparisonPlayerPanel panelId={props.api.id} params={props.params} />,
-  playerGames: (props: IDockviewPanelProps) => <PlayerGamesPanel params={props.params} />,
+  playerGames: (props: IDockviewPanelProps) => <PlayerGamesPanel panelId={props.api.id} params={props.params} />,
   prepWeapons: (props: IDockviewPanelProps) => <PrepWeaponsPanel params={props.params} />,
 };
 
@@ -268,7 +271,8 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
   );
   const layoutNonce = useStudioStore((state) => state.layoutNonce);
   const playerKey = useStudioStore((state) => state.playerProfile?.id ?? null);
-  const playerName = useStudioStore((state) => state.playerProfile?.displayName ?? null);
+  const playerProfile = useStudioStore((state) => state.playerProfile);
+  const playerName = playerProfile?.displayName ?? null;
   const fileGamesTitle = useStudioStore((state) => {
     const database = state.files.databases.find((item) => item.id === state.activeFileDatabaseId);
     return database?.name ?? panelTitleForId(state.settings.locale, "fileGames");
@@ -360,6 +364,11 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
     if (player) {
       ensurePlayerPanels(api, player.displayName);
     }
+    for (const panel of api.panels) {
+      if (isPlayerPanelId(panel.id) || (!player && panel.id === "player-explorer")) {
+        ensurePairedPlayerGames(api, panel.id, parsePlayerPanelParams(panel.api.getParameters()));
+      }
+    }
   }
 
   // SIG-907: sync every `board:<boardId>` tab title from the boards list.
@@ -376,11 +385,11 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
 
   useEffect(() => {
     const api = apiRef.current;
-    if (!api || !playerKey || !playerName) {
+    if (!api || !playerProfile) {
       return;
     }
-    ensurePlayerPanels(api, playerName);
-  }, [playerKey, playerName, locale]);
+    ensurePlayerPanels(api, playerProfile.displayName);
+  }, [playerProfile, locale]);
 
   // SIG-908: per-explorer tab titles. Dynamic `explorer:<uid>` panels own
   // their source in dock params (`persistExplorerSource` sets the title at
@@ -447,8 +456,9 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         }
         continue;
       }
-      if (id === "player-games") {
-        const name = (parsePlayerPanelParams(panel.toJSON().params).player ?? state.playerProfile)?.displayName;
+      if (isPlayerGamesPanelId(id)) {
+        const { player, colorLocked } = parsePlayerPanelParams(panel.toJSON().params);
+        const name = (id === "player-games" && !colorLocked ? state.playerProfile ?? player : player)?.displayName;
         if (name) {
           panel.setTitle(playerGamesTitle(locale, name));
         }

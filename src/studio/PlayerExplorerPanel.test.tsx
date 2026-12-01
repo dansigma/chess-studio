@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
-import type { DockviewApi } from "dockview-react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { DEFAULT_SETTINGS } from "@/src/store/slices/settings";
 import { useStudioStore } from "@/src/store/studio-store";
 import type { PlayerHit } from "@/src/lib/player-types";
 import { setupDom, teardownDom } from "../test-utils/dom";
-import { registerStudioDock } from "./dock-api";
 import { ComparisonPlayerPanel } from "./PlayerExplorerPanel";
 import type { PlayerPanelParams } from "./player-panel-params";
 
@@ -21,59 +19,17 @@ function ndjson(games: object[]) {
   return new Response(games.map((game) => JSON.stringify(game)).join("\n"));
 }
 
-test("changing a comparison panel's filters affects only its own position games", async (t) => {
+test("the comparison tree shows its position count and moves without game rows", async (t) => {
   useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS, locale: "en" } });
-  t.mock.method(globalThis, "fetch", async (input: string) => {
-    const username = new URL(input).pathname.split("/").at(-1);
-    const name = username === "first" ? "First" : "Second";
-    return ndjson([
-      { id: `${name}-win`, moves: "e4", winner: "white", players: { white: { user: { name } }, black: { user: { name: `${name} win` } } } },
-      { id: `${name}-draw`, moves: "d4", status: "draw", players: { white: { user: { name: `${name} draw` } }, black: { user: { name } } } },
-    ]);
-  });
-  const panels: Record<string, PlayerPanelParams> = {
-    "player:a": { player: player("First"), color: "all", result: "all" },
-    "player:b": { player: player("Second"), color: "all", result: "all" },
-  };
-  const content = () => (
-    <>
-      {Object.entries(panels).map(([id, params]) => (
-        <section key={id} aria-label={id}>
-          <ComparisonPlayerPanel panelId={id} params={params} />
-        </section>
-      ))}
-    </>
-  );
-  const view = render(content());
-  registerStudioDock({
-    getPanel: (id: string) => ({
-      api: { updateParameters: (params: PlayerPanelParams) => {
-        panels[id] = params;
-        view.rerender(content());
-      } },
-      setTitle: () => undefined,
-    }),
-    toJSON: () => ({}),
-  } as unknown as DockviewApi);
-  t.after(() => {
-    registerStudioDock(null);
-    cleanup();
-  });
-
-  const first = within(view.getByRole("region", { name: "player:a" }));
-  const second = within(view.getByRole("region", { name: "player:b" }));
-  await first.findByText("First win");
-  await second.findByText("Second draw");
-  fireEvent.click(first.getByRole("button", { name: "White" }));
-  fireEvent.click(second.getByRole("button", { name: "Draw" }));
-  assert.ok(first.getByText("First win"));
-  assert.equal(first.queryByText("First draw"), null);
-  assert.ok(second.getByText("Second draw"));
-  assert.equal(second.queryByText("Second win"), null);
-  assert.deepEqual(Object.values(panels).map(({ color, result }) => [color, result]), [
-    ["white", "all"],
-    ["all", "draw"],
-  ]);
+  t.mock.method(globalThis, "fetch", async () => ndjson([
+    { id: "g1", moves: "e4 e5", winner: "white", players: { white: { user: { name: "Pat" } }, black: { user: { name: "Opp one" } } } },
+  ]));
+  t.after(cleanup);
+  const view = render(<ComparisonPlayerPanel panelId="player:a" params={{ player: player("Pat") }} />);
+  await view.findByText("1 game · 1 in this position");
+  assert.ok(view.getByRole("button", { name: /^e4/ }));
+  assert.equal(view.queryByText("Opp one"), null);
+  assert.equal(view.queryByText("Games in this position"), null);
 });
 
 test("SIG-1455: a locked comparison panel keeps its position while the board moves", async (t) => {
@@ -88,11 +44,11 @@ test("SIG-1455: a locked comparison panel keeps its position while the board mov
     cleanup();
     useStudioStore.setState({ boards: initial.boards });
   });
-  await view.findByText("Opp one");
+  await view.findByText("1 game · 1 in this position");
   fireEvent.click(view.getByRole("button", { name: "Lock position" }));
   assert.ok(view.getByRole("button", { name: "Locked at the starting position — click to unlock" }));
-  assert.equal(useStudioStore.getState().makeUciMove("e2", "e4"), true);
-  await view.findByText("Opp one");
+  act(() => assert.equal(useStudioStore.getState().makeUciMove("e2", "e4"), true));
+  await view.findByText("1 game · 1 in this position");
   assert.ok(view.getByRole("button", { name: /^e4/ }));
   fireEvent.click(view.getByRole("button", { name: /Locked at/ }));
   // The player's own moves only: after 1.e4 the unlocked panel has no row.
@@ -126,6 +82,6 @@ test("a Base Xadrez Digital panel loads additional pages of lines and shows the 
     "/api/xd-database/players/3-7/lines?offset=0&full=1",
     "/api/xd-database/players/3-7/lines?offset=200&full=1",
   ]);
-  assert.ok(view.getByText("Lima, Lucas"));
+  assert.equal(view.queryByText("Lima, Lucas"), null);
   assert.ok(view.getAllByText("e4").length > 0);
 });

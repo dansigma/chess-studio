@@ -424,6 +424,10 @@ test("player panels restore independent selections and normalize invalid params"
     "player:bad": panel("player:bad", {}, "explorer"),
     "player:": panel("player:", {}),
     "player-explorer": panel("player-explorer", { player }, "playerExplorer"),
+    "player-games": panel("player-games", { player }, "playerGames"),
+    "player-games:a": panel("player-games:a", { player: other, color: "black", result: "draw" }, "playerGames"),
+    "player-games:empty": panel("player-games:empty", { player: null }, "playerGames"),
+    "player-games:bad": panel("player-games:bad", { player }, "player"),
   };
   const snapshot = sanitizeDockLayout({
     version: DOCK_LAYOUT_VERSION,
@@ -437,5 +441,7 @@ test("player panels restore independent selections and normalize invalid params"
     "player:b": panels["player:b"],
     "player:c": panel("player:c", { player: null, color: "all", result: "all" }),
     "player-explorer": panel("player-explorer", { player, color: "all", result: "all" }, "playerExplorer"),
+    "player-games": panel("player-games", { player, color: "all", result: "all" }, "playerGames"),
+    "player-games:a": panel("player-games:a", { player: other, color: "black", result: "draw" }, "playerGames"),
   });
 });

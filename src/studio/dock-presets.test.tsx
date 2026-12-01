@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { createDockview, type DockviewApi } from "dockview-core";
-import { DOCK_PRESET_SEEDS, ensurePlayerPanels, openExplorerPanel, reconcileBoardPanels, registerStudioDock, seedEssentialLayout } from "./dock-api.ts";
+import { DOCK_PRESET_SEEDS, ensurePlayerPanels, openExplorerPanel, openPlayerPanel, updatePlayerPanel, reconcileBoardPanels, registerStudioDock, seedEssentialLayout } from "./dock-api.ts";
 import { getNodeAt } from "@/src/chess/tree";
 import { openPreparationLayout } from "./open-preparation-layout";
 import { emptyBoard, selectActiveBoard, useStudioStore } from "../store/studio-store.ts";
@@ -222,4 +222,55 @@ test("preparation opens a fresh oriented board and reuses the four tool panels",
   const snapshot = sanitizeDockLayout({ version: DOCK_LAYOUT_VERSION, dock: api.toJSON() });
   assert.ok(snapshot);
   ids.forEach(id => assert.ok(Object.hasOwn(snapshot.dock.panels as object, id)));
+});
+
+test("player pairs use distinct groups and reuse panels, including a comparison with an orphaned games tab", () => {
+  const { api } = seeded("essential");
+  const initial = useStudioStore.getState();
+  const player = { id: "lichess:one", source: "lichess", username: "one", displayName: "One", subtitle: "Lichess" } as const;
+  const other = { ...player, id: "lichess:two", username: "two", displayName: "Two" };
+  registerStudioDock(api);
+  try {
+    initial.openPlayerView(player);
+    ensurePlayerPanels(api, player.displayName);
+    const tree = api.getPanel("player-explorer");
+    const games = api.getPanel("player-games");
+    assert.ok(tree && games);
+    assert.notEqual(tree.group.id, games.group.id);
+    const count = api.panels.length;
+    ensurePlayerPanels(api, player.displayName);
+    assert.equal(api.panels.length, count);
+    assert.equal(api.getPanel(tree.id), tree);
+    assert.equal(api.getPanel(games.id), games);
+
+    openPlayerPanel(tree.id);
+    const comparison = api.panels.find((panel) => panel.id.startsWith("player:"));
+    assert.ok(comparison);
+    const params = { player: other, color: "black", result: "draw" } as const;
+    updatePlayerPanel(comparison.id, params);
+    const companionId = comparison.id.replace("player:", "player-games:");
+    const companion = api.getPanel(companionId);
+    assert.ok(companion);
+    assert.notEqual(comparison.group.id, companion.group.id);
+    assert.equal(companion.api.getParameters().color, "black");
+    assert.equal(companion.api.getParameters().result, "draw");
+
+    const snapshot = sanitizeDockLayout({ version: DOCK_LAYOUT_VERSION, dock: api.toJSON() });
+    assert.ok(snapshot);
+    assert.deepEqual((snapshot.dock.panels[companionId] as { params: unknown }).params, params);
+
+    comparison.api.close();
+    openPlayerPanel(tree.id);
+    const search = api.panels.find((panel) => panel.id.startsWith("player:"));
+    assert.ok(search);
+    updatePlayerPanel(search.id, { ...params, color: "all" });
+    assert.equal(api.getPanel(companionId), companion);
+    assert.ok(api.getPanel(comparison.id));
+    assert.equal(api.panels.length, count + 2);
+    assert.equal(companion.api.getParameters().color, "black");
+  } finally {
+    registerStudioDock(null);
+    useStudioStore.setState(initial);
+    api.dispose();
+  }
 });

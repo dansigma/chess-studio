@@ -2,12 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { formatYearMonth } from "@/src/lib/game-date";
-import type { PlayerGame } from "@/src/lib/player-types";
+import type { PlayerGame, PlayerSource } from "@/src/lib/player-types";
 import { loadXdGamePgn } from "@/src/lib/xd-database/client";
 import { formatInteger } from "@/src/i18n/format";
 import { tLibrary } from "@/src/i18n/library-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { useActiveFen } from "@/src/store/hooks";
+import { speedFromTimeClass } from "@/src/lib/explorer-filters";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { tPrep } from "@/src/i18n/prep-strings";
 import { selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
@@ -15,27 +15,26 @@ import { openBoardPanel } from "./dock-api";
 import { openPlayerDossier } from "./library/dossier/open-player-dossier";
 import { GameOpenRow } from "./GameOpenRow";
 import { buildPlayerIndex, filterPlayerGames, playerGamesFromIndex } from "@/src/lib/player-stats";
-import { useLegacyPlayerGames } from "./use-player-games";
+import { usePlayerGames } from "./use-player-games";
 import { ResultMark } from "./ResultMark";
 import { parsePlayerPanelParams } from "./player-panel-params";
 import { PlayerCell, outcomeFor } from "./ui/PlayerCell";
+import { useLockablePosition } from "./use-lockable-position";
 
-export function PlayerGamesPanel({ params }: { params?: unknown } = {}) {
+export function PlayerGamesPanel({ panelId = "player-games", params }: { panelId?: string; params?: unknown } = {}) {
   const locale = useStudioStore((state) => state.settings.locale);
   const persisted = parsePlayerPanelParams(params);
   const profile = useStudioStore((state) => state.playerProfile);
-  const player = persisted.colorLocked ? persisted.player : profile;
-  const { games, loading, notice, loadMore, retry } = useLegacyPlayerGames(player);
   const colorFilter = useStudioStore((state) => state.playerColorFilter);
-  const color = persisted.colorLocked ? persisted.color : colorFilter;
   const resultFilter = useStudioStore((state) => state.playerResultFilter);
-  const result = persisted.colorLocked ? persisted.result : resultFilter;
-  const visible = useMemo(() => filterPlayerGames(games, color, result), [games, color, result]);
-
-  const fen = useActiveFen();
+  const { player, color, result } = panelId === "player-games" && profile && !persisted.colorLocked
+    ? { player: profile, color: colorFilter, result: resultFilter }
+    : persisted;
+  const { games, loading, notice, loadMore, retry, refresh } = usePlayerGames(player);
+  const { fen } = useLockablePosition();
   const index = useMemo(() => buildPlayerIndex(games), [games]);
-  const count = useMemo(
-    () => filterPlayerGames(playerGamesFromIndex(index, fen), color, result).length,
+  const visible = useMemo(
+    () => filterPlayerGames(playerGamesFromIndex(index, fen), color, result),
     [index, fen, color, result],
   );
 
@@ -49,10 +48,13 @@ export function PlayerGamesPanel({ params }: { params?: unknown } = {}) {
 
   return (
     <div className="flex h-full flex-col bg-studio-panel text-dense text-studio-fg">
-      <div className="flex items-center justify-between border-b border-studio-border-subtle px-3 py-2 text-caption text-studio-faint">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-studio-border-subtle px-3 py-2 text-caption text-studio-faint">
         <span className="truncate">{tPanels(locale, "players.gamesTitle", { name: player.displayName })}</span>
         <span className="flex items-center gap-2">
-          {playerPositionCount(locale, games.length, count)}
+          {playerPositionCount(locale, games.length, visible.length)}
+          <button type="button" className="shrink-0 text-studio-accent-text hover:underline" disabled={loading} onClick={refresh}>
+            {tPanels(locale, "players.refreshGames")}
+          </button>
           {player.source === "lichess" || player.source === "chesscom" ? (
             <button
               type="button"
@@ -78,12 +80,12 @@ export function PlayerGamesPanel({ params }: { params?: unknown } = {}) {
             {tLibrary(locale, "library.playerTree.progress", { count: formatInteger(locale, games.length) })}
           </div>
         ) : null}
-        <PlayerGameRows key={`${player.id}:${color}:${result}`} games={visible} />
+        <PlayerGameRows key={`${player.id}:${fen}:${color}:${result}`} games={visible} studio={{ fen, source: player.source }} />
         {loadMore && <button type="button" className="p-2 text-studio-accent-text" disabled={loading} onClick={loadMore}>
           {tLibrary(locale, "library.dossier.loadMore")}
         </button>}
         {!loading && visible.length === 0 ? (
-          <div className="px-3 py-4 text-studio-faint">{tPanels(locale, "players.empty")}</div>
+          <div className="px-3 py-4 text-studio-faint">{tPanels(locale, "players.positionGamesEmpty")}</div>
         ) : null}
       </div>
     </div>
@@ -99,10 +101,14 @@ export function playerPositionCount(locale: SiteLocale, total: number, count: nu
 
 const PAGE_SIZE = 80;
 
-export function PlayerGameRows({ games, libraryFen }: { games: PlayerGame[]; libraryFen?: string }) {
+export function PlayerGameRows({ games, libraryFen, studio }: {
+  games: PlayerGame[];
+  libraryFen?: string;
+  studio?: { fen: string; source: PlayerSource };
+}) {
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const columns = libraryFen === undefined
-    ? "grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_50px]"
+  const columns = studio
+    ? "min-w-[420px] grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_56px_72px]"
     : "grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_50px_minmax(52px,0.65fr)]";
   const locale = useStudioStore((state) => state.settings.locale);
   const importPlayerGame = useStudioStore((state) => state.importPlayerGame);
@@ -125,7 +131,7 @@ export function PlayerGameRows({ games, libraryFen }: { games: PlayerGame[]; lib
   }
 
   function showGame(game: PlayerGame, openInNewBoard: boolean) {
-    importPlayerGame(game, { openInNewBoard: openInNewBoard || libraryFen !== undefined, atFen: libraryFen });
+    importPlayerGame(game, { openInNewBoard: openInNewBoard || libraryFen !== undefined, atFen: libraryFen ?? studio?.fen });
     setStatus(null);
     // SIG-911: the import activates a board session in the store, so reveal
     // its `board:*` panel too — otherwise the game sits on an invisible board
@@ -143,29 +149,36 @@ export function PlayerGameRows({ games, libraryFen }: { games: PlayerGame[]; lib
         <span className="truncate">{tPanels(locale, "games.column.result")}</span>
         <span className="truncate">{tPanels(locale, "games.column.white")}</span>
         <span className="truncate">{tPanels(locale, "games.column.black")}</span>
+        {studio && <span className="truncate">{tPanels(locale, "players.eventOrTimeControl")}</span>}
         <span className="truncate">{tPanels(locale, "games.column.date")}</span>
-        {libraryFen !== undefined && <span className="truncate">{tLibrary(locale, "library.dossier.sourceFilter")}</span>}
+        {(libraryFen !== undefined || studio) && <span className="truncate">{tLibrary(locale, "library.dossier.sourceFilter")}</span>}
       </div>
-      {games.slice(0, limit).map((game) => (
-        <GameOpenRow
-          key={game.id}
-          className={`grid w-full ${columns} items-center gap-x-2 px-3 py-1.5 text-left hover:bg-studio-hover`}
-          previewEnabled={libraryFen === undefined ? undefined : false}
-          title={libraryFen === undefined ? undefined : tLibrary(locale, "library.dossier.openInStudio")}
-          onOpen={() => openGame(game)}
-          onOpenNew={() => openGame(game, true)}
-        >
-          <ResultMark winner={game.winner} />
-          <PlayerCell name={game.whiteName} rating={game.whiteRating ?? null} outcome={outcomeFor(game.winner, "white")} />
-          <PlayerCell name={game.blackName} rating={game.blackRating ?? null} outcome={outcomeFor(game.winner, "black")} />
-          <span className="truncate tabular-nums text-studio-faint">{formatYearMonth(game.year, game.month)}</span>
-          {libraryFen !== undefined && game.source && (
-            <span className="truncate text-caption text-studio-faint" title={tLibrary(locale, `library.dossier.source.${game.source}`)}>
-              {tLibrary(locale, `library.dossier.source.${game.source}`)}
-            </span>
-          )}
-        </GameOpenRow>
-      ))}
+      {games.slice(0, limit).map((game) => {
+        const source = game.source ?? studio?.source;
+        const speed = speedFromTimeClass(game.timeClass);
+        const event = game.event || (speed ? tPanels(locale, `notation.header.speed.${speed}`) : game.timeClass);
+        return (
+          <GameOpenRow
+            key={game.id}
+            className={`grid w-full ${columns} items-center gap-x-2 px-3 py-1.5 text-left hover:bg-studio-hover`}
+            previewEnabled={libraryFen === undefined ? undefined : false}
+            title={libraryFen === undefined ? undefined : tLibrary(locale, "library.dossier.openInStudio")}
+            onOpen={() => openGame(game)}
+            onOpenNew={() => openGame(game, true)}
+          >
+            <ResultMark winner={game.winner} />
+            <PlayerCell name={game.whiteName} rating={game.whiteRating ?? null} outcome={outcomeFor(game.winner, "white")} />
+            <PlayerCell name={game.blackName} rating={game.blackRating ?? null} outcome={outcomeFor(game.winner, "black")} />
+            {studio && <span className="truncate text-studio-muted" title={event ?? undefined}>{event}</span>}
+            <span className="truncate tabular-nums text-studio-faint">{formatYearMonth(game.year, game.month)}</span>
+            {source && (libraryFen !== undefined || studio) && (
+              <span className="truncate text-caption text-studio-faint" title={tLibrary(locale, `library.dossier.source.${source}`)}>
+                {tLibrary(locale, `library.dossier.source.${source}`)}
+              </span>
+            )}
+          </GameOpenRow>
+        );
+      })}
       {games.length > limit && <button type="button" className="p-2 text-studio-accent-text" onClick={() => setLimit(limit + PAGE_SIZE)}>
         {tLibrary(locale, "library.playerTree.showMore")}
       </button>}
