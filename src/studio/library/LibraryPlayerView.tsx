@@ -11,7 +11,7 @@ import { tReport } from "@/src/i18n/player-report-strings";
 import { tPanels } from "@/src/i18n/studio-panel-strings";
 import { DEFAULT_OVERVIEW_FILTERS, filterGames } from "@/src/lib/my-games/overview-filters";
 import { bookmarkKey } from "@/src/lib/player-bookmarks";
-import { buildPlayerIndex, playerGamesFromIndex, playerMoveStatsFromIndex } from "@/src/lib/player-stats";
+import { playerGamesFromIndex, playerMoveStatsFromIndex } from "@/src/lib/player-stats";
 import type { PlayerColorFilter, PlayerHit, PlayerResultFilter } from "@/src/lib/player-types";
 import { PLAYER_HISTORY_BATCH_SIZE } from "@/src/lib/players/dossier-download";
 import { loadJoinedAccounts, MAX_JOINED_ACCOUNTS, PRESENCIAL_TIME_CLASS, saveJoinedAccounts } from "@/src/lib/players/joined-players";
@@ -23,6 +23,7 @@ import { Panel } from "../ui/Panel";
 import { PLAYER_TREE_ROW_GRID, PlayerTreeRowCells } from "../PlayerTreeRowCells";
 import { DossierAccountPicker } from "./dossier/DossierAccountPicker";
 import { useJoinedPlayerGames } from "./use-player-games";
+import { usePlayerIndex } from "../use-player-index";
 
 const COLORS = { all: "players.filter.all", white: "players.filter.white", black: "players.filter.black" } as const;
 const RESULTS = { win: "players.filter.won", loss: "players.filter.lost", draw: "players.filter.draw" } as const;
@@ -50,7 +51,7 @@ export function LibraryPlayerView({ player, initialColor, onBack, onPrepare }: {
   const [path, setPath] = useState<TreeStep[]>([]);
   const fen = path.at(-1)?.fen ?? START_FEN;
   const data = useJoinedPlayerGames(accounts, undefined, limit, true);
-  const index = useMemo(() => buildPlayerIndex(data.games), [data.games]);
+  const { index, indexing } = usePlayerIndex(data.games);
   const included = useMemo(() => new Set(filterGames(data.games, filters, now).filter(
     (game) => result === "all" || game.playerResult === result,
   )), [data.games, filters, now, result]);
@@ -119,7 +120,7 @@ export function LibraryPlayerView({ player, initialColor, onBack, onPrepare }: {
               </Button>
             )}
           </div>
-          {data.loading && <p role="status" className="text-caption text-studio-muted">
+          {(data.loading || indexing) && <p role="status" className="text-caption text-studio-muted">
             {tLibrary(locale, "library.playerTree.progress", { count: formatInteger(locale, data.games.length) })}
           </p>}
           {(data.error || data.partial || data.truncated) && (
@@ -175,12 +176,12 @@ export function LibraryPlayerView({ player, initialColor, onBack, onPrepare }: {
                   white={row.white} draws={row.draws} black={row.black} locale={locale} />
               </button>
             ))}
-            {!data.loading && moves.length === 0 && <p className="p-3 text-studio-muted">{tPanels(locale, "players.rowEmpty")}</p>}
+            {!data.loading && !indexing && moves.length === 0 && <p className="p-3 text-studio-muted">{tPanels(locale, "players.rowEmpty")}</p>}
           </Panel>
           <Panel as="section" aria-label={tPanels(locale, "players.positionGames")} className="min-w-0 @min-[760px]:overflow-y-auto">
             <h3 className="px-3 py-2 font-semibold">{tPanels(locale, "players.positionGames")}</h3>
             <PlayerGameRows key={`${fen}:${filters.color}:${result}:${filters.preset}:${filters.timeClass}`} games={reached} libraryFen={fen} />
-            {!data.loading && reached.length === 0 && <p className="p-3 text-studio-muted">{tPanels(locale, "players.positionGamesEmpty")}</p>}
+            {!data.loading && !indexing && reached.length === 0 && <p className="p-3 text-studio-muted">{tPanels(locale, "players.positionGamesEmpty")}</p>}
           </Panel>
         </div>
       </div>

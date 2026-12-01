@@ -5,7 +5,7 @@ import type { PlayerColorFilter, PlayerGame, PlayerHit, PlayerResultFilter } fro
 import { bookmarkKey } from "@/src/lib/player-bookmarks";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { formatInteger } from "@/src/i18n/format.ts";
-import { playerMoveStatsFromIndex, buildPlayerIndex, filterPlayerGames, playerGamesFromIndex } from "@/src/lib/player-stats";
+import { playerMoveStatsFromIndex, filterPlayerGames, playerGamesFromIndex } from "@/src/lib/player-stats";
 import { useStudioStore } from "@/src/store/studio-store";
 import { formatSan, sideFromFen } from "@/src/chess/move-notation";
 import { BookmarkStar } from "./PlayerHitRow";
@@ -20,6 +20,7 @@ import { useLegacyPlayerGames, usePlayerGames } from "./use-player-games";
 import { PLAYER_TREE_ROW_GRID, PlayerTreeRowCells } from "./PlayerTreeRowCells";
 import { useLockablePosition } from "./use-lockable-position";
 import { PositionLockButton } from "./PositionLockButton";
+import { usePlayerIndex } from "./use-player-index";
 
 function Chip({
   active,
@@ -164,7 +165,7 @@ function PlayerPositionView({
   );
 
   const included = useMemo(() => new Set(filterPlayerGames(games, color, result)), [games, color, result]);
-  const index = useMemo(() => buildPlayerIndex(games), [games]);
+  const { index, indexing } = usePlayerIndex(games);
   const moves = useMemo(() => playerMoveStatsFromIndex(index, fen, false, included), [index, fen, included]);
   const reached = useMemo(() => playerGamesFromIndex(index, fen, included), [index, fen, included]);
   const positionGames = moves.reduce((sum, row) => sum + row.games, 0);
@@ -237,12 +238,12 @@ function PlayerPositionView({
           <span className="truncate">{tPanels(locale, "players.column.games")}</span>
           <span className="truncate">{tPanels(locale, "players.column.split")}</span>
         </div>
-        {loading ? (
+        {loading || indexing ? (
           <div className="px-3 py-4 text-studio-faint" role="status">
             {tLibrary(locale, "library.playerTree.progress", { count: formatInteger(locale, games.length) })}
           </div>
         ) : null}
-        {!loading && moves.length === 0 ? (
+        {!loading && !indexing && moves.length === 0 ? (
           <div className="px-3 py-4 text-studio-faint">{tPanels(locale, "players.rowEmpty")}</div>
         ) : null}
         {moves.map((row) => {

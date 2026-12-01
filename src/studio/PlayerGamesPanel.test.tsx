@@ -95,7 +95,7 @@ test("the Studio games panel streams the full Chess.com history and shows the to
   assert.equal(screen.queryByText("opponent"), null);
   assert.equal(screen.queryByText(/recent Chess.com games/), null);
   act(() => useStudioStore.getState().goPath([]));
-  assert.ok(screen.getByText("1,257 games · 1,257 in this position"));
+  assert.ok(await screen.findByText("1,257 games · 1,257 in this position", {}, { timeout: 15_000 }));
 });
 
 test("the games tab shows only games at the board position that match both player filters", async () => {
@@ -120,7 +120,7 @@ test("the games tab shows only games at the board position that match both playe
   });
   const panelId = "player-games:position-test";
   const view = render(<PlayerGamesPanel panelId={panelId} params={{ player }} />);
-  await screen.findByText("4 games · 3 in this position");
+  await screen.findByText("4 games · 3 in this position", {}, { timeout: 5_000 });
   assert.ok(screen.getByText("White loss"));
   assert.ok(screen.getByText("Black win"));
   assert.equal(screen.queryByText("Other position"), null);
