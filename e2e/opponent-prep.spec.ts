@@ -78,8 +78,10 @@ test("two Studio player panels follow the board and restore their independent fi
   });
   // SIG-1596: the Studio panel loads the full Lichess history from the export API.
   await page.route("https://lichess.org/api/games/user/**", async (route) => {
-    const username = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop() ?? "");
-    const isOther = username === other.username;
+    // The export URL carries the lowercased username.
+    const requested = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop() ?? "");
+    const isOther = requested.toLowerCase() === other.username.toLowerCase();
+    const username = isOther ? other.username : PLAYER.username;
     const game = {
       id: username, rated: true, speed: "blitz", createdAt: Date.UTC(2025, 5, 1), winner: "white",
       moves: isOther ? "d4 d5" : "e4 e5",
