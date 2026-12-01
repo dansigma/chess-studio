@@ -5,7 +5,7 @@
 // active it summarizes the filtered set instead ("Filter summary").
 import { tLibrary } from "@/src/i18n/library-strings";
 import { searchTokens } from "@/src/lib/library/filters";
-import { averageElo, topEco, topPlayers, yearBuckets } from "@/src/lib/library/overview";
+import { averageElo, topOpenings, topPlayers, yearBuckets } from "@/src/lib/library/overview";
 import type { LibraryFilterState } from "@/src/lib/library/types";
 import { localizeOpeningName } from "@/src/lib/opening-names";
 import { useStudioStore } from "@/src/store/studio-store";
@@ -69,7 +69,7 @@ function Bar({ percent }: { percent: number }) {
 export function LibrarySummary() {
   const locale = useStudioStore((s) => s.settings.locale);
   const filters = useLibraryStore((s) => s.filters);
-  const setEco = useLibraryStore((s) => s.setEco);
+  const setOpening = useLibraryStore((s) => s.setOpening);
   const addPlayer = useLibraryStore((s) => s.addPlayer);
   const setYearRange = useLibraryStore((s) => s.setYearRange);
   const sourceCount = useLibraryStore((s) => s.filters.sources.length);
@@ -129,9 +129,8 @@ export function LibrarySummary() {
   }
 
   const { overview, myGamesFailed } = state;
-  const ecoFilter = filters.eco.trim().toUpperCase();
   const avg = averageElo(overview);
-  const openings = topEco(overview, TOP_OPENINGS);
+  const openings = topOpenings(overview, TOP_OPENINGS);
   // Ask for every player, then drop the ones already filtered (the list
   // shows opponents): at most a handful are dropped, so this stays cheap.
   const players = topPlayers(overview, overview.playerGames.size)
@@ -220,15 +219,15 @@ export function LibrarySummary() {
           <h3 className={HEADING}>{tLibrary(locale, "library.summary.openings")}</h3>
           <ul className="flex flex-col gap-0.5">
             {openings.map(({ code, opening, count }) => {
-              const active = ecoFilter === code;
+              const active = filters.opening?.eco === code && filters.opening.name === opening;
               const name = opening ? localizeOpeningName(opening, locale, code) : null;
               return (
-                <li key={code}>
+                <li key={`${code}|${opening ?? ""}`}>
                   <button
                     type="button"
                     aria-pressed={active}
-                    title={tLibrary(locale, "library.overview.ecoTitle", { code })}
-                    onClick={() => setEco(active ? "" : code)}
+                    title={tLibrary(locale, "library.overview.ecoTitle", { code: name ? `${code} ${name}` : code })}
+                    onClick={() => setOpening(active ? null : { eco: code, name: opening })}
                     className={`flex flex-col gap-1 ${itemClass(active)}`}
                   >
                     <span className="flex min-w-0 items-baseline gap-2 text-dense">

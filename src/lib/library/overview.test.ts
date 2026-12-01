@@ -10,6 +10,7 @@ import {
   mergeOverviews,
   overviewFromItems,
   topEco,
+  topOpenings,
   topPlayers,
   yearBuckets,
   type OverviewRow,
@@ -83,6 +84,25 @@ describe("overview helpers", () => {
     assert.deepEqual(topEco(mergeOverviews([b, a]), 3), expected);
     assert.deepEqual(topEco(a, 3), [{ code: "D01", count: 5, opening: "Veresov" }]);
     assert.deepEqual(topEco(b, 3), [{ code: "D01", count: 5, opening: "Attack" }]);
+  });
+  it("topOpenings lists one row per ECO + opening name, null-name remainder, and ties", () => {
+    const o = overviewFromItems([
+      row({ eco: "B12", opening: "Caro-Kann: Advance, Van der Wiel" }),
+      row({ eco: "B12", opening: "Caro-Kann: Advance, Van der Wiel" }),
+      row({ eco: "B12", opening: "Caro-Kann: Advance" }),
+      row({ eco: "B12", opening: null }),
+      row({ eco: "B12", opening: "?" }),
+      row({ eco: "A00", opening: "Polish" }),
+      row({ eco: "A00", opening: null }),
+    ]);
+    assert.deepEqual(topOpenings(o, 10), [
+      { code: "B12", count: 2, opening: "Caro-Kann: Advance, Van der Wiel" },
+      { code: "B12", count: 2, opening: null },
+      { code: "A00", count: 1, opening: "Polish" },
+      { code: "A00", count: 1, opening: null },
+      { code: "B12", count: 1, opening: "Caro-Kann: Advance" },
+    ]);
+    assert.equal(topOpenings(o, 3).length, 3);
   });
 });
 

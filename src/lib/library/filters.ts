@@ -1,6 +1,12 @@
 // In-memory filter helpers shared by adapters that filter locally.
 import type { GameTree, TreeNode } from "@/src/chess/tree";
-import type { LibraryAnnotationsFilter, LibraryFilterState, LibraryGameItem, LibraryResult } from "./types";
+import type {
+  LibraryAnnotationsFilter,
+  LibraryFilterState,
+  LibraryGameItem,
+  LibraryOpeningFilter,
+  LibraryResult,
+} from "./types";
 
 export function normalizeResult(raw: string | null | undefined): LibraryResult {
   const value = (raw ?? "").trim();
@@ -180,6 +186,26 @@ export function matchesPlayers(item: Pick<LibraryGameItem, "white" | "black">, p
   });
 }
 
+/** Normalized opening name as counted by the summary: trimmed, "?" = none. */
+export function openingName(opening: string | null | undefined): string | null {
+  const name = (opening ?? "").trim();
+  return name === "" || name === "?" ? null : name;
+}
+
+/** Same ECO code (exact, case-insensitive) and same opening name; `name: null` = games without one. */
+export function matchesOpening(
+  item: Pick<LibraryGameItem, "eco" | "opening">,
+  opening: LibraryOpeningFilter | null,
+): boolean {
+  if (!opening) {
+    return true;
+  }
+  if ((item.eco ?? "").trim().toUpperCase() !== opening.eco.trim().toUpperCase()) {
+    return false;
+  }
+  return openingName(item.opening) === opening.name;
+}
+
 /** Year of "yyyy[-mm[-dd]]", or null. */
 export function itemYear(date: string | null): number | null {
   const match = date?.match(/^(\d{4})/);
@@ -209,6 +235,7 @@ export function matchesAdvancedFilters(item: LibraryGameItem, filters: LibraryFi
     matchesEloRange(item, filters) &&
     matchesEco(item, filters.eco) &&
     matchesPlayers(item, filters.players) &&
+    matchesOpening(item, filters.opening) &&
     matchesYearRange(item, filters)
   );
 }

@@ -1,6 +1,7 @@
 // SIG-1278: pure mapping from Library filters to removable chips.
 import { tLibrary, type LibraryStringKey } from "@/src/i18n/library-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { localizeOpeningName } from "@/src/lib/opening-names";
 import {
   DEFAULT_LIBRARY_FILTERS,
   type LibraryFilterState,
@@ -9,7 +10,7 @@ import {
 } from "@/src/lib/library/types";
 import { limitedSourceLabels } from "./filter-support";
 
-export type ChipField = "sources" | "query" | "opponent" | "color" | "result" | "annotations" | "position" | "player" | "players" | "elo" | "eco" | "period";
+export type ChipField = "sources" | "query" | "opponent" | "color" | "result" | "annotations" | "position" | "player" | "players" | "elo" | "eco" | "opening" | "period";
 
 /** What the chip builder needs to know about one available source. */
 export type ChipSource = {
@@ -43,6 +44,7 @@ const CAPABILITY_KEY: Partial<Record<ChipField, keyof LibrarySourceCapabilities>
   players: "player",
   elo: "eloRange",
   eco: "eco",
+  opening: "eco",
   period: "date",
 };
 
@@ -156,6 +158,11 @@ export function buildFilterChips(
   if (eco) {
     push("eco", "library.chip.eco", eco.toUpperCase());
   }
+  if (filters.opening) {
+    const { eco: code, name } = filters.opening;
+    const label = name ? `${code} ${localizeOpeningName(name, locale, code)}` : code;
+    push("opening", "library.chip.opening", label);
+  }
   if (filters.yearFrom !== null || filters.yearTo !== null) {
     push("period", "library.chip.period", rangeSummary(filters.yearFrom, filters.yearTo));
   }
@@ -189,6 +196,8 @@ export function chipRemovalPatch(filters: LibraryFilterState, chip: FilterChip):
       return { eloMin: null, eloMax: null };
     case "eco":
       return { eco: DEFAULT_LIBRARY_FILTERS.eco };
+    case "opening":
+      return { opening: DEFAULT_LIBRARY_FILTERS.opening };
     case "period":
       return { yearFrom: null, yearTo: null };
   }

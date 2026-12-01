@@ -117,15 +117,42 @@ test("no results section when every game is unfinished (SIG-1339 review)", () =>
   assert.equal(screen.queryByTestId("library-summary-results"), null);
 });
 
-test("clicking an ECO tag sets the filter, clicking it again clears it", async () => {
+test("clicking an opening sets the exact opening filter, clicking it again clears it", async () => {
   render(<LibrarySummary />);
   const button = () => within(screen.getByTestId("library-summary-openings")).getByRole("button", { name: /C65/ });
   fireEvent.click(button());
-  assert.equal(useLibraryStore.getState().filters.eco, "C65");
+  assert.deepEqual(useLibraryStore.getState().filters.opening, { eco: "C65", name: "Ruy Lopez" });
+  assert.equal(useLibraryStore.getState().filters.eco, "");
   await flush();
   assert.equal(button().getAttribute("aria-pressed"), "true");
+  assert.match(text("library-summary"), /Games\s*2/);
   fireEvent.click(button());
-  assert.equal(useLibraryStore.getState().filters.eco, "");
+  assert.equal(useLibraryStore.getState().filters.opening, null);
+});
+
+test("openings are listed per variant, and each row filters to exactly its count", async () => {
+  setDatabases([
+    file("dv", [
+      ["A", "B", "B12", "Caro-Kann Defense: Advance Variation, Van der Wiel Attack"],
+      ["A", "C", "B12", "Caro-Kann Defense: Advance Variation, Van der Wiel Attack"],
+      ["A", "D", "B12", "Caro-Kann Defense: Advance Variation"],
+      ["A", "E", "C20", "King's Pawn"],
+    ]),
+  ]);
+  select(["file:dv"]);
+  useLibraryStore.setState((s) => ({ filters: { ...s.filters, query: "a" } }));
+  render(<LibrarySummary />);
+  await flush();
+  const rows = within(screen.getByTestId("library-summary-openings")).getAllByRole("button");
+  assert.equal(rows.length, 3);
+  assert.match(rows[0].textContent!, /Van der Wiel Attack\s*2/);
+  fireEvent.click(within(screen.getByTestId("library-summary-openings")).getByRole("button", { name: /Advance Variation 1$/ }));
+  assert.deepEqual(useLibraryStore.getState().filters.opening, { eco: "B12", name: "Caro-Kann Defense: Advance Variation" });
+  assert.equal(useLibraryStore.getState().filters.query, "a");
+  await flush();
+  assert.match(text("library-summary"), /Games\s*1/);
+  fireEvent.click(within(screen.getByTestId("library-summary-openings")).getByRole("button", { name: /Advance Variation 1$/ }));
+  assert.equal(useLibraryStore.getState().filters.opening, null);
 });
 
 test("clicking a player adds it to filters.players and hides the selected player from the list", async () => {
