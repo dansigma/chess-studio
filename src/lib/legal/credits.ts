@@ -7,7 +7,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 /** A piece of text, optionally a link. */
 export type CreditSegment = string | { text: string; href: string };
 
-export type CreditRow = { id: "engine" | "plentychess" | "maia" | "explorer" | "book" | "catalog" | "puzzles" | "xd-database"; label: string; segments: CreditSegment[] };
+export type CreditRow = { id: "engine" | "plentychess" | "maia" | "explorer" | "book" | "catalog" | "puzzles" | "xd-database" | "players"; label: string; segments: CreditSegment[] };
 
 export const LICENSE_URLS = {
   cc0: "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -35,7 +35,7 @@ export const MAIA_URLS = {
   agpl: "https://www.gnu.org/licenses/agpl-3.0.html",
 } as const;
 
-export type KnownSourceId = "lichess-db" | "lumbra-gigabase" | "lumbra-broadcast" | "ajedrez-data" | "chess-results";
+export type KnownSourceId = "lichess-db" | "lichess-broadcasts" | "lumbra-gigabase" | "lumbra-broadcast" | "ajedrez-data" | "chess-results";
 
 type LicenseKind = "cc0" | "cc-by-sa" | "cc-by-nc" | "note";
 
@@ -53,6 +53,12 @@ export const SOURCE_MAP: Record<KnownSourceId, SourceInfo> = {
     name: "Lichess open database",
     url: "https://database.lichess.org",
     license: "cc0",
+    note: { en: "", "pt-br": "" },
+  },
+  "lichess-broadcasts": {
+    name: "Lichess broadcasts",
+    url: "https://database.lichess.org/#broadcasts",
+    license: "cc-by-sa",
     note: { en: "", "pt-br": "" },
   },
   // SIG-1249: the complete OTB release (book v4+). CC BY-NC 4.0; used while the site is free,
@@ -125,7 +131,9 @@ function idsOf(source: ManifestSourceLike): KnownSourceId[] {
   const text = hints(source);
   const ids = new Set<KnownSourceId>();
   const profile = source.profile ?? "lichess";
-  if (profile === "lichess" || /lichess_db|database\.lichess\.org/.test(text)) {
+  if (/lichess[_-]?db[_-]?broadcast|lichess[_ -]?broadcasts|database\.lichess\.org\/#?broadcasts/.test(text)) {
+    ids.add("lichess-broadcasts");
+  } else if (profile === "lichess" || /lichess_db|database\.lichess\.org/.test(text)) {
     ids.add("lichess-db");
   }
   if (/lumbra/.test(text)) {
@@ -166,6 +174,7 @@ export function resolveBookCredit(manifest: BookManifestLike): BookCredit {
   const explicit = [...(manifest.licenses ?? []), manifest.license, ...sources.map((source) => source.license)];
   const shareAlike =
     known.has("lumbra-broadcast") ||
+    known.has("lichess-broadcasts") ||
     explicit.some((text) => text !== undefined && SHARE_ALIKE.test(text)) ||
     unknown.some((source) => source.rawLicense !== undefined && SHARE_ALIKE.test(source.rawLicense));
   return { sources: resolved, shareAlike, file: manifest.file };
@@ -199,6 +208,8 @@ type Copy = {
   puzzlesAfter: string;
   xdDatabaseBefore: string;
   xdDatabaseAfter: string;
+  players: string;
+  playersBefore: string;
   /** "{a}, {b} and {c}" */
   lastJoin: string;
 };
@@ -227,6 +238,8 @@ const COPY: Record<SiteLocale, Copy> = {
     puzzlesAfter: " puzzle database (",
     xdDatabaseBefore: "Over-the-board games used under a commercial license held by Xadrez Digital. Broadcast games from ",
     xdDatabaseAfter: " were filtered and indexed. The broadcast material is offered under ",
+    players: "Player search",
+    playersBefore: "Online-to-FIDE player links from ",
     lastJoin: " and ",
   },
   "pt-br": {
@@ -252,6 +265,8 @@ const COPY: Record<SiteLocale, Copy> = {
     puzzlesAfter: " (base de exercícios, ",
     xdDatabaseBefore: "Partidas presenciais usadas sob licença comercial do Xadrez Digital. As partidas transmitidas pelo ",
     xdDatabaseAfter: " foram filtradas e indexadas. O material das transmissões é oferecido sob ",
+    players: "Busca de jogadores",
+    playersBefore: "Vínculos online–FIDE de ",
     lastJoin: " e ",
   },
 };
@@ -379,6 +394,17 @@ export function creditRows(locale: SiteLocale, manifest: BookManifestLike = OPEN
         copy.xdDatabaseAfter,
         { text: "CC BY-SA 4.0", href: LICENSE_URLS.ccBySa },
         ".",
+      ],
+    },
+    {
+      id: "players",
+      label: copy.players,
+      segments: [
+        copy.playersBefore,
+        { text: SOURCE_MAP["lichess-broadcasts"].name, href: SOURCE_MAP["lichess-broadcasts"].url },
+        " (",
+        { text: "CC BY-SA 4.0", href: LICENSE_URLS.ccBySa },
+        ").",
       ],
     },
   ];

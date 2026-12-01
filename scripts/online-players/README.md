@@ -59,3 +59,24 @@ systemd-run --user --unit=fide-match \
 
 - `import-fide.mjs <path>`: accepts `.zip` (streamed via `unzip -p`) or extracted `.xml`. Supports `--list-month YYYY-MM` (default: current UTC month), `--limit N`, and `--dry-run`.
 - `match-fide.mjs`: links unique `titled-auto` (FIDE titles) and `national-auto` (Brazilian `NM`/`WNM`) matches without overwriting `confirmed` links. Supports `--limit N` and `--dry-run`.
+
+## Linking Lichess Accounts from Lichess Broadcasts
+
+`link-broadcasts.mjs` streams Lichess broadcast PGN dumps (`https://database.lichess.org/broadcast/list.txt`, CC BY-SA 4.0), keeps games with `Site` pointing to a Lichess game (`https://lichess.org/<id>`) and `WhiteFideId`/`BlackFideId`, resolves Lichess usernames via `POST /api/games/export/_ids?moves=false`, fetches missing `online_players` rows via `POST /api/users`, writes `broadcast` links (never overwriting `confirmed`; replacing `titled-auto`/`national-auto` when the FIDE id differs), and queues linked accounts with reason `broadcast`:
+
+```bash
+# Stream monthly broadcast dumps from database.lichess.org:
+systemd-run --user --unit=link-broadcasts \
+  --working-directory="$PWD" \
+  --property=EnvironmentFile=%h/.config/online-players.env \
+  node scripts/online-players/link-broadcasts.mjs --months 2026-01..2026-11
+
+# Or test against a local .pgn or .pgn.zst file:
+node scripts/online-players/link-broadcasts.mjs --file /path/to/broadcast.pgn.zst --dry-run
+```
+
+### Broadcast script flags
+
+- `--months SPEC`: month or inclusive range from `list.txt` (e.g. `2026-01..2026-11` or `2026-10`)
+- `--file PATH`: local `.pgn` or `.pgn.zst` file (may be repeated)
+- `--dry-run`: compute links and print conflicts, missing FIDE ids, and replacements without writing to Supabase

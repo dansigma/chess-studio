@@ -38,7 +38,7 @@ test("v2 manifest (no sources) credits only Lichess, CC0, no CC BY-SA claim", ()
 
 test("the deployed manifest renders", () => {
   const rows = creditRows("en");
-  assert.deepEqual(rows.map((r) => r.id), ["engine", "plentychess", "maia", "explorer", "book", "catalog", "puzzles", "xd-database"]);
+  assert.deepEqual(rows.map((r) => r.id), ["engine", "plentychess", "maia", "explorer", "book", "catalog", "puzzles", "xd-database", "players"]);
 });
 
 test("v3-shaped manifest lists all sources and the CC BY-SA statement", () => {
@@ -177,4 +177,22 @@ test("PlentyChess row links the GPLv3 text, upstream source, and build script in
     PlentyChess: "https://github.com/Yoshie2000/PlentyChess",
     "nosso script de build e patches": "https://github.com/dansigma/chess-studio/tree/master/scripts/engine/plentychess",
   });
+});
+
+test("Player search credits Lichess broadcasts under CC BY-SA 4.0 in both locales", () => {
+  for (const locale of ["en", "pt-br"] as const) {
+    const row = creditRows(locale).find(({ id }) => id === "players");
+    assert.ok(row);
+    assert.deepEqual(links(row.segments), {
+      "Lichess broadcasts": "https://database.lichess.org/#broadcasts",
+      "CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
+    });
+  }
+
+  const credit = resolveBookCredit({
+    file: "broadcast.bin.gz",
+    sources: [{ files: ["lichess_db_broadcast_2026-10.pgn.zst"] }],
+  });
+  assert.deepEqual(credit.sources.map((s) => s.id), ["lichess-broadcasts"]);
+  assert.equal(credit.shareAlike, true);
 });
