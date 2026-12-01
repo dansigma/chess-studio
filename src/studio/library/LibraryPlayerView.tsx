@@ -20,14 +20,13 @@ import { MyStatsFilterBar } from "../MyStatsOverviewHeader";
 import { PlayerGameRows, playerPositionCount } from "../PlayerGamesPanel";
 import { Button, IconButton } from "../ui/Button";
 import { Panel } from "../ui/Panel";
-import { ResultBar } from "../ui/ResultBar";
+import { PLAYER_TREE_ROW_GRID, PlayerTreeRowCells } from "../PlayerTreeRowCells";
 import { DossierAccountPicker } from "./dossier/DossierAccountPicker";
 import { useJoinedPlayerGames } from "./use-player-games";
 
 const COLORS = { all: "players.filter.all", white: "players.filter.white", black: "players.filter.black" } as const;
 const RESULTS = { win: "players.filter.won", loss: "players.filter.lost", draw: "players.filter.draw" } as const;
 const SPEEDS = ["ultraBullet", "bullet", "blitz", "rapid", "classical", "daily", "correspondence", PRESENCIAL_TIME_CLASS] as const;
-const PROGRESS_COLUMNS = "grid grid-cols-[minmax(44px,1fr)_minmax(58px,1fr)_minmax(96px,2fr)] items-center gap-3 px-3 py-1.5";
 
 type TreeStep = { fen: string; san: string };
 
@@ -57,7 +56,7 @@ export function LibraryPlayerView({ player, initialColor, onBack, onPrepare }: {
   )), [data.games, filters, now, result]);
   const moves = useMemo(() => playerMoveStatsFromIndex(index, fen, false, included), [index, fen, included]);
   const reached = useMemo(() => playerGamesFromIndex(index, fen, included), [index, fen, included]);
-  const maxGames = moves[0]?.games ?? 1;
+  const positionGames = moves.reduce((sum, row) => sum + row.games, 0);
 
   const sideToMove = sideFromFen(fen);
 
@@ -160,27 +159,20 @@ export function LibraryPlayerView({ player, initialColor, onBack, onPrepare }: {
                 );
               })}
             </nav>
-            <div className={`${PROGRESS_COLUMNS} border-b border-studio-border-subtle text-caption uppercase text-studio-faint`}>
+            <div className={`${PLAYER_TREE_ROW_GRID} border-b border-studio-border-subtle py-1.5 text-caption uppercase text-studio-faint`}>
               <span>{tPanels(locale, "players.column.move")}</span>
               <span>{tPanels(locale, "players.column.games")}</span>
               <span>{tPanels(locale, "players.column.split")}</span>
             </div>
             {moves.map((row) => (
-              <button type="button" key={row.uci} className={`${PROGRESS_COLUMNS} w-full text-left hover:bg-studio-hover`}
+              <button type="button" key={row.uci} className={`${PLAYER_TREE_ROW_GRID} relative w-full py-1.5 text-left hover:bg-studio-hover`}
                 onClick={() => {
                   const chess = new Chess(fen);
                   chess.move(row.san);
                   setPath([...path, { fen: chess.fen(), san: row.san }]);
                 }}>
-                <span className="font-medium">{formatSan(row.san, notation, sideToMove)}</span>
-                <span className="flex items-center gap-2 tabular-nums">
-                  {formatInteger(locale, row.games)}
-                  <span className="h-1 flex-1 overflow-hidden rounded-full bg-studio-track">
-                    <span className="block h-full bg-studio-accent" style={{ width: `${100 * row.games / maxGames}%` }} />
-                  </span>
-                </span>
-                <ResultBar white={row.white} draws={row.draws} black={row.black} perspective="player-colored"
-                  label={tPanels(locale, "players.moveResults", { win: row.white, draw: row.draws, loss: row.black })} />
+                <PlayerTreeRowCells move={formatSan(row.san, notation, sideToMove)} games={row.games} positionGames={positionGames}
+                  white={row.white} draws={row.draws} black={row.black} locale={locale} />
               </button>
             ))}
             {!data.loading && moves.length === 0 && <p className="p-3 text-studio-muted">{tPanels(locale, "players.rowEmpty")}</p>}

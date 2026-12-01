@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import type { PlayerColorFilter, PlayerGame, PlayerHit, PlayerResultFilter } from "@/src/lib/player-types";
 import { bookmarkKey } from "@/src/lib/player-bookmarks";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
-import { formatGameCount, formatInteger } from "@/src/i18n/format.ts";
+import { formatInteger } from "@/src/i18n/format.ts";
 import { playerMoveStatsFromIndex, buildPlayerIndex, filterPlayerGames, playerGamesFromIndex } from "@/src/lib/player-stats";
 import { useStudioStore } from "@/src/store/studio-store";
 import { formatSan, sideFromFen } from "@/src/chess/move-notation";
@@ -18,7 +18,7 @@ import { parsePlayerPanelParams } from "./player-panel-params";
 import { PlayerGameRows, playerPositionCount } from "./PlayerGamesPanel";
 import { usePlayerSearch } from "./library/use-player-search";
 import { useLegacyPlayerGames, usePlayerGames } from "./use-player-games";
-import { ResultBar } from "./ui/ResultBar";
+import { PLAYER_TREE_ROW_GRID, PlayerTreeRowCells } from "./PlayerTreeRowCells";
 import { useLockablePosition } from "./use-lockable-position";
 import { PositionLockButton } from "./PositionLockButton";
 
@@ -172,7 +172,7 @@ function PlayerPositionView({
   const index = useMemo(() => buildPlayerIndex(games), [games]);
   const moves = useMemo(() => playerMoveStatsFromIndex(index, fen, false, included), [index, fen, included]);
   const reached = useMemo(() => playerGamesFromIndex(index, fen, included), [index, fen, included]);
-  const maxGames = Math.max(1, ...moves.map((row) => row.games));
+  const positionGames = moves.reduce((sum, row) => sum + row.games, 0);
 
   if (!player) {
     return (
@@ -237,7 +237,7 @@ function PlayerPositionView({
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-auto" aria-busy={loading || undefined}>
-        <div className="grid grid-cols-[minmax(34px,1fr)_minmax(34px,1fr)_minmax(60px,2fr)] gap-3 border-b border-studio-border-subtle px-3 py-1.5 text-caption uppercase tracking-wider text-studio-faint">
+        <div className={`${PLAYER_TREE_ROW_GRID} border-b border-studio-border-subtle py-1.5 text-caption uppercase tracking-wider text-studio-faint`}>
           <span>{tPanels(locale, "players.column.move")}</span>
           <span className="truncate">{tPanels(locale, "players.column.games")}</span>
           <span className="truncate">{tPanels(locale, "players.column.split")}</span>
@@ -256,7 +256,7 @@ function PlayerPositionView({
               key={row.uci}
               disabled={!position.canPlay}
               title={position.canPlay ? undefined : tPanels(locale, "position.lockedOutside")}
-              className="grid w-full grid-cols-[minmax(34px,1fr)_minmax(34px,1fr)_minmax(60px,2fr)] items-center gap-3 px-3 py-1.5 text-left hover:bg-studio-hover disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+              className={`${PLAYER_TREE_ROW_GRID} relative w-full py-1.5 text-left hover:bg-studio-hover disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent`}
               onClick={() => {
                 const from = row.uci.slice(0, 2);
                 const to = row.uci.slice(2, 4);
@@ -264,22 +264,14 @@ function PlayerPositionView({
                 position.playUci(from, to, promotion);
               }}
             >
-              <span className="font-medium">{formatSan(row.san, moveNotation, side)}</span>
-              <span className="flex items-center gap-2">
-                <span className="text-right tabular-nums text-studio-fg">{formatGameCount(locale, row.games)}</span>
-                <span className="h-1 flex-1 overflow-hidden rounded-full bg-studio-track">
-                  <span
-                    className="block h-full rounded-full bg-studio-accent"
-                    style={{ width: `${(row.games / maxGames) * 100}%` }}
-                  />
-                </span>
-              </span>
-              <ResultBar
+              <PlayerTreeRowCells
+                move={formatSan(row.san, moveNotation, side)}
+                games={row.games}
+                positionGames={positionGames}
                 white={row.white}
                 draws={row.draws}
                 black={row.black}
-                perspective="player"
-                label={tPanels(locale, "players.moveResults", { win: row.white, draw: row.draws, loss: row.black })}
+                locale={locale}
               />
             </button>
           );
