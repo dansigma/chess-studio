@@ -23,7 +23,7 @@ export function WeaponCard({ weapon, input, book, locale, checked, disabled, onT
 }) {
   const board = new Chess(weapon.fen);
   const continuation = weapon.line.map((move) => board.move(move).san);
-  const path = [...input.lines[0].moves.slice(0, weapon.ply - 1), ...continuation];
+  const path = [...(input.lines[0]?.moves ?? []).slice(0, weapon.ply - 1), ...continuation];
   const deviation = new Chess(weapon.fen).move(weapon.move);
   const moveNumber = weapon.fen.split(" ")[5];
   const move = `${moveNumber}${deviation.color === "w" ? "." : "..."} ${deviation.san}`;

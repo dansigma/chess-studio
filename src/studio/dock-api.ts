@@ -183,15 +183,20 @@ export function revealExplorerPanel(source?: ExplorerSource): void {
   if (!dockApi) return;
   const { databaseSource, files } = useStudioStore.getState();
   const fallback = firstExplorerPanel(dockApi) ?? dockApi.getPanel("explorer");
-  const matching = source && dockApi.panels.find(panel => {
+  // A panel this function opened for `source` keeps a stable id, so it is found
+  // again even before dockview has its parameters.
+  const ownUid = source && `for-${source.replace(/[^a-z0-9-]/gi, "-")}`;
+  const own = ownUid ? dockApi.getPanel(explorerPanelId(ownUid)) : undefined;
+  const matching = own ?? (source && dockApi.panels.find(panel => {
     if (panel.id === "explorer") return databaseSource === source;
     if (!isExplorerPanelId(panel.id)) return false;
     const panelSource = panel.api.getParameters()?.source;
     return (isExplorerSource(panelSource) ? panelSource : databaseSource) === source;
-  });
-  const existing = matching || fallback;
+  }));
+  // Never retarget an Explorer the user set to another source: open one instead.
+  const existing = source ? matching : fallback;
   if (!existing) {
-    openExplorerPanel(source);
+    openExplorerPanel(source, ownUid || undefined);
     return;
   }
   if (source) {

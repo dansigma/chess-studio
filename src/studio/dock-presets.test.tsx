@@ -201,7 +201,8 @@ test("preparation opens a fresh oriented board and reuses the four tool panels",
   const explorer = api.getPanel("explorer:existing");
   assert.deepEqual([panels[0], panels[1], explorer], existing);
   assert.notEqual(panels[0]?.group.id, panels[1]?.group.id);
-  assert.equal(explorer?.api.getParameters().source, "xadrez-digital");
+  // The user's Masters Explorer is left alone; Base XD opens beside it, once.
+  assert.equal(api.panels.filter(panel => panel.id.startsWith("explorer:")).length, 2);
   assert.equal(api.getPanel("player-explorer")?.api.getParameters().colorLocked, true);
 
   const previousCount = api.panels.length;

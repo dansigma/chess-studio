@@ -299,7 +299,7 @@ export function sanitizeDockLayout(
       if (panel.contentComponent !== "playerExplorer" || !parsePlayerPanelParams(panel.params).player) continue;
     } else if (id === "player-games") {
       const params = parsePlayerPanelParams(panel.params);
-      if (panel.contentComponent !== "playerGames" || !params.player || !params.colorLocked) continue;
+      if (panel.contentComponent !== "playerGames" || !params.player) continue;
     } else if (id === "prepWeapons") {
       if (panel.contentComponent !== id || !parsePrepPanelParams(panel.params)) continue;
     } else if (typeof panel.contentComponent === "string") {

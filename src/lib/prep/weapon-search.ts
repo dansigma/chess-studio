@@ -134,7 +134,8 @@ function collectPoints(lines: readonly WeaponLine[], side: "w" | "b", known: (fe
     const board = new Chess(line.startFen);
     let pos: Position = { board, fens: [board.fen()], keys: [bookKey(board.fen())], ply: 0 };
     const moves = line.searchAtEnd ? line.moves : line.moves.slice(0, MAX_PLY);
-    const anchorPly = line.searchAtEnd ? line.openingPly ?? Infinity : Math.min(line.openingPly ?? 4, moves.length);
+    // Without a catalog anchor, both modes treat ply four (or a shorter line's end) as entering the opening.
+    const anchorPly = line.searchAtEnd ? line.openingPly ?? Math.min(4, moves.length) : Math.min(line.openingPly ?? 4, moves.length);
     for (const token of moves) {
       const child = advance(pos, token);
       const move = child.board.history({ verbose: true })[0].lan;
