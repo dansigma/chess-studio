@@ -2,6 +2,7 @@ import { createLruCache } from "@/src/lib/lru";
 import type { PlayerGame, PlayerGamesResponse, PlayerHit, PlayerSource } from "@/src/lib/player-types";
 import { chesscomGamesDetailed, searchChesscom } from "./players/chesscom";
 import { lichessGames, searchLichess } from "./players/lichess";
+import { resolveOnlinePlayerRename, searchOnlineIndex } from "./players/online-index";
 import { GAMES_CACHE_TTL_MS, MAX_PLAYER_GAMES, isSource } from "./players/shared";
 import { searchStudioDatabase, studioGames } from "./players/studio";
 
@@ -19,7 +20,7 @@ export async function searchPlayers(query: string): Promise<SearchPlayersResult>
   if (q.length < 2) {
     return { players: [], failedSources: [] };
   }
-  const [lichess, chesscom, studio] = await Promise.all([
+  const [lichess, chesscom, studio, indexHits, renameHit] = await Promise.all([
     searchLichess(q).then(
       (hits) => ({ hits, failed: null as PlayerSource | null }),
       (): { hits: PlayerHit[]; failed: PlayerSource | null } => ({ hits: [], failed: "lichess" }),
@@ -32,13 +33,22 @@ export async function searchPlayers(query: string): Promise<SearchPlayersResult>
       (hits) => ({ hits, failed: null as PlayerSource | null }),
       (): { hits: PlayerHit[]; failed: PlayerSource | null } => ({ hits: [], failed: "studio" }),
     ),
+    searchOnlineIndex(q).catch((): PlayerHit[] => []),
+    resolveOnlinePlayerRename(q).catch((): PlayerHit | null => null),
   ]);
   const failedSources: PlayerSource[] = [lichess.failed, chesscom.failed, studio.failed].filter(
     (source): source is PlayerSource => source !== null,
   );
   const merged: PlayerHit[] = [];
   const seen = new Set<string>();
-  for (const hit of [...studio.hits, ...chesscom.hits, ...lichess.hits]) {
+  const candidates = [
+    ...(renameHit ? [renameHit] : []),
+    ...studio.hits,
+    ...indexHits,
+    ...chesscom.hits,
+    ...lichess.hits,
+  ];
+  for (const hit of candidates) {
     if (seen.has(hit.id)) {
       continue;
     }
