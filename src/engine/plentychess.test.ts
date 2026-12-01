@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
   PLENTYCHESS_INFO,
+  PLENTYCHESS_MAX_THREADS,
   PLENTYCHESS_WORKER_URL,
   createPlentyChessEngine,
+  plentychessThreads,
   supportsPlentyChess,
 } from "./plentychess.ts";
 import type { EngineInfo } from "./stockfish-client.ts";
@@ -116,6 +118,17 @@ test("createPlentyChessEngine runs multi-threaded, sends Threads, never sends UC
 
     engine.dispose();
   });
+});
+
+test("plentychessThreads shares remaining cores and caps at 16", () => {
+  assert.equal(PLENTYCHESS_MAX_THREADS, 16);
+  assert.equal(plentychessThreads(4, 8), 4);
+  assert.equal(plentychessThreads(6, 8), 2);
+  assert.equal(plentychessThreads(8, 8), 1);
+  assert.equal(plentychessThreads(1, 1), 1);
+  assert.equal(plentychessThreads(20, 64), 16);
+  assert.equal(plentychessThreads(16, 32), 16);
+  assert.equal(plentychessThreads(0, 8), 1);
 });
 
 test("createPlentyChessEngine ignores non-UCI startup and status lines", () => {

@@ -62,6 +62,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   maiaElo: MAIA_DEFAULT_ELO,
   maiaChancesMode: "classical",
   maiaLines: MAIA_DEFAULT_LINES,
+  plentychessEnabled: false,
   locale: DEFAULT_SITE_LOCALE,
   xdIdentity: null,
 };
@@ -180,6 +181,10 @@ export function loadLocalSettings(): StudioSettings {
         ? parsed.maiaChancesMode
         : DEFAULT_SETTINGS.maiaChancesMode,
       maiaLines: clampMaiaLines(parsed.maiaLines),
+      plentychessEnabled:
+        typeof parsed.plentychessEnabled === "boolean"
+          ? parsed.plentychessEnabled
+          : DEFAULT_SETTINGS.plentychessEnabled,
       locale: isSiteLocale(parsed.locale) ? parsed.locale : siteLocaleFromLanguage(window.navigator?.language),
       xdIdentity: readXdIdentity(parsed.xdIdentity),
     };
@@ -196,6 +201,7 @@ export type SettingsSlice = Pick<
   | "togglePuzzleSound"
   | "toggleEngineSparkline"
   | "setMaiaEnabled"
+  | "setPlentychessEnabled"
   | "setMaiaElo"
   | "setMaiaChancesMode"
   | "setMaiaLines"
@@ -274,6 +280,9 @@ export const createSettingsSlice: StateCreator<StudioState, [], [], SettingsSlic
   },
   setMaiaEnabled: (maiaEnabled) => {
     set((state) => ({ settings: { ...state.settings, maiaEnabled } }));
+  },
+  setPlentychessEnabled: (plentychessEnabled) => {
+    set((state) => ({ settings: { ...state.settings, plentychessEnabled } }));
   },
   setMaiaElo: (elo) => {
     set((state) => ({ settings: { ...state.settings, maiaElo: clampMaiaElo(elo) } }));

@@ -515,17 +515,20 @@ test("Maia settings restore from local persistence and default for older records
     storage.set(SETTINGS_KEY, JSON.stringify({ engineSparkline: false }));
     actions().hydrateLocalSettings();
     assert.equal(useStudioStore.getState().settings.maiaEnabled, false);
+    assert.equal(useStudioStore.getState().settings.plentychessEnabled, false);
     assert.equal(useStudioStore.getState().settings.maiaElo, 2000);
     assert.equal(useStudioStore.getState().settings.maiaLines, 3);
 
     assert.equal(useStudioStore.getState().settings.maiaChancesMode, "classical");
 
-    storage.set(SETTINGS_KEY, JSON.stringify({ maiaElo: 1500, maiaChancesMode: "unknown" }));
+    storage.set(SETTINGS_KEY, JSON.stringify({ maiaElo: 1500, maiaChancesMode: "unknown", plentychessEnabled: "yes" }));
     actions().hydrateLocalSettings();
     assert.equal(useStudioStore.getState().settings.maiaElo, 1800);
     assert.equal(useStudioStore.getState().settings.maiaChancesMode, "classical");
+    assert.equal(useStudioStore.getState().settings.plentychessEnabled, false);
 
     actions().setMaiaEnabled(true);
+    actions().setPlentychessEnabled(true);
     actions().setMaiaChancesMode("online");
     actions().setMaiaElo(1860);
     actions().setMaiaLines(9);
@@ -533,6 +536,7 @@ test("Maia settings restore from local persistence and default for older records
     resetSettings();
     actions().hydrateLocalSettings();
     assert.equal(useStudioStore.getState().settings.maiaEnabled, true);
+    assert.equal(useStudioStore.getState().settings.plentychessEnabled, true);
     assert.equal(useStudioStore.getState().settings.maiaElo, 1800);
     assert.equal(useStudioStore.getState().settings.maiaLines, 5);
     assert.equal(useStudioStore.getState().settings.maiaChancesMode, "online");
