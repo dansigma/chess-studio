@@ -28,6 +28,9 @@ import type { LibraryGameItem } from "@/src/lib/library/types";
 import { LibraryPreview } from "./LibraryPreview";
 import { LibraryLoadingStatus } from "./LibraryLoadingStatus";
 import { LibraryPlayers } from "./LibraryPlayers";
+import { useDossierStore } from "./dossier/dossier-store";
+import { LibraryReports, type ReportRoute } from "./reports/LibraryReports";
+import { oppositeSide } from "@/src/lib/prep/repertoire-coverage";
 import { useLibraryDrop } from "./use-library-import";
 import { LibraryImportWidget } from "./LibraryImportWidget";
 
@@ -44,19 +47,39 @@ export function LibraryView(slots: LibraryViewSlots = {}) {
   const locale = useStudioStore((state) => state.settings.locale);
   const mode = useLibraryStore((s) => s.mode);
   const setMode = useLibraryStore((s) => s.setMode);
+  const linkedPlayer = useDossierStore((state) => state.player);
+  const linkedColor = useDossierStore((state) => state.filters.color);
+  const [reportRoute, setReportRoute] = useState<ReportRoute>({ screen: "list" });
+  // Legacy player URLs open the same report flow with their player preselected.
+  const linkedRoute: ReportRoute | null = mode === "players" && linkedPlayer ? {
+    screen: "player",
+    player: linkedPlayer,
+    reuse: true,
+    myColor: linkedColor === "all" ? undefined : oppositeSide(linkedColor),
+  } : null;
+  const activeTab = linkedRoute ? "reports" : mode;
+
+  function navigateToReport(route: ReportRoute) {
+    setReportRoute(route);
+    setMode("reports");
+  }
   const drop = useLibraryDrop(mode === "games");
   const tabs = (
     <div role="tablist" aria-label={tLibrary(locale, "library.mode.label")} className="flex shrink-0 gap-1">
-      {(["games", "players"] as const).map((item) => (
+      {(["games", "players", "reports"] as const).map((item) => (
         <button
           key={item}
           type="button"
           role="tab"
-          aria-selected={mode === item}
-          onClick={() => setMode(item)}
-          className={`rounded px-2.5 py-1 text-dense ${mode === item ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
+          aria-selected={activeTab === item}
+          onClick={() => {
+            if (item === "reports" && mode !== "reports") setReportRoute({ screen: "list" });
+            if (item === "players") useDossierStore.getState().closePlayer();
+            setMode(item);
+          }}
+          className={`rounded px-2.5 py-1 text-dense ${activeTab === item ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
         >
-          {tLibrary(locale, item === "games" ? "library.mode.games" : "library.mode.players")}
+          {tLibrary(locale, `library.mode.${item}`)}
         </button>
       ))}
     </div>
@@ -76,12 +99,21 @@ export function LibraryView(slots: LibraryViewSlots = {}) {
           {tLibrary(locale, "library.import.drop")}
         </div>
       ) : null}
-      {mode === "players" ? (
+      {activeTab === "reports" ? (
+        <LibraryReports tabs={tabs} route={linkedRoute ?? reportRoute} navigate={navigateToReport} />
+      ) : mode === "players" ? (
         <>
           <div className="flex shrink-0 items-center gap-2" data-testid="library-header">
             {tabs}
           </div>
-          <LibraryPlayers />
+          <LibraryPlayers onOpen={(player, color) => {
+            navigateToReport({
+              screen: "player",
+              player,
+              reuse: true,
+              myColor: color && color !== "all" ? oppositeSide(color) : undefined,
+            });
+          }} />
         </>
       ) : (
         <LibraryGames {...slots} tabs={tabs} />

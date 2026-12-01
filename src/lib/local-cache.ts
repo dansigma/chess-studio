@@ -28,8 +28,7 @@ export const PUZZLE_SEEN_OWNER_KEY = `${PUZZLE_SEEN_KEY}:owner`;
 export const DOCK_LAYOUTS_KEY = "studio-clone-dock-layouts";
 // Which preset / saved layout was applied last (marks it in the Layouts menu).
 export const DOCK_LAYOUT_CURRENT_KEY = "studio-clone-dock-layout-current";
-// SIG-1591: saved opponent-preparation reports (guest copy, or the signed-in
-// user's cached copy marked with its owner).
+// SIG-1591: the signed-in account's owner-marked cache of saved reports.
 export const PLAYER_REPORTS_KEY = "studio-clone-player-reports";
 export const PLAYER_REPORTS_OWNER_KEY = `${PLAYER_REPORTS_KEY}:owner`;
 

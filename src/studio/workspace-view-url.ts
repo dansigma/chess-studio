@@ -10,6 +10,7 @@ import type { WorkspaceView } from "@/src/store/slices/types";
 // or mode they belong to is left):
 //   ?view=library
 //   ?view=library&mode=players                           Library Players mode (SIG-1318)
+//   ?view=library&mode=reports                           Library Reports mode (SIG-1592)
 //   ?view=library&mode=players&player=<source>:<name>    open player dossier (SIG-1346)
 //   ?view=library&mode=players&player=<source>:<name>&color=white|black   side filter (SIG-1346)
 //   ?view=live
@@ -38,14 +39,15 @@ export function parseWorkspaceView(search: string): WorkspaceView {
   return value === "library" || value === "live" ? value : "studio";
 }
 
-export type LibraryMode = "games" | "players";
+export type LibraryMode = "games" | "players" | "reports";
 
 /** `games` is the default and carries no parameter; only meaningful with `view=library`. */
 export function parseLibraryMode(search: string): LibraryMode {
   if (parseWorkspaceView(search) !== "library") {
     return "games";
   }
-  return new URLSearchParams(search).get(MODE_PARAM) === "players" ? "players" : "games";
+  const mode = new URLSearchParams(search).get(MODE_PARAM);
+  return mode === "players" || mode === "reports" ? mode : "games";
 }
 
 /** Returns `search` carrying the given Library mode (only kept inside the Library view). */
@@ -53,11 +55,10 @@ export function withLibraryMode(search: string, mode: LibraryMode): string {
   const params = new URLSearchParams(search);
   if (params.get(PARAM) !== "library" || mode === "games") {
     params.delete(MODE_PARAM);
-    // SIG-1346: the dossier only exists in Players mode.
-    clearPlayerParams(params);
   } else {
     params.set(MODE_PARAM, mode);
   }
+  if (mode !== "players" || params.get(PARAM) !== "library") clearPlayerParams(params);
   return toSearch(params);
 }
 

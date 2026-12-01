@@ -62,11 +62,13 @@ export function PlayerHitRow({
   active,
   bookmarked,
   onOpen,
+  hideColors = false,
   onToggleBookmark,
 }: {
   player: PlayerHit;
   active: boolean;
   bookmarked: boolean;
+  hideColors?: boolean;
   onOpen: (color?: PlayerColorFilter) => void;
   onToggleBookmark?: () => void;
 }) {
@@ -89,8 +91,12 @@ export function PlayerHitRow({
         <div className="truncate text-body text-studio-fg">{player.displayName}</div>
         <div className="truncate text-caption text-studio-faint">{player.subtitle}</div>
       </button>
-      <ColorChip label="W" title={tSidebar(locale, "sidebar.player.gamesWhite")} onClick={() => onOpen("white")} />
-      <ColorChip label="B" title={tSidebar(locale, "sidebar.player.gamesBlack")} onClick={() => onOpen("black")} />
+      {!hideColors && (
+        <>
+          <ColorChip label="W" title={tSidebar(locale, "sidebar.player.gamesWhite")} onClick={() => onOpen("white")} />
+          <ColorChip label="B" title={tSidebar(locale, "sidebar.player.gamesBlack")} onClick={() => onOpen("black")} />
+        </>
+      )}
     </div>
   );
 }

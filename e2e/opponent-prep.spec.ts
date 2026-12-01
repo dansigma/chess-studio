@@ -1,11 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/**
- * SIG-1347: the Studio's Opponent prep panel is retired in favour of the
- * Library player dossier. Its menu entry is gone and the player-games
- * "Prepare against" shortcut opens the same player's dossier in Players mode.
- */
-
 const PLAYER = {
   id: "lichess:drnykterstein",
   source: "lichess",
@@ -28,16 +22,6 @@ async function mockPlayerApis(page: Page): Promise<void> {
   });
 }
 
-async function openPlayerInStudio(page: Page): Promise<void> {
-  await page.goto("/studio");
-  await page.getByRole("button", { name: "Library" }).first().click();
-  await page.getByRole("tab", { name: "Players" }).click();
-  const search = page.getByPlaceholder("Lichess, Chess.com, FIDE, or book…");
-  await search.fill("DrNyk");
-  await page.getByRole("button", { name: /DrNykterstein/ }).first().click();
-  await page.getByRole("button", { name: "Open in Studio" }).click();
-}
-
 test("the Opponent prep panel is no longer offered in the Open panel menu", async ({ page }) => {
   await page.goto("/studio");
   await page.getByRole("button", { name: "View", exact: true }).click();
@@ -49,14 +33,16 @@ test("the Opponent prep panel is no longer offered in the Open panel menu", asyn
   await expect(page.getByRole("menuitem", { name: "Notation" }).filter({ visible: true }).first()).toBeVisible();
 });
 
-test("Prepare against opens the player's dossier in the Library's Players mode", async ({ page }) => {
+test("selecting a player for a report asks guests to sign in", async ({ page }) => {
   await mockPlayerApis(page);
-  await openPlayerInStudio(page);
+  await page.goto("/studio");
+  await page.getByRole("button", { name: "Library" }).first().click();
+  await page.getByRole("tab", { name: "Players" }).click();
+  await page.getByPlaceholder("Lichess, Chess.com, FIDE, or book…").fill("DrNyk");
+  await page.getByRole("button", { name: /DrNykterstein Lichess/ }).click();
 
-  await page.getByRole("button", { name: "Prepare against", exact: true }).click();
-
-  await expect(page.getByTestId("library-player-dossier")).toContainText("DrNykterstein");
-  await expect(page.getByRole("tab", { name: "Players" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Sign in to prepare against a player")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Reports" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("the search clear button has a 24x24 minimum hit target", async ({ page }) => {
@@ -117,49 +103,4 @@ test("two Studio player panels follow the board and restore their independent fi
   await first.getByRole("button", { name: /^e4\b/ }).click();
   await expect(first.getByText("First opponent")).toBeVisible();
   await expect(second.getByText("No games reached this position.")).toBeVisible();
-});
-
-test("the Chess.com dossier loads 500 games directly and extends the window", async ({ page }) => {
-  const player = { id: "chesscom:hikaru", source: "chesscom", username: "Hikaru", displayName: "Hikaru", subtitle: "Chess.com" };
-  const base = "https://api.chess.com/pub/player/hikaru/games";
-  const archive = `${base}/2025/01`;
-  const requests: string[] = [];
-  await page.route("**/api/players/search*", (route) => route.fulfill({ json: { players: [player] } }));
-  await page.route("**/api/players/games*", async (route) => {
-    requests.push("server");
-    await route.fulfill({ json: { games: [] } });
-  });
-  await page.route(`${base}/**`, async (route) => {
-    const url = route.request().url();
-    requests.push(url);
-    await route.fulfill({
-      headers: { "access-control-allow-origin": "*" },
-      json: url === `${base}/archives` ? { archives: [archive] } : {
-        games: Array.from({ length: 1_001 }, (_, index) => ({
-          url: `https://www.chess.com/game/live/${index}`,
-          pgn: "1. e4 e5 1-0",
-          white: { username: "Hikaru", result: "win" },
-          black: { username: "Opponent" },
-          time_class: "blitz",
-          end_time: 1_735_689_600 + index,
-        })),
-      },
-    });
-  });
-
-  await page.goto("/studio");
-  await page.getByRole("button", { name: "Library" }).first().click();
-  await page.getByRole("tab", { name: "Players" }).click();
-  await page.getByPlaceholder("Lichess, Chess.com, FIDE, or book…").fill("Hikaru");
-  await page.getByRole("button", { name: /Hikaru/ }).first().click();
-
-  const dossier = page.getByTestId("library-player-dossier");
-  const loadMore = dossier.getByRole("button", { name: "Load more", exact: true });
-  await expect(dossier.getByTestId("dossier-player-meta")).toContainText("500 games");
-  await loadMore.click();
-  await expect(dossier.getByTestId("dossier-player-meta")).toContainText("1,000 games");
-  await loadMore.click();
-  await expect(dossier.getByTestId("dossier-player-meta")).toContainText("1,001 games");
-  await expect(loadMore).toHaveCount(0);
-  expect(requests).toEqual([`${base}/archives`, archive]);
 });

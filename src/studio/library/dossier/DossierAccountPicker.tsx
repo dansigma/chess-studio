@@ -67,6 +67,7 @@ export function DossierAccountPicker({
                 player={hit}
                 active={alreadyJoined}
                 bookmarked={false}
+                hideColors
                 onOpen={() => {
                   if (!alreadyJoined) {
                     onSelect(hit);

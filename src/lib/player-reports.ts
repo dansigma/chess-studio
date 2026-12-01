@@ -1,4 +1,5 @@
 import type { SiteLocale } from "@/src/i18n/locale";
+import { tReport } from "@/src/i18n/player-report-strings";
 import type { OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import type { PlayerHit, PlayerSource } from "@/src/lib/player-types";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
@@ -25,11 +26,7 @@ export function defaultReportName(
   myColor: ReportColor,
   locale: SiteLocale,
 ): string {
-  const opponentIsWhite = myColor === "black";
-  const suffix = locale === "en"
-    ? (opponentIsWhite ? "as White" : "as Black")
-    : (opponentIsWhite ? "de Brancas" : "de Pretas");
-  return `${player.displayName} — ${suffix}`;
+  return tReport(locale, myColor === "black" ? "defaultWhite" : "defaultBlack", { player: player.displayName });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
