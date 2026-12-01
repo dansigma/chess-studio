@@ -17,6 +17,8 @@ export const PROBES = [
   { object: "course_enrollments", table: "course_enrollments", select: "*" },
   { object: "user_settings.layouts", table: "user_settings", select: "layouts" },
   { object: "boards.repertoire_color", table: "boards", select: "repertoire_color" },
+  { object: "online_players", table: "online_players", select: "*" },
+  { object: "search_online_players", rpc: "search_online_players", args: { q: "zq", max_rows: 1 } },
 ];
 
 export function getSchemaCheckEnv(env = process.env) {
@@ -33,12 +35,22 @@ export function getSchemaCheckEnv(env = process.env) {
 
 export async function probeSchema({ url, key, fetchFn = fetch }) {
   const failures = [];
+  const baseUrl = url.replace(/\/$/, "");
   for (const probe of PROBES) {
-    const endpoint = `${url.replace(/\/$/, "")}/rest/v1/${probe.table}?select=${probe.select}&limit=1`;
+    const isRpc = Boolean(probe.rpc);
+    const endpoint = isRpc
+      ? `${baseUrl}/rest/v1/rpc/${probe.rpc}`
+      : `${baseUrl}/rest/v1/${probe.table}?select=${probe.select}&limit=1`;
+    const headers = {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      ...(isRpc ? { "Content-Type": "application/json" } : {}),
+    };
     let res;
     try {
       res = await fetchFn(endpoint, {
-        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        ...(isRpc ? { method: "POST", body: JSON.stringify(probe.args ?? {}) } : {}),
+        headers,
       });
     } catch (error) {
       failures.push({
