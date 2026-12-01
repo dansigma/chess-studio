@@ -193,7 +193,7 @@ export function MobileStudio({
       <MobileMoveStrip />
       <div data-mobile-panel-area="" data-text-size={textSizeAttr(textSize)} id="mobile-panel-area" className="min-h-0 flex-1 overflow-auto">
         {activeTab === "moves" ? <NotationPanel /> : null}
-        {activeTab === "engine" ? <EnginePanel /> : null}
+        {activeTab === "engine" ? <EnginePanel mobile /> : null}
         {activeTab === "review" ? <ReviewPanel /> : null}
         {activeTab === "explorer" ? <ExplorerPanel /> : null}
         {activeTab === "more" ? (
