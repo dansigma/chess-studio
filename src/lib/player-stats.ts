@@ -21,9 +21,21 @@ export const MAX_INDEXED_PLIES = 60;
 const MAX_CACHED_LINES = 20_000;
 const indexedLines = new Map<string, IndexedLine | null>();
 
+/** 32-bit FNV-1a: a short fingerprint of the move text, so keys stay small. */
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
 function lineKey(game: PlayerGame): string {
-  // The move text makes the key safe even when two sources reuse an id.
-  return `${game.source ?? ""}:${game.id}:${game.moves ?? game.pgn ?? ""}`;
+  // The move text's length and fingerprint keep the key safe even when two
+  // sources reuse an id, without holding whole PGNs in memory.
+  const text = game.moves ?? game.pgn ?? "";
+  return `${game.source ?? ""}:${game.id}:${text.length}:${fingerprint(text)}`;
 }
 
 function rememberLine(key: string, line: IndexedLine | null): IndexedLine | null {
