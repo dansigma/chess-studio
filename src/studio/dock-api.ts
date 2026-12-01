@@ -302,13 +302,14 @@ export function ensurePairedPlayerGames(api: DockviewApi, treeId: string, params
       games.api.moveTo({ group: tree.group, position: "bottom" });
     }
   } else {
-    api.addPanel({
+    const created = api.addPanel({
       id,
       component: "playerGames",
       title,
       params,
       position: { referencePanel: treeId, direction: "below" },
     });
+    created.api.updateParameters({ ...params, colorLocked: params.colorLocked === true });
   }
 }
 

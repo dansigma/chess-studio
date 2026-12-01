@@ -26,8 +26,11 @@ before(() => setupDom());
 after(() => teardownDom());
 beforeEach(() => {
   // The panel fetches the player's games on mount; this test only needs the
-  // shortcut, so never resolve it.
-  globalThis.fetch = (() => new Promise<Response>(() => {})) as typeof fetch;
+  // shortcut, so keep it pending until unmount aborts the request.
+  globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+    })) as typeof fetch;
   useStudioStore.setState({
     workspaceView: "studio",
     settings: { ...DEFAULT_SETTINGS, locale: "en" },
