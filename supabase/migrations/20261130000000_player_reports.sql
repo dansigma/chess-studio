@@ -16,6 +16,9 @@ create index player_reports_user_updated_idx
 
 alter table public.player_reports enable row level security;
 
+revoke all on public.player_reports from public, anon, authenticated;
+grant select, insert, update, delete on public.player_reports to authenticated;
+
 create policy "player_reports_select_own" on public.player_reports
   for select using (auth.uid() = user_id);
 create policy "player_reports_insert_own" on public.player_reports

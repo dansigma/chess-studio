@@ -23,7 +23,7 @@ export type PlayerReport = {
 export function defaultReportName(
   player: Pick<PlayerHit, "displayName">,
   myColor: ReportColor,
-  locale: SiteLocale | "pt-BR",
+  locale: SiteLocale,
 ): string {
   const opponentIsWhite = myColor === "black";
   const suffix = locale === "en"
@@ -148,7 +148,7 @@ export async function persistRemoteReport(report: PlayerReport, userId: string):
   if (!supabase) {
     return;
   }
-  await supabase.from("player_reports").upsert({
+  const { error } = await supabase.from("player_reports").upsert({
     id: report.id,
     user_id: userId,
     name: report.name,
@@ -159,12 +159,14 @@ export async function persistRemoteReport(report: PlayerReport, userId: string):
     created_at: new Date(report.createdAt).toISOString(),
     updated_at: new Date(report.updatedAt).toISOString(),
   }, { onConflict: "user_id,id" });
+  if (error) throw new Error(`player_reports upsert failed: ${error.message}`);
 }
 
 export async function deleteRemoteReport(id: string, userId: string): Promise<void> {
   const supabase = createBrowserSupabase();
   if (supabase) {
-    await supabase.from("player_reports").delete().eq("user_id", userId).eq("id", id);
+    const { error } = await supabase.from("player_reports").delete().eq("user_id", userId).eq("id", id);
+    if (error) throw new Error(`player_reports delete failed: ${error.message}`);
   }
 }
 

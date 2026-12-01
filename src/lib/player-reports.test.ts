@@ -90,7 +90,7 @@ afterEach(() => {
 
 test("names the opponent's colour in each locale", () => {
   const [player] = input.accounts;
-  assert.equal(defaultReportName(player, "black", "pt-BR"), "Player — de Brancas");
+  assert.equal(defaultReportName(player, "black", "pt-br"), "Player — de Brancas");
   assert.equal(defaultReportName(player, "white", "pt-br"), "Player — de Pretas");
   assert.equal(defaultReportName(player, "black", "en"), "Player — as White");
   assert.equal(defaultReportName(player, "white", "en"), "Player — as Black");

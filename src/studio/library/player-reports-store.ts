@@ -13,7 +13,7 @@ import {
 } from "@/src/lib/player-reports";
 
 export type PlayerReportSettings = Pick<PlayerReport, "accounts" | "myColor" | "filters" | "gameLimit">;
-export type CreatePlayerReport = PlayerReportSettings & { name?: string; locale: SiteLocale | "pt-BR" };
+export type CreatePlayerReport = PlayerReportSettings & { name?: string; locale: SiteLocale };
 
 type PlayerReportsState = {
   reports: PlayerReport[];
@@ -32,8 +32,9 @@ export const usePlayerReportsStore = create<PlayerReportsState>((set, get) => {
 
   // Keep writes in local edit order, including a delete following an upsert.
   function enqueueRemote(operation: () => Promise<void>): Promise<void> {
-    remoteQueue = remoteQueue.then(operation).catch(() => {
+    remoteQueue = remoteQueue.then(operation).catch((error: unknown) => {
       // Local storage keeps the report changes if the remote request fails.
+      console.warn("Saved report sync failed", error);
     });
     return remoteQueue;
   }

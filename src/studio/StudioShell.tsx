@@ -242,9 +242,12 @@ export function StudioShell() {
   }, [setUser]);
 
   const reportUserId = user?.id ?? null;
+  // Wait for auth, so a signed-in user never starts from the guest list.
+  const reportsReady = authResolved || !createBrowserSupabase();
   useEffect(() => {
+    if (!reportsReady) return;
     void usePlayerReportsStore.getState().hydrate(reportUserId);
-  }, [reportUserId]);
+  }, [reportsReady, reportUserId]);
 
   useEffect(() => {
     const supabase = createBrowserSupabase();
