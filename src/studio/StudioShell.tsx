@@ -44,6 +44,7 @@ import {
   useStudioStore,
 } from "@/src/store/studio-store";
 import { syncAccountLibrary } from "./library/sync-account-library";
+import { usePlayerReportsStore } from "./library/player-reports-store";
 import { preparePrintFallback, printActiveBoard } from "./print-board";
 import { PRINT_SHEET_ID } from "@/src/chess/print-sheet";
 import { applyStudioEntryImport, entryImportReady } from "@/src/studio/entry-import";
@@ -239,6 +240,11 @@ export function StudioShell() {
     });
     return () => data.subscription.unsubscribe();
   }, [setUser]);
+
+  const reportUserId = user?.id ?? null;
+  useEffect(() => {
+    void usePlayerReportsStore.getState().hydrate(reportUserId);
+  }, [reportUserId]);
 
   useEffect(() => {
     const supabase = createBrowserSupabase();
