@@ -65,6 +65,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   maiaChancesMode: "classical",
   maiaLines: MAIA_DEFAULT_LINES,
   plentychessEnabled: false,
+  plentychessView: "inline",
   plentychessDepth: 30,
   plentychessLines: 2,
   plentychessThreads: 1,
@@ -198,6 +199,7 @@ export function loadLocalSettings(): StudioSettings {
         typeof parsed.plentychessEnabled === "boolean"
           ? parsed.plentychessEnabled
           : DEFAULT_SETTINGS.plentychessEnabled,
+      plentychessView: parsed.plentychessView === "tab" ? "tab" : DEFAULT_SETTINGS.plentychessView,
       plentychessDepth:
         typeof parsed.plentychessDepth === "number" && Number.isFinite(parsed.plentychessDepth)
           ? clampDepth(parsed.plentychessDepth)
@@ -227,6 +229,7 @@ export type SettingsSlice = Pick<
   | "toggleEngineSparkline"
   | "setMaiaEnabled"
   | "setPlentychessEnabled"
+  | "setPlentychessView"
   | "setPlentychessDepth"
   | "setPlentychessLines"
   | "setPlentychessThreads"
@@ -311,6 +314,10 @@ export const createSettingsSlice: StateCreator<StudioState, [], [], SettingsSlic
   },
   setPlentychessEnabled: (plentychessEnabled) => {
     set((state) => ({ settings: { ...state.settings, plentychessEnabled } }));
+  },
+  setPlentychessView: (plentychessView) => {
+    if (plentychessView !== "inline" && plentychessView !== "tab") return;
+    set((state) => ({ settings: { ...state.settings, plentychessView } }));
   },
   setPlentychessDepth: (plentychessDepth) => {
     set((state) => ({

@@ -14,6 +14,8 @@ import type { IDockviewPanelProps, SerializedDockview } from "dockview-core";
 import { BoardPanel } from "./BoardPanel";
 import { textSizeAttr } from "./text-size";
 import { EnginePanel } from "./EnginePanel";
+import { PlentyChessPanel } from "./PlentyChessPanel";
+import { PlentyChessRunner } from "./PlentyChessRunner";
 import { EvalGraphPanel } from "./EvalGraphPanel";
 import { ReviewPanel } from "./ReviewPanel";
 import { PositionInsightsPanel } from "./PositionInsightsPanel";
@@ -56,12 +58,14 @@ import {
   closeBoardAndPanel,
   dedupedBoardTitles,
   consumeProgrammaticBoardClose,
+  isProgrammaticPlentyChessClose,
   explorerTitleForSource,
   firstBoardPanel,
   openBoardPanel,
   ensurePlayerPanels,
   ensurePairedPlayerGames,
   reconcileBoardPanels,
+  reconcilePlentyChessPanel,
   panelTitleForId,
   playerExplorerTitle,
   playerGamesTitle,
@@ -97,6 +101,7 @@ import { handleDockRestoreKey, readNormalDockSnapshot } from "./dock-maximize";
 
 const TAB_ICONS: Record<string, LucideIcon> = {
   engine: Cpu,
+  plentychess: Cpu,
   evalGraph: ChartSpline,
   review: ClipboardCheck,
   insights: Lightbulb,
@@ -166,6 +171,7 @@ function ExplorerDockPanel(props: IDockviewPanelProps<{ explorerId?: string; sou
 const components = {
   board: BoardDockPanel,
   engine: () => <EnginePanel />,
+  plentychess: () => <PlentyChessPanel />,
   evalGraph: () => <EvalGraphPanel />,
   review: () => <ReviewPanel />,
   insights: () => <PositionInsightsPanel />,
@@ -185,6 +191,7 @@ const components = {
 
 const STATIC_TITLE_IDS: Record<string, true> = {
   engine: true,
+  plentychess: true,
   evalGraph: true,
   review: true,
   insights: true,
@@ -475,17 +482,27 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
       if (id === "fileGames") {
         continue;
       }
-      if (id === "engine" || id === "evalGraph" || id === "review" || id === "insights" || id === "myStats" || id === "notation" || id === "repertoire" || id === "positionSearch" || id === "prepWeapons") {
+      if (id === "engine" || id === "plentychess" || id === "evalGraph" || id === "review" || id === "insights" || id === "myStats" || id === "notation" || id === "repertoire" || id === "positionSearch" || id === "prepWeapons") {
         panel.setTitle(panelTitleForId(locale, id));
       }
     }
   }, [locale, boardTitles, explorerTitles, fileGamesTitle, playerKey, playerName]);
+
+  const plentychessEnabled = useStudioStore((state) => state.settings.plentychessEnabled);
+  const plentychessView = useStudioStore((state) => state.settings.plentychessView);
 
   useEffect(() => {
     if (apiRef.current) {
       runWithoutSave(reconcileBoardPanels);
     }
   }, [boardsHydrated, boardIds]);
+
+  useEffect(() => {
+    const api = apiRef.current;
+    if (api) {
+      reconcilePlentyChessPanel(api);
+    }
+  }, [plentychessEnabled, plentychessView]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -532,6 +549,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         }
         placePlayers(api);
         reconcileBoardPanels();
+        reconcilePlentyChessPanel(api);
       });
     });
     setDockSnapshotReader(() => {
@@ -555,6 +573,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         }
         placePlayers(api);
         reconcileBoardPanels();
+        reconcilePlentyChessPanel(api);
         syncStaticTitles(api);
         markPanelsEnsured();
         return;
@@ -574,6 +593,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         ensureMissingPanels(api);
       }
       reconcileBoardPanels();
+      reconcilePlentyChessPanel(api);
     });
     if (pendingLayout) {
       // The applied layout becomes the persisted current layout.
@@ -611,6 +631,12 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         state.setActiveBoard(boardId);
       }),
       api.onDidRemovePanel((panel) => {
+        if (panel.id === "plentychess") {
+          if (!isProgrammaticPlentyChessClose() && !updatingDock.current) {
+            useStudioStore.getState().setPlentychessView("inline");
+          }
+          return;
+        }
         const boardId = boardIdFromPanelId(panel.id);
         if (!boardId) {
           return;
@@ -692,6 +718,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
 
   return (
     <div ref={containerRef} className="h-full w-full" data-text-size={textSizeAttr(textSize)}>
+      <PlentyChessRunner />
       <DockviewReact
         key={`${layoutNonce}-${DOCK_LAYOUT_VERSION}`}
         className="h-full w-full"

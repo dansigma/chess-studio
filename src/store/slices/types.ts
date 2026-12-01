@@ -193,6 +193,7 @@ export type StudioSettings = {
   /** SIG-1501: Maia moves shown (1–5, default 3). */
   maiaLines: number;
   plentychessEnabled: boolean;
+  plentychessView: "inline" | "tab";
   plentychessDepth: number;
   plentychessLines: number;
   plentychessThreads: number;
@@ -331,6 +332,7 @@ export type StudioState = {
   toggleEngineSparkline: () => void;
   setMaiaEnabled: (enabled: boolean) => void;
   setPlentychessEnabled: (enabled: boolean) => void;
+  setPlentychessView: (view: "inline" | "tab") => void;
   setPlentychessDepth: (depth: number) => void;
   setPlentychessLines: (lines: number) => void;
   setPlentychessThreads: (threads: number) => void;

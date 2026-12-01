@@ -45,6 +45,8 @@ mock.module("./use-plentychess-lines", {
 });
 
 const { EnginePanel } = await import("./EnginePanel.tsx");
+const { PlentyChessRunner } = await import("./PlentyChessRunner.tsx");
+const { usePlentyChessStore } = await import("./plentychess-store.ts");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 const { importPgn } = await import("@/src/chess/pgn.ts");
@@ -56,6 +58,7 @@ beforeEach(() => {
   lastPlentyChessOptions = null;
   stockfishListener = undefined;
   stockfishCalls.length = 0;
+  usePlentyChessStore.getState().reset();
   const { title, tree, path, headers } = importPgn('[Event "PlentyChess test"]\n\n*');
   useStudioStore.setState({
     boards: [{
@@ -84,7 +87,7 @@ after(() => teardownDom());
 
 test("hides PlentyChess switch when not cross-origin isolated", () => {
   isolated = false;
-  const view = render(<EnginePanel />);
+  const view = render(<><PlentyChessRunner /><EnginePanel /></>);
   fireEvent.click(view.getByRole("button", { name: "Stockfish settings" }));
   assert.equal(view.queryByRole("switch", { name: "PlentyChess" }), null);
   assert.equal(lastPlentyChessOptions?.enabled, false);
@@ -92,7 +95,7 @@ test("hides PlentyChess switch when not cross-origin isolated", () => {
 
 test("hides PlentyChess switch on mobile Studio", () => {
   isolated = true;
-  const view = render(<EnginePanel mobile />);
+  const view = render(<><PlentyChessRunner mobile /><EnginePanel mobile /></>);
   fireEvent.click(view.getByRole("button", { name: "Stockfish settings" }));
   assert.equal(view.queryByRole("switch", { name: "PlentyChess" }), null);
   assert.equal(lastPlentyChessOptions?.enabled, false);
@@ -131,7 +134,7 @@ test("renders PlentyChess switch with 71 MB hint, displays mocked lines, and pla
     ],
   };
 
-  const view = render(<EnginePanel />);
+  const view = render(<><PlentyChessRunner /><EnginePanel /></>);
   fireEvent.click(view.getByRole("button", { name: "Stockfish settings" }));
   const toggle = view.getByRole("switch", { name: "PlentyChess" });
   assert.ok(toggle instanceof window.HTMLInputElement);
@@ -215,7 +218,7 @@ test("separate play/pause, separate settings, PlentyChess header eval, and cores
       },
     }));
 
-    const view = render(<EnginePanel />);
+    const view = render(<><PlentyChessRunner /><EnginePanel /></>);
     const block = view.container.querySelector("[data-plentychess-lines]");
     assert.ok(block);
 

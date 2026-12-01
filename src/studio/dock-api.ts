@@ -15,9 +15,11 @@ import {
 import type { PrepPanelParams } from "./prep-panel-params";
 import { parsePlayerPanelParams, type PlayerPanelParams } from "./player-panel-params";
 import { isExplorerSource, explorerSourceTitle, type ExplorerSource } from "@/src/lib/explorer-types";
+import { supportsPlentyChess } from "@/src/engine/plentychess";
 
 export type StudioPanelId =
   | "engine"
+  | "plentychess"
   | "evalGraph"
   | "review"
   | "insights"
@@ -65,6 +67,7 @@ export function dedupedBoardTitles(
 
 const STATIC_PANEL_KEYS: Record<StudioPanelId, StudioPanelStringKey> = {
   engine: "panels.engine",
+  plentychess: "panels.plentychess",
   evalGraph: "panels.evalGraph",
   review: "panels.review",
   insights: "panels.insights",
@@ -388,6 +391,12 @@ export function consumeProgrammaticBoardClose(boardId: string): boolean {
   return false;
 }
 
+let closingPlentyChessProgrammatically = false;
+
+export function isProgrammaticPlentyChessClose(): boolean {
+  return closingPlentyChessProgrammatically;
+}
+
 let dockApi: DockviewApi | null = null;
 
 export function registerStudioDock(api: DockviewApi | null): void {
@@ -611,8 +620,93 @@ export function closeBoardAndPanel(boardId: string, api: DockviewApi | null = do
   }
 }
 
+function addPlentyChessPanel(api: DockviewApi, inactive = false): void {
+  const existing = api.getPanel("plentychess");
+  if (existing) {
+    if (!inactive) {
+      existing.api.setActive();
+    }
+    return;
+  }
+  const locale = currentLocale();
+  const engineOrGraph = api.getPanel("engine") ?? api.getPanel("evalGraph");
+  const fallbackBoard = firstBoardPanel(api) ?? api.getPanel("notation");
+  const reference = engineOrGraph ?? fallbackBoard;
+  api.addPanel({
+    id: "plentychess",
+    component: "plentychess",
+    title: panelTitleForId(locale, "plentychess"),
+    initialHeight: 220,
+    inactive,
+    position: engineOrGraph
+      ? { referencePanel: engineOrGraph.id }
+      : reference
+        ? { referencePanel: reference.id, direction: "below" }
+        : undefined,
+  });
+}
+
+export function openPlentyChessTab(api: DockviewApi | null = dockApi): void {
+  const state = useStudioStore.getState();
+  if (!state.settings.plentychessEnabled || !supportsPlentyChess()) {
+    return;
+  }
+  if (state.settings.plentychessView !== "tab") {
+    state.setPlentychessView("tab");
+  }
+  if (api) {
+    addPlentyChessPanel(api, false);
+  }
+}
+
+export function closePlentyChessPanel(api: DockviewApi | null = dockApi): void {
+  const panel = api?.getPanel("plentychess");
+  if (!panel) {
+    return;
+  }
+  closingPlentyChessProgrammatically = true;
+  try {
+    panel.api.close();
+  } finally {
+    closingPlentyChessProgrammatically = false;
+  }
+}
+
+export function movePlentyChessToEngineTab(api: DockviewApi | null = dockApi): void {
+  const state = useStudioStore.getState();
+  if (state.settings.plentychessView !== "inline") {
+    state.setPlentychessView("inline");
+  }
+  closePlentyChessPanel(api);
+}
+
+/**
+ * Ensures the PlentyChess dock tab matches `plentychessEnabled`,
+ * `supportsPlentyChess()`, and `plentychessView`. Called on layout restore
+ * and when those settings change.
+ */
+export function reconcilePlentyChessPanel(api: DockviewApi | null = dockApi): void {
+  if (!api) {
+    return;
+  }
+  const { plentychessEnabled, plentychessView } = useStudioStore.getState().settings;
+  const shouldHaveTab = plentychessEnabled && supportsPlentyChess() && plentychessView === "tab";
+  if (shouldHaveTab) {
+    if (!api.getPanel("plentychess")) {
+      // Restoring a layout must not steal focus from the Engine tab.
+      addPlentyChessPanel(api, true);
+    }
+  } else if (api.getPanel("plentychess")) {
+    closePlentyChessPanel(api);
+  }
+}
+
 export function openStudioPanel(id: StudioPanelId): void {
   if (!dockApi) {
+    return;
+  }
+  if (id === "plentychess") {
+    openPlentyChessTab(dockApi);
     return;
   }
   const existing = dockApi.getPanel(id);
@@ -674,6 +768,7 @@ export const OPEN_PANEL_ITEMS: Array<{ id: StudioPanelId; label: string }> = [
   { id: "notation", label: "Notation" },
   { id: "repertoire", label: "Repertoire" },
   { id: "engine", label: "Engine" },
+  { id: "plentychess", label: "PlentyChess" },
   { id: "evalGraph", label: "Eval Graph" },
   { id: "review", label: "Game Review" },
   { id: "insights", label: "Insights" },

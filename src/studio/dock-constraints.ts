@@ -11,7 +11,7 @@ const DOCKVIEW_GROUP_FLOOR = 100;
  * header row + a few moves; explorer: its two header rows + a few moves.
  */
 const PANEL_MIN_CONTENT: Array<[(id: string) => boolean, number]> = [
-  [(id) => id === "engine", 32 + 28],
+  [(id) => id === "engine" || id === "plentychess", 32 + 28],
   [(id) => id === "notation", 120],
   [(id) => id === "explorer" || id.startsWith("explorer:"), 140],
 ];
