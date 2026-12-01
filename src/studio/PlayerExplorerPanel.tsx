@@ -240,7 +240,7 @@ function PlayerPositionView({
             <ColorLabel tone="black" label={tPanels(locale, "players.filter.lost")} />
           </span>
         </div>
-        {loading ? (
+        {loading || indexing ? (
           <div className="px-3 py-4 text-studio-faint" role="status">
             {tLibrary(locale, "library.playerTree.progress", { count: formatInteger(locale, games.length) })}
           </div>

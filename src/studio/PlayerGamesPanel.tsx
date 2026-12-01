@@ -76,7 +76,7 @@ export function PlayerGamesPanel({ panelId = "player-games", params }: { panelId
         </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-auto" aria-busy={loading || undefined}>
-        {loading ? (
+        {loading || indexing ? (
           <div className="px-3 py-4 text-studio-faint" role="status">
             {tLibrary(locale, "library.playerTree.progress", { count: formatInteger(locale, games.length) })}
           </div>
