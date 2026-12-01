@@ -149,14 +149,16 @@ test("prepareRefreshTrees routes user-side edits to planMerge conflicts", () => 
 });
 
 test("extractPreparationWeapons finds chosen weapons and trunk line", () => {
-  const tree = importPgn(
-    `{${HEADER}} 1. e4 e5 2. Nf3 Nc6 3. Bc4 {Avaliação (E) da arma vs. linha principal: 55% vs. 55%.} *`,
-  ).tree;
-  const extracted = extractPreparationWeapons(tree, "white");
-  assert.deepEqual(extracted.lineMoves, ["e4", "e5", "Nf3", "Nc6", "Bc4"]);
-  assert.equal(extracted.weapons.length, 1);
-  assert.equal(extracted.weapons[0].ply, 5);
-  assert.equal(extracted.weapons[0].move, "f1c4");
+  for (const name of ["arma", "surpresa"]) {
+    const tree = importPgn(
+      `{${HEADER}} 1. e4 e5 2. Nf3 Nc6 3. Bc4 {Avaliação (E) da ${name} vs. linha principal: 55% vs. 55%.} *`,
+    ).tree;
+    const extracted = extractPreparationWeapons(tree, "white");
+    assert.deepEqual(extracted.lineMoves, ["e4", "e5", "Nf3", "Nc6", "Bc4"]);
+    assert.equal(extracted.weapons.length, 1);
+    assert.equal(extracted.weapons[0].ply, 5);
+    assert.equal(extracted.weapons[0].move, "f1c4");
+  }
 });
 
 test("updateProbabilityComment replaces both builder forms instead of appending", () => {

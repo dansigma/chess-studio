@@ -12,10 +12,10 @@ const SETTLE_MS = 400;
  * starting at once for the first batch and, after that, once the loaded games
  * stop changing. Until then the previous model (or none) stays in place.
  */
-export function useDossierOpponent(games: readonly PlayerGame[]): Opponent | undefined {
+export function useDossierOpponent(games: readonly PlayerGame[] | undefined): Opponent | undefined {
   const [state, setState] = useState<{ games: readonly PlayerGame[]; opponent: Opponent }>();
   useEffect(() => {
-    if (state?.games === games) return;
+    if (!games || state?.games === games) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       buildPreparationOpponentAsync(games, Date.now(), controller.signal).then(
@@ -30,5 +30,5 @@ export function useDossierOpponent(games: readonly PlayerGame[]): Opponent | und
       controller.abort();
     };
   }, [games, state]);
-  return state?.opponent;
+  return games ? state?.opponent : undefined;
 }

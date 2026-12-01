@@ -224,7 +224,8 @@ export function DossierOpenings({ games, opponentColor, historyGames = games, pl
     [games, opponentColor, minGames],
   );
   /* eslint-enable react-hooks/purity */
-  const opponent = useDossierOpponent(historyGames);
+  const user = useStudioStore((state) => state.user);
+  const opponent = useDossierOpponent(user ? historyGames : undefined);
   const preparationSources = useMemo(() => {
     const labels = { lichess: "Lichess", chesscom: "Chess.com", studio: "Studio", "xadrez-digital": "Base Xadrez Digital" };
     return [...new Set(historyGames.map(game => game.source ? labels[game.source] : "Fonte não informada"))];

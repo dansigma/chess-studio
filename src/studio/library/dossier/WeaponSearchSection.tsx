@@ -9,6 +9,7 @@ import { readCachedWeaponSearch } from "@/src/engine/weapon-search-cache";
 import { formatDecimal1, formatInteger } from "@/src/i18n/format";
 import { tLibrary } from "@/src/i18n/library-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import type { OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import type { PlayerHit } from "@/src/lib/player-types";
 import { DRAW_WEIGHTS, type GameGoal, type Opponent } from "@/src/lib/prep/opponent-model";
@@ -34,10 +35,7 @@ type SearchState = { input: WeaponSearchInput } & (
 // and cache lookups wait for the real model.
 const NO_OPPONENT: Opponent = { rating: MAIA_DEFAULT_ELO, history: new Map() };
 
-export function WeaponSearchSection({
-  opening, mainLine, eco, opponent, opponentColor, book, locale, player, openingLabel, sources, gameCount,
-  accounts, filters, gameLimit, atPosition,
-}: {
+type WeaponSearchSectionProps = {
   opening: string;
   mainLine: readonly string[];
   eco?: string | null;
@@ -54,7 +52,29 @@ export function WeaponSearchSection({
   accounts?: readonly PlayerHit[];
   filters?: OverviewFilters;
   gameLimit?: number;
-}) {
+};
+
+export function PreparationSignInInvite({ locale }: { locale: SiteLocale }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-studio-border-subtle p-2 text-caption text-studio-muted">
+      <p>{tLibrary(locale, "library.dossier.weapons.signInPrompt")}</p>
+      <a href="/login?next=%2Fstudio"
+        className="inline-flex h-7 items-center rounded-lg bg-studio-hover-strong px-2.5 text-dense font-medium text-studio-fg hover:bg-studio-selected">
+        {tStudioChrome(locale, "chrome.account.signIn")}
+      </a>
+    </div>
+  );
+}
+
+export function WeaponSearchSection(props: WeaponSearchSectionProps) {
+  const user = useStudioStore((state) => state.user);
+  return user ? <WeaponSearchControls key={user.id} {...props} /> : <PreparationSignInInvite locale={props.locale} />;
+}
+
+function WeaponSearchControls({
+  opening, mainLine, eco, opponent, opponentColor, book, locale, player, openingLabel, sources, gameCount,
+  accounts, filters, gameLimit, atPosition,
+}: WeaponSearchSectionProps) {
   const userColor = oppositeSide(opponentColor);
   const repertoire = useStudioStore((state) => state.boards.find((board) => board.repertoireColor === userColor)?.tree);
   const userRating = useStudioStore((state) => state.settings.maiaElo);

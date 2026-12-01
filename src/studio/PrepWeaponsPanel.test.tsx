@@ -36,8 +36,20 @@ before(() => setupDom());
 afterEach(() => cleanup());
 after(() => teardownDom());
 
+test("guests see the sign-in invite without loading an opponent or showing search controls", () => {
+  useStudioStore.setState({ user: null });
+  useStudioStore.getState().setLocale("pt-br");
+  const screen = render(<PrepWeaponsPanel params={params} />);
+  assert.ok(screen.getByText("Entre para preparar contra um jogador"));
+  assert.equal(screen.getByRole("link", { name: "Entrar" }).getAttribute("href"), "/login?next=%2Fstudio");
+  assert.equal(screen.queryByRole("button", { name: "Buscar surpresas aqui" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Criar preparação" }), null);
+  assert.equal(loadPreparationGames.mock.callCount(), 0);
+});
+
 test("loads the opponent once and searches the active variation only on demand", async () => {
   useStudioStore.getState().setLocale("pt-br");
+  useStudioStore.setState({ user: { id: "account", email: null } });
   const pgn = "1. e4 e5 2. Nf3 (2. Nc3) *";
   useStudioStore.getState().openListedGame({ title: "Test", pgn, openInNewBoard: true });
   const original = selectActiveBoard(useStudioStore.getState());
@@ -46,7 +58,7 @@ test("loads the opponent once and searches the active variation only on demand",
   let finishModel!: (opponent: Awaited<ReturnType<typeof buildPreparationOpponentAsync>>) => void;
   buildPreparationOpponentAsync.mock.mockImplementationOnce(() => new Promise(resolve => { finishModel = resolve; }));
   const screen = render(<PrepWeaponsPanel params={params} />);
-  const button = () => screen.getByRole("button", { name: "Buscar armas aqui" });
+  const button = () => screen.getByRole("button", { name: "Buscar surpresas aqui" });
   assert.equal(button().hasAttribute("disabled"), true);
   assert.ok(screen.getByText("Lendo as partidas do adversário…"));
   await waitFor(() => assert.ok(finishModel));
@@ -59,7 +71,7 @@ test("loads the opponent once and searches the active variation only on demand",
 
   runWeaponSearch.mock.mockImplementationOnce(async () => ({ results: [], timedOutOpenings: [], skippedBranches: 0 }));
   fireEvent.click(button());
-  const empty = await screen.findByText(/Nenhuma sugestão/);
+  const empty = await screen.findByText(/Nenhuma surpresa/);
   assert.deepEqual(runWeaponSearch.mock.calls[0].arguments[0].lines[0].moves, ["e4"]);
 
   act(() => useStudioStore.getState().goPath([0, 0, 1]));

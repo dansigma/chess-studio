@@ -1,6 +1,13 @@
 import type { GameHeaders } from "@/src/chess/pgn";
 import { getNodeAt, type GameTree, type Path, type TreeNode } from "@/src/chess/tree";
 
+export const WEAPON_COMMENT_MARKER = "Avaliação (E) da surpresa vs. linha principal:";
+
+export function hasWeaponComment(comment?: string): boolean {
+  return Boolean(comment?.includes(WEAPON_COMMENT_MARKER) ||
+    comment?.includes("Avaliação (E) da arma vs. linha principal:"));
+}
+
 export function preparationColor(board: {
   headers: GameHeaders;
   tree: GameTree;
@@ -17,7 +24,7 @@ export function preparationColor(board: {
   // Older boards only stored that side as orientation, which the user can flip.
   const nodes = [...board.tree.children];
   for (const move of nodes) {
-    if (move.comment?.includes("Avaliação (E) da arma vs. linha principal:")) {
+    if (hasWeaponComment(move.comment)) {
       return move.fen.split(" ")[1] === "b" ? "white" : "black";
     }
     nodes.push(...move.children);
