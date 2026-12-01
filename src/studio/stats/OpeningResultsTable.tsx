@@ -10,6 +10,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { tMyGames } from "@/src/i18n/my-games-strings";
 import { localizeOpeningName } from "@/src/lib/opening-names";
 import { sortOpeningResults, type OpeningResult, type OpeningSort } from "@/src/lib/my-games/stats";
+import { ColorLabel } from "../ui/ColorSwatch";
 import { ResultBar } from "../ui/ResultBar";
 
 /** Optional extra content for one results row. */
@@ -76,7 +77,7 @@ export function OpeningResultsTable({
               onClick={() => onColorChange(tab)}
               className={`rounded px-2 py-0.5 text-caption ${color === tab ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
             >
-              {tMyGames(locale, tab === "white" ? "myGames.statsWhite" : "myGames.statsBlack")}
+              <ColorLabel tone={tab} label={tMyGames(locale, tab === "white" ? "myGames.statsWhite" : "myGames.statsBlack")} />
             </button>
           ))}
         </div>
@@ -124,13 +125,13 @@ export function OpeningResultsTable({
                 {tMyGames(locale, "myGames.statsGames")}
               </th>
               <th scope="col" className="w-8 py-0.5 text-center font-normal">
-                {tMyGames(locale, "myGames.statsWins")}
+                <ColorLabel tone="white" label={tMyGames(locale, "myGames.statsWins")} />
               </th>
               <th scope="col" className="w-8 py-0.5 text-center font-normal">
-                {tMyGames(locale, "myGames.statsDraws")}
+                <ColorLabel tone="draw" label={tMyGames(locale, "myGames.statsDraws")} />
               </th>
               <th scope="col" className="w-8 py-0.5 text-center font-normal">
-                {tMyGames(locale, "myGames.statsLosses")}
+                <ColorLabel tone="black" label={tMyGames(locale, "myGames.statsLosses")} />
               </th>
               <th scope="col" className="w-14 py-0.5 text-right font-normal">
                 {tMyGames(locale, "myGames.statsScore")}

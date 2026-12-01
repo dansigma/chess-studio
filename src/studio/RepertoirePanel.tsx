@@ -19,6 +19,7 @@ import { AddPreparationDialog } from "./repertoire/AddPreparationDialog";
 import { AddVariationDialog } from "./repertoire/AddVariationDialog";
 import { RefreshPreparationDialog } from "./repertoire/RefreshPreparationDialog";
 import { Button } from "./ui/Button";
+import { ColorLabel } from "./ui/ColorSwatch";
 import { Badge, Segmented } from "./ui/Controls";
 
 export function RepertoirePanel() {
@@ -157,8 +158,8 @@ export function RepertoirePanel() {
           ariaLabel={tPanels(locale, "repertoire.colorSwitch")}
           value={board.repertoireColor ?? null}
           options={[
-            { value: "white", label: `${tPanels(locale, "repertoire.color.white")} ${whiteDue}` },
-            { value: "black", label: `${tPanels(locale, "repertoire.color.black")} ${blackDue}` },
+            { value: "white", label: <ColorLabel tone="white" label={`${tPanels(locale, "repertoire.color.white")} ${whiteDue}`} /> },
+            { value: "black", label: <ColorLabel tone="black" label={`${tPanels(locale, "repertoire.color.black")} ${blackDue}`} /> },
           ]}
           onChange={openRepertoire}
         />

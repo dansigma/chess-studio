@@ -20,6 +20,7 @@ import type { BoardOrientation, BoardSession, StudioState } from "@/src/store/sl
 import { useStudioStore } from "@/src/store/studio-store";
 import { openBoardPanel } from "../dock-api";
 import { Button } from "../ui/Button";
+import { ColorLabel } from "../ui/ColorSwatch";
 import { SearchInput, Segmented } from "../ui/Controls";
 import { Dialog } from "../ui/Dialog";
 import { EcoBadge } from "../ui/EcoBadge";
@@ -436,7 +437,7 @@ export function AddVariationDialog({ defaultColor, onClose }: { defaultColor: Bo
           <Segmented
             ariaLabel={tPanels(locale, "repertoire.colorSwitch")}
             value={color}
-            options={COLORS.map((value) => ({ value, label: tPanels(locale, `repertoire.color.${value}`) }))}
+            options={COLORS.map((value) => ({ value, label: <ColorLabel tone={value} label={tPanels(locale, `repertoire.color.${value}`)} /> }))}
             onChange={setColor}
           />
           <fieldset className="space-y-1">

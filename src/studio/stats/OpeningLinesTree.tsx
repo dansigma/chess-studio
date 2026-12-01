@@ -10,6 +10,7 @@ import { formatDecimal1, formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tMyGames } from "@/src/i18n/my-games-strings";
 import type { OpeningDatePreset, OpeningRow, OpeningUiFilters } from "@/src/lib/my-games/opening-rows";
+import { ColorLabel } from "../ui/ColorSwatch";
 
 const OPENING_PRESETS: readonly OpeningDatePreset[] = ["m1", "m3", "m6", "m12", "all"];
 
@@ -119,7 +120,7 @@ export function OpeningLinesTree({
             onClick={() => setLineColor(color)}
             className={`rounded px-2 py-0.5 text-caption ${lineColor === color ? "bg-studio-hover-strong text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`}
           >
-            {tMyGames(locale, color === "white" ? "myGames.statsWhite" : "myGames.statsBlack")}
+            <ColorLabel tone={color} label={tMyGames(locale, color === "white" ? "myGames.statsWhite" : "myGames.statsBlack")} />
           </button>
         ))}
       </div>

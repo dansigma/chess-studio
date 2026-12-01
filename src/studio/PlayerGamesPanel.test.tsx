@@ -133,3 +133,34 @@ test("the games tab shows only games at the board position that match both playe
   act(() => useStudioStore.getState().goPath([]));
   assert.ok(screen.getByText("Other position"));
 });
+
+test("studio PlayerGameRows renders White/Black Elo as separate right-aligned tabular-nums columns", async () => {
+  const player = { ...PLAYER, id: "lichess:elo-cols", username: "elo-cols" };
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        id: "g1",
+        moves: "e4 e5",
+        winner: "white",
+        speed: "blitz",
+        createdAt: Date.UTC(2025, 5, 1),
+        players: {
+          white: { user: { name: "WhiteWinner" }, rating: 2610 },
+          black: { user: { name: "BlackLoser" }, rating: 2540 },
+        },
+      }),
+    );
+
+  render(<PlayerGamesPanel panelId="player-games:elo-cols" params={{ player }} />);
+  await screen.findByText("WhiteWinner");
+
+  assert.ok(screen.getByText("W Elo"));
+  assert.ok(screen.getByText("B Elo"));
+  const whiteElo = screen.getByText("2610");
+  const blackElo = screen.getByText("2540");
+  assert.match(whiteElo.className, /\btext-right\b/);
+  assert.match(whiteElo.className, /\btabular-nums\b/);
+  assert.match(blackElo.className, /\btext-right\b/);
+  assert.match(blackElo.className, /\btabular-nums\b/);
+  assert.match(screen.getByTitle("WhiteWinner").className, /\bfont-semibold\b/);
+});

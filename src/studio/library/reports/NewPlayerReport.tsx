@@ -17,6 +17,7 @@ import { oppositeSide } from "@/src/lib/prep/repertoire-coverage";
 import type { PlayerReport as ReportData } from "@/src/lib/prep/player-report";
 import { MyStatsFilterBar } from "../../MyStatsOverviewHeader";
 import { Button, IconButton } from "../../ui/Button";
+import { ColorLabel } from "../../ui/ColorSwatch";
 import { DossierAccountPicker } from "../dossier/DossierAccountPicker";
 import { usePlayerReportsStore } from "../player-reports-store";
 import { gameCount, percent, useReportData, yearRange } from "./report-data";
@@ -95,10 +96,12 @@ export function NewPlayerReport({ player, initialColor, locale, onCreated }: {
           return (
             <button type="button" key={color} aria-pressed={myColor === color} onClick={() => setMyColor(color)}
               className={`grid content-start gap-1 rounded-lg border p-4 text-left ${myColor === color ? "border-studio-accent bg-studio-accent-soft" : "border-studio-border-subtle hover:bg-studio-hover"}`}>
-              <span className="flex items-center gap-2 text-base font-semibold">
-                <span aria-hidden="true" className={`size-4 rounded border border-studio-border-strong ${color === "white" ? "bg-white" : "bg-neutral-900"}`} />
-                {tReport(locale, color === "white" ? "chooseWhite" : "chooseBlack")}
-              </span>
+              <ColorLabel
+                tone={color}
+                size="md"
+                className="gap-2 text-base font-semibold"
+                label={tReport(locale, color === "white" ? "chooseWhite" : "chooseBlack")}
+              />
               {stats ? (
                 <>
                   <span className="text-dense text-studio-muted">
