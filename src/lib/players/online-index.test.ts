@@ -92,6 +92,35 @@ test("hitFromIndexRow maps Chess.com titled and untitled rows", () => {
     subtitle: "Chess.com · E_Marra",
     title: undefined,
   });
+
+  const linkedWithRating = hitFromIndexRow({
+    source: "chesscom",
+    username: "e_marra",
+    display_username: "E_Marra",
+    name: "Eduardo Marra",
+    title: "FM",
+    fide_id: 2106990,
+    rating_standard: 2166,
+  });
+  assert.deepEqual(linkedWithRating, {
+    id: "chesscom:e_marra",
+    source: "chesscom",
+    username: "e_marra",
+    displayName: "FM Eduardo Marra",
+    subtitle: "Chess.com · E_Marra · FIDE 2166",
+    title: "FM",
+  });
+
+  const linkedWithoutRating = hitFromIndexRow({
+    source: "chesscom",
+    username: "grellmann",
+    display_username: "grellmann",
+    name: "Fabricio Stadler Grellmann",
+    title: "NM",
+    fide_id: 2119480,
+    rating_standard: null,
+  });
+  assert.equal(linkedWithoutRating?.subtitle, "Chess.com · grellmann");
 });
 
 test("hitFromIndexRow maps Lichess rows and falls back to display_username when name has no Latin letters", () => {
