@@ -639,3 +639,34 @@ test("SIG-1223: a pinned worker url is used as is and is always single-threaded"
     }
   }
 });
+
+test("SIG-1600: a pinned worker url with threaded: true runs multi-threaded when supported", () => {
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "crossOriginIsolated", { value: true, configurable: true });
+  Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 8 }, configurable: true });
+  try {
+    instances.length = 0;
+    const engine = new StockfishEngine("lite", {
+      workerUrl: "/engine/custom/custom-worker.js",
+      threaded: true,
+      showWdl: false,
+    });
+    engine.analyze(FEN_A, 16, 2, 4);
+    const worker = last();
+    assert.equal(worker.url, "/engine/custom/custom-worker.js");
+    assert.equal(snap(engine).threaded, true);
+    handshake(worker);
+    worker.emit("readyok");
+    assert.ok(worker.sent.includes("setoption name Threads value 4"));
+    assert.ok(worker.sent.includes("setoption name MultiPV value 2"));
+    assert.ok(!worker.sent.some((msg) => msg.includes("UCI_ShowWDL")));
+    engine.dispose();
+  } finally {
+    delete (globalThis as { crossOriginIsolated?: unknown }).crossOriginIsolated;
+    if (navigatorDescriptor) {
+      Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
+  }
+});

@@ -236,14 +236,19 @@ export class StockfishEngine {
 
   /**
    * `workerUrl` pins the worker script (SIG-1223: the review pool passes
-   * `REVIEW_WORKER_URL`); a pinned worker is always single-threaded.
+   * `REVIEW_WORKER_URL`); a pinned worker is single-threaded unless `threaded`
+   * is explicitly `true` (and `supportsEngineThreads()` is true).
    */
-  constructor(build: EngineBuild = "lite", options: { workerUrl?: string; includePvSan?: boolean; showWdl?: boolean } = {}) {
+  constructor(
+    build: EngineBuild = "lite",
+    options: { workerUrl?: string; includePvSan?: boolean; showWdl?: boolean; threaded?: boolean } = {},
+  ) {
     this.build = build;
     this.showWdl = options.showWdl ?? false;
     this.workerUrl = options.workerUrl ?? null;
     this.includePvSan = options.includePvSan ?? true;
-    this.threaded = this.workerUrl === null && supportsEngineThreads();
+    const wantThreaded = options.threaded ?? this.workerUrl === null;
+    this.threaded = wantThreaded && supportsEngineThreads();
   }
 
   private createWorker(): void {
