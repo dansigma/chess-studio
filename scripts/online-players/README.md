@@ -36,3 +36,26 @@ systemd-run --user --unit=online-players-seed \
 ```
 
 The job is safe to stop and re-run at any point: processed queue rows are deleted only after upserting, and subsequent runs skip profiles fetched within `--refresh-days`.
+
+## Monthly FIDE Register Import & Linking
+
+FIDE publishes its full player register monthly at `https://ratings.fide.com/download/players_list_xml.zip`. Because FIDE's download endpoint may block or time out from automated environments, download the archive by hand first, then import and match:
+
+```bash
+# 1. Download players_list_xml.zip by hand, then import into fide_players:
+systemd-run --user --unit=fide-import \
+  --working-directory="$PWD" \
+  --property=EnvironmentFile=%h/.config/online-players.env \
+  node scripts/online-players/import-fide.mjs /path/to/players_list_xml.zip --list-month 2026-12
+
+# 2. Match active titled Chess.com accounts to fide_players:
+systemd-run --user --unit=fide-match \
+  --working-directory="$PWD" \
+  --property=EnvironmentFile=%h/.config/online-players.env \
+  node scripts/online-players/match-fide.mjs
+```
+
+### FIDE script flags
+
+- `import-fide.mjs <path>`: accepts `.zip` (streamed via `unzip -p`) or extracted `.xml`. Supports `--list-month YYYY-MM` (default: current UTC month), `--limit N`, and `--dry-run`.
+- `match-fide.mjs`: links unique `titled-auto` (FIDE titles) and `national-auto` (Brazilian `NM`/`WNM`) matches without overwriting `confirmed` links. Supports `--limit N` and `--dry-run`.
