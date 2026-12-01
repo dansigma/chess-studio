@@ -201,3 +201,12 @@ test("a cached copy belongs to one account", async () => {
   await store().hydrate("someone-else");
   assert.deepEqual(store().reports, []);
 });
+
+test("a failed account read keeps the cached list", async () => {
+  const report = store().create(input);
+  assert.ok(report);
+  listRemote = async () => { throw new Error("offline"); };
+  await store().hydrate(USER);
+  assert.deepEqual(store().reports, [report]);
+  assert.deepEqual(loadLocalReports(USER), [report]);
+});

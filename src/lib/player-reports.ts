@@ -193,8 +193,9 @@ export async function loadRemoteReports(userId: string): Promise<PlayerReport[]>
     .select("id, name, accounts, my_color, filters, game_limit, created_at, updated_at")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
+  // A failed read must not look like an empty account: the caller keeps its cached copy.
   if (error || !data) {
-    return [];
+    throw new Error(`player_reports list failed: ${error?.message ?? "no data"}`);
   }
   return data.flatMap((row) => readPlayerReport({
     id: row.id,
