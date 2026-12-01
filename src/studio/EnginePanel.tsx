@@ -190,6 +190,30 @@ function EngineLineRow({
   );
 }
 
+function plentychessStatusLine(
+  locale: SiteLocale,
+  info: EngineInfo | null,
+  running: boolean,
+  depthTarget: number,
+): string {
+  if (info?.failed) {
+    return tPanels(locale, "engine.status.failed");
+  }
+  if (!running) {
+    return info && info.depth >= depthTarget && info.depth > 0
+      ? tPanels(locale, "engine.status.lineMax", { depth: info.depth, target: depthTarget })
+      : tPanels(locale, "engine.status.stopped");
+  }
+  if (!info || !info.ready) {
+    return tPanels(locale, "engine.status.loading");
+  }
+  const nps = formatNps(info.nps);
+  if (!nps) {
+    return tPanels(locale, "engine.status.lineNoNps", { depth: info.depth, target: depthTarget });
+  }
+  return tPanels(locale, "engine.status.line", { depth: info.depth, target: depthTarget, nps });
+}
+
 export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   const locale = useStudioStore((state) => state.settings.locale);
   const fen = useActiveFen();
@@ -397,15 +421,17 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
     togglePlayRef.current();
   }, [toggleRequest]);
   const plentychessAvailable = !mobile && supportsPlentyChess();
-  const plentychessActive = plentychessEnabled && plentychessAvailable && inStudio && !retryActive;
+  const plentychessShown = plentychessEnabled && plentychessAvailable && inStudio && !retryActive;
+  // PlentyChess follows the panel's play/pause, so pausing stops both engines.
+  const plentychessRunning = plentychessShown && started && !paused;
   const plentychessInfo = usePlentyChessLines({
-    enabled: plentychessActive,
+    enabled: plentychessRunning,
     fen,
     depth: depthTarget,
     multiPv,
     threads: plentychessThreads(threads, maxHardwareThreads()),
   });
-  const plentychessNps = plentychessInfo ? formatNps(plentychessInfo.nps) : "";
+  const plentychessStatus = plentychessStatusLine(locale, plentychessInfo, plentychessRunning, depthTarget);
   const placeholderLines = live ? Math.max(0, multiPv - lines.length) : 0;
 
   if (retryActive) {
@@ -756,25 +782,12 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
               />
             </div>
           ))}
-          {plentychessActive ? (
+          {plentychessShown ? (
             <section data-plentychess-lines className="border-t border-studio-border-strong">
               <div className="flex items-center gap-2 px-2 py-1">
-                <span className="text-dense font-semibold text-studio-fg">{PLENTYCHESS_INFO.label}</span>
+                <span className="text-dense font-semibold text-studio-fg">{tPanels(locale, "plentychess.enabled")}</span>
                 <span className="min-w-0 flex-1 truncate text-caption tabular-nums text-studio-faint">
-                  {plentychessInfo?.failed
-                    ? tPanels(locale, "engine.status.failed")
-                    : !plentychessInfo || !plentychessInfo.ready
-                      ? tPanels(locale, "engine.status.loading")
-                      : plentychessNps
-                        ? tPanels(locale, "engine.status.line", {
-                            depth: plentychessInfo.depth,
-                            target: depthTarget,
-                            nps: plentychessNps,
-                          })
-                        : tPanels(locale, "engine.status.lineNoNps", {
-                            depth: plentychessInfo.depth,
-                            target: depthTarget,
-                          })}
+                  {plentychessStatus}
                 </span>
               </div>
               {plentychessInfo && !plentychessInfo.failed

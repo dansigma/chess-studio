@@ -124,6 +124,10 @@ test("renders PlentyChess switch with 71 MB hint, displays mocked lines, and pla
 
   fireEvent.click(toggle);
   assert.equal(useStudioStore.getState().settings.plentychessEnabled, true);
+  // The block shows right away, but PlentyChess only searches while the panel plays.
+  assert.ok(view.container.querySelector("[data-plentychess-lines]"));
+  assert.equal(lastPlentyChessOptions?.enabled, false);
+  fireEvent.click(view.getByRole("button", { name: "Start engine" }));
   assert.equal(lastPlentyChessOptions?.enabled, true);
   assert.equal(lastPlentyChessOptions?.depth, 24);
   assert.equal(lastPlentyChessOptions?.multiPv, 2);
