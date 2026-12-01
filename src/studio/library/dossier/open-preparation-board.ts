@@ -14,6 +14,7 @@ export function openPreparationBoard(tree: GameTree, input: PreparationInput) {
         ...(input.filters ? { filters: input.filters } : {}),
         ...(input.gameLimit !== undefined ? { gameLimit: input.gameLimit } : {}),
         ...(line ? { opening: line.opening } : {}),
+        ...(line?.searchAtEnd ? { searchAtEnd: true } : {}),
         ...(input.eco ? { eco: input.eco } : {}),
       })
     : undefined;

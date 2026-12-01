@@ -352,6 +352,7 @@ export const STUDIO_PANEL_STRING_KEYS = [
   "panels.positionSearch",
   "panels.myStats",
   "panels.opponentPrep",
+  "panels.prepWeapons",
   "panels.playerGames",
   "panels.playerExplorer",
 ] as const;
@@ -695,6 +696,7 @@ const EN: Record<StudioPanelStringKey, string> = {
   "panels.positionSearch": "Position Search",
   "panels.myStats": "My Stats",
   "panels.opponentPrep": "Opponent prep",
+  "panels.prepWeapons": "Suggestions against this player",
   "panels.playerGames": "{title} — games",
   "panels.playerExplorer": "{title}",
 };
@@ -1036,6 +1038,7 @@ const PT_BR: Record<StudioPanelStringKey, string> = {
   "panels.positionSearch": "Busca de Posição",
   "panels.myStats": "Minhas Estatísticas",
   "panels.opponentPrep": "Preparação contra",
+  "panels.prepWeapons": "Sugestões contra ele",
   "panels.playerGames": "{title} — partidas",
   "panels.playerExplorer": "{title}",
 };

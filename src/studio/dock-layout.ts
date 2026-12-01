@@ -1,5 +1,7 @@
 import { parsePlayerPanelParams } from "./player-panel-params";
 
+import { parsePrepPanelParams } from "./prep-panel-params";
+
 const STUDIO_PANELS = new Set([
   "notation",
   "repertoire",
@@ -13,6 +15,8 @@ const STUDIO_PANELS = new Set([
   "positionSearch",
   "myStats",
   "opponentPrep",
+  "prepWeapons",
+  "player-games",
 ]);
 
 // SIG-907: per-board panels are `board:<boardId>` sharing contentComponent
@@ -293,6 +297,11 @@ export function sanitizeDockLayout(
       if (panel.contentComponent !== "player") continue;
     } else if (id === "player-explorer") {
       if (panel.contentComponent !== "playerExplorer" || !parsePlayerPanelParams(panel.params).player) continue;
+    } else if (id === "player-games") {
+      const params = parsePlayerPanelParams(panel.params);
+      if (panel.contentComponent !== "playerGames" || !params.player || !params.colorLocked) continue;
+    } else if (id === "prepWeapons") {
+      if (panel.contentComponent !== id || !parsePrepPanelParams(panel.params)) continue;
     } else if (typeof panel.contentComponent === "string") {
       const expected = isBoardPanelId(id) || isExplorerPanelId(id) ? id.slice(0, id.indexOf(":")) : id;
       if (panel.contentComponent !== expected) {
@@ -331,7 +340,7 @@ export function sanitizeDockLayout(
   const panels: Record<string, unknown> = {};
   for (const [id, panel] of Object.entries(dock.panels)) {
     if (referenced.has(id) && isRecord(panel)) {
-      panels[id] = isPlayerPanelId(id) || id === "player-explorer"
+      panels[id] = isPlayerPanelId(id) || id === "player-explorer" || id === "player-games"
         ? { ...panel, params: parsePlayerPanelParams(panel.params) }
         : panel;
     }

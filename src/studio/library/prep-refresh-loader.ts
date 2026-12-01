@@ -37,6 +37,7 @@ export type ResolvedPreparationSources = {
   gameLimit: number;
   opening?: string;
   eco?: string | null;
+  searchAtEnd?: boolean;
 };
 
 /**
@@ -57,6 +58,7 @@ export function resolvePreparationSources(
           accounts,
           filters: data.filters ?? DEFAULT_OVERVIEW_FILTERS,
           gameLimit: typeof data.gameLimit === "number" ? data.gameLimit : DOSSIER_GAME_LIMITS[0],
+          searchAtEnd: data.searchAtEnd === true || undefined,
           opening: typeof data.opening === "string" ? data.opening : undefined,
           eco: typeof data.eco === "string" || data.eco === null ? data.eco : undefined,
         };
@@ -257,7 +259,7 @@ export async function buildPreparationOpponentAsync(
   return { rating: latestOpponentRating(games), history: await buildOpponentHistoryAsync(games, now, signal) };
 }
 
-type AnchorIndex = { byName: Map<string, Set<string>>; byEco: Map<string, Set<string>> };
+type AnchorIndex = { byName: Map<string, Set<string>>; byEco: Map<string, Set<string>>; known: Set<string> };
 let anchorIndex: Promise<AnchorIndex> | undefined;
 
 function addKey(map: Map<string, Set<string>>, name: string, key: string): void {
@@ -273,9 +275,10 @@ function loadAnchorIndex(): Promise<AnchorIndex> {
     anchorIndex = undefined;
     return [];
   }).then((catalog) => {
-    const index: AnchorIndex = { byName: new Map(), byEco: new Map() };
+    const index: AnchorIndex = { byName: new Map(), byEco: new Map(), known: new Set() };
     for (const entry of catalog) {
       const key = openingAnchorKey(entry.fen);
+      index.known.add(key);
       addKey(index.byName, entry.name.toLowerCase(), key);
       addKey(index.byEco, entry.eco, key);
     }
@@ -290,11 +293,11 @@ export async function resolveOpeningAnchor(input: WeaponSearchInput, eco?: strin
   const exact = index.byName.get(line.opening.toLowerCase()) ?? new Set<string>();
   const byEco = (eco && index.byEco.get(eco)) || new Set<string>();
   const board = new Chess(line.startFen);
-  let ecoPly: number | undefined;
+  let anchorPly: number | undefined = line.searchAtEnd && index.known.has(openingAnchorKey(board.fen())) ? 0 : undefined;
   for (const [position, move] of line.moves.entries()) {
     const key = openingAnchorKey(board.move(move).after);
     if (exact.has(key)) return { ...input, lines: [{ ...line, openingPly: position + 1 }] };
-    if (byEco.has(key)) ecoPly = position + 1;
+    if (byEco.has(key) || (line.searchAtEnd && index.known.has(key))) anchorPly = position + 1;
   }
-  return ecoPly === undefined ? input : { ...input, lines: [{ ...line, openingPly: ecoPly }] };
+  return anchorPly === undefined ? input : { ...input, lines: [{ ...line, openingPly: anchorPly }] };
 }
