@@ -32,6 +32,8 @@ export type LibraryState = {
   setPlayerColor: (color: LibraryFilterState["playerColor"]) => void;
   setEloRange: (min: number | null, max: number | null) => void;
   setEco: (eco: string) => void;
+  /** Adds an exact player name (AND); a name already present is kept once. */
+  addPlayer: (name: string) => void;
   setYearRange: (from: number | null, to: number | null) => void;
   setSort: (sort: LibraryFilterState["sort"]) => void;
   resetFilters: () => void;
@@ -61,6 +63,15 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   setPlayerColor: (playerColor) => set((s) => ({ filters: { ...s.filters, playerColor } })),
   setEloRange: (eloMin, eloMax) => set((s) => ({ filters: { ...s.filters, eloMin, eloMax } })),
   setEco: (eco) => set((s) => ({ filters: { ...s.filters, eco } })),
+  addPlayer: (name) =>
+    set((s) => {
+      const trimmed = name.trim();
+      const key = trimmed.toLowerCase();
+      if (!trimmed || s.filters.players.some((player) => player.trim().toLowerCase() === key)) {
+        return s;
+      }
+      return { filters: { ...s.filters, players: [...s.filters.players, trimmed] } };
+    }),
   setYearRange: (yearFrom, yearTo) => set((s) => ({ filters: { ...s.filters, yearFrom, yearTo } })),
   setSort: (sort) => set((s) => ({ filters: { ...s.filters, sort } })),
   // Keeps the chosen sources and sort: "clear" removes narrowing filters only.
@@ -85,6 +96,7 @@ export function hasActiveFilters(filters: LibraryFilterState): boolean {
     filters.eloMin !== null ||
     filters.eloMax !== null ||
     filters.eco.trim() !== "" ||
+    filters.players.length > 0 ||
     filters.yearFrom !== null ||
     filters.yearTo !== null
   );

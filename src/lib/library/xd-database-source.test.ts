@@ -174,3 +174,37 @@ test("loads a game as PGN", async () => {
   });
   assert.equal(await source.loadPgn("0", signal), "1. e4 e5 1-0");
 });
+
+test("filters players client-side across server pages and preserves cursor", async () => {
+  const seen: (string | null)[] = [];
+  const source = createXdDatabaseSource(async (input) => {
+    const query = new URL(String(input), "https://example.test").searchParams;
+    assert.equal(query.get("playerQuery"), "Marra");
+    const cursor = query.get("cursor");
+    seen.push(cursor);
+    if (cursor === null) {
+      return Response.json({
+        games: [{ id: 1, white: "Marra, Eduardo", black: "Other", date: "2024" }],
+        nextCursor: 2,
+      });
+    }
+    if (cursor === "2") {
+      return Response.json({
+        games: [
+          { id: 2, white: "Marra, Eduardo", black: "Matsuura, Everaldo", date: "2024" },
+          { id: 3, white: "Matsuura, Everaldo", black: "Marra, Eduardo", date: "2023" },
+        ],
+        nextCursor: 4,
+      });
+    }
+    return Response.json({ games: [], nextCursor: null });
+  });
+  const first = await source.list({ ...filters, query: "Marra", players: ["Matsuura, Everaldo"] }, null, 1, signal);
+  assert.deepEqual(first.items.map((g) => g.gameId), ["2"]);
+  assert.equal(first.nextCursor, "2:1");
+  assert.deepEqual(seen, [null, "2"]);
+
+  const second = await source.list({ ...filters, query: "Marra", players: ["Matsuura, Everaldo"] }, first.nextCursor, 1, signal);
+  assert.deepEqual(second.items.map((g) => g.gameId), ["3"]);
+  assert.equal(second.nextCursor, "4");
+});

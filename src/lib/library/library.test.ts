@@ -5,7 +5,7 @@ import type { Database } from "@/src/lib/supabase/database.types.ts";
 import type { FileDatabase } from "@/src/lib/user-files.ts";
 import {
   annotationInfo, hasCommentText, matchesAdvancedFilters, matchesAnnotations, matchesEco, matchesEloRange,
-  matchesPlayer, matchesYearRange, normalizePgnDate,
+  matchesPlayer, matchesPlayers, matchesYearRange, normalizePgnDate,
 } from "./filters.ts";
 import { createFileSource, suggestPlayersFromDatabases, syncFileSources } from "./file-source.ts";
 import { createMyGamesSource, ilikeValue, myGamesPositionKey, myGamesRowToItem } from "./my-games-source.ts";
@@ -351,9 +351,19 @@ describe("advanced filter matchers", () => {
     assert.ok(matchesYearRange(g({ date: "1999" }), { yearFrom: null, yearTo: 2024 }));
     assert.ok(matchesYearRange(g({ date: null }), { yearFrom: null, yearTo: null }));
   });
+  it("players (AND, exact, case-insensitive, either side)", () => {
+    const game = g({ white: "Carlsen, Magnus", black: "Nakamura, Hikaru" });
+    assert.ok(matchesPlayers(game, []));
+    assert.ok(matchesPlayers(game, [" carlsen, magnus "]));
+    assert.ok(matchesPlayers(game, ["NAKAMURA, HIKARU"]));
+    assert.ok(matchesPlayers(game, ["Carlsen, Magnus", "Nakamura, Hikaru"]));
+    assert.ok(!matchesPlayers(game, ["Carlsen, Magnus", "Nepomniachtchi, Ian"]));
+    assert.ok(!matchesPlayers(game, ["Carlsen"]));
+  });
   it("combines with AND", () => {
     const game = g({ white: "A", black: "B", whiteElo: 2500, blackElo: 2500, eco: "C65", date: "2022" });
-    assert.ok(matchesAdvancedFilters(game, filters({ player: "a", playerColor: "white", eloMin: 2400, eco: "C", yearTo: 2022 })));
+    assert.ok(matchesAdvancedFilters(game, filters({ player: "a", playerColor: "white", eloMin: 2400, eco: "C", players: ["b"], yearTo: 2022 })));
+    assert.ok(!matchesAdvancedFilters(game, filters({ player: "a", players: ["c"] })));
     assert.ok(!matchesAdvancedFilters(game, filters({ player: "a", eco: "B" })));
   });
 });

@@ -51,6 +51,9 @@ export type LibraryFilterState = {
   eloMin: number | null; // bounds on the average rating of both players
   eloMax: number | null;
   eco: string; // code or prefix, e.g. "C65", "C6", "B"
+  // Added from the filter summary: every name in `players` must play the game
+  // (either side, exact name, case-insensitive).
+  players: string[];
   yearFrom: number | null;
   yearTo: number | null;
   sort: { key: LibrarySortKey; direction: "asc" | "desc" };
@@ -72,6 +75,7 @@ export const DEFAULT_LIBRARY_FILTERS: LibraryFilterState = {
   eloMin: null,
   eloMax: null,
   eco: "",
+  players: [],
   yearFrom: null,
   yearTo: null,
   sort: { key: "date", direction: "desc" },

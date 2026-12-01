@@ -128,19 +128,32 @@ test("clicking an ECO tag sets the filter, clicking it again clears it", async (
   assert.equal(useLibraryStore.getState().filters.eco, "");
 });
 
-test("clicking a player sets the player filter and hides the selected player from the list", async () => {
+test("clicking a player adds it to filters.players and hides the selected player from the list", async () => {
   render(<LibrarySummary />);
   const players = () => within(screen.getByTestId("library-summary-players"));
   const player = (name: RegExp) => players().getByRole("button", { name });
-  assert.equal(player(/Magnus/).getAttribute("aria-pressed"), "false");
   fireEvent.click(player(/Magnus/));
-  assert.equal(useLibraryStore.getState().filters.player, "Magnus");
+  assert.deepEqual(useLibraryStore.getState().filters.players, ["Magnus"]);
   await flush();
   assert.equal(players().queryByRole("button", { name: /Magnus/i }), null);
   assert.ok(player(/Hikaru/));
-  act(() => useLibraryStore.getState().setPlayer(""));
+  act(() => useLibraryStore.getState().setFilter("players", []));
   await flush();
-  assert.equal(player(/Magnus/).getAttribute("aria-pressed"), "false");
+  assert.ok(player(/Magnus/));
+});
+
+test("with a search query, clicking an opponent keeps the query and filters head-to-head", async () => {
+  useLibraryStore.setState((s) => ({ filters: { ...s.filters, query: "magnus" } }));
+  render(<LibrarySummary />);
+  await flush();
+  const players = () => within(screen.getByTestId("library-summary-players"));
+  fireEvent.click(players().getByRole("button", { name: /Hikaru/ }));
+  const { filters } = useLibraryStore.getState();
+  assert.equal(filters.query, "magnus");
+  assert.deepEqual(filters.players, ["Hikaru"]);
+  await flush();
+  assert.match(text("library-summary"), /Games\s*1/);
+  assert.equal(screen.queryByTestId("library-summary-players")?.textContent?.includes("Hikaru") ?? false, false);
 });
 
 test("with a search query, filtered players are omitted from the players list and opponents remain", async () => {
@@ -181,6 +194,10 @@ test("isFilteredPlayer matches query tokens, player, and opponent case- and acce
   );
   assert.equal(
     isFilteredPlayer("José da Silva", { ...DEFAULT_LIBRARY_FILTERS, opponent: "jose" }),
+    true,
+  );
+  assert.equal(
+    isFilteredPlayer("Jose da Silva", { ...DEFAULT_LIBRARY_FILTERS, players: ["José da Silva"] }),
     true,
   );
   assert.equal(

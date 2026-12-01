@@ -167,6 +167,19 @@ export function matchesEco(item: Pick<LibraryGameItem, "eco">, eco: string): boo
   return (item.eco ?? "").toLowerCase().startsWith(prefix);
 }
 
+/** Every name in `players` plays the game (either side); exact, case-insensitive, trimmed. */
+export function matchesPlayers(item: Pick<LibraryGameItem, "white" | "black">, players: readonly string[]): boolean {
+  if (players.length === 0) {
+    return true;
+  }
+  const white = item.white.trim().toLowerCase();
+  const black = item.black.trim().toLowerCase();
+  return players.every((player) => {
+    const name = player.trim().toLowerCase();
+    return name === "" || name === white || name === black;
+  });
+}
+
 /** Year of "yyyy[-mm[-dd]]", or null. */
 export function itemYear(date: string | null): number | null {
   const match = date?.match(/^(\d{4})/);
@@ -195,6 +208,7 @@ export function matchesAdvancedFilters(item: LibraryGameItem, filters: LibraryFi
     matchesPlayer(item, filters.player, filters.playerColor) &&
     matchesEloRange(item, filters) &&
     matchesEco(item, filters.eco) &&
+    matchesPlayers(item, filters.players) &&
     matchesYearRange(item, filters)
   );
 }
