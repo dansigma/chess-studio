@@ -6,6 +6,7 @@ const STUDIO_PANELS = new Set([
   "notation",
   "repertoire",
   "engine",
+  "plentychess",
   "evalGraph",
   "review",
   "insights",

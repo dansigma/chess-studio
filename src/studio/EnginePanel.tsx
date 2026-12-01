@@ -13,222 +13,31 @@ import {
   formatNps,
   formatScore,
   maxHardwareThreads,
-  positionAfterPv,
   scoreNumber,
   supportsEngineThreads,
   type EngineInfo,
-  type EngineLine,
 } from "@/src/engine/stockfish-client";
 import { PLENTYCHESS_INFO, PLENTYCHESS_MAX_THREADS, supportsPlentyChess } from "@/src/engine/plentychess";
 import { acquire, type SharedEngineLease } from "@/src/engine/shared-engine";
 import { useActiveFen, useSideToMove } from "@/src/store/hooks";
 import { useStudioStore } from "@/src/store/studio-store";
-import type { EnginePreview } from "@/src/store/slices/types";
-import type { MoveNotation } from "@/src/chess/move-notation";
-import type { SiteLocale } from "@/src/i18n/locale";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { tReview } from "@/src/chess/review-strings";
 import { EngineLineContextMenu, type EngineLineMenuState } from "./EngineLineContextMenu";
+import { EngineLineRow, toggledLine } from "./EngineLineRow";
 import { fenKey } from "@/src/chess/tree";
 import { resolveEvalDisplay } from "@/src/lib/eval-cache";
 import { throttleLatest } from "@/src/lib/throttle";
-import { formatSanAtPly } from "@/src/chess/move-notation";
 import { IconButton } from "./ui/Button";
 import { Stepper } from "./ui/Controls";
 import { EngineHeader, SharedCoresBar } from "./EngineHeader";
 import { EvalSparkline } from "./EvalGraphPanel";
 import { TABLEBASE_OUTCOMES } from "@/src/lib/tablebase/lichess";
 import { MaiaLines } from "./MaiaLines";
-import { usePlentyChessLines } from "./use-plentychess-lines";
+import { PlentyChessBlock } from "./PlentyChessBlock";
 import { isMaiaChancesMode, MAIA_MAX_LINES, MAIA_MIN_LINES } from "@/src/engine/maia/protocol";
 import { useTablebase } from "./useTablebase";
 import { ENGINE_SPARKLINE_MIN_HEIGHT, usePanelSize } from "./use-panel-size";
-
-function isInsideEnginePv(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest("[data-engine-pv]"));
-}
-
-const PV_EMPHASIS = 8;
-
-function moveNumberLabel(fen: string, side: "w" | "b", index: number): string | null {
-  const fullmove = Number(fen.split(" ")[5]) || 1;
-  const ply = index + (side === "b" ? 1 : 0);
-  const number = fullmove + Math.floor(ply / 2);
-  if (ply % 2 === 0) return `${number}.`;
-  return index === 0 ? `${number}…` : null;
-}
-
-type EngineLineRowProps = {
-  line: EngineLine;
-  fen: string;
-  side: "w" | "b";
-  locale: SiteLocale;
-  moveNotation: MoveNotation;
-  expanded: boolean;
-  onToggleExpand: () => void;
-  previewKey: string | null;
-  keyPrefix?: string;
-  tablebase?: ReturnType<typeof useTablebase>;
-  onPlay: (ucis: string[]) => void;
-  onPreview: (preview: EnginePreview | null) => void;
-  onContextMenu: (menu: EngineLineMenuState) => void;
-};
-
-function EngineLineRow({
-  line,
-  fen,
-  side,
-  locale,
-  moveNotation,
-  expanded,
-  onToggleExpand,
-  previewKey,
-  keyPrefix = "",
-  tablebase,
-  onPlay,
-  onPreview,
-  onContextMenu,
-}: EngineLineRowProps) {
-  return (
-    <div
-      className="flex min-h-7 w-full items-start gap-2 border-b border-studio-border-subtle px-2 py-1"
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onContextMenu({
-          x: event.clientX,
-          y: event.clientY,
-          multipv: line.multipv,
-          pvUci: [...line.pvUci],
-          evalLabel: formatScore(line, side),
-        });
-      }}
-    >
-      <button
-        type="button"
-        aria-expanded={expanded}
-        title={tPanels(locale, expanded ? "engine.collapseLine" : "engine.expandLine")}
-        onClick={onToggleExpand}
-        // SIG-1195: only the best line gets a solid chip; the others are
-        // outlined, so the strongest element is the evaluation that matters.
-        className={`h-5 min-w-12 shrink-0 rounded-[5px] px-1.5 text-center text-dense font-semibold leading-5 tabular-nums ${
-          line.multipv === 1
-            ? scoreNumber(line, side) >= 0
-              ? "bg-studio-win text-studio-loss ring-1 ring-studio-border-strong"
-              : "bg-studio-loss text-studio-win ring-1 ring-studio-border-strong"
-            : scoreNumber(line, side) >= 0
-              ? "text-studio-fg ring-1 ring-studio-border-strong"
-              : "text-studio-muted ring-1 ring-studio-border-strong"
-        }`}
-      >
-        {formatScore(line, side)}
-      </button>
-      <span
-        data-engine-pv
-        className={`min-w-0 flex-1 text-dense leading-5 tabular-nums text-studio-fg ${
-          expanded ? "" : "truncate whitespace-nowrap"
-        }`}
-        onMouseLeave={(event) => {
-          if (isInsideEnginePv(event.relatedTarget)) {
-            return;
-          }
-          onPreview(null);
-        }}
-      >
-        {line.pvSan.length === 0 ? (
-          <span className="text-studio-faint">…</span>
-        ) : (
-          line.pvSan.map((san, index) => {
-            const key = `${keyPrefix}${line.multipv}-${index}`;
-            const ucis = line.pvUci.slice(0, index + 1);
-            const hovered = previewKey === key;
-            const move = index === 0 ? tablebase?.moves.find(({ uci }) => uci === ucis[0]) : undefined;
-            const verdict = move && TABLEBASE_OUTCOMES[move.category].moveLabel;
-            const number = moveNumberLabel(fen, side, index);
-            const tone =
-              index < PV_EMPHASIS
-                ? "text-studio-fg"
-                : "text-studio-muted";
-            return (
-              <button
-                key={key}
-                type="button"
-                className={`mr-1 ${index === 0 ? "font-semibold" : ""} ${hovered ? "text-studio-accent-text underline" : `${tone} hover:text-studio-accent-text hover:underline`}`}
-                onMouseEnter={() => {
-                  const preview = positionAfterPv(fen, ucis);
-                  if (!preview) {
-                    return;
-                  }
-                  onPreview({ ...preview, key });
-                }}
-                onMouseLeave={(event) => {
-                  if (isInsideEnginePv(event.relatedTarget)) {
-                    return;
-                  }
-                  onPreview(null);
-                }}
-                onClick={() => onPlay(ucis)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onContextMenu({
-                    x: event.clientX,
-                    y: event.clientY,
-                    multipv: line.multipv,
-                    pvUci: [...line.pvUci],
-                    evalLabel: formatScore(line, side),
-                  });
-                }}
-              >
-                {number ? <span className="mr-0.5 font-normal text-studio-faint">{number}</span> : null}
-                {formatSanAtPly(san, moveNotation, side, index)}
-                {verdict ? <span className="ml-1 text-caption font-normal text-studio-muted">· {verdict}</span> : null}
-              </button>
-            );
-          })
-        )}
-      </span>
-    </div>
-  );
-}
-
-function toggledLine(current: ReadonlySet<number>, multipv: number): ReadonlySet<number> {
-  const next = new Set(current);
-  if (next.has(multipv)) {
-    next.delete(multipv);
-  } else {
-    next.add(multipv);
-  }
-  return next;
-}
-
-function plentychessStatusLine(
-  locale: SiteLocale,
-  info: EngineInfo | null,
-  started: boolean,
-  paused: boolean,
-  running: boolean,
-  depthTarget: number,
-): string {
-  if (info?.failed) {
-    return tPanels(locale, "engine.status.failed");
-  }
-  if (!started) {
-    return tPanels(locale, "engine.status.paused");
-  }
-  if (paused || (info && info.ready && !info.running)) {
-    return info && info.depth >= depthTarget && info.depth > 0
-      ? tPanels(locale, "engine.status.lineMax", { depth: info.depth, target: depthTarget })
-      : tPanels(locale, "engine.status.stopped");
-  }
-  if (!running || !info || !info.ready) {
-    return tPanels(locale, "engine.status.loading");
-  }
-  const nps = formatNps(info.nps);
-  if (!nps) {
-    return tPanels(locale, "engine.status.lineNoNps", { depth: info.depth, target: depthTarget });
-  }
-  return tPanels(locale, "engine.status.line", { depth: info.depth, target: depthTarget, nps });
-}
 
 export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   const locale = useStudioStore((state) => state.settings.locale);
@@ -278,16 +87,8 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   const setMaiaChancesMode = useStudioStore((state) => state.setMaiaChancesMode);
   const plentychessEnabled = useStudioStore((state) => state.settings.plentychessEnabled);
   const setPlentychessEnabled = useStudioStore((state) => state.setPlentychessEnabled);
-  const plentychessDepth = useStudioStore((state) => state.settings.plentychessDepth);
-  const setPlentychessDepth = useStudioStore((state) => state.setPlentychessDepth);
-  const plentychessLines = useStudioStore((state) => state.settings.plentychessLines);
-  const setPlentychessLines = useStudioStore((state) => state.setPlentychessLines);
+  const plentychessView = useStudioStore((state) => state.settings.plentychessView);
   const plentychessThreadsSetting = useStudioStore((state) => state.settings.plentychessThreads);
-  const setPlentychessThreads = useStudioStore((state) => state.setPlentychessThreads);
-  const [plentychessStarted, setPlentychessStarted] = useState(false);
-  const [plentychessPaused, setPlentychessPaused] = useState(true);
-  const [plentychessRunId, setPlentychessRunId] = useState(0);
-  const [plentychessSettingsOpen, setPlentychessSettingsOpen] = useState(false);
   const toggleSparkline = useStudioStore((state) => state.toggleEngineSparkline);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelSize = usePanelSize(rootRef);
@@ -295,7 +96,6 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   const [lineMenu, setLineMenu] = useState<EngineLineMenuState | null>(null);
   // SIG-1192: PVs render on one line; clicking a line's score expands it.
   const [expandedLines, setExpandedLines] = useState<ReadonlySet<number>>(() => new Set());
-  const [expandedPlentyChessLines, setExpandedPlentyChessLines] = useState<ReadonlySet<number>>(() => new Set());
   const buildMenuRef = useRef<HTMLDivElement>(null);
   const handleBuildMenuKeyDown = useMenuKeyDown(buildMenuRef, () => setBuildOpen(false), buildOpen);
   const [info, setInfo] = useState<EngineInfo>({
@@ -447,58 +247,11 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
     togglePlayRef.current();
   }, [toggleRequest]);
   const plentychessAvailable = !mobile && supportsPlentyChess();
-  const plentychessShown = plentychessEnabled && plentychessAvailable && inStudio && !retryActive;
-  const plentychessRunning = plentychessShown && plentychessStarted && !plentychessPaused;
+  const plentychessShown = plentychessEnabled && plentychessAvailable && inStudio && !retryActive && plentychessView === "inline";
   const totalHardwareCores = maxHardwareThreads();
   const maxPlentychessCores = Math.min(totalHardwareCores, PLENTYCHESS_MAX_THREADS);
   // A value saved on a machine with more cores is clamped to this one, everywhere it shows.
   const plentychessThreadsValue = Math.min(plentychessThreadsSetting, maxPlentychessCores);
-  const plentychessInfo = usePlentyChessLines({
-    enabled: plentychessRunning,
-    fen,
-    depth: plentychessDepth,
-    multiPv: plentychessLines,
-    threads: plentychessThreadsValue,
-    runId: plentychessRunId,
-  });
-  const plentychessBest =
-    plentychessInfo && !plentychessInfo.failed
-      ? (plentychessInfo.lines.find((line) => line.multipv === 1) ?? plentychessInfo.lines[0])
-      : undefined;
-  const plentychessEvalLabel = formatScore(plentychessBest, side);
-  const plentychessIsPaused =
-    plentychessPaused ||
-    !plentychessStarted ||
-    Boolean(plentychessInfo && plentychessInfo.ready && !plentychessInfo.running);
-  const plentychessIsRunning =
-    plentychessRunning &&
-    !plentychessInfo?.failed &&
-    (Boolean(plentychessInfo?.running) || !plentychessInfo?.ready);
-  const togglePlentychessPlay = (): void => {
-    if (plentychessIsRunning) {
-      setPlentychessPaused(true);
-      return;
-    }
-    if (!plentychessStarted) {
-      setPlentychessStarted(true);
-      setPlentychessPaused(false);
-      return;
-    }
-    if (plentychessPaused) {
-      setPlentychessPaused(false);
-      return;
-    }
-    // Finished at the target depth: play starts a new search, like Stockfish.
-    setPlentychessRunId((value) => value + 1);
-  };
-  const plentychessStatus = plentychessStatusLine(
-    locale,
-    plentychessInfo,
-    plentychessStarted,
-    plentychessPaused,
-    plentychessRunning,
-    plentychessDepth,
-  );
   const placeholderLines = live ? Math.max(0, multiPv - lines.length) : 0;
 
   if (retryActive) {
@@ -816,118 +569,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
               />
             </div>
           ))}
-          {plentychessShown ? (
-            <section data-plentychess-lines className="border-t border-studio-border-strong">
-              <EngineHeader
-                locale={locale}
-                running={plentychessIsRunning}
-                isPaused={plentychessIsPaused}
-                failed={Boolean(plentychessInfo?.failed)}
-                startLabel={tPanels(locale, "plentychess.start")}
-                pauseLabel={tPanels(locale, "plentychess.pause")}
-                onTogglePlay={togglePlentychessPlay}
-                evalLabel={plentychessEvalLabel}
-                nameSlot={
-                  <span className="max-w-[10rem] shrink-0 truncate px-1 text-dense font-semibold text-studio-fg">
-                    {tPanels(locale, "plentychess.enabled")}
-                  </span>
-                }
-                statusLine={plentychessStatus}
-                coresCount={plentychessThreadsValue}
-                settingsLabel={tPanels(locale, "plentychess.settings")}
-                closeSettingsLabel={tPanels(locale, "plentychess.closeSettings")}
-                settingsOpen={plentychessSettingsOpen}
-                onToggleSettings={() => setPlentychessSettingsOpen((open) => !open)}
-                onCloseSettings={() => setPlentychessSettingsOpen(false)}
-                settingsContent={
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-dense text-studio-muted">{tPanels(locale, "engine.depth")}</span>
-                      <Stepper
-                        label={tPanels(locale, "engine.depth")}
-                        hideLabel
-                        decrementLabel={tPanels(locale, "engine.depth.decrease")}
-                        incrementLabel={tPanels(locale, "engine.depth.increase")}
-                        value={
-                          <span>
-                            {plentychessInfo && !plentychessInfo.failed ? plentychessInfo.depth : 0}
-                            <span className="text-studio-faint"> / {plentychessDepth}</span>
-                          </span>
-                        }
-                        canDecrement={plentychessDepth > MIN_DEPTH}
-                        canIncrement={plentychessDepth < MAX_DEPTH}
-                        onDecrement={() => setPlentychessDepth(plentychessDepth - 1)}
-                        onIncrement={() => setPlentychessDepth(plentychessDepth + 1)}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-dense text-studio-muted">{tPanels(locale, "engine.lines")}</span>
-                      <Stepper
-                        label={tPanels(locale, "engine.lines")}
-                        hideLabel
-                        decrementLabel={tPanels(locale, "engine.lines.decrease")}
-                        incrementLabel={tPanels(locale, "engine.lines.increase")}
-                        value={plentychessLines}
-                        canDecrement={plentychessLines > MIN_LINES}
-                        canIncrement={plentychessLines < MAX_LINES}
-                        onDecrement={() => setPlentychessLines(plentychessLines - 1)}
-                        onIncrement={() => setPlentychessLines(plentychessLines + 1)}
-                      />
-                    </div>
-                    <div>
-                      <div className="mb-1.5 flex items-center justify-between text-dense text-studio-muted">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Cpu size={13} aria-hidden="true" />
-                          {plentychessThreadsValue === 1
-                            ? tPanels(locale, "engine.cores.title.one", { count: plentychessThreadsValue })
-                            : tPanels(locale, "engine.cores.title.other", { count: plentychessThreadsValue })}
-                        </span>
-                        <span className="font-semibold tabular-nums text-studio-fg">
-                          {plentychessThreadsValue}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={1}
-                        max={maxPlentychessCores}
-                        value={plentychessThreadsValue}
-                        aria-label={tPanels(locale, "engine.cores.title.other", {
-                          count: plentychessThreadsValue,
-                        })}
-                        onChange={(event) => setPlentychessThreads(Number(event.target.value))}
-                        className="w-full accent-studio-accent"
-                      />
-                      <SharedCoresBar
-                        locale={locale}
-                        stockfishThreads={threads}
-                        plentychessThreads={plentychessThreadsValue}
-                        totalCores={totalHardwareCores}
-                      />
-                    </div>
-                  </>
-                }
-              />
-              {plentychessInfo && !plentychessInfo.failed
-                ? plentychessInfo.lines.map((line) => (
-                    <EngineLineRow
-                      key={line.multipv}
-                      line={line}
-                      fen={fen}
-                      side={side}
-                      locale={locale}
-                      moveNotation={moveNotation}
-                      expanded={expandedPlentyChessLines.has(line.multipv)}
-                      onToggleExpand={() => setExpandedPlentyChessLines((current) => toggledLine(current, line.multipv))}
-                      previewKey={previewKey}
-                      keyPrefix="pc-"
-                      onPlay={playUciSequence}
-                      onPreview={setEnginePreview}
-                      onContextMenu={setLineMenu}
-                    />
-                  ))
-                : null}
-            </section>
-          ) : null}
+          {plentychessShown ? <PlentyChessBlock mode="inline" /> : null}
           {maiaEnabled && inStudio ? <MaiaLines onPlay={playUciSequence} /> : null}
         </div>
       </div>

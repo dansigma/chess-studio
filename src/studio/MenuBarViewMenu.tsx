@@ -7,6 +7,7 @@ import { PIECE_SET_IDS, PIECE_SETS } from "@/src/chess/piece-sets";
 import { MOVE_NOTATION_IDS } from "@/src/chess/move-notation";
 import { COLOR_SCHEME_IDS } from "@/src/studio/color-scheme";
 import { OPEN_PANEL_ITEMS, openBoardPanel, openExplorerPanel, openPlayerPanel, openStudioPanel } from "./dock-api";
+import { supportsPlentyChess } from "@/src/engine/plentychess";
 import { useLiveStore } from "./live/live-store";
 import { MenuDivider as Divider, MenuItem as Item, MenuSurface } from "./ui/Menu";
 import { LayoutsSubmenu } from "./LayoutsMenu";
@@ -87,6 +88,10 @@ export function ViewMenuItems({
   const colorScheme = useStudioStore((state) => state.settings.colorScheme);
   const toggleCoordinates = useStudioStore((state) => state.toggleCoordinates);
   const toggleEvalBar = useStudioStore((state) => state.toggleEvalBar);
+  const plentychessEnabled = useStudioStore((state) => state.settings.plentychessEnabled);
+  const visiblePanelItems = OPEN_PANEL_ITEMS.filter(
+    (item) => item.id !== "explorer" && (item.id !== "plentychess" || (plentychessEnabled && supportsPlentyChess())),
+  );
   const toggleGamePreview = useStudioStore((state) => state.toggleGamePreview);
   const toggleMoveSound = useStudioStore((state) => state.toggleMoveSound);
   const toggleNotationDensity = useStudioStore((state) => state.toggleNotationDensity);
@@ -141,7 +146,7 @@ export function ViewMenuItems({
               onClick={run(() => openExplorerPanel())}
             />
             <Item label={tStudioChrome(locale, "chrome.view.player")} onClick={run(() => openPlayerPanel())} />
-            {OPEN_PANEL_ITEMS.filter((item) => item.id !== "explorer").map((item) => (
+            {visiblePanelItems.map((item) => (
               <Item key={item.id} label={tStudioChrome(locale, `chrome.view.panel.${item.id}` as StudioChromeStringKey)} onClick={run(() => openStudioPanel(item.id))} />
             ))}
             <Divider />
@@ -160,7 +165,7 @@ export function ViewMenuItems({
                 for the default single-explorer flow. */}
             <Item label={tStudioChrome(locale, "chrome.view.explorer")} onClick={run(() => openExplorerPanel())} />
             <Item label={tStudioChrome(locale, "chrome.view.player")} onClick={run(() => openPlayerPanel())} />
-            {OPEN_PANEL_ITEMS.filter((item) => item.id !== "explorer").map((item) => (
+            {visiblePanelItems.map((item) => (
               <Item key={item.id} label={tStudioChrome(locale, `chrome.view.panel.${item.id}` as StudioChromeStringKey)} onClick={run(() => openStudioPanel(item.id))} />
             ))}
           </Submenu>
