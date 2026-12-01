@@ -31,7 +31,7 @@ function openInputStream(filePath) {
 
   let killedEarly = false;
   let stderr = "";
-  const child = spawn("unzip", ["-p", filePath], {
+  const child = spawn("unzip", ["-p", "--", filePath], {
     stdio: ["ignore", "pipe", "pipe"],
   });
 

@@ -371,7 +371,7 @@ export function matchAccount(account, fideCandidates) {
         break;
       }
     }
-    if (allPresent) {
+    if (allPresent && !matches.some((m) => m.fide_id === fide.fide_id)) {
       matches.push(fide);
     }
   }

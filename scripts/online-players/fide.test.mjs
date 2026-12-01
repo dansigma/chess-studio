@@ -303,3 +303,13 @@ test("Chess.com home-nation codes map to FIDE ENG/SCO/WLS", async () => {
   assert.equal(result.status, "matched");
   assert.equal(result.match.fide_id, 400041);
 });
+
+test("the same FIDE player listed twice is still a unique fit", async () => {
+  const { matchAccount } = await import("./fide-match.mjs");
+  const fide = { fide_id: 2106990, name: "Marra, Eduardo da Costa", federation: "BRA", title: "FM" };
+  const result = matchAccount(
+    { source: "chesscom", status: "active", title: "FM", country: "BR", name: "Eduardo Marra" },
+    [fide, { ...fide }],
+  );
+  assert.equal(result.status, "matched");
+});

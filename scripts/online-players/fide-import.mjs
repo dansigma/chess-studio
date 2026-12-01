@@ -74,11 +74,11 @@ export function decodeXmlEntities(text) {
       default: {
         if (entity.startsWith("#x") || entity.startsWith("#X")) {
           const code = Number.parseInt(entity.slice(2), 16);
-          return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+          return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full;
         }
         if (entity.startsWith("#")) {
           const code = Number.parseInt(entity.slice(1), 10);
-          return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+          return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full;
         }
         return full;
       }
@@ -199,6 +199,11 @@ export async function importFideStream({
       const endIdx = buffer.indexOf("</player>", startIdx + 8);
       if (endIdx === -1) {
         buffer = buffer.slice(startIdx);
+        // A real <player> block is well under 1 KB; a huge open block means a
+        // corrupt or truncated file, so fail instead of buffering it all.
+        if (buffer.length > 64 * 1024) {
+          throw new Error("Unclosed <player> element: the FIDE XML looks corrupt or truncated");
+        }
         break;
       }
 
