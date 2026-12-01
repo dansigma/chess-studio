@@ -7,7 +7,7 @@ import {
   fetchWithRetry,
 } from "./lib.mjs";
 import {
-  findMatchingTournamentUrl,
+  findMatchingTournamentUrls,
   planEventLinks,
   playersFromRoom,
   resolveCurrentUsernames,
@@ -277,19 +277,16 @@ export async function runEventLinkJob({
       throw new Error(`Events room ${roomSlug} is missing a valid room.startAt date`);
     }
 
-    let tournamentUrl = null;
+    // A day can have more than one Titled Tuesday tournament in the PubAPI
+    // (early/late), so keep probing players and loading tournaments until
+    // almost every room game maps to a PubAPI game.
+    const tournamentUrls = new Set();
+    const pubapiGames = [];
+    let mapped = resolveCurrentUsernames(games, pubapiGames);
     for (const candidate of probeUsernames.slice(0, MAX_TOURNAMENT_PROBES)) {
-      await pace();
-      const playerRes = await fetchWithRetry(
-        fetchFn,
-        `${PUBAPI_BASE_URL}/player/${encodeURIComponent(candidate)}`,
-        pubInit,
-        retryOpts,
-      );
-      if (playerRes.status !== 200) {
-        continue;
+      if (tournamentUrls.size > 0 && mapped.unresolvedGames <= Math.floor(games.length * 0.05)) {
+        break;
       }
-
       await pace();
       const tournamentsRes = await fetchWithRetry(
         fetchFn,
@@ -301,29 +298,30 @@ export async function runEventLinkJob({
         continue;
       }
       const tournamentsJson = await tournamentsRes.json();
-      tournamentUrl = findMatchingTournamentUrl(tournamentsJson, roomDate);
-      if (tournamentUrl) {
-        break;
-      }
-    }
-
-    if (!tournamentUrl) {
-      throw new Error(`Could not find PubAPI Titled Tuesday tournament for room ${roomSlug} (${roomDate})`);
-    }
-
-    await pace();
-    const tournament = await fetchJsonStrict(fetchFn, tournamentUrl, pubInit, "PubAPI tournament", retryOpts);
-    const pubapiGames = [];
-    for (const roundUrl of tournament.rounds ?? []) {
-      await pace();
-      const round = await fetchJsonStrict(fetchFn, roundUrl, pubInit, "PubAPI round", retryOpts);
-      for (const groupUrl of round.groups ?? []) {
+      const newUrls = findMatchingTournamentUrls(tournamentsJson, roomDate).filter((url) => !tournamentUrls.has(url));
+      for (const tournamentUrl of newUrls) {
+        tournamentUrls.add(tournamentUrl);
         await pace();
-        const group = await fetchJsonStrict(fetchFn, groupUrl, pubInit, "PubAPI group", retryOpts);
-        if (Array.isArray(group.games)) {
-          pubapiGames.push(...group.games);
+        const tournament = await fetchJsonStrict(fetchFn, tournamentUrl, pubInit, "PubAPI tournament", retryOpts);
+        for (const roundUrl of tournament.rounds ?? []) {
+          await pace();
+          const round = await fetchJsonStrict(fetchFn, roundUrl, pubInit, "PubAPI round", retryOpts);
+          for (const groupUrl of round.groups ?? []) {
+            await pace();
+            const group = await fetchJsonStrict(fetchFn, groupUrl, pubInit, "PubAPI group", retryOpts);
+            if (Array.isArray(group.games)) {
+              pubapiGames.push(...group.games);
+            }
+          }
         }
       }
+      if (newUrls.length > 0) {
+        mapped = resolveCurrentUsernames(games, pubapiGames);
+      }
+    }
+
+    if (tournamentUrls.size === 0) {
+      throw new Error(`Could not find PubAPI Titled Tuesday tournament for room ${roomSlug} (${roomDate})`);
     }
 
     const { observations, unresolvedGames } = resolveCurrentUsernames(games, pubapiGames);

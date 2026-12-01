@@ -83,17 +83,27 @@ export function tournamentSlugPrefixForDate(dateOnly) {
   if (!monthName || !Number.isInteger(day) || day < 1 || day > 31) {
     return null;
   }
-  return `titled-tuesday-blitz-${monthName}-${day}-${year}-`;
+  // PubAPI slugs pad the day ("november-03"); accept both forms.
+  return `titled-tuesday-blitz-${monthName}-0?${day}-${year}-`;
 }
 
 /**
  * Finds the PubAPI tournament `@id` URL matching `roomDate` in a `/pub/player/{u}/tournaments` payload.
  */
 export function findMatchingTournamentUrl(playerTournamentsPayload, roomDate) {
+  return findMatchingTournamentUrls(playerTournamentsPayload, roomDate)[0] ?? null;
+}
+
+/**
+ * All PubAPI tournament URLs for `roomDate` (a day can have an early and a
+ * late Titled Tuesday, each its own tournament).
+ */
+export function findMatchingTournamentUrls(playerTournamentsPayload, roomDate) {
   const prefix = tournamentSlugPrefixForDate(roomDate);
   if (!prefix || !playerTournamentsPayload || typeof playerTournamentsPayload !== "object") {
-    return null;
+    return [];
   }
+  const urls = [];
   const pattern = new RegExp(`/${prefix}\\d+/?$`, "i");
   const buckets = [
     ...(Array.isArray(playerTournamentsPayload.finished) ? playerTournamentsPayload.finished : []),
@@ -102,17 +112,19 @@ export function findMatchingTournamentUrl(playerTournamentsPayload, roomDate) {
   for (const entry of buckets) {
     const idUrl = trimToNull(entry?.["@id"]);
     if (idUrl && pattern.test(idUrl)) {
-      return idUrl;
+      if (!urls.includes(idUrl)) urls.push(idUrl);
+      continue;
     }
     const webUrl = trimToNull(entry?.url);
     if (webUrl && pattern.test(webUrl)) {
       const slugMatch = webUrl.match(new RegExp(`(${prefix}\\d+)`, "i"));
       if (slugMatch) {
-        return `https://api.chess.com/pub/tournament/${slugMatch[1].toLowerCase()}`;
+        const url = `https://api.chess.com/pub/tournament/${slugMatch[1].toLowerCase()}`;
+        if (!urls.includes(url)) urls.push(url);
       }
     }
   }
-  return null;
+  return urls;
 }
 
 /**

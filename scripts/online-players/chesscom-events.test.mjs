@@ -120,7 +120,7 @@ test("isValidChesscomUsername validates Chess.com username format", () => {
 test("tournamentSlugPrefixForDate and findMatchingTournamentUrl match room date", () => {
   assert.equal(
     tournamentSlugPrefixForDate("2026-02-17"),
-    "titled-tuesday-blitz-february-17-2026-",
+    "titled-tuesday-blitz-february-0?17-2026-",
   );
   const url = findMatchingTournamentUrl(
     {
@@ -318,7 +318,7 @@ test("runEventLinkJob fetches missing online_players before writing links, renam
         headers: { "content-type": "application/json" },
       });
     }
-    if (url.endsWith("/pub/player/slowdgehammer")) {
+    if (url.endsWith("/pub/player/slowdgehammer") || url.endsWith("/pub/player/slowdgehammer/tournaments")) {
       return new Response("Not Found", { status: 404 });
     }
     if (url.endsWith("/pub/player/mrlion3000/tournaments")) {
@@ -388,4 +388,22 @@ test("runEventLinkJob fetches missing online_players before writing links, renam
   assert.deepEqual(types, ["upsertPlayers", "upsertLinks", "applyRenames", "enqueuePlayers"]);
   assert.equal(operations[0].usernames.includes("e_marra"), true);
   assert.equal(operations[0].usernames.includes("mrlion3000"), false);
+});
+
+test("findMatchingTournamentUrls handles padded days and two tournaments on one date", async () => {
+  const { findMatchingTournamentUrls } = await import("./chesscom-events.mjs");
+  const urls = findMatchingTournamentUrls(
+    {
+      finished: [
+        { "@id": "https://api.chess.com/pub/tournament/titled-tuesday-blitz-november-03-2026-31201855" },
+        { "@id": "https://api.chess.com/pub/tournament/titled-tuesday-blitz-november-03-2026-31201999" },
+        { "@id": "https://api.chess.com/pub/tournament/titled-tuesday-blitz-november-10-2026-31221249" },
+      ],
+    },
+    "2026-11-03",
+  );
+  assert.deepEqual(urls, [
+    "https://api.chess.com/pub/tournament/titled-tuesday-blitz-november-03-2026-31201855",
+    "https://api.chess.com/pub/tournament/titled-tuesday-blitz-november-03-2026-31201999",
+  ]);
 });
