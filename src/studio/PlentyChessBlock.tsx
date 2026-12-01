@@ -74,7 +74,10 @@ export function PlentyChessBlock({ mode }: { mode: "inline" | "tab" }) {
 
   const started = usePlentyChessStore((state) => state.started);
   const paused = usePlentyChessStore((state) => state.paused);
-  const info = usePlentyChessStore((state) => state.info);
+  const storedInfo = usePlentyChessStore((state) => state.info);
+  // The runner publishes info one render after the position changes; never show
+  // (or insert) lines computed for another position.
+  const info = storedInfo && storedInfo.fen === fen ? storedInfo : null;
   const togglePlay = usePlentyChessStore((state) => state.togglePlay);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
