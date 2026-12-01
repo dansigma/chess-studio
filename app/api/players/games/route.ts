@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { loadPlayerGames } from "@/src/lib/players-server";
+import {
+  deferBackgroundWork,
+  extractOpponentUsernames,
+  queueOnlinePlayers,
+} from "@/src/lib/players/online-index";
 import { isDisplayText, isPlayerUsername, isStudioPlayerName } from "@/src/lib/request-validation";
 import { clientIp, createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 import { tooManyRequests } from "@/src/lib/rate-limit-response";
@@ -29,6 +34,15 @@ export async function GET(request: NextRequest) {
   }
   try {
     const payload = await loadPlayerGames(source, username, displayName, subtitle);
+    if (source === "chesscom" || source === "lichess") {
+      const opponents = extractOpponentUsernames(payload.games ?? [], username);
+      await deferBackgroundWork(async () => {
+        await Promise.all([
+          queueOnlinePlayers(source, [username], "games"),
+          opponents.length > 0 ? queueOnlinePlayers(source, opponents, "opponent") : Promise.resolve(0),
+        ]);
+      });
+    }
     return NextResponse.json(payload, {
       headers: { "Cache-Control": "private, max-age=60" },
     });

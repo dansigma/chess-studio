@@ -23,6 +23,8 @@ const state = {
   chesscomHits: null as PlayerHit[] | null,
   lichessHits: null as PlayerHit[] | null,
   studioHits: null as PlayerHit[] | null,
+  queueCalls: [] as Array<{ source: string; usernames: readonly string[]; reason: string }>,
+  throwOnQueue: false,
 };
 
 function game(id: string, playedAt: number): PlayerGame {
@@ -99,6 +101,20 @@ mock.module("@/src/lib/players/online-index.ts", {
         throw new Error("index down");
       }
       return state.renameHit;
+    },
+    queueOnlinePlayers: async (source: string, usernames: readonly string[], reason: string) => {
+      state.queueCalls.push({ source, usernames, reason });
+      if (state.throwOnQueue) {
+        throw new Error("queue rpc exploded");
+      }
+      return usernames.length;
+    },
+    deferBackgroundWork: async (work: () => Promise<unknown>) => {
+      try {
+        await work();
+      } catch {
+        // swallowed like production deferBackgroundWork
+      }
     },
   },
 });
@@ -348,6 +364,49 @@ test("searchPlayers lets rename hit win dedupe over plain index and live hits", 
   } finally {
     state.renameHit = null;
     state.indexHits = [];
+    state.chesscomHits = null;
+    state.lichessHits = null;
+    state.studioHits = null;
+  }
+});
+
+test("searchPlayers queues only live Chess.com and Lichess hits with reason search", async () => {
+  state.queueCalls = [];
+  state.indexHits = [hit("chesscom:from-index", "chesscom")];
+  state.renameHit = hit("chesscom:from-rename", "chesscom");
+  state.studioHits = [hit("studio:local", "studio")];
+  state.chesscomHits = [hit("eduardomarra", "chesscom")];
+  state.lichessHits = [hit("edumarra", "lichess")];
+  try {
+    await searchPlayers("eduardomarra");
+    assert.deepEqual(state.queueCalls, [
+      { source: "chesscom", usernames: ["eduardomarra"], reason: "search" },
+      { source: "lichess", usernames: ["edumarra"], reason: "search" },
+    ]);
+  } finally {
+    state.queueCalls = [];
+    state.indexHits = [];
+    state.renameHit = null;
+    state.studioHits = null;
+    state.chesscomHits = null;
+    state.lichessHits = null;
+  }
+});
+
+test("searchPlayers returns results unchanged when queueOnlinePlayers throws", async () => {
+  state.queueCalls = [];
+  state.throwOnQueue = true;
+  state.chesscomHits = [hit("eduardomarra", "chesscom")];
+  state.lichessHits = [];
+  state.studioHits = [];
+  try {
+    const result = await searchPlayers("eduardomarra");
+    assert.equal(result.players.length, 1);
+    assert.equal(result.players[0].username, "eduardomarra");
+    assert.deepEqual(result.failedSources, []);
+  } finally {
+    state.throwOnQueue = false;
+    state.queueCalls = [];
     state.chesscomHits = null;
     state.lichessHits = null;
     state.studioHits = null;
