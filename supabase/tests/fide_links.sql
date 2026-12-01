@@ -176,6 +176,25 @@ begin
 
   reset role;
 
+  -- 9. chesscom-event (and broadcast) method values are allowed; invalid method is rejected.
+  insert into public.online_player_fide_links (source, username, fide_id, method)
+  values ('chesscom', 'edumarra', 2106990, 'chesscom-event')
+  on conflict (source, username) do update set fide_id = excluded.fide_id, method = excluded.method;
+
+  update public.online_player_fide_links
+  set method = 'broadcast'
+  where source = 'chesscom' and username = 'edumarra';
+
+  begin
+    update public.online_player_fide_links
+    set method = 'invalid-method'
+    where source = 'chesscom' and username = 'edumarra';
+    raise exception 'invalid method should be rejected by check constraint';
+  exception
+    when check_violation then
+      null;
+  end;
+
   raise notice 'fide_links tests ok';
 end;
 $$;

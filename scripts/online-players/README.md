@@ -80,3 +80,25 @@ node scripts/online-players/link-broadcasts.mjs --file /path/to/broadcast.pgn.zs
 - `--months SPEC`: month or inclusive range from `list.txt` (e.g. `2026-01..2026-11` or `2026-10`)
 - `--file PATH`: local `.pgn` or `.pgn.zst` file (may be repeated)
 - `--dry-run`: compute links and print conflicts, missing FIDE ids, and replacements without writing to Supabase
+
+## Titled Tuesday Event Linking (`chesscom-event`)
+
+Links Chess.com accounts to `fide_players` using Chess.com's Titled Tuesday events data (which carries FIDE ids) and resolves each game's username on the day of the tournament to the current PubAPI username via `chesscomGameId`. Also records detected renames (`evidence = 'event'`) in `online_player_renames` and queues resolved usernames with `reason = 'event'`.
+
+```bash
+# Link a full season index (serial requests, 1s pause):
+systemd-run --user --unit=chesscom-events-link \
+  --working-directory="$PWD" \
+  --property=EnvironmentFile=%h/.config/online-players.env \
+  node scripts/online-players/link-chesscom-events.mjs --index 2025-2026-titled-tuesday-grand-prix
+
+# Link or dry-run a single room:
+SUPABASE_URL=https://... SUPABASE_SERVICE_ROLE_KEY=... \
+  node scripts/online-players/link-chesscom-events.mjs --room 2026-titled-tuesday-blitz-february-17 --dry-run
+```
+
+### Event script flags
+
+- `--index <slug>`: fetch all rooms in a Chess.com events index (e.g. `2025-2026-titled-tuesday-grand-prix`)
+- `--room <slug>`: process a single Chess.com events room
+- `--dry-run`: fetch and plan links/renames without writing to Supabase (never overwrites `confirmed` links; replaces `titled-auto`/`national-auto` links when the FIDE id differs)
