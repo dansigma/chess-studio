@@ -158,18 +158,22 @@ test("report renders the fixture and opens the root, first move and both ranked 
   assert.equal(loadPreparationGames.mock.callCount(), 2);
 });
 
-test("Players opens a preselected new report, or the most recent report for the main account", async () => {
+test("Prepare from the player view opens a new report or reuses the saved report", async () => {
   await signIn();
+  globalThis.fetch = async () => new Response("");
   useLibraryStore.setState({ mode: "players" });
   render(<LibraryView />);
   click(/Ana Lichess/);
+  assert.equal(screen.getByRole("tab", { name: "Players" }).getAttribute("aria-selected"), "true");
+  assert.ok(screen.getByRole("heading", { name: "Ana" }));
+  click("Prepare");
   assert.equal(screen.getByRole("tab", { name: "Reports" }).getAttribute("aria-selected"), "true");
   assert.ok(screen.getByRole("heading", { name: "Ana" }));
   assert.ok(await screen.findByText("As Black: 6 games · 2023–2024"));
 
   act(() => { saved("Existing report"); });
   fireEvent.click(screen.getByRole("tab", { name: "Players" }));
-  click(/Ana Lichess/);
+  click("Prepare");
   assert.ok(screen.getByRole("heading", { name: "Existing report" }));
   assert.ok(await screen.findByText("Performance rating"));
 });

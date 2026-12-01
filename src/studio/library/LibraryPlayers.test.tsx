@@ -180,3 +180,76 @@ test("a bookmarked local player is not repeated locally", () => {
 
 
 });
+
+function openLocalPlayer() {
+  const fixtures = [
+    { white: "Magnus", black: "White win opponent", result: "1-0", date: "2025.05.01", moves: "1. d4 e6 2. c4" },
+    { white: "Black loss opponent", black: "Magnus", result: "1-0", date: "2025.06.01", moves: "1. d4 d5 2. c4" },
+    { white: "Magnus", black: "Draw opponent", result: "1/2-1/2", date: "2024.12.01", moves: "1. e4 e5" },
+  ];
+  setDatabases([{
+    id: "history", name: "Player games", remoteId: null,
+    games: fixtures.map(({ moves, ...game }, index) => ({
+      ...game, id: String(index), event: "", title: game.white,
+      pgn: `[White "${game.white}"]\n[Black "${game.black}"]\n[Result "${game.result}"]\n\n${moves} ${game.result}`,
+    })),
+  }]);
+  useStudioStore.setState({ user: null });
+  useLibraryStore.setState({ mode: "players" });
+  render(<LibraryView />);
+  const suggestions = screen.getByTestId("library-players-local");
+  return within(suggestions);
+}
+
+test("a guest can browse a player and navigate back to Players or into the report flow", () => {
+  const suggestions = openLocalPlayer();
+  fireEvent.click(suggestions.getByRole("button", { name: /^Magnus/ }));
+  assert.equal(screen.getByRole("tab", { name: "Players" }).getAttribute("aria-selected"), "true");
+  assert.ok(screen.getByRole("heading", { name: "Magnus" }));
+  assert.equal(screen.queryByText("Sign in to prepare against a player"), null);
+
+  fireEvent.click(screen.getByRole("button", { name: "Players" }));
+  fireEvent.click(suggestions.getByRole("button", { name: /^Magnus/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Prepare" }));
+  assert.equal(useLibraryStore.getState().mode, "reports");
+  assert.ok(screen.getByText("Sign in to prepare against a player"));
+});
+
+test("the player tree filters and sorts games and opens a new Studio board at its position", () => {
+  const suggestions = openLocalPlayer();
+  const hit = suggestions.getByRole("button", { name: /^Magnus/ }).parentElement!;
+  fireEvent.click(within(hit).getByTitle("Games as Black"));
+
+  const tree = within(screen.getByRole("region", { name: "Openings" }));
+  const games = within(screen.getByRole("region", { name: "Games in this position" }));
+  assert.ok(tree.getByRole("button", { name: "Black", pressed: true }));
+  assert.deepEqual(games.getAllByRole("button").map((row) => row.textContent?.includes("Black loss opponent")), [true]);
+
+  fireEvent.click(within(tree.getByRole("group", { name: "Color" })).getByRole("button", { name: "All" }));
+  assert.match(games.getAllByRole("button")[0].textContent ?? "", /Black loss opponent/);
+  fireEvent.click(tree.getByRole("button", { name: /^d4 / }));
+  assert.ok(tree.getByRole("button", { name: "1.d4", current: "location" }));
+  assert.equal(games.queryByText("Draw opponent"), null);
+  assert.equal(games.getAllByRole("button").length, 2);
+
+  fireEvent.click(tree.getByRole("button", { name: "Won" }));
+  assert.ok(games.getByText("White win opponent"));
+  assert.equal(games.queryByText("Black loss opponent"), null);
+  fireEvent.click(tree.getByRole("button", { name: /^e6 / }));
+  assert.ok(tree.getByRole("button", { name: "1…e6", current: "location" }));
+  fireEvent.click(tree.getByRole("button", { name: "1.d4" }));
+  assert.ok(tree.getByRole("button", { name: /^e6 / }));
+  fireEvent.click(tree.getByRole("button", { name: "Start" }));
+  fireEvent.click(tree.getByRole("button", { name: "Draw" }));
+  assert.ok(games.getByText("Draw opponent"));
+  assert.equal(games.queryByText("White win opponent"), null);
+
+  fireEvent.click(tree.getByRole("button", { name: /^e4 / }));
+  const before = useStudioStore.getState();
+  fireEvent.click(games.getByRole("button", { name: /Draw opponent/ }));
+  const after = useStudioStore.getState();
+  assert.equal(after.workspaceView, "studio");
+  assert.equal(after.boards.length, before.boards.length + 1);
+  assert.deepEqual(after.active().path, [0]);
+  assert.equal(after.active().tree.children[0].san, "e4");
+});

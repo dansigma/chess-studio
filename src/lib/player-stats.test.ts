@@ -28,3 +28,14 @@ test("position games include final positions, they are unique across repetitions
   assert.deepEqual(playerGamesFromIndex(index, chess.fen()).map(({ id }) => id), ["pgn"]);
   assert.deepEqual(playerMoveStatsFromIndex(index, chess.fen(), true), []);
 });
+
+test("the position index counts repeated moves once per game and can filter a shared index", () => {
+  const repeat = game("repeat", "Nf3 Nf6 Ng1 Ng8 Nf3 d5", "white", 10);
+  const other = game("other", "Nf3 Nf6 d4", "black", 20);
+  const index = buildPlayerIndex([repeat, other]);
+  const fen = new Chess().fen();
+  assert.equal(playerMoveStatsFromIndex(index, fen)[0].games, 2);
+  const included = new Set([repeat]);
+  assert.equal(playerMoveStatsFromIndex(index, fen, false, included)[0].games, 1);
+  assert.deepEqual(playerGamesFromIndex(index, fen, included), [repeat]);
+});

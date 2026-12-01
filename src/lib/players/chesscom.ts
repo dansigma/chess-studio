@@ -82,6 +82,7 @@ export type ChesscomArchiveGame = {
   pgn?: string;
   end_time?: number;
   time_class?: string;
+  rules?: string;
   // SIG-1048: feeds the opening-tree `ratedOnly` filter (via PlayerGame).
   rated?: boolean;
   eco?: string;

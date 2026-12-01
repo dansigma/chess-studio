@@ -23,17 +23,23 @@ export function useLichessDossierGames(
   timeClass: string,
   limit: number,
   retryToken: number,
+  fullHistory = false,
 ) {
-  const perfType = timeClass === "all" ? LICHESS_DOSSIER_PERFS.join(",") : timeClass;
+  const perfType = timeClass === "all"
+    ? (fullHistory ? ["ultraBullet", "bullet", ...LICHESS_DOSSIER_PERFS].join(",") : LICHESS_DOSSIER_PERFS.join(","))
+    : timeClass;
+  const maxGames = fullHistory ? Infinity : MAX_GAMES;
   const filter = `${color}:${perfType}`;
   const key = username === null ? null : `lichess:${username}:${filter}`;
   const session = useRef<Session | null>(null);
   const [state, setState] = useState<{
     key: string;
     entry: DossierCacheEntry;
+    games: DossierCacheEntry["games"];
     loading: boolean;
     error: boolean;
     paused: boolean;
+    limit: number;
   } | null>(null);
 
   useEffect(() => {
@@ -47,8 +53,16 @@ export function useLichessDossierGames(
     let paused = false;
     let historyStart: DossierCacheEntry | null = null;
 
+    let publishedGames = EMPTY.games;
+    let visibleGames = EMPTY.games;
+
     function publish(loading = true, error = false) {
-      if (!signal.aborted && key !== null) setState({ key, entry, loading, error, paused });
+      if (signal.aborted || key === null) return;
+      if (publishedGames !== entry.games) {
+        publishedGames = entry.games;
+        visibleGames = publishedGames.length > limit ? publishedGames.slice(0, limit) : publishedGames;
+      }
+      setState({ key, entry, games: visibleGames, loading, error, paused, limit });
     }
 
     async function load(cacheUsername: string) {
@@ -74,7 +88,7 @@ export function useLichessDossierGames(
           },
           onBatch: (batch) => {
             incoming.push(...batch);
-            entry = { ...previous, games: mergeDossierGames(previous.games, incoming, MAX_GAMES) };
+            entry = { ...previous, games: mergeDossierGames(previous.games, incoming, maxGames) };
             publish();
           },
         }).then((count) => ({ count, incoming }));
@@ -92,7 +106,7 @@ export function useLichessDossierGames(
         const { count, incoming } = await download(max, { since: newest + 1 });
         if (count >= max) {
           // The refresh filled the whole window. The old tail may have a gap.
-          entry = { games: mergeDossierGames([], incoming, MAX_GAMES), exhausted: false };
+          entry = { games: mergeDossierGames([], incoming, maxGames), exhausted: false };
         }
         await save();
       }
@@ -119,15 +133,15 @@ export function useLichessDossierGames(
         void lichessDossierCache.write(username, filter, entry);
       }
     };
-  }, [key, username, filter, color, perfType, limit, retryToken]);
+  }, [key, username, filter, color, perfType, limit, retryToken, maxGames]);
 
   const visible = key !== null && state?.key === key ? state : null;
   const entry = visible?.entry ?? EMPTY;
   return {
-    games: entry.games.length > limit ? entry.games.slice(0, limit) : entry.games,
-    loading: visible?.loading ?? key !== null,
+    games: visible?.games ?? EMPTY.games,
+    loading: key !== null && (visible?.limit !== limit || visible.loading),
     error: visible?.error ?? false,
     paused: visible?.paused ?? false,
-    hasMore: limit < MAX_GAMES && (entry.games.length > limit || !entry.exhausted),
+    hasMore: limit < maxGames && (entry.games.length > limit || !entry.exhausted),
   };
 }

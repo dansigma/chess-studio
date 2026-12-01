@@ -9,7 +9,7 @@ import { GAMES_TIMEOUT_MS, MAX_ARCHIVE_STREAM_BYTES } from "./shared";
 
 export const CHESSCOM_DOSSIER_TIME_CLASSES = ["blitz", "rapid", "daily"] as const;
 
-const MAX_MONTHS = 60;
+const MAX_REPORT_MONTHS = 60;
 const MAX_GAMES = DOSSIER_GAME_LIMITS[2];
 let downloadQueue: Promise<unknown> = Promise.resolve();
 let resumeAt = 0;
@@ -19,6 +19,7 @@ type Options = {
   color: OverviewColor;
   timeClass: string;
   limit: number;
+  fullHistory?: boolean;
   signal: AbortSignal;
   onProgress: (result: ChesscomDossierResult) => void;
   onPause: (paused: boolean) => void;
@@ -75,7 +76,7 @@ async function readArchiveList(base: string, options: Options): Promise<string[]
   }
   const payload = JSON.parse(await readCapped(response, 512 * 1024)) as { archives?: string[] };
   const months = payload.archives?.map((url) => url.match(/\/(\d{4})\/(0[1-9]|1[0-2])$/)?.[0]);
-  return [...new Set(months?.filter((month) => month !== undefined))].sort().reverse().slice(0, MAX_MONTHS);
+  return [...new Set(months?.filter((month) => month !== undefined))].sort().reverse().slice(0, options.fullHistory ? undefined : MAX_REPORT_MONTHS);
 }
 
 async function readMonth(
@@ -97,10 +98,11 @@ async function readMonth(
 
   const result = await streamArrayTail<ChesscomArchiveGame>(response.body, {
     arrayKey: "games",
-    keepLast: MAX_GAMES,
+    keepLast: options.fullHistory ? Infinity : MAX_GAMES,
     maxBytes: MAX_ARCHIVE_STREAM_BYTES,
     accept: (game) => {
-      if (!CHESSCOM_DOSSIER_TIME_CLASSES.some((value) => value === game.time_class)) return false;
+      if (game.rules && game.rules !== "chess") return false;
+      if (!options.fullHistory && !CHESSCOM_DOSSIER_TIME_CLASSES.some((value) => value === game.time_class)) return false;
       if (timeClass !== "all" && timeClass !== game.time_class) return false;
       const white = game.white?.username?.toLowerCase() === username;
       const black = game.black?.username?.toLowerCase() === username;
@@ -121,7 +123,7 @@ async function readMonth(
 }
 
 async function walkArchives(session: ChesscomDossierSession, options: Options): Promise<ChesscomDossierResult> {
-  const { username, color, timeClass, limit, signal, onProgress } = options;
+  const { username, color, timeClass, limit, signal, onProgress, fullHistory } = options;
   const base = `https://api.chess.com/pub/player/${encodeURIComponent(username)}/games`;
   signal.throwIfAborted();
   session.months ??= await readArchiveList(base, options);
@@ -129,11 +131,11 @@ async function walkArchives(session: ChesscomDossierSession, options: Options): 
   const currentMonth = `/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
   const games = new Map<string, PlayerGame>();
   let partial = false;
-  const result = (hasMore: boolean) => ({ games: [...games.values()], partial, hasMore: limit < MAX_GAMES && hasMore });
+  const result = (hasMore: boolean) => ({ games: [...games.values()], partial, hasMore: (fullHistory || limit < MAX_GAMES) && hasMore });
 
   for (const [index, month] of session.months.entries()) {
     signal.throwIfAborted();
-    const key = `chesscom:${username}:${month.slice(1).replace("/", "-")}:${color}:${timeClass}`;
+    const key = `chesscom:${username}:${month.slice(1).replace("/", "-")}:${color}:${timeClass}${fullHistory ? ":full" : ""}`;
     let entry = session.entries.get(key);
     if (!entry) {
       try {

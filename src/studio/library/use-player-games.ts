@@ -7,7 +7,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 
 import { DEFAULT_OVERVIEW_FILTERS, type OverviewFilters } from "@/src/lib/my-games/overview-filters";
 import { DOSSIER_GAME_LIMITS } from "@/src/lib/players/dossier-download";
-import { PRESENCIAL_TIME_CLASS } from "@/src/lib/players/joined-players";
+import { PRESENCIAL_TIME_CLASS, withDossierTimeClass } from "@/src/lib/players/joined-players";
 import { useChesscomDossierGames } from "./dossier/use-chesscom-dossier-games";
 import { useLichessDossierGames } from "./dossier/use-lichess-dossier-games";
 import { useXdDossierGames } from "./dossier/use-xd-dossier-games";
@@ -63,6 +63,7 @@ export function usePlayerGames(
   player: PlayerHit | null,
   filters: OverviewFilters = DEFAULT_OVERVIEW_FILTERS,
   limit: number = DOSSIER_GAME_LIMITS[0],
+  fullHistory = false,
 ): PlayerGamesState {
   const databases = useStudioStore((state) => state.files.databases);
   const [remote, setRemote] = useState<Remote | null>(null);
@@ -82,19 +83,23 @@ export function usePlayerGames(
 
   const lichess = useLichessDossierGames(
     source === "lichess" ? username?.toLowerCase() ?? null : null,
-    filters.color, filters.timeClass, limit, reloadToken,
+    filters.color, filters.timeClass, limit, reloadToken, fullHistory,
   );
-  const xd = useXdDossierGames(source === "xadrez-digital" ? player : null, reloadToken);
+  const xdPlayer = useMemo(() => source === "xadrez-digital" && id && username && displayName !== null && subtitle !== null
+    ? { id, source, username, displayName, subtitle }
+    : null, [id, source, username, displayName, subtitle]);
+  const xd = useXdDossierGames(xdPlayer, reloadToken, fullHistory ? limit : undefined);
+  const userId = useStudioStore((state) => source === "studio" ? state.user?.id : undefined);
 
   const chesscom = useChesscomDossierGames(
     source === "chesscom" ? username?.toLowerCase() ?? null : null,
-    filters.color, filters.timeClass, limit, reloadToken,
+    filters.color, filters.timeClass, limit, reloadToken, fullHistory,
   );
   const download = source === "lichess" ? lichess : source === "chesscom" ? chesscom : null;
 
   const key =
     id !== null && source !== null && !download && source !== "xadrez-digital" && username !== null && !useLocal
-      ? JSON.stringify([reloadToken, id, source, username, displayName, subtitle])
+      ? JSON.stringify([reloadToken, id, source, username, displayName, subtitle, userId])
       : null;
 
   useEffect(() => {
@@ -206,6 +211,7 @@ export function useJoinedPlayerGames(
   players: readonly PlayerHit[],
   filters: OverviewFilters = DEFAULT_OVERVIEW_FILTERS,
   limit: number = DOSSIER_GAME_LIMITS[0],
+  fullHistory = false,
 ): PlayerGamesState {
   // Online sources do not have a "presencial" perf/timeClass; fetch unfiltered
   // and let the dossier's `filterGames` drop non-OTB games client-side.
@@ -214,10 +220,10 @@ export function useJoinedPlayerGames(
     [filters],
   );
 
-  const s0 = usePlayerGames(players[0] ?? null, queryFilters, limit);
-  const s1 = usePlayerGames(players[1] ?? null, queryFilters, limit);
-  const s2 = usePlayerGames(players[2] ?? null, queryFilters, limit);
-  const s3 = usePlayerGames(players[3] ?? null, queryFilters, limit);
+  const s0 = usePlayerGames(players[0] ?? null, queryFilters, limit, fullHistory);
+  const s1 = usePlayerGames(players[1] ?? null, queryFilters, limit, fullHistory);
+  const s2 = usePlayerGames(players[2] ?? null, queryFilters, limit, fullHistory);
+  const s3 = usePlayerGames(players[3] ?? null, queryFilters, limit, fullHistory);
 
   const multi = players.length > 1;
   const slots = useMemo(
@@ -231,23 +237,11 @@ export function useJoinedPlayerGames(
     [players, s0, s1, s2, s3],
   );
 
-  const games = useMemo(() => {
-    if (slots.length === 0) {
-      return NO_GAMES;
-    }
-    const out: PlayerGame[] = [];
-    for (const { player, state } of slots) {
-      for (const game of state.games) {
-        const source = game.source ?? player.source;
-        out.push({
-          ...game,
-          source,
-          id: multi ? `${player.id}:${game.id}` : game.id,
-        });
-      }
-    }
-    return out;
-  }, [slots, multi]);
+  const g0 = useAccountGames(players[0], s0.games, multi);
+  const g1 = useAccountGames(players[1], s1.games, multi);
+  const g2 = useAccountGames(players[2], s2.games, multi);
+  const g3 = useAccountGames(players[3], s3.games, multi);
+  const games = useMemo(() => multi ? [...g0, ...g1, ...g2, ...g3] : g0, [g0, g1, g2, g3, multi]);
 
   const retry = useCallback(() => {
     for (const { state } of slots) {
@@ -298,4 +292,30 @@ export function useJoinedPlayerGames(
     retry,
     download,
   };
+}
+
+
+// Preserve game identity as account downloads publish larger snapshots, so
+// the position index can reuse each game's parsed line.
+const taggedGames = new WeakMap<PlayerGame, Map<string, PlayerGame>>();
+
+function tagAccountGames(games: PlayerGame[], player: PlayerHit, multi: boolean): PlayerGame[] {
+  return games.map((game) => {
+    const id = multi ? `${player.id}:${game.id}` : game.id;
+    const key = `${player.source}:${id}`;
+    let byAccount = taggedGames.get(game);
+    if (!byAccount) {
+      byAccount = new Map();
+      taggedGames.set(game, byAccount);
+    }
+    const cached = byAccount.get(key);
+    if (cached) return cached;
+    const tagged = { ...withDossierTimeClass(game, player.source), id };
+    byAccount.set(key, tagged);
+    return tagged;
+  });
+}
+
+function useAccountGames(player: PlayerHit | undefined, games: PlayerGame[], multi: boolean) {
+  return useMemo(() => player ? tagAccountGames(games, player, multi) : NO_GAMES, [player, games, multi]);
 }

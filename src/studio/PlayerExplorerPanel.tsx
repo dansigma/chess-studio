@@ -4,17 +4,18 @@ import { useMemo } from "react";
 import type { PlayerColorFilter, PlayerGame, PlayerHit, PlayerResultFilter } from "@/src/lib/player-types";
 import { bookmarkKey } from "@/src/lib/player-bookmarks";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
-import { formatGameCount } from "@/src/i18n/format.ts";
+import { formatGameCount, formatInteger } from "@/src/i18n/format.ts";
 import { playerMoveStatsFromIndex, buildPlayerIndex, filterPlayerGames, playerGamesFromIndex } from "@/src/lib/player-stats";
 import { useStudioStore } from "@/src/store/studio-store";
 import { formatSan, sideFromFen } from "@/src/chess/move-notation";
 import { BookmarkStar } from "./PlayerHitRow";
+import { tLibrary } from "@/src/i18n/library-strings";
 import { tSidebar } from "@/src/i18n/studio-sidebar-strings";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import { localPlayerGames } from "@/src/lib/players/local-files";
 import { openPlayerPanel, updatePlayerPanel } from "./dock-api";
 import { parsePlayerPanelParams } from "./player-panel-params";
-import { PlayerGameRows } from "./PlayerGamesPanel";
+import { PlayerGameRows, playerPositionCount } from "./PlayerGamesPanel";
 import { usePlayerSearch } from "./library/use-player-search";
 import { useLegacyPlayerGames, usePlayerGames } from "./use-player-games";
 import { ResultBar } from "./ui/ResultBar";
@@ -142,13 +143,15 @@ function FindPlayer({ onSelect }: { onSelect: (player: PlayerHit) => void }) {
 }
 
 function PlayerPositionView({
-  panelId, player, games, loading, notice, color, result, colorLocked, setColor, setResult,
+  panelId, player, games, loading, notice, color, result, colorLocked, setColor, setResult, loadMore, retry,
 }: {
   panelId: string;
   player: PlayerHit | null;
   games: PlayerGame[];
   loading: boolean;
   notice: string | null;
+  loadMore?: () => void;
+  retry?: () => void;
   color: PlayerColorFilter;
   colorLocked?: boolean;
   result: PlayerResultFilter;
@@ -165,10 +168,10 @@ function PlayerPositionView({
     player ? state.bookmarks.some((item) => bookmarkKey(item) === bookmarkKey(player)) : false,
   );
 
-  const visible = useMemo(() => filterPlayerGames(games, color, result), [games, color, result]);
-  const index = useMemo(() => buildPlayerIndex(visible), [visible]);
-  const moves = useMemo(() => playerMoveStatsFromIndex(index, fen, true), [index, fen]);
-  const reached = useMemo(() => playerGamesFromIndex(index, fen), [index, fen]);
+  const included = useMemo(() => new Set(filterPlayerGames(games, color, result)), [games, color, result]);
+  const index = useMemo(() => buildPlayerIndex(games), [games]);
+  const moves = useMemo(() => playerMoveStatsFromIndex(index, fen, false, included), [index, fen, included]);
+  const reached = useMemo(() => playerGamesFromIndex(index, fen, included), [index, fen, included]);
   const maxGames = Math.max(1, ...moves.map((row) => row.games));
 
   if (!player) {
@@ -205,9 +208,7 @@ function PlayerPositionView({
         ))}
         <span className="ml-auto flex items-center gap-1 pr-1 text-caption text-studio-faint">
           <span>
-            {reached.length === 1
-              ? tPanels(locale, "players.count.one", { count: reached.length })
-              : tPanels(locale, "players.count.other", { count: reached.length })}
+            {playerPositionCount(locale, games.length, reached.length)}
           </span>
           <PositionLockButton position={position} locale={locale} />
           {player.source === "xadrez-digital" ? null : (
@@ -229,7 +230,11 @@ function PlayerPositionView({
         </button>
       </div>
       {notice ? (
-        <div className="bg-studio-warning-bg px-3 py-1.5 text-caption text-studio-warning-fg">{notice}</div>
+        <div className="bg-studio-warning-bg px-3 py-1.5 text-caption text-studio-warning-fg">{notice}
+          {retry && <button type="button" className="ml-2 underline" disabled={loading} onClick={retry}>
+            {tLibrary(locale, "library.dossier.retry")}
+          </button>}
+        </div>
       ) : null}
       <div className="min-h-0 flex-1 overflow-auto" aria-busy={loading || undefined}>
         <div className="grid grid-cols-[minmax(34px,1fr)_minmax(34px,1fr)_minmax(60px,2fr)] gap-3 border-b border-studio-border-subtle px-3 py-1.5 text-caption uppercase tracking-wider text-studio-faint">
@@ -239,7 +244,7 @@ function PlayerPositionView({
         </div>
         {loading ? (
           <div className="px-3 py-4 text-studio-faint" role="status">
-            {tPanels(locale, "players.loading")}
+            {tLibrary(locale, "library.playerTree.progress", { count: formatInteger(locale, games.length) })}
           </div>
         ) : null}
         {!loading && moves.length === 0 ? (
@@ -282,7 +287,10 @@ function PlayerPositionView({
         <h3 className="border-y border-studio-border-subtle px-3 py-1.5 text-caption font-medium">
           {tPanels(locale, "players.positionGames")}
         </h3>
-        <PlayerGameRows games={reached} />
+        <PlayerGameRows key={fen} games={reached} />
+        {loadMore && <button type="button" className="p-2 text-studio-accent-text" disabled={loading} onClick={loadMore}>
+          {tLibrary(locale, "library.dossier.loadMore")}
+        </button>}
         {!loading && reached.length === 0 ? (
           <div className="px-3 py-4 text-studio-faint">{tPanels(locale, "players.positionGamesEmpty")}</div>
         ) : null}

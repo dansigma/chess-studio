@@ -17,14 +17,19 @@ function player(username: string): PlayerHit {
   return { id: `lichess:${username}`, source: "lichess", username, displayName: username, subtitle: "Lichess" };
 }
 
+function ndjson(games: object[]) {
+  return new Response(games.map((game) => JSON.stringify(game)).join("\n"));
+}
+
 test("changing a comparison panel's filters affects only its own position games", async (t) => {
   useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS, locale: "en" } });
   t.mock.method(globalThis, "fetch", async (input: string) => {
-    const name = new URL(input, "http://localhost").searchParams.get("username");
-    return Response.json({ games: [
-      { id: `${name}-win`, moves: "e4", color: "white", playerResult: "win", whiteName: name, blackName: `${name} win` },
-      { id: `${name}-draw`, moves: "d4", color: "black", playerResult: "draw", whiteName: `${name} draw`, blackName: name },
-    ] });
+    const username = new URL(input).pathname.split("/").at(-1);
+    const name = username === "first" ? "First" : "Second";
+    return ndjson([
+      { id: `${name}-win`, moves: "e4", winner: "white", players: { white: { user: { name } }, black: { user: { name: `${name} win` } } } },
+      { id: `${name}-draw`, moves: "d4", status: "draw", players: { white: { user: { name: `${name} draw` } }, black: { user: { name } } } },
+    ]);
   });
   const panels: Record<string, PlayerPanelParams> = {
     "player:a": { player: player("First"), color: "all", result: "all" },
@@ -74,9 +79,9 @@ test("changing a comparison panel's filters affects only its own position games"
 test("SIG-1455: a locked comparison panel keeps its position while the board moves", async (t) => {
   const initial = useStudioStore.getState();
   useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS, locale: "en" } });
-  t.mock.method(globalThis, "fetch", async () => Response.json({ games: [
-    { id: "g1", moves: "e4 e5", color: "white", playerResult: "win", whiteName: "Pat", blackName: "Opp one" },
-  ] }));
+  t.mock.method(globalThis, "fetch", async () => ndjson([
+    { id: "g1", moves: "e4 e5", winner: "white", players: { white: { user: { name: "Pat" } }, black: { user: { name: "Opp one" } } } },
+  ]));
   const params: PlayerPanelParams = { player: player("Pat"), color: "all", result: "all" };
   const view = render(<ComparisonPlayerPanel panelId="player:a" params={params} />);
   t.after(() => {
@@ -94,15 +99,16 @@ test("SIG-1455: a locked comparison panel keeps its position while the board mov
   assert.equal(view.queryByRole("button", { name: /^e4/ }), null);
 });
 
-test("a Base Xadrez Digital panel loads the lines and notes the 200 most recent games", async (t) => {
+test("a Base Xadrez Digital panel loads additional pages of lines and shows the full total", async (t) => {
   useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS, locale: "pt-br" } });
   const urls: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string) => {
     urls.push(input);
+    const offset = Number(new URL(input, "http://localhost").searchParams.get("offset"));
     return Response.json({
-      total: 1234,
-      games: Array.from({ length: 200 }, (_, i) => ({
-        id: i, white: i === 0 ? "Lima, Lucas" : "Outro", black: "Rival", whiteElo: 2500, blackElo: 2400,
+      total: 201,
+      games: Array.from({ length: Math.min(200, 201 - offset) }, (_, i) => ({
+        id: offset + i, white: offset + i === 0 ? "Lima, Lucas" : "Outro", black: "Rival", whiteElo: 2500, blackElo: 2400,
         result: "1-0", date: "2024.05.06", event: "Open", eco: "B00", moves: "e4 e5", color: "white", playerResult: "win",
       })),
     });
@@ -115,8 +121,11 @@ test("a Base Xadrez Digital panel loads the lines and notes the 200 most recent 
     id: "xadrez-digital:3-7", source: "xadrez-digital", username: "3-7", displayName: "Lima, Lucas", subtitle: "Base Xadrez Digital",
   };
   const view = render(<ComparisonPlayerPanel panelId="player:xd" params={{ player: xd, color: "all", result: "all" }} />);
-  await view.findByText("Últimas 200 de 1.234 partidas");
-  assert.deepEqual(urls, ["/api/xd-database/players/3-7/lines"]);
+  await view.findByText("201 partidas · 201 nesta posição");
+  assert.deepEqual(urls, [
+    "/api/xd-database/players/3-7/lines?offset=0&full=1",
+    "/api/xd-database/players/3-7/lines?offset=200&full=1",
+  ]);
   assert.ok(view.getByText("Lima, Lucas"));
   assert.ok(view.getAllByText("e4").length > 0);
 });

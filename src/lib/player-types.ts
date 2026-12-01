@@ -36,7 +36,7 @@ export type PlayerGame = {
   opening: string | null;
   pgn?: string;
   moves?: string;
-  /** Base Xadrez Digital games: the database game id (`moves` is cut short; the full PGN is fetched on open). */
+  /** Base Xadrez Digital database game ID, used to fetch the full PGN on open. */
   xdId?: number;
   timeClass?: string | null;
   // SIG-1048: rated flag for the opening-tree `ratedOnly` filter.
