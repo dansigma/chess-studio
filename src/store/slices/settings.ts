@@ -209,7 +209,7 @@ export function loadLocalSettings(): StudioSettings {
       plentychessThreads:
         typeof parsed.plentychessThreads === "number" && Number.isFinite(parsed.plentychessThreads)
           ? clampPlentychessThreads(parsed.plentychessThreads)
-          : plentychessThreads(engineThreads, maxHardwareThreads()),
+          : clampPlentychessThreads(plentychessThreads(engineThreads, maxHardwareThreads())),
       locale: isSiteLocale(parsed.locale) ? parsed.locale : siteLocaleFromLanguage(window.navigator?.language),
       xdIdentity: readXdIdentity(parsed.xdIdentity),
     };

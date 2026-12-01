@@ -448,12 +448,15 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   const plentychessAvailable = !mobile && supportsPlentyChess();
   const plentychessShown = plentychessEnabled && plentychessAvailable && inStudio && !retryActive;
   const plentychessRunning = plentychessShown && plentychessStarted && !plentychessPaused;
+  const totalHardwareCores = maxHardwareThreads();
+  const maxPlentychessCores = Math.min(totalHardwareCores, PLENTYCHESS_MAX_THREADS);
   const plentychessInfo = usePlentyChessLines({
     enabled: plentychessRunning,
     fen,
     depth: plentychessDepth,
     multiPv: plentychessLines,
-    threads: plentychessThreadsValue,
+    // A value saved on a machine with more cores is clamped to this one.
+    threads: Math.min(plentychessThreadsValue, maxPlentychessCores),
   });
   const plentychessBest =
     plentychessInfo && !plentychessInfo.failed
@@ -488,10 +491,6 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
     plentychessRunning,
     plentychessDepth,
   );
-  const totalHardwareCores = maxHardwareThreads();
-  const maxPlentychessCores = supportsPlentyChess()
-    ? Math.min(totalHardwareCores, PLENTYCHESS_MAX_THREADS)
-    : 1;
   const placeholderLines = live ? Math.max(0, multiPv - lines.length) : 0;
 
   if (retryActive) {

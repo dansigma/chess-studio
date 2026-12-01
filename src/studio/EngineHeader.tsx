@@ -113,6 +113,7 @@ export function EngineHeader({
         {settingsOpen ? (
           <>
             <button
+              type="button"
               className="fixed inset-0 z-10 cursor-default"
               aria-label={closeSettingsLabel}
               onClick={onCloseSettings}
