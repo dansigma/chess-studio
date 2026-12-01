@@ -1092,7 +1092,7 @@ export type Database = {
         Args: { p_token_hash: string; p_email: string; p_user_id: string };
         Returns: { ok: boolean; code: string };
       };
-      // SIG-1611 / SIG-1613: online profile index search and rename resolution.
+      // SIG-1611 / SIG-1613 / SIG-1615: online profile index search and rename resolution.
       search_online_players: {
         Args: { q: string; max_rows?: number };
         Returns: Array<{
@@ -1103,6 +1103,8 @@ export type Database = {
           title: string | null;
           country: string | null;
           last_online: string | null;
+          fide_id: number | null;
+          rating_standard: number | null;
         }>;
       };
       resolve_online_player_rename: {
@@ -1116,6 +1118,8 @@ export type Database = {
           country: string | null;
           last_online: string | null;
           old_username: string;
+          fide_id: number | null;
+          rating_standard: number | null;
         }>;
       };
     };

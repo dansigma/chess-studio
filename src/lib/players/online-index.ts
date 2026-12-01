@@ -12,6 +12,8 @@ export type OnlineIndexRow = {
   title: string | null;
   country?: string | null;
   last_online?: string | null;
+  fide_id?: number | null;
+  rating_standard?: number | null;
 };
 
 export type OnlineRenameRow = OnlineIndexRow & {
@@ -37,12 +39,17 @@ export function hitFromIndexRow(row: OnlineIndexRow | null | undefined): PlayerH
   const title = row.title?.trim() || undefined;
   const display = usableDisplayName(row.name ?? undefined, displayUsername);
   const sourceLabel = row.source === "chesscom" ? "Chess.com" : "Lichess";
+  const baseSubtitle = `${sourceLabel} · ${displayUsername}`;
+  const fideRating =
+    typeof row.rating_standard === "number" && Number.isFinite(row.rating_standard)
+      ? Math.round(row.rating_standard)
+      : null;
   return {
     id: `${row.source}:${username}`,
     source: row.source,
     username,
     displayName: title ? `${title} ${display}` : display,
-    subtitle: `${sourceLabel} · ${displayUsername}`,
+    subtitle: fideRating !== null ? `${baseSubtitle} · FIDE ${fideRating}` : baseSubtitle,
     title,
   };
 }
