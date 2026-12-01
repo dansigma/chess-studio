@@ -947,6 +947,32 @@ export type Database = {
         };
         Relationships: [];
       };
+      player_reports: {
+        Row: {
+          user_id: string;
+          id: string;
+          name: string;
+          accounts: Json;
+          my_color: "white" | "black";
+          filters: Json;
+          game_limit: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          id?: string;
+          name: string;
+          accounts: Json;
+          my_color: "white" | "black";
+          filters: Json;
+          game_limit: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["player_reports"]["Insert"]>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
