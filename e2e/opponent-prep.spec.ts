@@ -33,7 +33,7 @@ test("the Opponent prep panel is no longer offered in the Open panel menu", asyn
   await expect(page.getByRole("menuitem", { name: "Notation" }).filter({ visible: true }).first()).toBeVisible();
 });
 
-test("selecting a player for a report asks guests to sign in", async ({ page }) => {
+test("a player opens the player view for guests, and Prepare asks them to sign in", async ({ page }) => {
   await mockPlayerApis(page);
   await page.goto("/studio");
   await page.getByRole("button", { name: "Library" }).first().click();
@@ -41,6 +41,8 @@ test("selecting a player for a report asks guests to sign in", async ({ page }) 
   await page.getByPlaceholder("Lichess, Chess.com, FIDE, or book…").fill("DrNyk");
   await page.getByRole("button", { name: /DrNykterstein Lichess/ }).click();
 
+  // SIG-1596: browsing a player's games needs no account; preparing does.
+  await page.getByRole("button", { name: "Prepare", exact: true }).click();
   await expect(page.getByText("Sign in to prepare against a player")).toBeVisible();
   await expect(page.getByRole("tab", { name: "Reports" })).toHaveAttribute("aria-selected", "true");
 });
@@ -73,6 +75,23 @@ test("two Studio player panels follow the board and restore their independent fi
       winner: "white", whiteName: username, blackName: isOther ? "Other opponent" : "First opponent",
       year: 2025, month: 6, playedAt: 1,
     }] } });
+  });
+  // SIG-1596: the Studio panel loads the full Lichess history from the export API.
+  await page.route("https://lichess.org/api/games/user/**", async (route) => {
+    const username = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop() ?? "");
+    const isOther = username === other.username;
+    const game = {
+      id: username, rated: true, speed: "blitz", createdAt: Date.UTC(2025, 5, 1), winner: "white",
+      moves: isOther ? "d4 d5" : "e4 e5",
+      players: {
+        white: { user: { name: username }, rating: 2000 },
+        black: { user: { name: isOther ? "Other opponent" : "First opponent" }, rating: 1900 },
+      },
+    };
+    await route.fulfill({
+      status: 200, contentType: "application/x-ndjson", headers: { "access-control-allow-origin": "*" },
+      body: `${JSON.stringify(game)}\n`,
+    });
   });
   await page.goto("/studio");
   await page.getByRole("button", { name: "View", exact: true }).click();
