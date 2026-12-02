@@ -87,7 +87,7 @@ export async function syncCourseMoves(client: Client, userId: string, local: Cou
   if (error) {
     return { courses: local, synced: false };
   }
-  const courses: CourseMoves = Object.fromEntries(data.map((row) => [row.course_key, decodeData(row.data)]));
+  const courses: CourseMoves = Object.fromEntries((data ?? []).map((row) => [row.course_key, decodeData(row.data)]));
   const uploads = await Promise.all(Object.entries(local).map(async ([id, entry]) => {
     const remote = courses[id];
     const merged = mergeCourseMoves(remote, entry, false);

@@ -1,7 +1,6 @@
 import { courseVariationIds } from "./store";
 import { nextLineId } from "./next-line";
 import { dueMoves, hasStartedLine, moveDueDates } from "./progress";
-import { studyStatus } from "./review";
 import type { Course, CourseChapter, VariationProgress } from "./types";
 
 /** Any line opened past its first move or learned. */
@@ -92,7 +91,7 @@ export function courseProgressSummary(
 ): CourseProgressSummary {
   const ids = courseVariationIds(course);
   const learned = ids.filter((id) => progress[id]?.learned).length;
-  const dueIds = ids.filter((id) => studyStatus(progress[id], now) === "review");
+  const dueIds = ids.filter((id) => dueMoves([id], progress, now).size > 0);
   const forecast = reviewForecast(course, progress, now);
   return {
     learned,

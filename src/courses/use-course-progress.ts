@@ -20,9 +20,9 @@ export function useProjectedCourseProgress(
     [course, enabled, progress, snapshot],
   );
   useEffect(() => {
-    if (data && course.contentLoaded !== false && Object.keys(data.lines).some((id) => hasStartedLine(progress[id]))) {
+    if (enabled && data && course.contentLoaded !== false && Object.keys(data.lines).some((id) => hasStartedLine(progress[id]))) {
       persistCourseMoveIndex(course);
     }
-  }, [course, data, progress]);
+  }, [course, data, enabled, progress]);
   return useMemo(() => data ? projectMoveProgress(progress, data, course.id) : {}, [course.id, data, progress]);
 }

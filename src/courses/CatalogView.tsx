@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { CatalogFilters } from "./ui/CatalogFilters";
@@ -35,6 +35,10 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time sync from the address after hydration
     setQuery(fromUrl);
   }, []);
+  const projections = useMemo(
+    () => new Map(courses.map((course) => [course.id, projectMoveProgress(progress, moveProgress?.[course.id], course.id)])),
+    [courses, moveProgress, progress],
+  );
   const visible = filterCatalog(courses, query);
   const updateQuery = (next: CatalogQuery) => {
     setQuery(next);
@@ -83,8 +87,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
             </div>
           ) : null}
           {visible.map((course) => {
-            const current = projectMoveProgress(progress, moveProgress?.[course.id], course.id);
-            return <CourseCard key={course.id} course={course} locale={locale} progress={current} ready={ready} />;
+            return <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} />;
           })}
         </div>
       </main>

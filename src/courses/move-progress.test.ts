@@ -5,7 +5,7 @@ import { continueRail } from "./continue-rail.ts";
 import { toCatalogCourse } from "./catalog.ts";
 import { lessonFrames } from "./lesson.ts";
 import { lineAnswers, mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove } from "./move-progress.ts";
-import { dueMoves } from "./progress.ts";
+import { dueMoves, firstDueDate } from "./progress.ts";
 import { chapterSummary, courseProgressSummary } from "./progress-summary.ts";
 import { dueQueue } from "./review-queue.ts";
 import { studyStatus } from "./review.ts";
@@ -106,4 +106,29 @@ test("courses with the same variation ID and move key keep independent schedules
   assert.deepEqual(prepareCourseMoves(otherCourse, lines).moves, {});
   const rail = continueRail([toCatalogCourse(course), toCatalogCourse(otherCourse)], lines, now, { [course.id]: data });
   assert.deepEqual(rail.map((item) => [item.course.id, item.dueCount]), [[course.id, 2]]);
+});
+
+test("an empty PGN keeps the saved move index", () => {
+  const empty: Course = {
+    ...course,
+    chapters: [{ id: "one", title: "One", variations: [{ id: "a", title: "A", pgn: "  " }] }],
+  };
+  const saved = { lines: { a: ["k1", "k2"] }, moves: {} };
+  assert.deepEqual(prepareCourseMoves(empty, {}, saved).lines, { a: ["k1", "k2"] });
+  assert.deepEqual(prepareCourseMoves(empty, {}).lines, {});
+});
+
+test("a projected line without student moves keeps its legacy schedule", () => {
+  const legacy = { step: 1, learned: true, reviewDueAt: "2026-12-01T09:00:00Z", studentMoves: [] };
+  assert.equal(firstDueDate(legacy), "2026-12-01T09:00:00Z");
+  assert.equal(studyStatus(legacy, now), "review");
+  const summary = courseProgressSummary(course, { a: legacy }, now);
+  assert.equal(summary.due, 1);
+  assert.equal(summary.firstDueLineId, "a");
+});
+
+test("due and firstDueLineId always agree", () => {
+  const summary = courseProgressSummary(course, {}, now);
+  assert.equal(summary.due, 0);
+  assert.equal(summary.firstDueLineId, null);
 });

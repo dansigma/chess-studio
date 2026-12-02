@@ -417,7 +417,8 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
     return {};
   }
   progressCache = merged;
-  progressOnAccount = !uploadFailed && moveSync.synced;
+  // A failed move upload keeps the local snapshot; the next sync retries it.
+  progressOnAccount = !uploadFailed;
   writeLocalProgress(merged);
   writeCourseProgressOwner(userId);
   return loadProgress();
@@ -510,6 +511,8 @@ export function saveVariationProgress(
   }
   progressCache = { ...progressCache, [variationId]: next };
   persistLocalProgress();
+  // Reuse the move data just computed instead of parsing the course again.
+  const percent = course ? coursePercent(course, projectMoveProgress(progressCache, moveData ?? courseMoves[course.id], course.id)) : 0;
   if (!accountUserId) {
     return Promise.resolve(null);
   }
@@ -539,7 +542,7 @@ export function saveVariationProgress(
     if (error || generation !== saveGeneration) {
       return PROGRESS_BROWSER_ONLY;
     }
-    if (course && !course.builtin && shouldRecordCompletion(coursePercent(course), false)) {
+    if (course && !course.builtin && shouldRecordCompletion(percent, false)) {
       void recordCompletion(supabase, userId, course.id);
     }
     return null;

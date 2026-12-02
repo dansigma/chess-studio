@@ -348,3 +348,18 @@ it("restores guest move schedules and the Learn frontier after reloading", async
   assert.equal(loadProgress().line.step, 3);
   resetCourseProgressState();
 });
+
+it("shows the new move schedule right after a save, before the account write ends", async () => {
+  resetStorage();
+  resetCourseProgressState();
+  const course = {
+    ...makeDraft(DRAFT_A),
+    chapters: [{ id: "chapter", title: "Chapter", variations: [{ id: "line", title: "Line", pgn: "1. e4 e5 2. Nf3 *" }] }],
+  };
+  const [first, second] = prepareCourseMoves(course, {}).lines.line;
+  await hydrateProgress(null);
+  void saveVariationProgress("line", { step: 3, learned: true }, course, { mode: "learn", answers: { [first]: 0, [second]: 0 } });
+  const moves = loadProgress(course).line.studentMoves;
+  assert.ok(moves?.every((move) => move.progress?.reviewDueAt));
+  resetCourseProgressState();
+});

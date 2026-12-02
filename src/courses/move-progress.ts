@@ -81,6 +81,10 @@ export function prepareCourseMoves(course: Course, progress: LineProgress, saved
   for (const chapter of course.chapters) {
     for (const variation of chapter.variations) {
       if (!variation.pgn.trim()) {
+        const index = saved?.lines[variation.id];
+        if (index) {
+          lines[variation.id] = index;
+        }
         continue;
       }
       const keys = lineKeys(variation, course.color);
