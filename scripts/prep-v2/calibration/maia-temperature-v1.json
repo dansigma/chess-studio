@@ -1,0 +1,18 @@
+{
+  "version": "maia-temperature-v1",
+  "model": "maia3-23m-int8-per-tensor + rerank-v2-23mft-mlp-v1",
+  "method": "scalar_temperature_nll",
+  "formula": "p_cal(m) = p_full(m)^(1/T) / sum_k p_full(k)^(1/T)",
+  "temperatures": {
+    "2000": 0.9862,
+    "2200": 0.982,
+    "2400": 0.9818,
+    "2600": 0.9595
+  },
+  "temperatures_50pct_split": {
+    "2000": 0.9762,
+    "2200": 0.9891,
+    "2400": 0.9718,
+    "2600": 0.962
+  }
+}
