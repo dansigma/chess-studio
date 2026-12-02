@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { exportPgn, importPgn } from "@/src/chess/pgn";
 import { flattenMainLine } from "@/src/chess/tree";
-import { variationsFromChapterPgn, type ChapterPgnOptions } from "./chapter-pgn.ts";
+import { MAX_IMPORT_LINES, variationsFromChapterPgn, type ChapterPgnOptions } from "./chapter-pgn.ts";
 
 const OPTIONS: ChapterPgnOptions = {
   color: "white",
@@ -99,5 +99,31 @@ describe("chapter PGN upload", () => {
 
 2. e4 *`;
     assert.equal(variationsFromChapterPgn(pgn, OPTIONS).lines.length, 2);
+  });
+  it("stops at the import ceiling on a combinatorial tree", () => {
+    // White shuffles a knight; Black answers with either knight at every
+    // move, so 10 moves give 2^10 = 1024 opponent branches.
+    const DEPTH = 10;
+    const blackMoves = (g: boolean, b: boolean): [string, boolean, boolean][] => [
+      [g ? "Ng8" : "Nf6", !g, b],
+      [b ? "Nb8" : "Nc6", g, !b],
+    ];
+    const line = (ply: number, g: boolean, b: boolean): string => {
+      if (ply === DEPTH) return "";
+      const n = ply + 1;
+      const white = `${n}. ${ply % 2 === 0 ? "Nf3" : "Ng1"}`;
+      const [[main, mg, mb], [alt, ag, ab]] = blackMoves(g, b);
+      return `${white} ${main} (${n}... ${alt} ${line(ply + 1, ag, ab)}) ${line(ply + 1, mg, mb)}`;
+    };
+    const { truncated, lines } = variationsFromChapterPgn(`${line(0, false, false)} *`, OPTIONS);
+    assert.equal(lines.length, MAX_IMPORT_LINES);
+    assert.equal(truncated, true);
+  });
+
+  it("keeps a comment before the first move of the line before that move", () => {
+    const { lines } = variationsFromChapterPgn("{Opening note} 1. e4 e5 (1... c5) 2. Nf3 *", OPTIONS);
+    for (const line of lines) {
+      assert.equal(importPgn(line.toPgn()).tree.startComment, "Opening note");
+    }
   });
 });

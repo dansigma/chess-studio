@@ -7,7 +7,7 @@ import { tCourseAdmin } from "@/src/i18n/course-admin-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { Button } from "@/src/studio/ui/Button";
 import { previewChapterPgn, type ChapterPgnUpdate } from "./admin-draft";
-import type { ChapterPgnOptions } from "./chapter-pgn";
+import { MAX_IMPORT_LINES, type ChapterPgnOptions } from "./chapter-pgn";
 import { MAX_CHAPTER_LINES } from "./draft";
 import { linePgnWarningText } from "./line-check";
 import type { CourseChapter, CourseColor } from "./types";
@@ -154,6 +154,11 @@ export function ChapterPgnImport({
                   })}
                 </ul>
               )}
+              {result.truncated && (
+                <p role="alert" className="text-studio-warning-fg">
+                  {tCourseAdmin(locale, "course.admin.import.truncated", { count: formatCount(MAX_IMPORT_LINES) })}
+                </p>
+              )}
               {overLimit && <p role="alert" className="text-studio-warning-fg">{tCourseAdmin(locale, "course.admin.error.tooManyLines")}</p>}
             </>
           )}
@@ -176,7 +181,7 @@ export function ChapterPgnImport({
             <Button size="sm" variant="ghost" disabled={reading} onClick={() => {
               setFile(null);
               setPreview(null);
-            }}>{tCourseAdmin(locale, "course.admin.publishConfirm.cancel")}</Button>
+            }}>{tCourseAdmin(locale, "course.admin.import.cancel")}</Button>
           </div>
         </div>
       )}

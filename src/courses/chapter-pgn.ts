@@ -56,6 +56,9 @@ type PreviewLine = Pick<CourseVariation, "id" | "title"> & { moves: number; toPg
 
 type LineStep = { node: TreeNode; alternatives: TreeNode[]; diverges: boolean };
 
+/** Ceiling on lines one import can generate, so a combinatorial tree cannot freeze the editor. */
+export const MAX_IMPORT_LINES = 500;
+
 function* trainingPaths(
   children: TreeNode[],
   fen: string,
@@ -76,8 +79,10 @@ function* trainingPaths(
   }
 }
 
-function mainLineNode(node: TreeNode, children: TreeNode[]): TreeNode {
-  if (!node.commentBefore) return { ...node, children };
+function mainLineNode(node: TreeNode, children: TreeNode[], promoted: boolean): TreeNode {
+  // Only a promoted sideline move needs its introduction moved; a move that
+  // already sits on the main line keeps its comment before the move.
+  if (!promoted || !node.commentBefore) return { ...node, children };
   // PGN readers attach a comment before a mid-line move to the preceding move.
   // Keep the promoted sideline's introduction on the move it describes.
   const before = parseMarksFromComment(node.commentBefore);
@@ -125,6 +130,7 @@ export function variationsFromChapterPgn(
   const warnings: ChapterPgnWarning[] = [];
   const headersByGame: Record<string, string>[] = [];
   let duplicates = 0;
+  let truncated = false;
   const student = options.color === "white" ? "w" : "b";
 
   for (const pgn of splitPgnGames(text)) {
@@ -138,6 +144,10 @@ export function variationsFromChapterPgn(
     let mainLine: PreviewLine | undefined;
 
     for (const path of paths) {
+      if (lines.length + gameLines.length + Number(!!mainLine) >= MAX_IMPORT_LINES) {
+        truncated = true;
+        break;
+      }
       const moves = path?.map((step) => step.node) ?? main;
       if (!options.allowDuplicates) {
         const key = lineKey(tree, moves);
@@ -165,8 +175,8 @@ export function variationsFromChapterPgn(
         toPgn: path
           ? () => exportPgn({
               ...tree,
-              children: path.reduceRight<TreeNode[]>((children, step) => [
-                mainLineNode(step.node, children),
+              children: path.reduceRight<TreeNode[]>((children, step, index) => [
+                mainLineNode(step.node, children, step.diverges && index > 0),
                 ...step.alternatives,
               ], []),
             }, { ...headers, Result: "*" }).trim()
@@ -187,7 +197,7 @@ export function variationsFromChapterPgn(
   const headerValues = (key: string) => headersByGame.flatMap((headers) => meaningful(headers[key]) ?? []);
   const suggested = sharedHeader(headerValues("Chapter"), headersByGame.length)
     || sharedHeader(headerValues("Event"), headersByGame.length);
-  return { lines, warnings, duplicates, suggested };
+  return { lines, warnings, duplicates, suggested, truncated };
 }
 
 function sharedHeader(values: string[], gameCount: number): string {
