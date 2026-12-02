@@ -59,6 +59,8 @@ export function ChapterPgnImport({
         ? { error: { key: "course.admin.error.pgnUnreadable" } }
         : previewChapterPgn(text, chapter, { ...options, color }));
       setExcluded(new Set());
+    } catch {
+      setPreview({ error: { key: "course.admin.error.pgnUnreadable" } });
     } finally {
       setReading(false);
     }

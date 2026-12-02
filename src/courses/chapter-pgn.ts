@@ -134,6 +134,9 @@ export function variationsFromChapterPgn(
   const student = options.color === "white" ? "w" : "b";
 
   for (const pgn of splitPgnGames(text)) {
+    // Past the ceiling, stop parsing too: a file with thousands of games
+    // should not be imported in full only to be cut.
+    if (truncated) break;
     const { tree, headers, warnings: problems } = importPgn(pgn);
     if (!tree.children.length) continue;
     headersByGame.push(headers);
@@ -195,14 +198,14 @@ export function variationsFromChapterPgn(
   }
 
   const headerValues = (key: string) => headersByGame.flatMap((headers) => meaningful(headers[key]) ?? []);
-  const suggested = sharedHeader(headerValues("Chapter"), headersByGame.length)
-    || sharedHeader(headerValues("Event"), headersByGame.length);
+  const suggested = sharedHeader(headerValues("Chapter")) || sharedHeader(headerValues("Event"));
   return { lines, warnings, duplicates, suggested, truncated };
 }
 
-function sharedHeader(values: string[], gameCount: number): string {
+/** The header every game that sets it agrees on; games without it do not veto. */
+function sharedHeader(values: string[]): string {
   const first = values[0];
-  if (!first || values.length !== gameCount || !values.every((value) => value === first)) {
+  if (!first || !values.every((value) => value === first)) {
     return "";
   }
   return first.slice(0, 120);

@@ -126,4 +126,8 @@ describe("chapter PGN upload", () => {
       assert.equal(importPgn(line.toPgn()).tree.startComment, "Opening note");
     }
   });
+  it("suggests the chapter from the games that set it, even if others leave it out", () => {
+    const pgn = `[Event "Najdorf"]\n\n1. e4 c5 *\n\n[White "?"]\n\n1. d4 d5 *`;
+    assert.equal(variationsFromChapterPgn(pgn, OPTIONS).suggested, "Najdorf");
+  });
 });
