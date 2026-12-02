@@ -37,7 +37,7 @@ export function contentState(
 }
 
 /** `attempt` bumps to refetch after an error (the lesson's retry button). */
-export function useCourseContent(course: Course, attempt = 0): ContentState {
+export function useCourseContent(course: Course, attempt = 0, enabled = true): ContentState {
   const needsFetch = course.contentLoaded === false;
   const courseId = course.id;
   const courseChapters = course.chapters;
@@ -55,7 +55,7 @@ export function useCourseContent(course: Course, attempt = 0): ContentState {
 
   useEffect(() => {
     // Seed/local courses always carry full content: nothing to fetch.
-    if (!needsFetch) {
+    if (!needsFetch || !enabled) {
       return;
     }
     let cancel = false;
@@ -97,7 +97,7 @@ export function useCourseContent(course: Course, attempt = 0): ContentState {
     return () => {
       cancel = true;
     };
-  }, [needsFetch, courseId, courseChapters, attempt]);
+  }, [needsFetch, courseId, courseChapters, attempt, enabled]);
 
   return state;
 }

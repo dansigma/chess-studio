@@ -14,7 +14,7 @@ let fakeCourseData = {
   signedIn: true,
   userId: "admin-1" as string | null,
   source: "account" as "account" | "browser",
-  setProgress: () => {},
+  refreshProgress: () => {},
 };
 
 mock.module("next/navigation", {
@@ -126,7 +126,7 @@ beforeEach(() => {
     signedIn: true,
     userId: "admin-1",
     source: "account",
-    setProgress: () => {},
+    refreshProgress: () => {},
   };
   act(() => {
     useStudioStore.setState({

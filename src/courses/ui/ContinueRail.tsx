@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useMemo } from "react";
+import type { CourseMoves } from "../move-store";
 import { continueRail } from "../continue-rail";
 import { courseImageUrl } from "../media";
 import { reviewHref } from "../review-queue";
@@ -18,19 +19,21 @@ import { Badge } from "@/src/studio/ui/Controls";
 export function ContinueRail({
   courses,
   progress,
+  moveProgress,
   locale,
   ready,
   signedIn,
 }: {
   courses: readonly CatalogCourse[];
   progress: Readonly<Record<string, VariationProgress | undefined>>;
+  moveProgress?: CourseMoves;
   locale: SiteLocale;
   ready: boolean;
   signedIn: boolean;
 }) {
   const items = useMemo(
-    () => (ready && signedIn ? continueRail(courses, progress, new Date()) : []),
-    [courses, progress, ready, signedIn],
+    () => (ready && signedIn ? continueRail(courses, progress, new Date(), moveProgress) : []),
+    [courses, moveProgress, progress, ready, signedIn],
   );
   if (items.length === 0) {
     return null;

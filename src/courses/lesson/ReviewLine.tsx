@@ -11,6 +11,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "@/src/studio/ui/Button";
 import { lessonFrames, planMarks, studentMoveMatches } from "../lesson.ts";
+import { lineAnswers, type MoveAnswers } from "../move-progress";
 import type { DueLine } from "../review-queue";
 import type { Course } from "../types";
 import { StudyBoard } from "../ui/StudyBoard";
@@ -47,7 +48,7 @@ export function ReviewLine({
   locale: SiteLocale;
   course: Course;
   line: DueLine;
-  onFinish: (result: { mistakes: number }) => void;
+  onFinish: (result: { mistakes: number; answers: MoveAnswers }) => void;
   onContinue: () => void;
 }) {
   const frames = useMemo(
@@ -147,8 +148,8 @@ export function ReviewLine({
       return;
     }
     reported.current = true;
-    onFinish({ mistakes: session.mistakes });
-  }, [finished, onFinish, session.mistakes]);
+    onFinish({ mistakes: session.mistakes, answers: lineAnswers(frames, session.mistakesByStep) });
+  }, [finished, frames, onFinish, session.mistakes, session.mistakesByStep]);
 
   // Space / Enter press Continuar once the line's result is up.
   useEffect(() => {

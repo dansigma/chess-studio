@@ -5,6 +5,7 @@
 // user's data. Course progress additionally carries an owner marker so a
 // hydrate that races ahead of the reset still discards foreign data,
 // while unmarked (anonymous trial / legacy) data stays mergeable.
+export const COURSE_MOVE_PROGRESS_KEY = "xd-course-move-progress";
 export const COURSE_PROGRESS_KEY = "xd-course-progress";
 export const CUSTOM_COURSES_KEY = "xd-custom-courses";
 export const PUZZLE_PROGRESS_KEY = "xadrez-digital.puzzles";
@@ -36,6 +37,7 @@ export const USER_LOCAL_CACHE_KEYS = [
   DOCK_LAYOUTS_KEY,
   DOCK_LAYOUT_CURRENT_KEY,
   COURSE_PROGRESS_KEY,
+  COURSE_MOVE_PROGRESS_KEY,
   CUSTOM_COURSES_KEY,
   PUZZLE_PROGRESS_KEY,
   COURSE_PROGRESS_OWNER_KEY,

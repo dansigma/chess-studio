@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { hasStartedLine } from "../progress";
 import { CourseEditLink } from "./CourseEditLink";
 import { catalogCoursePercent, courseThemeLabel } from "../catalog";
 import { courseSummaryText } from "../description";
@@ -34,7 +35,7 @@ export function CourseCard({
   const percent = catalogCoursePercent(course, progress as Record<string, VariationProgress>);
   // Started = any line opened past its first move or learned, not only a learned one.
   const started =
-    ready && course.variationIds.some((id) => Boolean(progress[id]?.learned) || (progress[id]?.step ?? 0) > 0);
+    ready && course.variationIds.some((id) => hasStartedLine(progress[id]));
   const next = ready ? nextLineId(course.variationIds, progress) : null;
   const href = next ? `/courses/${course.slug}/${next}` : `/courses/${course.slug}`;
   const courseHref = `/courses/${course.slug}`;

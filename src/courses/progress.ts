@@ -14,10 +14,23 @@ export function mergeProgress(
   for (const id of new Set([...Object.keys(local), ...Object.keys(remote)])) {
     const localEntry = local[id];
     const remoteEntry = remote[id];
+    if (localEntry?.courseId && remoteEntry?.courseId && localEntry.courseId !== remoteEntry.courseId) {
+      if (time(localEntry.updatedAt) > time(remoteEntry.updatedAt)) {
+        merged[id] = localEntry;
+        toUpload[id] = localEntry;
+      } else {
+        merged[id] = remoteEntry;
+      }
+      continue;
+    }
     const step = Math.max(localEntry?.step ?? 0, remoteEntry?.step ?? 0);
     const learned = Boolean(localEntry?.learned) || Boolean(remoteEntry?.learned);
     const entry: VariationProgress = { step, learned, ...mergeReview(localEntry, remoteEntry) };
     const updatedAt = latestTime(localEntry?.updatedAt, remoteEntry?.updatedAt);
+    const courseId = remoteEntry?.courseId ?? localEntry?.courseId;
+    if (courseId) {
+      entry.courseId = courseId;
+    }
     if (updatedAt) {
       entry.updatedAt = updatedAt;
     }
@@ -87,4 +100,46 @@ function reviewDiffers(entry: VariationProgress, remote: VariationProgress): boo
     (entry.reviewDueAt ?? null) !== (remote.reviewDueAt ?? null) ||
     (entry.lastReviewedAt ?? null) !== (remote.lastReviewedAt ?? null)
   );
+}
+
+type LineProgress = Readonly<Record<string, VariationProgress | undefined>>;
+
+export function hasStartedLine(line: VariationProgress | undefined): boolean {
+  return Boolean(line?.learned || (line?.step ?? 0) > 0 || line?.studentMoves?.some((move) => move.progress));
+}
+
+/** One due date per trained move in the selected lines of one course. Outlines that have
+ * yet to be migrated still expose their legacy schedule. */
+export function moveDueDates(ids: readonly string[], progress: LineProgress): Map<string, string> {
+  const dates = new Map<string, string>();
+  for (const id of ids) {
+    const line = progress[id];
+    if (line?.studentMoves?.length) {
+      for (const move of line.studentMoves) {
+        if (move.progress?.reviewDueAt) {
+          dates.set(move.key, move.progress.reviewDueAt);
+        }
+      }
+    } else if (line?.learned && line.reviewDueAt) {
+      dates.set(`legacy:${id}`, line.reviewDueAt);
+    }
+  }
+  return dates;
+}
+
+export function dueMoves(ids: readonly string[], progress: LineProgress, now: Date): Map<string, string> {
+  return new Map([...moveDueDates(ids, progress)].filter(([, dueAt]) => Date.parse(dueAt) <= now.getTime()));
+}
+
+export function firstDueDate(line: VariationProgress | undefined): string | null {
+  const dates = line?.studentMoves?.length
+    ? line.studentMoves.map((move) => move.progress?.reviewDueAt)
+    : [line?.learned ? line.reviewDueAt : null];
+  let earliest: string | null = null;
+  for (const date of dates) {
+    if (date && Number.isFinite(Date.parse(date)) && (!earliest || Date.parse(date) < Date.parse(earliest))) {
+      earliest = date;
+    }
+  }
+  return earliest;
 }

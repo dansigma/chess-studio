@@ -2,7 +2,17 @@ import { DEFAULT_CATALOG_FIELDS } from "./catalog-fields.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CUSTOM_COURSES_KEY, readRawCache, writeRawCache } from "../lib/local-cache.ts";
-import { progressRow, readLocalCustomCourses, removeLocalCustomDraft, toLocalDraftCourse } from "./store.ts";
+import { prepareCourseMoves } from "./move-progress.ts";
+import {
+  hydrateProgress,
+  loadProgress,
+  progressRow,
+  readLocalCustomCourses,
+  removeLocalCustomDraft,
+  resetCourseProgressState,
+  saveVariationProgress,
+  toLocalDraftCourse,
+} from "./store.ts";
 import type { Course } from "./types.ts";
 
 // SIG-882: removeLocalCustomDraft reports whether browser storage reflects
@@ -314,4 +324,42 @@ describe("progressRow", () => {
     assert.ok(!("course_id" in row));
     assert.ok(!("review_level" in row));
   });
+});
+
+it("restores guest move schedules and the Learn frontier after reloading", async () => {
+  resetStorage();
+  resetCourseProgressState();
+  const course = {
+    ...makeDraft(DRAFT_A),
+    chapters: [{ id: "chapter", title: "Chapter", variations: [{ id: "line", title: "Line", pgn: "1. e4 e5 2. Nf3 *" }] }],
+  };
+  const [first, second] = prepareCourseMoves(course, {}).lines.line;
+  await hydrateProgress(null);
+  await saveVariationProgress("line", { step: 1, learned: false }, course, { mode: "learn", answers: { [first]: 0 } });
+  await saveVariationProgress("line", { step: 3, learned: true }, course, { mode: "learn", answers: { [second]: 0 } });
+  await saveVariationProgress("line", { step: 1, learned: false }, course, { mode: "learn", answers: { [first]: 2 } });
+
+  resetCourseProgressState();
+  await hydrateProgress(null);
+  const restored = loadProgress(course);
+  assert.equal(restored.line.step, 3);
+  assert.equal(restored.line.learned, true);
+  assert.deepEqual(restored.line.studentMoves?.map((move) => move.progress?.mistakeCount), [2, 0]);
+  assert.equal(loadProgress().line.step, 3);
+  resetCourseProgressState();
+});
+
+it("shows the new move schedule right after a save, before the account write ends", async () => {
+  resetStorage();
+  resetCourseProgressState();
+  const course = {
+    ...makeDraft(DRAFT_A),
+    chapters: [{ id: "chapter", title: "Chapter", variations: [{ id: "line", title: "Line", pgn: "1. e4 e5 2. Nf3 *" }] }],
+  };
+  const [first, second] = prepareCourseMoves(course, {}).lines.line;
+  await hydrateProgress(null);
+  void saveVariationProgress("line", { step: 3, learned: true }, course, { mode: "learn", answers: { [first]: 0, [second]: 0 } });
+  const moves = loadProgress(course).line.studentMoves;
+  assert.ok(moves?.every((move) => move.progress?.reviewDueAt));
+  resetCourseProgressState();
 });
