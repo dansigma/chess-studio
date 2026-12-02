@@ -48,7 +48,7 @@ test("signed in with progress: heading, next line, review chip as sibling links"
     assert.ok(screen.getByText("Próxima: Clássica"));
     const open = screen.getByRole("link", { name: "Continuar Caro-Kann" });
     assert.equal(open.getAttribute("href"), "/courses/caro-kann/b");
-    const review = screen.getByRole("link", { name: /Revisar 1 linhas/ });
+    const review = screen.getByRole("link", { name: /Revisar lances de .* \(1\)/ });
     assert.equal(review.getAttribute("href"), "/courses/caro-kann/revisar");
     assert.ok(screen.getByText("Revisar (1)"));
     assert.ok(!open.contains(review));

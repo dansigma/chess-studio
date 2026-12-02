@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { importPgn } from "../chess/pgn.ts";
+import { continueRail } from "./continue-rail.ts";
+import { toCatalogCourse } from "./catalog.ts";
+import { lessonFrames } from "./lesson.ts";
+import { lineAnswers, mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove } from "./move-progress.ts";
+import { dueMoves, firstDueDate } from "./progress.ts";
+import { chapterSummary, courseProgressSummary } from "./progress-summary.ts";
+import { dueQueue } from "./review-queue.ts";
+import { studyStatus } from "./review.ts";
+import type { Course } from "./types.ts";
+
+const now = new Date("2026-12-01T10:00:00Z");
+const course: Course = {
+  id: "opening",
+  slug: "opening",
+  title: "Opening",
+  summary: "",
+  theme: "openings",
+  color: "white",
+  status: "published",
+  accessTier: "free",
+  priceCents: null,
+  level: "beginner",
+  eloMin: null,
+  eloMax: null,
+  language: "en",
+  durationMinutes: null,
+  chapters: [
+    { id: "one", title: "One", variations: [{ id: "a", title: "A", pgn: "1. e4 e5 2. Nf3 *" }] },
+    { id: "two", title: "Two", variations: [{ id: "b", title: "B", pgn: "1. e4 c5 2. Nf3 *" }] },
+  ],
+};
+
+test("a correct answer climbs the course ladder and mistakes reset it", () => {
+  const first = scheduleCourseMove(undefined, "learn", 0, now);
+  assert.deepEqual(first, {
+    reviewLevel: 1,
+    reviewDueAt: "2026-12-01T14:00:00.000Z",
+    lastReviewedAt: now.toISOString(),
+    mistakeCount: 0,
+  });
+  const clean = scheduleCourseMove(first, "review", 0, now);
+  assert.equal(clean.reviewLevel, 2);
+  assert.equal(clean.reviewDueAt, "2026-12-02T10:00:00.000Z");
+  const missed = scheduleCourseMove(clean, "review", 2, now);
+  assert.equal(missed.reviewLevel, 1);
+  assert.equal(missed.reviewDueAt, first.reviewDueAt);
+  assert.equal(missed.mistakeCount, 2);
+  assert.equal(scheduleCourseMove(missed, "train", 0, now).mistakeCount, 2);
+  assert.equal(scheduleCourseMove(first, "train", 1, now, true).reviewLevel, 0);
+});
+
+test("mistakes are attached to the expected student move at that frame", () => {
+  const frames = lessonFrames(importPgn(course.chapters[0].variations[0].pgn).tree, course.color);
+  const answers = lineAnswers(frames, { 0: 2, 2: 1 });
+  assert.deepEqual(Object.entries(answers).map(([key, count]) => [key.split(":").at(-1), count]), [
+    ["e2e4", 2], ["g1f3", 1],
+  ]);
+});
+
+test("legacy schedules keep their rung and due date and deduplicate moves across chapters", () => {
+  const legacyDue = "2026-12-15T10:00:00Z";
+  const progress = { a: { step: 3, learned: true, reviewLevel: 5, reviewDueAt: legacyDue, lastReviewedAt: now.toISOString() } };
+  const migrated = prepareCourseMoves(course, progress);
+  const [shared, second] = migrated.lines.a;
+  assert.equal(shared, migrated.lines.b[0]);
+  assert.equal(Object.keys(migrated.moves).length, 2);
+  assert.deepEqual(migrated.moves[shared], {
+    reviewLevel: 5,
+    reviewDueAt: legacyDue,
+    lastReviewedAt: now.toISOString(),
+    mistakeCount: 0,
+  });
+
+  const projected = projectMoveProgress(progress, migrated);
+  assert.equal(projected.a.step, 3);
+  assert.equal(studyStatus(projected.a, now), "learned");
+  assert.equal(studyStatus(projected.b, now), "inProgress");
+  assert.equal(courseProgressSummary(course, projected, now).due, 0);
+
+  const due = new Date(legacyDue);
+  assert.equal(studyStatus(projected.b, due), "review");
+  assert.equal(dueMoves(["a"], projected, due).size, 2);
+  assert.equal(courseProgressSummary(course, projected, due).due, 2);
+  assert.equal(chapterSummary(course.chapters[0], projected, due).due, 2);
+  assert.equal(chapterSummary(course.chapters[1], projected, due).due, 1);
+  assert.equal(continueRail([toCatalogCourse(course)], projected, due)[0].dueCount, 2);
+  assert.deepEqual(dueQueue(course, projected, due, "two").map((line) => line.variation.id), ["b"]);
+
+  const reviewed = scheduleCourseMove(migrated.moves[shared], "review", 1, due);
+  const saved = { ...migrated, moves: { ...migrated.moves, [shared]: reviewed } };
+  assert.deepEqual(prepareCourseMoves(course, progress, saved).moves, saved.moves);
+  assert.equal(mergeCourseMoves(saved, migrated).moves[shared], reviewed);
+  assert.equal(mergeCourseMoves(saved, migrated).moves[second], migrated.moves[second]);
+});
+
+test("courses with the same variation ID and move key keep independent schedules", () => {
+  const otherCourse = { ...course, id: "another-opening", slug: "another-opening" };
+  const legacyDue = now.toISOString();
+  const lines = {
+    a: { step: 3, learned: true, reviewLevel: 4, reviewDueAt: legacyDue, courseId: course.id },
+  };
+  const data = prepareCourseMoves(course, lines);
+  assert.deepEqual(prepareCourseMoves(otherCourse, lines).moves, {});
+  const rail = continueRail([toCatalogCourse(course), toCatalogCourse(otherCourse)], lines, now, { [course.id]: data });
+  assert.deepEqual(rail.map((item) => [item.course.id, item.dueCount]), [[course.id, 2]]);
+});
+
+test("an empty PGN keeps the saved move index", () => {
+  const empty: Course = {
+    ...course,
+    chapters: [{ id: "one", title: "One", variations: [{ id: "a", title: "A", pgn: "  " }] }],
+  };
+  const saved = { lines: { a: ["k1", "k2"] }, moves: {} };
+  assert.deepEqual(prepareCourseMoves(empty, {}, saved).lines, { a: ["k1", "k2"] });
+  assert.deepEqual(prepareCourseMoves(empty, {}).lines, {});
+});
+
+test("a projected line without student moves keeps its legacy schedule", () => {
+  const legacy = { step: 1, learned: true, reviewDueAt: "2026-12-01T09:00:00Z", studentMoves: [] };
+  assert.equal(firstDueDate(legacy), "2026-12-01T09:00:00Z");
+  assert.equal(studyStatus(legacy, now), "review");
+  const summary = courseProgressSummary(course, { a: legacy }, now);
+  assert.equal(summary.due, 1);
+  assert.equal(summary.firstDueLineId, "a");
+});
+
+test("due and firstDueLineId always agree", () => {
+  const summary = courseProgressSummary(course, {}, now);
+  assert.equal(summary.due, 0);
+  assert.equal(summary.firstDueLineId, null);
+});

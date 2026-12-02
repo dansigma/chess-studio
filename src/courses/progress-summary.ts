@@ -1,7 +1,7 @@
 import { isTrainable } from "./variation-types";
 import { courseVariationIds } from "./store";
 import { nextLineId } from "./next-line";
-import { studyStatus } from "./review";
+import { dueMoves, hasStartedLine, moveDueDates } from "./progress";
 import type { Course, CourseChapter, VariationProgress } from "./types";
 
 /** Any line opened past its first move or learned. */
@@ -13,7 +13,7 @@ export function hasCourseProgress(
     chapter.variations.some((variation) => {
       if (!isTrainable(variation)) return false;
       const saved = progress[variation.id];
-      return Boolean(saved?.learned) || (saved?.step ?? 0) > 0;
+      return hasStartedLine(saved);
     }),
   );
 }
@@ -24,17 +24,17 @@ const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 
 export type ReviewForecast = {
-  /** Learned lines not yet due, due within (now, now + 4h]. */
+  /** Learned moves not yet due, due within (now, now + 4h]. */
   in4h: number;
-  /** Learned lines due within (now + 4h, now + 24h]. */
+  /** Learned moves due within (now + 4h, now + 24h]. */
   in1d: number;
-  /** Learned lines due within (now + 24h, now + 7d]. */
+  /** Learned moves due within (now + 24h, now + 7d]. */
   in7d: number;
 };
 
 /**
  * SIG-1388: upcoming review workload in disjoint, non-overlapping windows
- * over learned lines that are not already due at `now`.
+ * over learned moves that are not already due at `now`.
  */
 export function reviewForecast(
   course: Pick<Course, "chapters">,
@@ -45,12 +45,8 @@ export function reviewForecast(
   let in4h = 0;
   let in1d = 0;
   let in7d = 0;
-  for (const id of courseVariationIds(course)) {
-    const saved = progress[id];
-    if (!saved?.learned || !saved.reviewDueAt) {
-      continue;
-    }
-    const dueMs = Date.parse(saved.reviewDueAt);
+  for (const dueAt of moveDueDates(courseVariationIds(course), progress).values()) {
+    const dueMs = Date.parse(dueAt);
     if (!Number.isFinite(dueMs)) {
       continue;
     }
@@ -73,7 +69,7 @@ export type CourseProgressSummary = {
   learned: number;
   total: number;
   percent: number;
-  /** Lines learned and due for spaced review now. */
+  /** Distinct moves due for spaced review now. */
   due: number;
   /** Upcoming review workload in disjoint windows after `now`. */
   in4h: number;
@@ -97,13 +93,13 @@ export function courseProgressSummary(
 ): CourseProgressSummary {
   const ids = courseVariationIds(course);
   const learned = ids.filter((id) => progress[id]?.learned).length;
-  const dueIds = ids.filter((id) => studyStatus(progress[id], now) === "review");
+  const dueIds = ids.filter((id) => dueMoves([id], progress, now).size > 0);
   const forecast = reviewForecast(course, progress, now);
   return {
     learned,
     total: ids.length,
     percent: ids.length === 0 ? 0 : Math.round((learned / ids.length) * 100),
-    due: dueIds.length,
+    due: dueMoves(ids, progress, now).size,
     ...forecast,
     nextLineId: nextLineId(ids, progress),
     firstLineId: ids[0] ?? null,
@@ -120,7 +116,7 @@ export type ChapterSummary = {
   learned: number;
   /** Lines in the chapter. */
   total: number;
-  /** Learned lines due for spaced review now. */
+  /** Learned moves due for spaced review now. */
   due: number;
   status: ChapterStatus;
 };
@@ -136,18 +132,15 @@ export function chapterSummary(
   now: Date,
 ): ChapterSummary {
   let learned = 0;
-  let due = 0;
+  const due = dueMoves(chapter.variations.map(({ id }) => id), progress, now).size;
   let started = false;
   const trainable = chapter.variations.filter(isTrainable);
   for (const variation of trainable) {
     const saved = progress[variation.id];
     if (saved?.learned) {
       learned += 1;
-    } else if ((saved?.step ?? 0) > 0) {
+    } else if (hasStartedLine(saved)) {
       started = true;
-    }
-    if (studyStatus(saved, now) === "review") {
-      due += 1;
     }
   }
   const total = trainable.length;

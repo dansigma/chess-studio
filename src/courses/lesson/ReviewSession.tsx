@@ -12,7 +12,9 @@ import { chapterIndex } from "../chapter-param";
 import { CourseChrome } from "../CourseChrome";
 import { LockedLesson } from "../LockedLesson";
 import { nextStudyLine, type NextStudyLine } from "../next-line";
-import { afterReview } from "../review";
+import type { MoveAnswers } from "../move-progress";
+import { firstDueDate } from "../progress";
+import { useProjectedCourseProgress } from "../use-course-progress";
 import { playableDueQueue, reviewHref, type DueLine } from "../review-queue";
 import {
   PROGRESS_BROWSER_ONLY,
@@ -61,7 +63,8 @@ export function ReviewSession({
     [content, course],
   );
   const scopedCourse = useMemo(() => studyScope(effectiveCourse, filter), [effectiveCourse, filter]);
-  const { progress, admin, isAdmin, ready } = useCourseData();
+  const { progress: savedProgress, moveProgress, admin, isAdmin, ready } = useCourseData();
+  const progress = useProjectedCourseProgress(effectiveCourse, savedProgress, moveProgress, ready);
 
   // `?capitulo=N` is 1-based among the chapters that have lines, the same
   // numbering the chapter grid uses.
@@ -82,8 +85,7 @@ export function ReviewSession({
     course.contentLoaded !== false || content.status === "ready";
   const [queue, setQueue] = useState<DueLine[] | null>(null);
   const [queuedFor, setQueuedFor] = useState<string | null>(null);
-  // SIG-1386: frozen with the queue. Reviews only touch learned lines, so
-  // the session never changes which line is next.
+  // The empty state uses the study target from the same snapshot as its queue.
   const [nextLine, setNextLine] = useState<NextStudyLine | null>(null);
   const [review, setReview] = useState(INITIAL_REVIEW_SESSION);
   const [notice, setNotice] = useState("");
@@ -164,22 +166,25 @@ export function ReviewSession({
   // synchronously, before it awaits the account write, so this also sees lines
   // whose review ended moments ago (a missed line comes due again in hours and
   // is not offered yet).
-  const againDue = summary
-    ? playableDueQueue(scopedCourse, loadProgress(), new Date(), chapterId)
+  const summaryProgress = summary ? loadProgress(effectiveCourse) : null;
+  const againDue = summaryProgress
+    ? playableDueQueue(scopedCourse, summaryProgress, new Date(), chapterId)
     : [];
 
-  function finishLine(line: DueLine, mistakes: number) {
-    const saved = loadProgress()[line.variation.id] ?? {
-      step: 0,
-      learned: true,
-    };
-    const next = afterReview(saved, { correct: mistakes === 0 }, new Date());
+  function finishLine(line: DueLine, mistakes: number, answers: MoveAnswers) {
+    const saved = loadProgress(effectiveCourse)[line.variation.id];
+    // The local move snapshot is updated before the account write starts.
+    const write = saveVariationProgress(line.variation.id, {
+      step: saved?.step ?? 0,
+      learned: saved?.learned ?? false,
+    }, effectiveCourse, { mode: "review", answers });
+    const updated = loadProgress(effectiveCourse)[line.variation.id];
     const result: ReviewLineResult = {
       variationId: line.variation.id,
       title: line.variation.title,
       chapterTitle: line.chapterTitle,
       mistakes,
-      dueAt: next.reviewDueAt ?? new Date().toISOString(),
+      dueAt: firstDueDate(updated) ?? new Date().toISOString(),
     };
     setReview((state) =>
       reviewSessionReducer(state, {
@@ -190,7 +195,7 @@ export function ReviewSession({
     );
     // Save as the line ends, not when Continuar is pressed: leaving midway
     // keeps every completed review.
-    void saveVariationProgress(line.variation.id, next, effectiveCourse).then(
+    void write.then(
       (error) => {
         if (error === PROGRESS_BROWSER_ONLY) {
           setNotice(tCourse(locale, "course.lesson.browserOnlyFallback"));
@@ -212,7 +217,7 @@ export function ReviewSession({
   // from the progress saved by the round that just ended, not from the
   // `progress` snapshot taken when the page hydrated.
   function restartSession() {
-    const saved = loadProgress();
+    const saved = loadProgress(effectiveCourse);
     const now = new Date();
     setQueue(playableDueQueue(scopedCourse, saved, now, chapterId));
     setNextLine(nextStudyLine(scopedCourse, saved, chapterId));
@@ -247,7 +252,7 @@ export function ReviewSession({
         <ReviewSummary
           locale={locale}
           courseSlug={course.slug}
-          nextLine={nextLine}
+          nextLine={summaryProgress ? nextStudyLine(scopedCourse, summaryProgress, chapterId) : nextLine}
           filter={filter}
           results={review.results}
           onReviewAgain={
@@ -260,7 +265,7 @@ export function ReviewSession({
           locale={locale}
           course={effectiveCourse}
           line={current}
-          onFinish={(result) => finishLine(current, result.mistakes)}
+          onFinish={(result) => finishLine(current, result.mistakes, result.answers)}
           onContinue={continueSession}
         />
       )}

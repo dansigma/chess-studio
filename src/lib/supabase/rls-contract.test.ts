@@ -933,3 +933,29 @@ describe("SIG-1483 Ask the Master conversations", () => {
     assert.match(sql, /grant execute on function public\.save_ask_master_conversation_turn[^;]+to authenticated;/);
   });
 });
+
+describe("SIG-1635 course move progress", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204130000_course_move_progress.sql"),
+    "utf8",
+  );
+  const owner = String.raw`\(user_id = \(select auth\.uid\(\)\)\)`;
+
+  it("restricts every operation to the signed-in row owner", () => {
+    assert.match(sql, /alter table public\.course_move_progress enable row level security/);
+    assert.match(sql, new RegExp(`for select to authenticated using ${owner};`));
+    assert.match(sql, new RegExp(`for insert to authenticated with check ${owner};`));
+    assert.match(sql, new RegExp(`for update to authenticated using ${owner}\\s+with check ${owner};`));
+    assert.match(sql, new RegExp(`for delete to authenticated using ${owner};`));
+    assert.match(sql, /revoke all on public\.course_move_progress from public, anon, authenticated/);
+    assert.deepEqual(sql.match(/grant [^;]+;/g), [
+      "grant select, insert, update, delete on public.course_move_progress to authenticated;",
+    ]);
+  });
+
+  it("scopes the JSON document to a user and course and caps its size", () => {
+    assert.match(sql, /primary key \(user_id, course_key\)/);
+    assert.match(sql, /references auth\.users \(id\) on delete cascade/);
+    assert.match(sql, /constraint course_move_progress_data_size check \(\s*jsonb_typeof\(data\) = 'object' and octet_length\(data::text\) <= 1048576/);
+  });
+});

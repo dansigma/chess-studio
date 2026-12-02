@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { canAuthorCourses, isAdmin as isAdminRole } from "@/src/lib/auth/roles";
 import { currentUserRole } from "./publish";
-import { hydrateProgress, progressSource } from "./store";
+import { hydrateProgress, loadCourseMoves, loadProgress, progressSource } from "./store";
+import type { CourseMoves } from "./move-store";
 import type { VariationProgress } from "./types";
 
 /**
@@ -18,6 +19,7 @@ import type { VariationProgress } from "./types";
  */
 export function useCourseData() {
   const [progress, setProgress] = useState<Record<string, VariationProgress>>({});
+  const [moveProgress, setMoveProgress] = useState<CourseMoves>({});
   const [admin, setAdmin] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [ready, setReady] = useState(false);
@@ -38,6 +40,7 @@ export function useCourseData() {
         return;
       }
       setProgress(nextProgress);
+      setMoveProgress(loadCourseMoves());
       setSignedIn(Boolean(user));
       setUserId(user?.id ?? null);
       setAdmin(canAuthorCourses(role));
@@ -50,5 +53,10 @@ export function useCourseData() {
     };
   }, []);
 
-  return { progress, admin, isAdmin, ready, signedIn, userId, source, setProgress };
+  function refreshProgress() {
+    setProgress(loadProgress());
+    setMoveProgress(loadCourseMoves());
+  }
+
+  return { progress, moveProgress, admin, isAdmin, ready, signedIn, userId, source, refreshProgress };
 }

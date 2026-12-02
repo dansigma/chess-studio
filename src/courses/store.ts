@@ -3,6 +3,7 @@ import { readCourseLanguage, readCourseLevel, readNullableInt } from "./catalog-
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import {
   COURSE_PROGRESS_KEY,
+  COURSE_MOVE_PROGRESS_KEY,
   CUSTOM_COURSES_KEY,
   isCourseProgressOwnedBy,
   readJsonCache,
@@ -14,6 +15,8 @@ import {
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isCourseAccessTier, isCourseColor, isCourseId, isCourseStatus, isCourseTheme, isMissingSchemaError, parseChapters, toCourse } from "./catalog";
 import { recordCompletion, shouldRecordCompletion } from "./enrollment";
 import { mergeProgress } from "./progress";
+import { mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
+import { readLocalCourseMoves, syncCourseMoves, uploadCourseMoves, writeLocalCourseMoves, type CourseMoves } from "./move-store";
 import type { Course, CourseChapter } from "./types";
 import type { VariationProgress } from "./types";
 import type { Role } from "@/src/lib/auth/roles";
@@ -21,11 +24,16 @@ import type { Role } from "@/src/lib/auth/roles";
 export { courseSlugError, slugify } from "./catalog";
 
 let progressCache: Record<string, VariationProgress> = {};
+let courseMoves: CourseMoves = {};
+let progressWrites = Promise.resolve();
+let generation = 0;
 let accountUserId: string | null = null;
 let progressOnAccount = false;
 
 export function resetCourseProgressState(): void {
   progressCache = {};
+  courseMoves = {};
+  generation += 1;
   accountUserId = null;
   progressOnAccount = false;
 }
@@ -173,7 +181,14 @@ export function progressSource(): "account" | "browser" {
   return progressOnAccount ? "account" : "browser";
 }
 
-export function loadProgress(): Record<string, VariationProgress> {
+export function loadCourseMoves(): CourseMoves {
+  return courseMoves;
+}
+
+export function loadProgress(course?: Course): Record<string, VariationProgress> {
+  if (course) {
+    return projectMoveProgress(progressCache, prepareCourseMoves(course, progressCache, courseMoves[course.id]), course.id);
+  }
   return progressCache;
 }
 
@@ -302,15 +317,22 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
   // data is dropped on sight so no later hydrate can adopt it.
   const owned = isCourseProgressOwnedBy(userId);
   const local = owned ? stored : {};
+  if (accountUserId !== userId) {
+    generation += 1;
+    progressCache = local;
+  }
+  const hydrationGeneration = generation;
   accountUserId = userId;
+  courseMoves = owned ? readLocalCourseMoves() : {};
   progressOnAccount = false;
   if (!owned) {
     removeRawCache(COURSE_PROGRESS_KEY);
+    removeRawCache(COURSE_MOVE_PROGRESS_KEY);
     writeCourseProgressOwner(null);
   }
   if (!userId) {
     progressCache = local;
-    return progressCache;
+    return loadProgress();
   }
   const supabase = createBrowserSupabase();
   if (!supabase) {
@@ -318,21 +340,34 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
     if (owned) {
       writeCourseProgressOwner(userId);
     }
-    return progressCache;
+    return loadProgress();
   }
-  const { data, error } = await supabase
-    .from("course_progress")
-    .select("variation_id, step, learned, review_level, review_due_at, last_reviewed_at, updated_at")
-    .eq("user_id", userId);
+  await progressWrites;
+  if (generation !== hydrationGeneration) {
+    return {};
+  }
+  const [{ data, error }, moveSync] = await Promise.all([
+    supabase.from("course_progress")
+      .select("variation_id, step, learned, course_id, review_level, review_due_at, last_reviewed_at, updated_at")
+      .eq("user_id", userId),
+    syncCourseMoves(supabase, userId, courseMoves),
+  ]);
+  if (generation !== hydrationGeneration) {
+    return {};
+  }
+  courseMoves = moveSync.courses;
+  writeLocalCourseMoves(courseMoves);
+  writeCourseProgressOwner(userId);
   if (error) {
     progressCache = local;
-    return progressCache;
+    return loadProgress();
   }
   const remote: Record<string, VariationProgress> = {};
   for (const row of data ?? []) {
     remote[row.variation_id] = {
       step: row.step,
       learned: row.learned,
+      ...(row.course_id ? { courseId: row.course_id } : {}),
       reviewLevel: row.review_level,
       reviewDueAt: row.review_due_at,
       lastReviewedAt: row.last_reviewed_at,
@@ -349,21 +384,27 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
         variation_id: variationId,
         step: toUpload[variationId].step,
         learned: toUpload[variationId].learned,
+        ...(toUpload[variationId].courseId && isCourseId(toUpload[variationId].courseId) ? { course_id: toUpload[variationId].courseId } : {}),
         ...reviewColumns(toUpload[variationId]),
         updated_at: new Date().toISOString(),
       })),
     );
     uploadFailed = Boolean(uploadError);
   }
+  if (generation !== hydrationGeneration) {
+    return {};
+  }
   progressCache = merged;
+  // A failed move upload keeps the local snapshot; the next sync retries it.
   progressOnAccount = !uploadFailed;
   writeLocalProgress(merged);
   writeCourseProgressOwner(userId);
-  return progressCache;
+  return loadProgress();
 }
 
 function persistLocalProgress(): void {
   writeLocalProgress(progressCache);
+  writeLocalCourseMoves(courseMoves);
   writeCourseProgressOwner(accountUserId);
 }
 
@@ -396,41 +437,98 @@ export function progressRow(userId: string, variationId: string, progress: Varia
   };
 }
 
-export async function saveVariationProgress(
+export function persistCourseMoveIndex(course: Course): void {
+  const previous = courseMoves[course.id];
+  const data = prepareCourseMoves(course, progressCache, previous);
+  if (Object.keys(data.lines).length === 0 || JSON.stringify(data) === JSON.stringify(previous)) {
+    return;
+  }
+  courseMoves = { ...courseMoves, [course.id]: data };
+  persistLocalProgress();
+  const userId = accountUserId;
+  const saveGeneration = generation;
+  const supabase = userId ? createBrowserSupabase() : null;
+  if (userId && supabase) {
+    progressWrites = progressWrites.then(async () => {
+      if (generation !== saveGeneration) {
+        return;
+      }
+      const saved = await uploadCourseMoves(supabase, userId, course.id, data);
+      if (saved && generation === saveGeneration) {
+        courseMoves = { ...courseMoves, [course.id]: mergeCourseMoves(saved, courseMoves[course.id]) };
+        persistLocalProgress();
+      }
+    }).catch(() => {});
+  }
+}
+
+export function saveVariationProgress(
   variationId: string,
   progress: VariationProgress,
   course?: Course,
+  result?: MoveResult,
 ): Promise<string | null> {
   const variation = course && findVariation(course, variationId)?.variation;
-  if (variation && !isTrainable(variation)) return null;
-  // Stamp the save time so browser-only progress also orders the catalog rail.
-  progress = { ...progress, updatedAt: new Date().toISOString() };
-  progressCache = { ...progressCache, [variationId]: progress };
-  if (!accountUserId) {
-    persistLocalProgress();
-    return null;
+  if (variation && !isTrainable(variation)) return Promise.resolve(null);
+  const now = new Date();
+  const entry = progressCache[variationId];
+  const previous = entry?.courseId && course && entry.courseId !== course.id ? undefined : entry;
+  const next = {
+    ...previous,
+    ...(!result ? progress : {}),
+    step: Math.max(previous?.step ?? 0, progress.step),
+    learned: Boolean(previous?.learned || progress.learned),
+    ...(course ? { courseId: course.id } : {}),
+    updatedAt: now.toISOString(),
+  };
+  let moveData: CourseMoveData | undefined;
+  if (course && result) {
+    moveData = prepareCourseMoves(course, progressCache, courseMoves[course.id]);
+    for (const [key, mistakes] of Object.entries(result.answers)) {
+      moveData.moves[key] = scheduleCourseMove(moveData.moves[key], result.mode, mistakes, now, result.firstTrain?.has(key));
+    }
+    courseMoves = { ...courseMoves, [course.id]: moveData };
   }
+  progressCache = { ...progressCache, [variationId]: next };
+  persistLocalProgress();
+  // Reuse the move data just computed instead of parsing the course again.
+  const percent = course ? coursePercent(course, projectMoveProgress(progressCache, moveData ?? courseMoves[course.id], course.id)) : 0;
+  if (!accountUserId) {
+    return Promise.resolve(null);
+  }
+  const userId = accountUserId;
+  const saveGeneration = generation;
   const supabase = createBrowserSupabase();
   if (!supabase) {
-    persistLocalProgress();
-    return PROGRESS_BROWSER_ONLY;
+    return Promise.resolve(PROGRESS_BROWSER_ONLY);
   }
-  const { error } = await supabase
-    .from("course_progress")
-    .upsert(progressRow(accountUserId, variationId, progress, course));
-  if (error) {
-    persistLocalProgress();
-    return PROGRESS_BROWSER_ONLY;
-  }
-  persistLocalProgress();
-  // SIG-1052: the save succeeded and the caller knows the course the
-  // variation belongs to (variation_id has no course link in SQL). When the
-  // merged progress reaches 100%, stamp completed_at once — fire-and-forget
-  // so lesson-step latency is unchanged. Seed/builtin courses never write.
-  if (course && !course.builtin && shouldRecordCompletion(coursePercent(course, progressCache), false)) {
-    void recordCompletion(supabase, accountUserId, course.id);
-  }
-  return null;
+
+  const write = progressWrites.then(async () => {
+    if (generation !== saveGeneration) {
+      return PROGRESS_BROWSER_ONLY;
+    }
+    if (course && moveData) {
+      const saved = await uploadCourseMoves(supabase, userId, course.id, moveData);
+      if (!saved) {
+        return PROGRESS_BROWSER_ONLY;
+      }
+      if (generation !== saveGeneration) {
+        return PROGRESS_BROWSER_ONLY;
+      }
+      courseMoves = { ...courseMoves, [course.id]: mergeCourseMoves(saved, courseMoves[course.id]) };
+      persistLocalProgress();
+    }
+    const { error } = await supabase.from("course_progress").upsert(progressRow(userId, variationId, next, course));
+    if (error || generation !== saveGeneration) {
+      return PROGRESS_BROWSER_ONLY;
+    }
+    if (course && !course.builtin && shouldRecordCompletion(percent, false)) {
+      void recordCompletion(supabase, userId, course.id);
+    }
+    return null;
+  }).catch(() => PROGRESS_BROWSER_ONLY);
+  progressWrites = write.then(() => {});
+  return write;
 }
 
 export function findVariation(course: Course, variationId: string) {
@@ -447,11 +545,11 @@ export function courseVariationIds(course: Pick<Course, "chapters">): string[] {
   return course.chapters.flatMap((chapter) => chapter.variations.filter(isTrainable).map((variation) => variation.id));
 }
 
-export function coursePercent(course: Course, progress = progressCache): number {
+export function coursePercent(course: Course, progress = loadProgress(course)): number {
   const ids = courseVariationIds(course);
   if (ids.length === 0) {
     return 0;
   }
   const learned = ids.filter((id) => progress[id]?.learned).length;
-  return Math.round((learned / ids.length) * 100);
+  return learned === ids.length ? 100 : Math.min(99, Math.round((learned / ids.length) * 100));
 }

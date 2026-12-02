@@ -10,6 +10,7 @@ import type { CourseVariation, VariationProgress } from "../types";
 
 const BADGE_KEY = {
   new: "course.line.badge.new",
+  inProgress: "course.line.inProgress",
   learned: "course.line.learned",
   review: "course.line.badge.review",
 } as const;
@@ -17,6 +18,7 @@ const BADGE_KEY = {
 // The label always spells the status out; the color only reinforces it.
 const BADGE_CLASS: Record<StudyStatus, string> = {
   new: "border-studio-border bg-studio-hover-subtle text-studio-muted",
+  inProgress: "border-studio-border bg-studio-hover-subtle text-studio-muted",
   learned: "border-studio-border bg-studio-hover-subtle text-studio-success",
   review: "border-studio-border bg-studio-hover-subtle text-studio-warning-fg",
 };
