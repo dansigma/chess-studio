@@ -1,0 +1,1488 @@
+{
+  "ourColor": "black",
+  "ourRating": 2300,
+  "opponentRating": 2550,
+  "profile": "pratica",
+  "concessionLimitCp": 60,
+  "startFen": "rnbqkb1r/pppppppp/5n2/8/2P5/5N2/PP1PPPPP/RNBQKB1R b KQkq - 0 2",
+  "rootKey": "c39411cb6235910d",
+  "deviations": [
+    {
+      "rank": 1,
+      "nodeKey": "2437623f126a9c25",
+      "nodeFen": "rnbqkb1r/pppp1ppp/4pn2/8/2P5/2N2N2/PP1PPPPP/R1BQKB1R b KQkq - 1 3",
+      "pathSans": [
+        "e6",
+        "Nc3"
+      ],
+      "nodeGames": 19,
+      "nodeReachProb": 0.6333333333333333,
+      "moveUci": "c7c5",
+      "moveSan": "c5",
+      "mainMoveUci": "d7d5",
+      "mainMoveSan": "d5",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "isTrap": false,
+      "recommended": true,
+      "metrics": {
+        "concessionCp": 10,
+        "concessionExpectedScore": 0.00837661823070801,
+        "practicalValue": 0.42152474538506157,
+        "mainLinePracticalValue": 0.41588248473243383,
+        "practicalGain": 0.00564226065262774,
+        "opponentKeepAdvantageChance": 0.9724371863023548,
+        "opponentOnlyMoves": 0,
+        "naturalMoveLossEs": 0,
+        "naturalMoveLossCp": 0,
+        "worstCaseEs": 0.413582916098454,
+        "worstCaseCp": -22,
+        "branchesToMemorize": 14
+      },
+      "tree": {
+        "fen": "rnbqkb1r/pppp1ppp/4pn2/8/2P5/2N2N2/PP1PPPPP/R1BQKB1R b KQkq - 1 3",
+        "key": "2437623f126a9c25",
+        "turn": "b",
+        "isOurTurn": true,
+        "ourMovesFromDeviation": 0,
+        "reachProb": 1,
+        "inOpponentPrep": true,
+        "isOnlyMove": false,
+        "stopReason": null,
+        "practicalValue": 0.42152474538506157,
+        "sfExpectedScore": 0.4069962197996092,
+        "sfCp": -28,
+        "sfMate": null,
+        "deepLeafDepth": null,
+        "children": [
+          {
+            "uci": "c7c5",
+            "san": "c5",
+            "prob": 1,
+            "isCriticalDefence": false,
+            "isNaturalMove": false,
+            "origins": [
+              "stockfish",
+              "book",
+              "unfaced"
+            ],
+            "node": {
+              "fen": "rnbqkb1r/pp1p1ppp/4pn2/2p5/2P5/2N2N2/PP1PPPPP/R1BQKB1R w KQkq - 0 4",
+              "key": "a608d77eb56c10c6",
+              "turn": "w",
+              "isOurTurn": false,
+              "ourMovesFromDeviation": 1,
+              "reachProb": 1,
+              "inOpponentPrep": false,
+              "isOnlyMove": false,
+              "stopReason": null,
+              "practicalValue": 0.42152474538506157,
+              "sfExpectedScore": 0.4069962197996092,
+              "sfCp": -28,
+              "sfMate": null,
+              "deepLeafDepth": null,
+              "children": [
+                {
+                  "uci": "g2g3",
+                  "san": "g3",
+                  "prob": 0.541830558482734,
+                  "isCriticalDefence": true,
+                  "isNaturalMove": true,
+                  "node": {
+                    "fen": "rnbqkb1r/pp1p1ppp/4pn2/2p5/2P5/2N2NP1/PP1PPP1P/R1BQKB1R b KQkq - 0 4",
+                    "key": "f2b0a9434a532157",
+                    "turn": "b",
+                    "isOurTurn": true,
+                    "ourMovesFromDeviation": 1,
+                    "reachProb": 0.541830558482734,
+                    "inOpponentPrep": false,
+                    "isOnlyMove": false,
+                    "stopReason": null,
+                    "practicalValue": 0.413582916098454,
+                    "sfExpectedScore": 0.4112078694727017,
+                    "sfCp": -22,
+                    "sfMate": null,
+                    "deepLeafDepth": null,
+                    "children": [
+                      {
+                        "uci": "b8c6",
+                        "san": "Nc6",
+                        "prob": 1,
+                        "isCriticalDefence": false,
+                        "isNaturalMove": false,
+                        "origins": [
+                          "stockfish",
+                          "unfaced"
+                        ],
+                        "node": {
+                          "fen": "r1bqkb1r/pp1p1ppp/2n1pn2/2p5/2P5/2N2NP1/PP1PPP1P/R1BQKB1R w KQkq - 1 5",
+                          "key": "4077b9be87ee4c0e",
+                          "turn": "w",
+                          "isOurTurn": false,
+                          "ourMovesFromDeviation": 2,
+                          "reachProb": 0.541830558482734,
+                          "inOpponentPrep": false,
+                          "isOnlyMove": false,
+                          "stopReason": "out_of_prep_settled",
+                          "practicalValue": 0.413582916098454,
+                          "sfExpectedScore": 0.413582916098454,
+                          "sfCp": -22,
+                          "sfMate": null,
+                          "deepLeafDepth": 30,
+                          "children": []
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "uci": "e2e3",
+                  "san": "e3",
+                  "prob": 0.16939129881760145,
+                  "isCriticalDefence": false,
+                  "isNaturalMove": false,
+                  "node": {
+                    "fen": "rnbqkb1r/pp1p1ppp/4pn2/2p5/2P5/2N1PN2/PP1P1PPP/R1BQKB1R b KQkq - 0 4",
+                    "key": "eb002e6de7820a41",
+                    "turn": "b",
+                    "isOurTurn": true,
+                    "ourMovesFromDeviation": 1,
+                    "reachProb": 0.16939129881760145,
+                    "inOpponentPrep": false,
+                    "isOnlyMove": false,
+                    "stopReason": null,
+                    "practicalValue": 0.4373071939072766,
+                    "sfExpectedScore": 0.42391928760105996,
+                    "sfCp": -9,
+                    "sfMate": null,
+                    "deepLeafDepth": null,
+                    "children": [
+                      {
+                        "uci": "d7d5",
+                        "san": "d5",
+                        "prob": 1,
+                        "isCriticalDefence": false,
+                        "isNaturalMove": false,
+                        "origins": [
+                          "stockfish",
+                          "unfaced"
+                        ],
+                        "node": {
+                          "fen": "rnbqkb1r/pp3ppp/4pn2/2pp4/2P5/2N1PN2/PP1P1PPP/R1BQKB1R w KQkq - 0 5",
+                          "key": "c0b220b71d77eef6",
+                          "turn": "w",
+                          "isOurTurn": false,
+                          "ourMovesFromDeviation": 2,
+                          "reachProb": 0.16939129881760145,
+                          "inOpponentPrep": true,
+                          "isOnlyMove": false,
+                          "stopReason": null,
+                          "practicalValue": 0.4373071939072766,
+                          "sfExpectedScore": 0.42248586329850313,
+                          "sfCp": -14,
+                          "sfMate": null,
+                          "deepLeafDepth": null,
+                          "children": [
+                            {
+                              "uci": "d2d4",
+                              "san": "d4",
+                              "prob": 0.5381126309390141,
+                              "isCriticalDefence": true,
+                              "isNaturalMove": true,
+                              "node": {
+                                "fen": "rnbqkb1r/pp3ppp/4pn2/2pp4/2PP4/2N1PN2/PP3PPP/R1BQKB1R b KQkq - 0 5",
+                                "key": "54942c6154b77969",
+                                "turn": "b",
+                                "isOurTurn": true,
+                                "ourMovesFromDeviation": 2,
+                                "reachProb": 0.09115159746491622,
+                                "inOpponentPrep": false,
+                                "isOnlyMove": false,
+                                "stopReason": null,
+                                "practicalValue": 0.43191231566040666,
+                                "sfExpectedScore": 0.42541530025782787,
+                                "sfCp": -16,
+                                "sfMate": null,
+                                "deepLeafDepth": null,
+                                "children": [
+                                  {
+                                    "uci": "b8c6",
+                                    "san": "Nc6",
+                                    "prob": 1,
+                                    "isCriticalDefence": false,
+                                    "isNaturalMove": false,
+                                    "origins": [
+                                      "stockfish",
+                                      "unfaced"
+                                    ],
+                                    "node": {
+                                      "fen": "r1bqkb1r/pp3ppp/2n1pn2/2pp4/2PP4/2N1PN2/PP3PPP/R1BQKB1R w KQkq - 1 6",
+                                      "key": "269d2c0ae7448994",
+                                      "turn": "w",
+                                      "isOurTurn": false,
+                                      "ourMovesFromDeviation": 3,
+                                      "reachProb": 0.09115159746491622,
+                                      "inOpponentPrep": false,
+                                      "isOnlyMove": false,
+                                      "stopReason": null,
+                                      "practicalValue": 0.43191231566040666,
+                                      "sfExpectedScore": 0.41840505100477243,
+                                      "sfCp": -13,
+                                      "sfMate": null,
+                                      "deepLeafDepth": null,
+                                      "children": [
+                                        {
+                                          "uci": "a2a3",
+                                          "san": "a3",
+                                          "prob": 0.4858346067959317,
+                                          "isCriticalDefence": false,
+                                          "isNaturalMove": true,
+                                          "node": {
+                                            "fen": "r1bqkb1r/pp3ppp/2n1pn2/2pp4/2PP4/P1N1PN2/1P3PPP/R1BQKB1R b KQkq - 0 6",
+                                            "key": "0560c5c72140f2c1",
+                                            "turn": "b",
+                                            "isOurTurn": true,
+                                            "ourMovesFromDeviation": 3,
+                                            "reachProb": 0.04428460051318862,
+                                            "inOpponentPrep": false,
+                                            "isOnlyMove": false,
+                                            "stopReason": null,
+                                            "practicalValue": 0.4297067526204199,
+                                            "sfExpectedScore": 0.4272782207218844,
+                                            "sfCp": -14,
+                                            "sfMate": null,
+                                            "deepLeafDepth": null,
+                                            "children": [
+                                              {
+                                                "uci": "d5c4",
+                                                "san": "dxc4",
+                                                "prob": 1,
+                                                "isCriticalDefence": false,
+                                                "isNaturalMove": false,
+                                                "origins": [
+                                                  "stockfish",
+                                                  "unfaced"
+                                                ],
+                                                "node": {
+                                                  "fen": "r1bqkb1r/pp3ppp/2n1pn2/2p5/2pP4/P1N1PN2/1P3PPP/R1BQKB1R w KQkq - 0 7",
+                                                  "key": "6ae9edd923a897a7",
+                                                  "turn": "w",
+                                                  "isOurTurn": false,
+                                                  "ourMovesFromDeviation": 4,
+                                                  "reachProb": 0.04428460051318862,
+                                                  "inOpponentPrep": false,
+                                                  "isOnlyMove": false,
+                                                  "stopReason": "out_of_prep_settled",
+                                                  "practicalValue": 0.4297067526204199,
+                                                  "sfExpectedScore": 0.4297067526204199,
+                                                  "sfCp": -15,
+                                                  "sfMate": null,
+                                                  "deepLeafDepth": 30,
+                                                  "children": []
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "uci": "c4d5",
+                                          "san": "cxd5",
+                                          "prob": 0.38185958823989247,
+                                          "isCriticalDefence": true,
+                                          "isNaturalMove": false,
+                                          "node": {
+                                            "fen": "r1bqkb1r/pp3ppp/2n1pn2/2pP4/3P4/2N1PN2/PP3PPP/R1BQKB1R b KQkq - 0 6",
+                                            "key": "e98c223c1d295edc",
+                                            "turn": "b",
+                                            "isOurTurn": true,
+                                            "ourMovesFromDeviation": 3,
+                                            "reachProb": 0.034807111475361335,
+                                            "inOpponentPrep": false,
+                                            "isOnlyMove": false,
+                                            "stopReason": null,
+                                            "practicalValue": 0.43501196378581286,
+                                            "sfExpectedScore": 0.43118340130929894,
+                                            "sfCp": -11,
+                                            "sfMate": null,
+                                            "deepLeafDepth": null,
+                                            "children": [
+                                              {
+                                                "uci": "e6d5",
+                                                "san": "exd5",
+                                                "prob": 1,
+                                                "isCriticalDefence": false,
+                                                "isNaturalMove": false,
+                                                "origins": [
+                                                  "stockfish",
+                                                  "unfaced"
+                                                ],
+                                                "node": {
+                                                  "fen": "r1bqkb1r/pp3ppp/2n2n2/2pp4/3P4/2N1PN2/PP3PPP/R1BQKB1R w KQkq - 0 7",
+                                                  "key": "767aaf0ab525355c",
+                                                  "turn": "w",
+                                                  "isOurTurn": false,
+                                                  "ourMovesFromDeviation": 4,
+                                                  "reachProb": 0.034807111475361335,
+                                                  "inOpponentPrep": false,
+                                                  "isOnlyMove": false,
+                                                  "stopReason": "out_of_prep_settled",
+                                                  "practicalValue": 0.43501196378581286,
+                                                  "sfExpectedScore": 0.43501196378581286,
+                                                  "sfCp": -8,
+                                                  "sfMate": null,
+                                                  "deepLeafDepth": 30,
+                                                  "children": []
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "uci": "f1d3",
+                                          "san": "Bd3",
+                                          "prob": 0.04984158477614315,
+                                          "isCriticalDefence": false,
+                                          "isNaturalMove": false,
+                                          "node": {
+                                            "fen": "r1bqkb1r/pp3ppp/2n1pn2/2pp4/2PP4/2NBPN2/PP3PPP/R1BQK2R b KQkq - 2 6",
+                                            "key": "8c2cc799b761126f",
+                                            "turn": "b",
+                                            "isOurTurn": true,
+                                            "ourMovesFromDeviation": 3,
+                                            "reachProb": 0.004543140072528496,
+                                            "inOpponentPrep": false,
+                                            "isOnlyMove": false,
+                                            "stopReason": "low_reach_prob",
+                                            "practicalValue": 0.4366945074941382,
+                                            "sfExpectedScore": 0.4366945074941382,
+                                            "sfCp": 0,
+                                            "sfMate": null,
+                                            "deepLeafDepth": 30,
+                                            "children": []
+                                          }
+                                        },
+                                        {
+                                          "uci": "f1e2",
+                                          "san": "Be2",
+                                          "prob": 0.04113943328468012,
+                                          "isCriticalDefence": false,
+                                          "isNaturalMove": false,
+                                          "node": {
+                                            "fen": "r1bqkb1r/pp3ppp/2n1pn2/2pp4/2PP4/2N1PN2/PP2BPPP/R1BQK2R b KQkq - 2 6",
+                                            "key": "1c96e8a97c2ee241",
+                                            "turn": "b",
+                                            "isOurTurn": true,
+                                            "ourMovesFromDeviation": 3,
+                                            "reachProb": 0.0037499250626999384,
+                                            "inOpponentPrep": false,
+                                            "isOnlyMove": false,
+                                            "stopReason": "low_reach_prob",
+                                            "practicalValue": 0.4369620038232567,
+                                            "sfExpectedScore": 0.4369620038232567,
+                                            "sfCp": -4,
+                                            "sfMate": null,
+                                            "deepLeafDepth": 30,
+                                            "children": []
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            {
+                              "uci": "c4d5",
+                              "san": "cxd5",
+                              "prob": 0.4576793111483659,
+                              "isCriticalDefence": false,
+                              "isNaturalMove": false,
+                              "node": {
+                                "fen": "rnbqkb1r/pp3ppp/4pn2/2pP4/8/2N1PN2/PP1P1PPP/R1BQKB1R b KQkq - 0 5",
+                                "key": "b5a08c97d1f9e0a2",
+                                "turn": "b",
+                                "isOurTurn": true,
+                                "ourMovesFromDeviation": 2,
+                                "reachProb": 0.07752689295736684,
+                                "inOpponentPrep": true,
+                                "isOnlyMove": false,
+                                "stopReason": null,
+                                "practicalValue": 0.4437864492992717,
+                                "sfExpectedScore": 0.4266032261021292,
+                                "sfCp": -9,
+                                "sfMate": null,
+                                "deepLeafDepth": null,
+                                "children": [
+                                  {
+                                    "uci": "e6d5",
+                                    "san": "exd5",
+                                    "prob": 1,
+                                    "isCriticalDefence": false,
+                                    "isNaturalMove": false,
+                                    "origins": [
+                                      "stockfish"
+                                    ],
+                                    "node": {
+                                      "fen": "rnbqkb1r/pp3ppp/5n2/2pp4/8/2N1PN2/PP1P1PPP/R1BQKB1R w KQkq - 0 6",
+                                      "key": "fd225a5527c31f68",
+                                      "turn": "w",
+                                      "isOurTurn": false,
+                                      "ourMovesFromDeviation": 3,
+                                      "reachProb": 0.07752689295736684,
+                                      "inOpponentPrep": true,
+                                      "isOnlyMove": false,
+                                      "stopReason": null,
+                                      "practicalValue": 0.4437864492992717,
+                                      "sfExpectedScore": 0.42511926469960626,
+                                      "sfCp": -17,
+                                      "sfMate": null,
+                                      "deepLeafDepth": null,
+                                      "children": [
+                                        {
+                                          "uci": "d2d4",
+                                          "san": "d4",
+                                          "prob": 0.776231237048281,
+                                          "isCriticalDefence": true,
+                                          "isNaturalMove": true,
+                                          "node": {
+                                            "fen": "rnbqkb1r/pp3ppp/5n2/2pp4/3P4/2N1PN2/PP3PPP/R1BQKB1R b KQkq - 0 6",
+                                            "key": "bc704a7a18b58667",
+                                            "turn": "b",
+                                            "isOurTurn": true,
+                                            "ourMovesFromDeviation": 3,
+                                            "reachProb": 0.060178796024806525,
+                                            "inOpponentPrep": true,
+                                            "isOnlyMove": false,
+                                            "stopReason": null,
+                                            "practicalValue": 0.4447906765235433,
+                                            "sfExpectedScore": 0.4271236325025147,
+                                            "sfCp": -13,
+                                            "sfMate": null,
+                                            "deepLeafDepth": null,
+                                            "children": [
+                                              {
+                                                "uci": "c5c4",
+                                                "san": "c4",
+                                                "prob": 1,
+                                                "isCriticalDefence": false,
+                                                "isNaturalMove": false,
+                                                "origins": [
+                                                  "stockfish",
+                                                  "unfaced"
+                                                ],
+                                                "node": {
+                                                  "fen": "rnbqkb1r/pp3ppp/5n2/3p4/2pP4/2N1PN2/PP3PPP/R1BQKB1R w KQkq - 0 7",
+                                                  "key": "650be9b12807413a",
+                                                  "turn": "w",
+                                                  "isOurTurn": false,
+                                                  "ourMovesFromDeviation": 4,
+                                                  "reachProb": 0.060178796024806525,
+                                                  "inOpponentPrep": false,
+                                                  "isOnlyMove": false,
+                                                  "stopReason": null,
+                                                  "practicalValue": 0.4447906765235433,
+                                                  "sfExpectedScore": 0.4104358007620561,
+                                                  "sfCp": -26,
+                                                  "sfMate": null,
+                                                  "deepLeafDepth": null,
+                                                  "children": [
+                                                    {
+                                                      "uci": "f3e5",
+                                                      "san": "Ne5",
+                                                      "prob": 0.3029538956769322,
+                                                      "isCriticalDefence": false,
+                                                      "isNaturalMove": true,
+                                                      "node": {
+                                                        "fen": "rnbqkb1r/pp3ppp/5n2/3pN3/2pP4/2N1P3/PP3PPP/R1BQKB1R b KQkq - 1 7",
+                                                        "key": "6d529432be4a8bed",
+                                                        "turn": "b",
+                                                        "isOurTurn": true,
+                                                        "ourMovesFromDeviation": 4,
+                                                        "reachProb": 0.01823140069286262,
+                                                        "inOpponentPrep": false,
+                                                        "isOnlyMove": false,
+                                                        "stopReason": null,
+                                                        "practicalValue": 0.44824436954500535,
+                                                        "sfExpectedScore": 0.44703704625162777,
+                                                        "sfCp": 15,
+                                                        "sfMate": null,
+                                                        "deepLeafDepth": null,
+                                                        "children": [
+                                                          {
+                                                            "uci": "b8c6",
+                                                            "san": "Nc6",
+                                                            "prob": 1,
+                                                            "isCriticalDefence": false,
+                                                            "isNaturalMove": false,
+                                                            "origins": [
+                                                              "stockfish",
+                                                              "unfaced"
+                                                            ],
+                                                            "node": {
+                                                              "fen": "r1bqkb1r/pp3ppp/2n2n2/3pN3/2pP4/2N1P3/PP3PPP/R1BQKB1R w KQkq - 2 8",
+                                                              "key": "523a1f8ef7eab106",
+                                                              "turn": "w",
+                                                              "isOurTurn": false,
+                                                              "ourMovesFromDeviation": 5,
+                                                              "reachProb": 0.01823140069286262,
+                                                              "inOpponentPrep": false,
+                                                              "isOnlyMove": false,
+                                                              "stopReason": "out_of_prep_settled",
+                                                              "practicalValue": 0.44824436954500535,
+                                                              "sfExpectedScore": 0.44824436954500535,
+                                                              "sfCp": 0,
+                                                              "sfMate": null,
+                                                              "deepLeafDepth": 30,
+                                                              "children": []
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    {
+                                                      "uci": "b2b3",
+                                                      "san": "b3",
+                                                      "prob": 0.2917205159348763,
+                                                      "isCriticalDefence": false,
+                                                      "isNaturalMove": false,
+                                                      "node": {
+                                                        "fen": "rnbqkb1r/pp3ppp/5n2/3p4/2pP4/1PN1PN2/P4PPP/R1BQKB1R b KQkq - 0 7",
+                                                        "key": "25aa893b08c1c099",
+                                                        "turn": "b",
+                                                        "isOurTurn": true,
+                                                        "ourMovesFromDeviation": 4,
+                                                        "reachProb": 0.01755538942469624,
+                                                        "inOpponentPrep": false,
+                                                        "isOnlyMove": false,
+                                                        "stopReason": null,
+                                                        "practicalValue": 0.45356480932922094,
+                                                        "sfExpectedScore": 0.45839882801631515,
+                                                        "sfCp": 19,
+                                                        "sfMate": null,
+                                                        "deepLeafDepth": null,
+                                                        "children": [
+                                                          {
+                                                            "uci": "b7b5",
+                                                            "san": "b5",
+                                                            "prob": 1,
+                                                            "isCriticalDefence": false,
+                                                            "isNaturalMove": false,
+                                                            "origins": [
+                                                              "stockfish",
+                                                              "unfaced"
+                                                            ],
+                                                            "node": {
+                                                              "fen": "rnbqkb1r/p4ppp/5n2/1p1p4/2pP4/1PN1PN2/P4PPP/R1BQKB1R w KQkq - 0 8",
+                                                              "key": "99af30e019170850",
+                                                              "turn": "w",
+                                                              "isOurTurn": false,
+                                                              "ourMovesFromDeviation": 5,
+                                                              "reachProb": 0.01755538942469624,
+                                                              "inOpponentPrep": false,
+                                                              "isOnlyMove": false,
+                                                              "stopReason": "out_of_prep_settled",
+                                                              "practicalValue": 0.45356480932922094,
+                                                              "sfExpectedScore": 0.45356480932922094,
+                                                              "sfCp": 14,
+                                                              "sfMate": null,
+                                                              "deepLeafDepth": 30,
+                                                              "children": []
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    {
+                                                      "uci": "f1e2",
+                                                      "san": "Be2",
+                                                      "prob": 0.20587993304040028,
+                                                      "isCriticalDefence": false,
+                                                      "isNaturalMove": false,
+                                                      "node": {
+                                                        "fen": "rnbqkb1r/pp3ppp/5n2/3p4/2pP4/2N1PN2/PP2BPPP/R1BQK2R b KQkq - 1 7",
+                                                        "key": "c11e6a81028a3d8b",
+                                                        "turn": "b",
+                                                        "isOurTurn": true,
+                                                        "ourMovesFromDeviation": 4,
+                                                        "reachProb": 0.012389606496039074,
+                                                        "inOpponentPrep": false,
+                                                        "isOnlyMove": false,
+                                                        "stopReason": null,
+                                                        "practicalValue": 0.45449992330029,
+                                                        "sfExpectedScore": 0.4332575143177235,
+                                                        "sfCp": 0,
+                                                        "sfMate": null,
+                                                        "deepLeafDepth": null,
+                                                        "children": [
+                                                          {
+                                                            "uci": "f8b4",
+                                                            "san": "Bb4",
+                                                            "prob": 1,
+                                                            "isCriticalDefence": false,
+                                                            "isNaturalMove": false,
+                                                            "origins": [
+                                                              "stockfish",
+                                                              "unfaced"
+                                                            ],
+                                                            "node": {
+                                                              "fen": "rnbqk2r/pp3ppp/5n2/3p4/1bpP4/2N1PN2/PP2BPPP/R1BQK2R w KQkq - 2 8",
+                                                              "key": "323fa792d31dc3e2",
+                                                              "turn": "w",
+                                                              "isOurTurn": false,
+                                                              "ourMovesFromDeviation": 5,
+                                                              "reachProb": 0.012389606496039074,
+                                                              "inOpponentPrep": false,
+                                                              "isOnlyMove": false,
+                                                              "stopReason": "out_of_prep_settled",
+                                                              "practicalValue": 0.45449992330029,
+                                                              "sfExpectedScore": 0.45449992330029,
+                                                              "sfCp": 8,
+                                                              "sfMate": null,
+                                                              "deepLeafDepth": 30,
+                                                              "children": []
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    {
+                                                      "uci": "c1d2",
+                                                      "san": "Bd2",
+                                                      "prob": 0.12555109675904638,
+                                                      "isCriticalDefence": true,
+                                                      "isNaturalMove": false,
+                                                      "node": {
+                                                        "fen": "rnbqkb1r/pp3ppp/5n2/3p4/2pP4/2N1PN2/PP1B1PPP/R2QKB1R b KQkq - 1 7",
+                                                        "key": "263c6ef8b2119309",
+                                                        "turn": "b",
+                                                        "isOurTurn": true,
+                                                        "ourMovesFromDeviation": 4,
+                                                        "reachProb": 0.0075555138425534,
+                                                        "inOpponentPrep": false,
+                                                        "isOnlyMove": false,
+                                                        "stopReason": "low_reach_prob",
+                                                        "practicalValue": 0.4203687074612965,
+                                                        "sfExpectedScore": 0.4203687074612965,
+                                                        "sfCp": -10,
+                                                        "sfMate": null,
+                                                        "deepLeafDepth": 30,
+                                                        "children": []
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "uci": "f1b5",
+                                          "san": "Bb5+",
+                                          "prob": 0.1863993891715102,
+                                          "isCriticalDefence": false,
+                                          "isNaturalMove": false,
+                                          "node": {
+                                            "fen": "rnbqkb1r/pp3ppp/5n2/1Bpp4/8/2N1PN2/PP1P1PPP/R1BQK2R b KQkq - 1 6",
+                                            "key": "e26673d2ab84937f",
+                                            "turn": "b",
+                                            "isOurTurn": true,
+                                            "ourMovesFromDeviation": 3,
+                                            "reachProb": 0.014450965491618234,
+                                            "inOpponentPrep": false,
+                                            "isOnlyMove": false,
+                                            "stopReason": null,
+                                            "practicalValue": 0.44334690096057283,
+                                            "sfExpectedScore": 0.42794316706734703,
+                                            "sfCp": -11,
+                                            "sfMate": null,
+                                            "deepLeafDepth": null,
+                                            "children": [
+                                              {
+                                                "uci": "b8c6",
+                                                "san": "Nc6",
+                                                "prob": 1,
+                                                "isCriticalDefence": false,
+                                                "isNaturalMove": false,
+                                                "origins": [
+                                                  "stockfish",
+                                                  "unfaced"
+                                                ],
+                                                "node": {
+                                                  "fen": "r1bqkb1r/pp3ppp/2n2n2/1Bpp4/8/2N1PN2/PP1P1PPP/R1BQK2R w KQkq - 2 7",
+                                                  "key": "df6337ed99b9623c",
+                                                  "turn": "w",
+                                                  "isOurTurn": false,
+                                                  "ourMovesFromDeviation": 4,
+                                                  "reachProb": 0.014450965491618234,
+                                                  "inOpponentPrep": false,
+                                                  "isOnlyMove": false,
+                                                  "stopReason": null,
+                                                  "practicalValue": 0.44334690096057283,
+                                                  "sfExpectedScore": 0.44613817674488143,
+                                                  "sfCp": -9,
+                                                  "sfMate": null,
+                                                  "deepLeafDepth": null,
+                                                  "children": [
+                                                    {
+                                                      "uci": "d2d4",
+                                                      "san": "d4",
+                                                      "prob": 0.7327100318256523,
+                                                      "isCriticalDefence": true,
+                                                      "isNaturalMove": true,
+                                                      "node": {
+                                                        "fen": "r1bqkb1r/pp3ppp/2n2n2/1Bpp4/3P4/2N1PN2/PP3PPP/R1BQK2R b KQkq - 0 7",
+                                                        "key": "64423e2e545eccef",
+                                                        "turn": "b",
+                                                        "isOurTurn": true,
+                                                        "ourMovesFromDeviation": 4,
+                                                        "reachProb": 0.010588367385274999,
+                                                        "inOpponentPrep": false,
+                                                        "isOnlyMove": false,
+                                                        "stopReason": null,
+                                                        "practicalValue": 0.4456863526746321,
+                                                        "sfExpectedScore": 0.43595943402020004,
+                                                        "sfCp": -11,
+                                                        "sfMate": null,
+                                                        "deepLeafDepth": null,
+                                                        "children": [
+                                                          {
+                                                            "uci": "c5d4",
+                                                            "san": "cxd4",
+                                                            "prob": 1,
+                                                            "isCriticalDefence": false,
+                                                            "isNaturalMove": false,
+                                                            "origins": [
+                                                              "stockfish",
+                                                              "unfaced"
+                                                            ],
+                                                            "node": {
+                                                              "fen": "r1bqkb1r/pp3ppp/2n2n2/1B1p4/3p4/2N1PN2/PP3PPP/R1BQK2R w KQkq - 0 8",
+                                                              "key": "a06bfeee7654c8c7",
+                                                              "turn": "w",
+                                                              "isOurTurn": false,
+                                                              "ourMovesFromDeviation": 5,
+                                                              "reachProb": 0.010588367385274999,
+                                                              "inOpponentPrep": false,
+                                                              "isOnlyMove": false,
+                                                              "stopReason": "out_of_prep_settled",
+                                                              "practicalValue": 0.4456863526746321,
+                                                              "sfExpectedScore": 0.4456863526746321,
+                                                              "sfCp": -6,
+                                                              "sfMate": null,
+                                                              "deepLeafDepth": 30,
+                                                              "children": []
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    {
+                                                      "uci": "e1g1",
+                                                      "san": "O-O",
+                                                      "prob": 0.1790375777365862,
+                                                      "isCriticalDefence": false,
+                                                      "isNaturalMove": false,
+                                                      "node": {
+                                                        "fen": "r1bqkb1r/pp3ppp/2n2n2/1Bpp4/8/2N1PN2/PP1P1PPP/R1BQ1RK1 b kq - 3 7",
+                                                        "key": "0b8f5a6efc1218b1",
+                                                        "turn": "b",
+                                                        "isOurTurn": true,
+                                                        "ourMovesFromDeviation": 4,
+                                                        "reachProb": 0.002587265857574324,
+                                                        "inOpponentPrep": false,
+                                                        "isOnlyMove": false,
+                                                        "stopReason": "low_reach_prob",
+                                                        "practicalValue": 0.4375660677366409,
+                                                        "sfExpectedScore": 0.4375660677366409,
+                                                        "sfCp": -12,
+                                                        "sfMate": null,
+                                                        "deepLeafDepth": 30,
+                                                        "children": []
+                                                      }
+                                                    },
+                                                    {
+                                                      "uci": "f3e5",
+                                                      "san": "Ne5",
+                                                      "prob": 0.06959170621336827,
+                                                      "isCriticalDefence": false,
+                                                      "isNaturalMove": false,
+                                                      "node": {
+                                                        "fen": "r1bqkb1r/pp3ppp/2n2n2/1BppN3/8/2N1P3/PP1P1PPP/R1BQK2R b KQkq - 3 7",
+                                                        "key": "fdb34664379b4331",
+                                                        "turn": "b",
+                                                        "isOurTurn": true,
+                                                        "ourMovesFromDeviation": 4,
+                                                        "reachProb": 0.001005667344992219,
+                                                        "inOpponentPrep": false,
+                                                        "isOnlyMove": false,
+                                                        "stopReason": "low_reach_prob",
+                                                        "practicalValue": 0.4328393201304209,
+                                                        "sfExpectedScore": 0.4328393201304209,
+                                                        "sfCp": -4,
+                                                        "sfMate": null,
+                                                        "deepLeafDepth": 30,
+                                                        "children": []
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "uci": "d2d4",
+                  "san": "d4",
+                  "prob": 0.1497445939567345,
+                  "isCriticalDefence": false,
+                  "isNaturalMove": false,
+                  "node": {
+                    "fen": "rnbqkb1r/pp1p1ppp/4pn2/2p5/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 4",
+                    "key": "515b7b479622fbd1",
+                    "turn": "b",
+                    "isOurTurn": true,
+                    "ourMovesFromDeviation": 1,
+                    "reachProb": 0.1497445939567345,
+                    "inOpponentPrep": false,
+                    "isOnlyMove": false,
+                    "stopReason": null,
+                    "practicalValue": 0.4368414479333127,
+                    "sfExpectedScore": 0.41225754104735635,
+                    "sfCp": -14,
+                    "sfMate": null,
+                    "deepLeafDepth": null,
+                    "children": [
+                      {
+                        "uci": "c5d4",
+                        "san": "cxd4",
+                        "prob": 1,
+                        "isCriticalDefence": false,
+                        "isNaturalMove": false,
+                        "origins": [
+                          "stockfish",
+                          "unfaced"
+                        ],
+                        "node": {
+                          "fen": "rnbqkb1r/pp1p1ppp/4pn2/8/2Pp4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5",
+                          "key": "a7d7faa31a16604f",
+                          "turn": "w",
+                          "isOurTurn": false,
+                          "ourMovesFromDeviation": 2,
+                          "reachProb": 0.1497445939567345,
+                          "inOpponentPrep": false,
+                          "isOnlyMove": false,
+                          "stopReason": "out_of_prep_settled",
+                          "practicalValue": 0.4368414479333127,
+                          "sfExpectedScore": 0.4368414479333127,
+                          "sfCp": -4,
+                          "sfMate": null,
+                          "deepLeafDepth": 30,
+                          "children": []
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "uci": "e2e4",
+                  "san": "e4",
+                  "prob": 0.12356404569511495,
+                  "isCriticalDefence": false,
+                  "isNaturalMove": false,
+                  "node": {
+                    "fen": "rnbqkb1r/pp1p1ppp/4pn2/2p5/2P1P3/2N2N2/PP1P1PPP/R1BQKB1R b KQkq - 0 4",
+                    "key": "7365d025dc55c4f5",
+                    "turn": "b",
+                    "isOurTurn": true,
+                    "ourMovesFromDeviation": 1,
+                    "reachProb": 0.12356404569511495,
+                    "inOpponentPrep": false,
+                    "isOnlyMove": false,
+                    "stopReason": null,
+                    "practicalValue": 0.4179708961523664,
+                    "sfExpectedScore": 0.41504637166067576,
+                    "sfCp": -19,
+                    "sfMate": null,
+                    "deepLeafDepth": null,
+                    "children": [
+                      {
+                        "uci": "b8c6",
+                        "san": "Nc6",
+                        "prob": 1,
+                        "isCriticalDefence": false,
+                        "isNaturalMove": false,
+                        "origins": [
+                          "stockfish",
+                          "unfaced"
+                        ],
+                        "node": {
+                          "fen": "r1bqkb1r/pp1p1ppp/2n1pn2/2p5/2P1P3/2N2N2/PP1P1PPP/R1BQKB1R w KQkq - 1 5",
+                          "key": "754ce0bc67c3fbfc",
+                          "turn": "w",
+                          "isOurTurn": false,
+                          "ourMovesFromDeviation": 2,
+                          "reachProb": 0.12356404569511495,
+                          "inOpponentPrep": false,
+                          "isOnlyMove": false,
+                          "stopReason": "out_of_prep_settled",
+                          "practicalValue": 0.4179708961523664,
+                          "sfExpectedScore": 0.4179708961523664,
+                          "sfCp": -15,
+                          "sfMate": null,
+                          "deepLeafDepth": 30,
+                          "children": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rank": 2,
+      "nodeKey": "a8bcb04bf4761a71",
+      "nodeFen": "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 4",
+      "pathSans": [
+        "e6",
+        "Nc3",
+        "d5",
+        "d4"
+      ],
+      "nodeGames": 11,
+      "nodeReachProb": 0.36666666666666664,
+      "moveUci": "c7c5",
+      "moveSan": "c5",
+      "mainMoveUci": "f8e7",
+      "mainMoveSan": "Be7",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "isTrap": false,
+      "recommended": true,
+      "metrics": {
+        "concessionCp": 5,
+        "concessionExpectedScore": 0.0038376659150809456,
+        "practicalValue": 0.42968467999862664,
+        "mainLinePracticalValue": 0.4317561605233362,
+        "practicalGain": -0.002071480524709568,
+        "opponentKeepAdvantageChance": 0.9823811412620627,
+        "opponentOnlyMoves": 0,
+        "naturalMoveLossEs": 0,
+        "naturalMoveLossCp": 0,
+        "worstCaseEs": 0.42984539089584994,
+        "worstCaseCp": -22,
+        "branchesToMemorize": 2
+      },
+      "tree": {
+        "fen": "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 4",
+        "key": "a8bcb04bf4761a71",
+        "turn": "b",
+        "isOurTurn": true,
+        "ourMovesFromDeviation": 0,
+        "reachProb": 1,
+        "inOpponentPrep": true,
+        "isOnlyMove": false,
+        "stopReason": null,
+        "practicalValue": 0.42968467999862664,
+        "sfExpectedScore": 0.4065265361425223,
+        "sfCp": -28,
+        "sfMate": null,
+        "deepLeafDepth": null,
+        "children": [
+          {
+            "uci": "c7c5",
+            "san": "c5",
+            "prob": 1,
+            "isCriticalDefence": false,
+            "isNaturalMove": false,
+            "origins": [
+              "stockfish",
+              "book",
+              "unfaced"
+            ],
+            "node": {
+              "fen": "rnbqkb1r/pp3ppp/4pn2/2pp4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5",
+              "key": "a6a9de5329b59872",
+              "turn": "w",
+              "isOurTurn": false,
+              "ourMovesFromDeviation": 1,
+              "reachProb": 1,
+              "inOpponentPrep": false,
+              "isOnlyMove": false,
+              "stopReason": null,
+              "practicalValue": 0.42968467999862664,
+              "sfExpectedScore": 0.4065265361425223,
+              "sfCp": -28,
+              "sfMate": null,
+              "deepLeafDepth": null,
+              "children": [
+                {
+                  "uci": "c4d5",
+                  "san": "cxd5",
+                  "prob": 0.8640213519905245,
+                  "isCriticalDefence": true,
+                  "isNaturalMove": true,
+                  "node": {
+                    "fen": "rnbqkb1r/pp3ppp/4pn2/2pP4/3P4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 5",
+                    "key": "5d1741aba605b3e6",
+                    "turn": "b",
+                    "isOurTurn": true,
+                    "ourMovesFromDeviation": 1,
+                    "reachProb": 0.8640213519905245,
+                    "inOpponentPrep": false,
+                    "isOnlyMove": false,
+                    "stopReason": null,
+                    "practicalValue": 0.42984539089584994,
+                    "sfExpectedScore": 0.42425276466999895,
+                    "sfCp": -14,
+                    "sfMate": null,
+                    "deepLeafDepth": null,
+                    "children": [
+                      {
+                        "uci": "c5d4",
+                        "san": "cxd4",
+                        "prob": 1,
+                        "isCriticalDefence": false,
+                        "isNaturalMove": false,
+                        "origins": [
+                          "stockfish",
+                          "unfaced"
+                        ],
+                        "node": {
+                          "fen": "rnbqkb1r/pp3ppp/4pn2/3P4/3p4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 6",
+                          "key": "ad5ed76725aedfdc",
+                          "turn": "w",
+                          "isOurTurn": false,
+                          "ourMovesFromDeviation": 2,
+                          "reachProb": 0.8640213519905245,
+                          "inOpponentPrep": false,
+                          "isOnlyMove": false,
+                          "stopReason": "out_of_prep_settled",
+                          "practicalValue": 0.42984539089584994,
+                          "sfExpectedScore": 0.42984539089584994,
+                          "sfCp": -22,
+                          "sfMate": null,
+                          "deepLeafDepth": 30,
+                          "children": []
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "uci": "e2e3",
+                  "san": "e3",
+                  "prob": 0.11835978927153808,
+                  "isCriticalDefence": false,
+                  "isNaturalMove": false,
+                  "node": {
+                    "fen": "rnbqkb1r/pp3ppp/4pn2/2pp4/2PP4/2N1PN2/PP3PPP/R1BQKB1R b KQkq - 0 5",
+                    "key": "54942c6154b77969",
+                    "turn": "b",
+                    "isOurTurn": true,
+                    "ourMovesFromDeviation": 1,
+                    "reachProb": 0.11835978927153808,
+                    "inOpponentPrep": false,
+                    "isOnlyMove": false,
+                    "stopReason": null,
+                    "practicalValue": 0.43195878356193695,
+                    "sfExpectedScore": 0.42541530025782787,
+                    "sfCp": -16,
+                    "sfMate": null,
+                    "deepLeafDepth": null,
+                    "children": [
+                      {
+                        "uci": "b8c6",
+                        "san": "Nc6",
+                        "prob": 1,
+                        "isCriticalDefence": false,
+                        "isNaturalMove": false,
+                        "origins": [
+                          "stockfish",
+                          "unfaced"
+                        ],
+                        "node": {
+                          "fen": "r1bqkb1r/pp3ppp/2n1pn2/2pp4/2PP4/2N1PN2/PP3PPP/R1BQKB1R w KQkq - 1 6",
+                          "key": "269d2c0ae7448994",
+                          "turn": "w",
+                          "isOurTurn": false,
+                          "ourMovesFromDeviation": 2,
+                          "reachProb": 0.11835978927153808,
+                          "inOpponentPrep": false,
+                          "isOnlyMove": false,
+                          "stopReason": "out_of_prep_settled",
+                          "practicalValue": 0.43195878356193695,
+                          "sfExpectedScore": 0.43195878356193695,
+                          "sfCp": -8,
+                          "sfMate": null,
+                          "deepLeafDepth": 30,
+                          "children": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rank": 3,
+      "nodeKey": "da00360bc8622bc1",
+      "nodeFen": "rnbqkb1r/pppppp1p/5np1/8/2P5/2N2N2/PP1PPPPP/R1BQKB1R b KQkq - 1 3",
+      "pathSans": [
+        "g6",
+        "Nc3"
+      ],
+      "nodeGames": 7,
+      "nodeReachProb": 0.23333333333333334,
+      "moveUci": "c7c5",
+      "moveSan": "c5",
+      "mainMoveUci": "f8g7",
+      "mainMoveSan": "Bg7",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "isTrap": false,
+      "recommended": true,
+      "metrics": {
+        "concessionCp": 14,
+        "concessionExpectedScore": 0.012051632628510611,
+        "practicalValue": 0.40572299887550695,
+        "mainLinePracticalValue": 0.4130682124118514,
+        "practicalGain": -0.00734521353634443,
+        "opponentKeepAdvantageChance": 0.9608816340498537,
+        "opponentOnlyMoves": 0,
+        "naturalMoveLossEs": 0,
+        "naturalMoveLossCp": 0,
+        "worstCaseEs": 0.3885148609288166,
+        "worstCaseCp": -47,
+        "branchesToMemorize": 3
+      },
+      "tree": {
+        "fen": "rnbqkb1r/pppppp1p/5np1/8/2P5/2N2N2/PP1PPPPP/R1BQKB1R b KQkq - 1 3",
+        "key": "da00360bc8622bc1",
+        "turn": "b",
+        "isOurTurn": true,
+        "ourMovesFromDeviation": 0,
+        "reachProb": 1,
+        "inOpponentPrep": true,
+        "isOnlyMove": false,
+        "stopReason": null,
+        "practicalValue": 0.40572299887550695,
+        "sfExpectedScore": 0.39098581165683544,
+        "sfCp": -46,
+        "sfMate": null,
+        "deepLeafDepth": null,
+        "children": [
+          {
+            "uci": "c7c5",
+            "san": "c5",
+            "prob": 1,
+            "isCriticalDefence": false,
+            "isNaturalMove": false,
+            "origins": [
+              "stockfish",
+              "book",
+              "unfaced"
+            ],
+            "node": {
+              "fen": "rnbqkb1r/pp1ppp1p/5np1/2p5/2P5/2N2N2/PP1PPPPP/R1BQKB1R w KQkq - 0 4",
+              "key": "26ee1bfc714657a2",
+              "turn": "w",
+              "isOurTurn": false,
+              "ourMovesFromDeviation": 1,
+              "reachProb": 1,
+              "inOpponentPrep": false,
+              "isOnlyMove": false,
+              "stopReason": null,
+              "practicalValue": 0.40572299887550695,
+              "sfExpectedScore": 0.39098581165683544,
+              "sfCp": -46,
+              "sfMate": null,
+              "deepLeafDepth": null,
+              "children": [
+                {
+                  "uci": "e2e4",
+                  "san": "e4",
+                  "prob": 0.4866053341482892,
+                  "isCriticalDefence": true,
+                  "isNaturalMove": true,
+                  "node": {
+                    "fen": "rnbqkb1r/pp1ppp1p/5np1/2p5/2P1P3/2N2N2/PP1P1PPP/R1BQKB1R b KQkq - 0 4",
+                    "key": "60628b69f4950ae1",
+                    "turn": "b",
+                    "isOurTurn": true,
+                    "ourMovesFromDeviation": 1,
+                    "reachProb": 0.4866053341482892,
+                    "inOpponentPrep": false,
+                    "isOnlyMove": false,
+                    "stopReason": null,
+                    "practicalValue": 0.3885148609288166,
+                    "sfExpectedScore": 0.39093408317161393,
+                    "sfCp": -45,
+                    "sfMate": null,
+                    "deepLeafDepth": null,
+                    "children": [
+                      {
+                        "uci": "d7d6",
+                        "san": "d6",
+                        "prob": 1,
+                        "isCriticalDefence": false,
+                        "isNaturalMove": false,
+                        "origins": [
+                          "stockfish",
+                          "unfaced"
+                        ],
+                        "node": {
+                          "fen": "rnbqkb1r/pp2pp1p/3p1np1/2p5/2P1P3/2N2N2/PP1P1PPP/R1BQKB1R w KQkq - 0 5",
+                          "key": "1c39f8113be7f95c",
+                          "turn": "w",
+                          "isOurTurn": false,
+                          "ourMovesFromDeviation": 2,
+                          "reachProb": 0.4866053341482892,
+                          "inOpponentPrep": false,
+                          "isOnlyMove": false,
+                          "stopReason": "out_of_prep_settled",
+                          "practicalValue": 0.3885148609288166,
+                          "sfExpectedScore": 0.3885148609288166,
+                          "sfCp": -47,
+                          "sfMate": null,
+                          "deepLeafDepth": 30,
+                          "children": []
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "uci": "d2d4",
+                  "san": "d4",
+                  "prob": 0.27351691938370204,
+                  "isCriticalDefence": false,
+                  "isNaturalMove": false,
+                  "node": {
+                    "fen": "rnbqkb1r/pp1ppp1p/5np1/2p5/2PP4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 4",
+                    "key": "38406d5b2529df05",
+                    "turn": "b",
+                    "isOurTurn": true,
+                    "ourMovesFromDeviation": 1,
+                    "reachProb": 0.27351691938370204,
+                    "inOpponentPrep": false,
+                    "isOnlyMove": false,
+                    "stopReason": null,
+                    "practicalValue": 0.42423101336928637,
+                    "sfExpectedScore": 0.41842636588377086,
+                    "sfCp": -17,
+                    "sfMate": null,
+                    "deepLeafDepth": null,
+                    "children": [
+                      {
+                        "uci": "c5d4",
+                        "san": "cxd4",
+                        "prob": 1,
+                        "isCriticalDefence": false,
+                        "isNaturalMove": false,
+                        "origins": [
+                          "stockfish",
+                          "unfaced"
+                        ],
+                        "node": {
+                          "fen": "rnbqkb1r/pp1ppp1p/5np1/8/2Pp4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5",
+                          "key": "4e63374fd6d13503",
+                          "turn": "w",
+                          "isOurTurn": false,
+                          "ourMovesFromDeviation": 2,
+                          "reachProb": 0.27351691938370204,
+                          "inOpponentPrep": false,
+                          "isOnlyMove": false,
+                          "stopReason": "out_of_prep_settled",
+                          "practicalValue": 0.42423101336928637,
+                          "sfExpectedScore": 0.42423101336928637,
+                          "sfCp": -15,
+                          "sfMate": null,
+                          "deepLeafDepth": 30,
+                          "children": []
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "uci": "g2g3",
+                  "san": "g3",
+                  "prob": 0.2007593805178625,
+                  "isCriticalDefence": false,
+                  "isNaturalMove": false,
+                  "node": {
+                    "fen": "rnbqkb1r/pp1ppp1p/5np1/2p5/2P5/2N2NP1/PP1PPP1P/R1BQKB1R b KQkq - 0 4",
+                    "key": "1296a5c0b89fbbd3",
+                    "turn": "b",
+                    "isOurTurn": true,
+                    "ourMovesFromDeviation": 1,
+                    "reachProb": 0.2007593805178625,
+                    "inOpponentPrep": false,
+                    "isOnlyMove": false,
+                    "stopReason": null,
+                    "practicalValue": 0.42508852630460514,
+                    "sfExpectedScore": 0.4229789747439008,
+                    "sfCp": -13,
+                    "sfMate": null,
+                    "deepLeafDepth": null,
+                    "children": [
+                      {
+                        "uci": "d7d5",
+                        "san": "d5",
+                        "prob": 1,
+                        "isCriticalDefence": false,
+                        "isNaturalMove": false,
+                        "origins": [
+                          "stockfish",
+                          "unfaced"
+                        ],
+                        "node": {
+                          "fen": "rnbqkb1r/pp2pp1p/5np1/2pp4/2P5/2N2NP1/PP1PPP1P/R1BQKB1R w KQkq - 0 5",
+                          "key": "3f2426b5cb1f1292",
+                          "turn": "w",
+                          "isOurTurn": false,
+                          "ourMovesFromDeviation": 2,
+                          "reachProb": 0.2007593805178625,
+                          "inOpponentPrep": false,
+                          "isOnlyMove": false,
+                          "stopReason": "out_of_prep_settled",
+                          "practicalValue": 0.42508852630460514,
+                          "sfExpectedScore": 0.42508852630460514,
+                          "sfCp": -21,
+                          "sfMate": null,
+                          "deepLeafDepth": 30,
+                          "children": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "nodeKey": "675cda7e1ed8e45c",
+      "nodeFen": "rnbqk2r/ppp1bppp/4pn2/3P4/3P4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 5",
+      "pathSans": [
+        "e6",
+        "Nc3",
+        "d5",
+        "d4",
+        "Be7",
+        "cxd5"
+      ],
+      "moveUci": "c7c5",
+      "moveSan": "c5",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 154,
+      "concessionExpectedScore": 0.1267108554957035,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "675cda7e1ed8e45c",
+      "nodeFen": "rnbqk2r/ppp1bppp/4pn2/3P4/3P4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 5",
+      "pathSans": [
+        "e6",
+        "Nc3",
+        "d5",
+        "d4",
+        "Be7",
+        "cxd5"
+      ],
+      "moveUci": "e8g8",
+      "moveSan": "O-O",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 210,
+      "concessionExpectedScore": 0.17073665800967566,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "675cda7e1ed8e45c",
+      "nodeFen": "rnbqk2r/ppp1bppp/4pn2/3P4/3P4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 5",
+      "pathSans": [
+        "e6",
+        "Nc3",
+        "d5",
+        "d4",
+        "Be7",
+        "cxd5"
+      ],
+      "moveUci": "b7b5",
+      "moveSan": "b5",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 257,
+      "concessionExpectedScore": 0.20292310729180627,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "675cda7e1ed8e45c",
+      "nodeFen": "rnbqk2r/ppp1bppp/4pn2/3P4/3P4/2N2N2/PP2PPPP/R1BQKB1R b KQkq - 0 5",
+      "pathSans": [
+        "e6",
+        "Nc3",
+        "d5",
+        "d4",
+        "Be7",
+        "cxd5"
+      ],
+      "moveUci": "c7c6",
+      "moveSan": "c6",
+      "origins": [
+        "unfaced"
+      ],
+      "concessionCp": 305,
+      "concessionExpectedScore": 0.23682837567095444,
+      "reason": "concession_limit"
+    }
+  ],
+  "mainLine": null,
+  "stats": {
+    "searchBatchCalls": 52,
+    "deepLeafBatchCalls": 11,
+    "totalPositionsEvaluated": 402,
+    "elapsedMs": 2258429
+  }
+}

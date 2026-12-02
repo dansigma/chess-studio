@@ -1,0 +1,54 @@
+Preparação v2 — Our colour: white (2300) vs 2550 | profile: pratica (limit: 60 cp)
+Start FEN: rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6
+Service calls: 41 search batches, 9 deep_leaf batches (386 positions, 2893.7s)
+
+#1 Rg1 (h1g1) vs main Qd2 — after Be3 e5 Nb3 Be7 (3 games, 17.6% reach) [stockfish, book, unfaced]
+  Concession: 18 cp (0.016 E) | Practical value: 0.458 vs main 0.438 (+0.020)
+  Opponent keeps advantage: 93.1% | Only moves: 0 | Natural move loss: 9 cp (0.008 E)
+  Worst case: 0.443 E (13 cp) | Branches to memorize: 4
+  └─ Rg1 (OUR) [out-of-prep] -> 0.458 E
+     ├─ Be6 (HIS 35.9%) [natural, out-of-prep] -> 0.454 E
+     │  └─ g4 (OUR) -> 0.454 E (21cp, d30, out_of_prep_settled)
+     ├─ Ng4 (HIS 29.2%) [critical, out-of-prep] -> 0.443 E
+     │  └─ Bd2 (OUR) -> 0.443 E (13cp, d30, out_of_prep_settled)
+     ├─ h5 (HIS 25.6%) [out-of-prep] -> 0.487 E
+     │  └─ h3 (OUR) -> 0.487 E (56cp, d30, out_of_prep_settled)
+     └─ b5 (HIS 2.3%) [out-of-prep] -> 0.456 E
+        └─ Nd5 (OUR) -> 0.456 E (32cp, d30, out_of_prep_settled)
+
+#2 h4 (h2h4) vs main Be3 — after Rg1 Nc6 g4 h6 (2 games, 11.8% reach) [stockfish, unfaced]
+  Concession: 7 cp (0.007 E) | Practical value: 0.491 vs main 0.469 (+0.022)
+  Opponent keeps advantage: 70.8% | Only moves: 0 | Natural move loss: 0 cp (0.000 E)
+  Worst case: 0.473 E (22 cp) | Branches to memorize: 6
+  └─ h4 (OUR) [out-of-prep] -> 0.491 E
+     ├─ g6 (HIS 31.3%) [critical, natural, out-of-prep] -> 0.473 E
+     │  └─ g5 (OUR) -> 0.473 E (22cp, d30, out_of_prep_settled)
+     ├─ Nxd4 (HIS 26.8%) [out-of-prep] -> 0.460 E
+     │  └─ Qxd4 (OUR) -> 0.460 E (24cp, d30, out_of_prep_settled)
+     ├─ Qb6 (HIS 11.9%) [out-of-prep] -> 0.571 E
+     │  └─ Nb3 (OUR) -> 0.571 E (143cp, d30, out_of_prep_settled)
+     ├─ d5 (HIS 8.1%) [out-of-prep] -> 0.534 E
+     │  └─ exd5 (OUR) -> 0.534 E (103cp, d30, out_of_prep_settled)
+     ├─ e6 (HIS 5.9%) [out-of-prep] -> 0.599 E
+     │  └─ g5 (OUR) -> 0.599 E (144cp, d30, out_of_prep_settled)
+     └─ h5 (HIS 4.7%) [out-of-prep] -> 0.470 E
+        └─ gxh5 (OUR) -> 0.470 E (55cp, d30, out_of_prep_settled)
+
+#3 Be2 (f1e2) vs main Be3 — after Rg1 Nc6 g4 h6 (2 games, 11.8% reach) [stockfish, unfaced]
+  Concession: 0 cp (0.000 E) | Practical value: 0.474 vs main 0.469 (+0.005)
+  Opponent keeps advantage: 53.9% | Only moves: 0 | Natural move loss: 0 cp (0.000 E)
+  Worst case: 0.457 E (20 cp) | Branches to memorize: 6
+  └─ Be2 (OUR) [out-of-prep] -> 0.474 E
+     ├─ g5 (HIS 20.5%) [critical, natural, out-of-prep] -> 0.457 E
+     │  └─ Be3 (OUR) -> 0.457 E (20cp, d30, out_of_prep_settled)
+     ├─ Nxd4 (HIS 19.1%) [out-of-prep] -> 0.452 E
+     │  └─ Qxd4 (OUR) -> 0.452 E (19cp, d30, out_of_prep_settled)
+     ├─ e6 (HIS 14.4%) [out-of-prep] -> 0.510 E
+     │  └─ Be3 (OUR) -> 0.510 E (73cp, d30, out_of_prep_settled)
+     ├─ e5 (HIS 14.3%) [out-of-prep] -> 0.448 E
+     │  └─ Nxc6 (OUR) -> 0.448 E (32cp, d30, out_of_prep_settled)
+     ├─ Bd7 (HIS 10.2%) [out-of-prep] -> 0.513 E
+     │  └─ h4 (OUR) -> 0.513 E (78cp, d30, out_of_prep_settled)
+     └─ d5 (HIS 8.7%) [out-of-prep] -> 0.537 E
+        └─ exd5 (OUR) -> 0.537 E (111cp, d30, out_of_prep_settled)
+
