@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, ChevronUp, Copy, GripVertical, Trash2, Upload } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, GripVertical, Trash2 } from "lucide-react";
 import { formatInteger } from "@/src/i18n/format";
 import { tCourseAdmin } from "@/src/i18n/course-admin-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { useStudioStore } from "@/src/store/studio-store";
 import { IconButton, Button } from "@/src/studio/ui/Button";
+import { ChapterPgnImport } from "./ChapterPgnImport";
+import type { ChapterPgnUpdate } from "./admin-draft";
 import { MAX_CHAPTER_DESCRIPTION_LENGTH } from "./draft";
 import { linePgnCheck, linePgnWarningText, type LinePgnWarning } from "./line-check";
-import type { CourseChapter, CourseVariation } from "./types";
+import type { CourseChapter, CourseColor, CourseVariation } from "./types";
 import { LineMarksEditor } from "./ui/LineMarksEditor";
 import { MediaLinkField } from "./ui/MediaLinkField";
 import type { LocatedError } from "./validate-draft";
@@ -84,7 +86,8 @@ export function ChapterDraft({
   onReorder,
   onDuplicate,
   onRemove,
-  onUpload,
+  color,
+  onImport,
   onAddLine,
   onVariationTitle,
   onVariationPgn,
@@ -106,7 +109,8 @@ export function ChapterDraft({
   onReorder: (from: number, to: number) => void;
   onDuplicate: () => void;
   onRemove: () => void;
-  onUpload: (file: File) => void;
+  color: CourseColor;
+  onImport: (update: ChapterPgnUpdate) => void;
   onAddLine: () => void;
   onVariationTitle: (variationId: string, title: string) => void;
   onVariationPgn: (variationId: string, pgn: string) => void;
@@ -116,7 +120,6 @@ export function ChapterDraft({
   onRemoveVariation: (variationId: string) => void;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
-  const fileRef = useRef<HTMLInputElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const description = chapter.description ?? "";
@@ -282,25 +285,8 @@ export function ChapterDraft({
             <Button variant="ghost" onClick={onAddLine}>
               {tCourseAdmin(locale, "course.admin.line.add")}
             </Button>
-            <Button variant="ghost" onClick={() => fileRef.current?.click()}>
-              <Upload size={14} />
-              {tCourseAdmin(locale, "course.admin.line.uploadPgn")}
-            </Button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".pgn,.txt,text/plain"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) {
-                  onUpload(file);
-                }
-              }}
-            />
+            <ChapterPgnImport chapter={chapter} color={color} locale={locale} onImport={onImport} />
           </div>
-          <p className="mt-2 text-caption text-studio-faint">{tCourseAdmin(locale, "course.admin.line.pgnHint")}</p>
         </>
       )}
     </section>
