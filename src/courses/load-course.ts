@@ -1,9 +1,9 @@
-import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isMissingSchemaError, isPublishedCourse, toCourse } from "@/src/courses/catalog";
+import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isMissingSchemaError, toCourse } from "@/src/courses/catalog";
 import type { Course } from "@/src/courses/types";
-import { createPublicServerSupabase } from "@/src/lib/supabase/server";
+import { createServerSupabase } from "@/src/lib/supabase/server";
 
 export async function loadCourse(slug: string): Promise<{ course: Course | null; notice: string | null }> {
-  const supabase = createPublicServerSupabase();
+  const supabase = await createServerSupabase();
   let schemaMissing = false;
   if (supabase) {
     const { data, error } = await supabase.from("courses").select(COURSE_SELECT_FIELDS).eq("slug", slug).maybeSingle();
@@ -13,10 +13,9 @@ export async function loadCourse(slug: string): Promise<{ course: Course | null;
       throw new Error("Course could not be loaded.");
     }
     schemaMissing = isMissingSchemaError(error);
-    const published = data ? toCourse(data) : null;
-    // SIG-861: a draft slug is a 404 for anon.
-    if (published && isPublishedCourse(published)) {
-      return { course: published, notice: null };
+    const course = data ? toCourse(data) : null;
+    if (course?.status === "published" || course?.status === "archived") {
+      return { course, notice: null };
     }
   }
   return {

@@ -7,6 +7,8 @@ import { tCourseAdmin } from "@/src/i18n/course-admin-strings";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "@/src/studio/ui/Button";
 import { Dialog } from "@/src/studio/ui/Dialog";
+import { AdminCourseTable, STATUS_BADGE_KEY } from "./AdminCourseTable";
+import { courseRemovalAction } from "./course-removal";
 import { ChapterDraft } from "./ChapterDraft";
 import { CourseChrome } from "./CourseChrome";
 import { AdminTabPanel, AdminTabs } from "./AdminTabs";
@@ -22,6 +24,7 @@ import { visibleActions } from "./author-actions";
 import { isCourseTheme, slugify } from "./catalog";
 import { normalizeChapters } from "./draft";
 import {
+  archiveCourse,
   publishCourse,
   removePublishedCourse,
   saveCourseDraft,
@@ -32,14 +35,6 @@ import { useAdminDraft } from "./use-admin-draft";
 import { useAdminSession } from "./use-admin-session";
 import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
 import type { Course, CourseStatus } from "./types";
-
-const STATUS_BADGE_KEY = {
-  draft: "course.admin.statusBadge.draft",
-  in_review: "course.admin.statusBadge.inReview",
-  published: "course.admin.statusBadge.published",
-  rejected: "course.admin.statusBadge.rejected",
-  archived: "course.admin.statusBadge.archived",
-} as const satisfies Record<CourseStatus, Parameters<typeof tCourseAdmin>[1]>;
 
 const TAB_LABEL_KEY = {
   info: "course.admin.tab.info",
@@ -57,7 +52,13 @@ const STATUS_NOTICE_KEY = {
   archived: "course.admin.status.archived",
 } as const satisfies Record<CourseStatus, Parameters<typeof tCourseAdmin>[1]>;
 
-export function AdminView() {
+export function AdminView({
+  initialCourse,
+  courseLoadFailed = false,
+}: {
+  initialCourse?: Course;
+  courseLoadFailed?: boolean;
+}) {
   const router = useRouter();
   const locale = useStudioStore((state) => state.settings.locale);
   const {
@@ -71,7 +72,10 @@ export function AdminView() {
     importingId,
     importLocalDraft,
     discardLocalDrafts,
-    refresh,
+    courseDetails,
+    setCourseDetails,
+    markCourseUpdated,
+    loadingCourses,
   } = useAdminSession();
   const {
     draft,
@@ -87,7 +91,7 @@ export function AdminView() {
     importWarnings,
     clearImportWarnings,
     addChapterPgn,
-  } = useAdminDraft(setError);
+  } = useAdminDraft(setError, initialCourse);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState<CourseAdminTab>("info");
@@ -180,7 +184,7 @@ export function AdminView() {
 
   const actions = visibleActions({ role, status: draft.status });
   // Admins keep the exact current behavior; coaches are read-only in_review.
-  const isAdmin = role !== "coach";
+  const isAdmin = role === "admin";
   // SIG-1369: a coach also cannot edit published or archived courses.
   const coachLocked = draft.status === "published" || draft.status === "archived";
   const readOnly = !isAdmin && (draft.status === "in_review" || coachLocked);
@@ -189,7 +193,60 @@ export function AdminView() {
     draft.status === "rejected" && typeof draft.reviewNote === "string" && draft.reviewNote.trim()
       ? draft.reviewNote.trim()
       : null;
-  const draftListed = courses.some((course) => course.id === draft.id);
+  const listedCourse = courses.find((course) => course.id === draft.id);
+  const draftListed = Boolean(listedCourse);
+  const editingExisting = draftListed || initialCourse?.id === draft.id;
+  const usage = courseDetails[draft.id];
+  const removal = usage ? courseRemovalAction(usage, draft.status === "archived") : null;
+
+  async function removeCourse() {
+    if (!listedCourse) return;
+    const { id, title } = listedCourse;
+    const confirmedTitle = window.prompt(tCourseAdmin(locale, "course.admin.confirm.delete", { title }));
+    if (confirmedTitle === null) return;
+    if (confirmedTitle !== title) {
+      reportError({ key: "course.admin.error.deleteTitleMismatch" });
+      return;
+    }
+    setSaving(true);
+    try {
+      const result = await removePublishedCourse(id, confirmedTitle);
+      if (!result.ok) {
+        const updatedUsage = result.usage;
+        if (updatedUsage) {
+          setCourseDetails((current) => ({ ...current, [id]: { ...current[id], ...updatedUsage } }));
+        }
+        reportError(result.error);
+        return;
+      }
+      setCourses((current) => current.filter((course) => course.id !== id));
+      loadDraft(emptyCourse());
+      router.replace("/courses/admin");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changeVisibility(operation: "archive" | "unpublish") {
+    if (!window.confirm(tCourseAdmin(locale, `course.admin.confirm.${operation}`))) return;
+    setSaving(true);
+    try {
+      const result = await (operation === "archive" ? archiveCourse(draft.id) : unpublishCourse(draft.id));
+      if (!result.ok) {
+        reportError(result.error);
+        return;
+      }
+      const visibility = { status: operation === "archive" ? "archived" as const : "draft" as const, publishedAt: null };
+      markCourseUpdated(draft.id);
+      setCourses((current) => current.map((course) => course.id === draft.id ? { ...course, ...visibility } : course));
+      setDraft((current) => ({ ...current, ...visibility }));
+      setSnapshot((current) => ({ ...current, ...visibility }));
+      setError(null);
+      router.refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
 
   function validatedPayload(): { ok: true; payload: Course } | { ok: false } {
     setFieldError(null);
@@ -231,11 +288,12 @@ export function AdminView() {
     setSaving(true);
     try {
       // SIG-1369: saving never publishes; admins keep the current status.
-      const result = await saveCourseDraft(validated.payload);
+      const result = await saveCourseDraft(validated.payload, editingExisting);
       if (!result.ok) {
         reportError(result.error);
         return;
       }
+      markCourseUpdated(result.course.id);
       setCourses((current) => [result.course, ...current.filter((course) => course.id !== result.course.id)]);
       commitBaseline(result.course);
       setError(null);
@@ -252,11 +310,12 @@ export function AdminView() {
     }
     setSaving(true);
     try {
-      const result = await publishCourse(validated.payload);
+      const result = await publishCourse(validated.payload, editingExisting);
       if (!result.ok) {
         reportError(result.error);
         return;
       }
+      markCourseUpdated(result.course.id);
       setCourses((current) => [result.course, ...current.filter((course) => course.id !== result.course.id)]);
       commitBaseline(result.course);
       setError(null);
@@ -276,7 +335,7 @@ export function AdminView() {
     }
     setSubmitting(true);
     try {
-      const saved = isAdmin ? await publishCourse(validated.payload) : await saveCourseDraft(validated.payload);
+      const saved = isAdmin ? await publishCourse(validated.payload) : await saveCourseDraft(validated.payload, editingExisting);
       if (!saved.ok) {
         reportError(saved.error);
         return;
@@ -320,10 +379,53 @@ export function AdminView() {
     );
   }
 
+  const courseList = (
+    <section className="min-w-0 space-y-4">
+      <Button
+        disabled={saving}
+        onClick={() => guardUnsaved(() => {
+          if (initialCourse || courseLoadFailed) {
+            router.push("/courses/admin");
+          } else {
+            loadDraft(emptyCourse());
+          }
+        })}
+      >
+        {tCourseAdmin(locale, "course.admin.newCourse")}
+      </Button>
+      {isAdmin ? (
+        <AdminCourseTable
+          courses={courses}
+          details={courseDetails}
+          locale={locale}
+          selectedId={draft.id}
+          loading={loadingCourses}
+          disabled={saving}
+          onSelect={(course) => {
+            if (course.id !== draft.id) {
+              guardUnsaved(() => router.push(`/courses/admin?course=${course.id}`));
+            }
+          }}
+        />
+      ) : (
+        <ul className="space-y-1">
+          {courses.map((course) => (
+            <li key={course.id}>
+              <Button variant="ghost" onClick={() => guardUnsaved(() => loadDraft(course))}>
+                {course.title} · {tCourseAdmin(locale, STATUS_BADGE_KEY[course.status])}
+                {course.status === "rejected" && course.reviewNote ? " • !" : ""}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+
   return (
     <div className="min-h-full bg-studio-bg">
-      <CourseChrome admin />
-      <main className="mx-auto grid max-w-6xl gap-6 px-6 py-8 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <CourseChrome admin isAdmin={isAdmin} />
+      <main className="mx-auto grid max-w-6xl min-w-0 gap-6 px-6 py-8">
         <LocalDraftsSection
           localDrafts={localDrafts}
           courses={courses}
@@ -334,42 +436,31 @@ export function AdminView() {
             void importLocalDraft(course)
               .then((saved) => {
                 if (saved) {
-                  guardUnsaved(() => loadDraft(saved));
+                  guardUnsaved(() => {
+                    if (isAdmin && (initialCourse || courseLoadFailed) && saved.id !== initialCourse?.id) {
+                      router.push(`/courses/admin?course=${saved.id}`);
+                    } else {
+                      loadDraft(saved);
+                    }
+                  });
                 }
               })
               .catch(() => reportError({ key: "course.admin.error.publishFailed" }))
           }
           onDiscard={discardLocalDrafts}
         />
-        <aside>
-          <Button
-            onClick={() => guardUnsaved(() => loadDraft(emptyCourse()))}
-          >
-            {tCourseAdmin(locale, "course.admin.newCourse")}
-          </Button>
-          <ul className="mt-4 space-y-1">
-            {courses.map((course) => (
-              <li key={course.id}>
-                <button
-                  type="button"
-                  className="w-full truncate rounded-md px-2 py-1.5 text-left text-body text-studio-fg hover:bg-studio-hover"
-                  onClick={() => guardUnsaved(() => loadDraft(course))}
-                >
-                  <span className="block truncate">{course.title}</span>
-                  <span className="mt-0.5 inline-block rounded-full border border-studio-border px-2 py-px text-caption text-studio-muted">
-                    {tCourseAdmin(locale, STATUS_BADGE_KEY[course.status])}
-                    {course.status === "rejected" && course.reviewNote ? " • !" : ""}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </aside>
+        {!initialCourse ? courseList : null}
+        {courseLoadFailed ? (
+          <p role="alert" className="text-body text-studio-warning-fg">
+            {tCourseAdmin(locale, "course.admin.error.loadFailed")}
+          </p>
+        ) : null}
         <form
-          className="space-y-4"
+          hidden={courseLoadFailed}
+          className="min-w-0 space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (readOnly) {
+            if (readOnly || courseLoadFailed) {
               return;
             }
             void saveDraft();
@@ -529,12 +620,12 @@ export function AdminView() {
 
           <p className="text-caption text-studio-muted">{tCourseAdmin(locale, "course.admin.saveHint")}</p>
           {error ? (
-            <p className="text-body text-studio-warning-fg">{tCourseAdmin(locale, error.key, error.vars)}</p>
+            <p role="alert" className="text-body text-studio-warning-fg">{tCourseAdmin(locale, error.key, error.vars)}</p>
           ) : null}
           {draftListed ? (
             <p className="text-caption text-studio-muted">{tCourseAdmin(locale, STATUS_NOTICE_KEY[draft.status])}</p>
           ) : null}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {isAdmin ? (
               <>
                 <Button type="submit" variant="primary" disabled={saving}>
@@ -574,59 +665,24 @@ export function AdminView() {
                 ) : null}
               </>
             )}
-            {actions.unpublish ? (
-              <Button
-                variant="ghost"
-                disabled={saving}
-                onClick={() => {
-                  if (!window.confirm(tCourseAdmin(locale, "course.admin.confirm.unpublish"))) {
-                    return;
-                  }
-                  setSaving(true);
-                  void unpublishCourse(draft.id).then((result) => {
-                    setSaving(false);
-                    if (!result.ok) {
-                      reportError(result.error);
-                      return;
-                    }
-                    setCourses((current) =>
-                      current.map((course) =>
-                        course.id === draft.id ? { ...course, status: "draft" as const, publishedAt: null } : course,
-                      ),
-                    );
-                    setDraft((current) => ({ ...current, status: "draft" as const, publishedAt: null }));
-                    setSnapshot((current) => ({ ...current, status: "draft" as const, publishedAt: null }));
-                    setError(null);
-                    router.refresh();
-                  });
-                }}
-              >
+            {actions.unpublish && removal === "delete" ? (
+              <Button variant="ghost" disabled={saving} onClick={() => void changeVisibility("unpublish")}>
                 {tCourseAdmin(locale, "course.admin.unpublish")}
               </Button>
             ) : null}
-            {draftListed && (isAdmin || actions.delete) ? (
-              <Button
-                variant="ghost"
-                disabled={saving}
-                onClick={() => {
-                  if (!window.confirm(tCourseAdmin(locale, "course.admin.confirm.delete"))) {
-                    return;
-                  }
-                  void removePublishedCourse(draft.id).then((result) => {
-                    if (!result.ok) {
-                      reportError(result.error);
-                      return;
-                    }
-                    refresh(courses.filter((course) => course.id !== draft.id));
-                    loadDraft(emptyCourse());
-                  });
-                }}
-              >
+            {isAdmin && draftListed && removal === "archive" ? (
+              <Button variant="ghost" disabled={saving} onClick={() => void changeVisibility("archive")}>
+                {tCourseAdmin(locale, "course.admin.archive")}
+              </Button>
+            ) : null}
+            {isAdmin && draftListed && removal === "delete" ? (
+              <Button variant="danger" disabled={saving} onClick={() => void removeCourse()}>
                 {tCourseAdmin(locale, "course.admin.delete")}
               </Button>
             ) : null}
           </div>
         </form>
+        {initialCourse ? courseList : null}
       </main>
       {confirmPublish ? (
         <Dialog

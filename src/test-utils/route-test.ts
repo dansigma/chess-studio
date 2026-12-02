@@ -117,6 +117,8 @@ export interface FakeTableConfig {
   selectRows?: unknown[] | null;
   /** Error returned by `update()` on this table. */
   updateError?: unknown;
+  /** Rows returned by the terminal `select()` of an `update()` chain. */
+  updatedRows?: unknown[];
   /** Error returned by `delete()` on this table. */
   deleteError?: unknown;
   /** Rows returned by the terminal `select()` of a `delete()` chain. */
@@ -142,6 +144,7 @@ interface FakeSelectable {
 }
 
 interface FakeUpdateChain {
+  select(...args: unknown[]): Promise<{ data: unknown; error: unknown }>;
   eq(col: string, val: unknown): FakeUpdateChain;
   then<TResult1 = { data: unknown; error: unknown }, TResult2 = never>(
     onfulfilled?: ((value: { data: unknown; error: unknown }) => TResult1 | PromiseLike<TResult1>) | null,
@@ -282,6 +285,10 @@ export function createFakeSupabase(
         update: (row: unknown) => {
           calls.update.push({ table, row });
           const updateChain: FakeUpdateChain = {
+            select: async () => ({
+              data: options.tables?.[table]?.updatedRows ?? [row],
+              error: options.tables?.[table]?.updateError ?? null,
+            }),
             eq: () => updateChain,
             then: (onfulfilled, onrejected) =>
               Promise.resolve({

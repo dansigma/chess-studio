@@ -12,8 +12,8 @@ import type { CourseChapter, CourseVariation } from "./types";
  * reported through the caller's `setError` so the admin form keeps a single
  * error slot alongside the session state.
  */
-export function useAdminDraft(setError: (message: CourseAdminMessage | null) => void) {
-  const [draft, setDraft] = useState<CourseDraft>(emptyCourse);
+export function useAdminDraft(setError: (message: CourseAdminMessage | null) => void, initialCourse?: CourseDraft) {
+  const [draft, setDraft] = useState<CourseDraft>(() => initialCourse ?? emptyCourse());
   // SIG-1366: lines whose imported PGN skipped moves, surfaced above the chapters.
   const [importWarnings, setImportWarnings] = useState<ChapterPgnWarning[]>([]);
   const draftRef = useRef(draft);

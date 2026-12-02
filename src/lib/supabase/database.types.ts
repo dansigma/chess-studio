@@ -976,6 +976,14 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      admin_course_usage: {
+        Args: { p_ids: string[] };
+        Returns: Array<{ course_id: string; students: number; purchases: number }>;
+      };
+      admin_delete_unused_course: {
+        Args: { p_id: string; p_title: string };
+        Returns: Array<{ outcome: string; slug: string | null; students: number; purchases: number }>;
+      };
       shared_board_by_token: {
         Args: { p_token_hash: string };
         Returns: Array<{ title: string; pgn: string; orientation: "white" | "black" }>;

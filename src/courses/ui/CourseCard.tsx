@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CourseEditLink } from "./CourseEditLink";
 import { catalogCoursePercent, courseThemeLabel } from "../catalog";
 import { courseSummaryText } from "../description";
 import { courseImageUrl } from "../media";
@@ -13,8 +14,7 @@ import { Badge } from "@/src/studio/ui/Controls";
 
 /**
  * Catalog card: fit metadata (level, color, size, duration) and the next
- * action. The card is an article, not a link, so the title link and the
- * Start/Continue link are the only interactive elements. Progress renders
+ * action. Progress renders
  * only once `ready`, so a card never shows 0% and then jumps.
  */
 export function CourseCard({
@@ -22,11 +22,13 @@ export function CourseCard({
   locale,
   progress,
   ready,
+  isAdmin = false,
 }: {
   course: CatalogCourse;
   locale: SiteLocale;
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   ready: boolean;
+  isAdmin?: boolean;
 }) {
   const cover = courseImageUrl(course.coverUrl);
   const percent = catalogCoursePercent(course, progress as Record<string, VariationProgress>);
@@ -94,6 +96,7 @@ export function CourseCard({
           })}
           {course.durationMinutes ? ` · ${formatCourseDuration(locale, course.durationMinutes)}` : null}
         </div>
+        {isAdmin ? <div className="mt-3"><CourseEditLink id={course.id} locale={locale} /></div> : null}
         <div className="mt-auto pt-4">
           {!ready ? (
             <div className="text-caption">
