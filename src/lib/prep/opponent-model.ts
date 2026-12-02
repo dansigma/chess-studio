@@ -7,8 +7,9 @@ import { MAIA_BANDS, type EvaluatedMove, type MaiaBand, type OpeningPrepTable, t
 
 const PRIOR_STRENGTH = 1;
 const BOOK_WEIGHT = 0.5;
-const HALF_LIFE_MONTHS = 18;
-const MS_PER_MONTH = (365.2425 / 12) * 86_400_000;
+export const RECENCY_HALF_LIFE_MONTHS = 18;
+const MS_PER_DAY = 86_400_000;
+const MS_PER_MONTH = (365.2425 / 12) * MS_PER_DAY;
 const OUT_OF_PREPARATION_THRESHOLD = 0.5;
 export const ERROR_REGRET_THRESHOLD = 0.10;
 export const REGRET_CALIBRATION_FACTOR = 0.5;
@@ -37,10 +38,21 @@ export const OPPONENT_HISTORY_MAX_PLY = 40;
 /** Games replayed between yields in the async builder. */
 const HISTORY_CHUNK = 10;
 
-type HistoryBuild = { history: Map<bigint, HistoryEntry>; seenGames: Set<string>; now: number };
+type HistoryBuild = { history: Map<bigint, HistoryEntry>; seenGames: Set<string>; now: number; maxPly: number };
+
+export function gamePlayedAt(game: Pick<PlayerGame, "playedAt" | "year" | "month">): number {
+  return game.playedAt ?? (game.year ? Date.UTC(game.year, (game.month ?? 1) - 1) : NaN);
+}
+
+export function recencyWeight(playedAt: number, now: number, halfLifeMonths = RECENCY_HALF_LIFE_MONTHS): number {
+  if (!Number.isFinite(playedAt) || playedAt > now) return 0;
+  // The backtest measures age in UTC calendar days.
+  const ageMonths = (Math.floor(now / MS_PER_DAY) - Math.floor(playedAt / MS_PER_DAY)) * MS_PER_DAY / MS_PER_MONTH;
+  return Number.isFinite(ageMonths) ? 0.5 ** (ageMonths / halfLifeMonths) : 0;
+}
 
 function addGame(build: HistoryBuild, game: PlayerGame): void {
-  const { history, seenGames, now } = build;
+  const { history, seenGames, now, maxPly } = build;
   const id = `${game.source ?? ""}:${game.id}`;
   if (seenGames.has(id)) return;
   const board = new Chess();
@@ -55,14 +67,12 @@ function addGame(build: HistoryBuild, game: PlayerGame): void {
   if (!sans.length && !game.pgn?.trim()) return;
   seenGames.add(id);
 
-  const playedAt = game.playedAt ?? (game.year ? Date.UTC(game.year, (game.month ?? 1) - 1) : NaN);
+  const playedAt = gamePlayedAt(game);
   if (playedAt > now) return;
-  // The backtest measures age in UTC calendar days.
-  const ageMonths = (Math.floor(now / 86_400_000) - Math.floor(playedAt / 86_400_000)) * 86_400_000 / MS_PER_MONTH;
-  const weight = Number.isFinite(ageMonths) ? 0.5 ** (ageMonths / HALF_LIFE_MONTHS) : 0;
+  const weight = recencyWeight(playedAt, now);
   const playerColor = game.color === "white" ? "w" : "b";
   const seen = new Set<bigint>();
-  const lastPly = Math.min(sans.length, OPPONENT_HISTORY_MAX_PLY);
+  const lastPly = Math.min(sans.length, maxPly);
   for (let ply = 0; ply <= lastPly; ply += 1) {
     const fen = board.fen();
     const key = bookKey(fen);
@@ -91,8 +101,12 @@ function addGame(build: HistoryBuild, game: PlayerGame): void {
 /** Build once per opponent and reference time (UTC milliseconds). Undated games
  * contribute familiarity. Partial dates use the first day of the known period.
  * Only the first {@link OPPONENT_HISTORY_MAX_PLY} plies of each game count. */
-export function buildOpponentHistory(games: readonly PlayerGame[], now: number): OpponentHistory {
-  const build: HistoryBuild = { history: new Map(), seenGames: new Set(), now };
+export function buildOpponentHistory(
+  games: readonly PlayerGame[],
+  now: number,
+  maxPly = OPPONENT_HISTORY_MAX_PLY,
+): OpponentHistory {
+  const build: HistoryBuild = { history: new Map(), seenGames: new Set(), now, maxPly };
   for (const game of games) addGame(build, game);
   return build.history;
 }
@@ -103,8 +117,9 @@ export async function buildOpponentHistoryAsync(
   games: readonly PlayerGame[],
   now: number,
   signal?: AbortSignal,
+  maxPly = OPPONENT_HISTORY_MAX_PLY,
 ): Promise<OpponentHistory> {
-  const build: HistoryBuild = { history: new Map(), seenGames: new Set(), now };
+  const build: HistoryBuild = { history: new Map(), seenGames: new Set(), now, maxPly };
   for (let start = 0; start < games.length; start += HISTORY_CHUNK) {
     signal?.throwIfAborted();
     const end = Math.min(start + HISTORY_CHUNK, games.length);
