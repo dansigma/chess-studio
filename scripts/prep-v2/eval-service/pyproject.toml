@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prep-v2-eval-service"
+version = "0.1.0"
+description = "Preparacao v2 evaluation service (Stockfish 19 + Full Maia3-23M stack)"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "python-chess>=1.999",
+  "numpy>=1.26",
+  "pydantic>=2.0",
+  "onnxruntime-gpu>=1.20",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "httpx>=0.27",
+]
+
+[project.scripts]
+eval-position = "eval_service.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["eval_service*"]
