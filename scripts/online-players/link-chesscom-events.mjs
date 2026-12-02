@@ -265,6 +265,9 @@ export async function runEventLinkJob({
 
   const allObservations = [];
   let totalUnresolvedGames = 0;
+  // Season indexes also list non-tournament rooms (e.g. "...-prizes-and-results");
+  // skip those instead of aborting the whole run.
+  const skippedRooms = [];
 
   for (const roomSlug of roomSlugs) {
     await pace();
@@ -273,8 +276,10 @@ export async function runEventLinkJob({
     validateRoomPayload(rawRoom, `events room (${roomSlug})`);
 
     const { roomDate, games, probeUsernames } = playersFromRoom(rawRoom);
-    if (!roomDate) {
-      throw new Error(`Events room ${roomSlug} is missing a valid room.startAt date`);
+    if (!roomDate || games.length === 0) {
+      log(`Skipping room ${roomSlug}: ${roomDate ? "no games" : "no valid room.startAt date"}`);
+      skippedRooms.push(roomSlug);
+      continue;
     }
 
     // A day can have more than one Titled Tuesday tournament in the PubAPI
@@ -321,7 +326,9 @@ export async function runEventLinkJob({
     }
 
     if (tournamentUrls.size === 0) {
-      throw new Error(`Could not find PubAPI Titled Tuesday tournament for room ${roomSlug} (${roomDate})`);
+      log(`Skipping room ${roomSlug} (${roomDate}): no matching PubAPI Titled Tuesday tournament`);
+      skippedRooms.push(roomSlug);
+      continue;
     }
 
     const { observations, unresolvedGames } = resolveCurrentUsernames(games, pubapiGames);
@@ -397,6 +404,7 @@ export async function runEventLinkJob({
   const summary = {
     dryRun: options.dryRun,
     rooms: roomSlugs.length,
+    skippedRooms,
     observations: allObservations.length,
     unresolvedGames: totalUnresolvedGames,
     persons: plan.personCount,
