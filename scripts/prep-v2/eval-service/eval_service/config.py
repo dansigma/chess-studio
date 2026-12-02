@@ -104,7 +104,7 @@ def load_maia_temperature(path: Path | None, elo_band: int | None = None) -> flo
         return float(data)
     if isinstance(data, dict):
         if elo_band is not None:
-            for key in ("by_band", "bands", "per_band"):
+            for key in ("temperatures", "by_band", "bands", "per_band"):
                 sub = data.get(key)
                 if isinstance(sub, dict) and str(elo_band) in sub:
                     val = sub[str(elo_band)]
