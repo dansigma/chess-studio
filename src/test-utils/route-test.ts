@@ -180,6 +180,8 @@ export interface FakeSupabaseClient {
     admin: {
       updateUserById(id: string, attrs: unknown): Promise<{ data: unknown; error: unknown }>;
     };
+    signInWithIdToken(...args: unknown[]): Promise<unknown>;
+    signInWithOAuth(...args: unknown[]): Promise<unknown>;
     signInWithPassword(...args: unknown[]): Promise<unknown>;
     signUp(...args: unknown[]): Promise<unknown>;
     resetPasswordForEmail(...args: unknown[]): Promise<unknown>;
@@ -192,6 +194,8 @@ export interface FakeSupabaseClient {
 }
 
 export interface FakeSupabaseAuthHandlers {
+  signInWithIdToken?: (...args: unknown[]) => Promise<unknown>;
+  signInWithOAuth?: (...args: unknown[]) => Promise<unknown>;
   signInWithPassword?: (...args: unknown[]) => Promise<unknown>;
   signUp?: (...args: unknown[]) => Promise<unknown>;
   resetPasswordForEmail?: (...args: unknown[]) => Promise<unknown>;
@@ -213,8 +217,9 @@ export interface FakeSupabaseAuthHandlers {
  * `from(t).delete().eq(..)[.eq(..).select(..)]` (SIG-1113 course removal),
  * `auth.admin.updateUserById(id, attrs)`, plus the auth
  * methods actions/callback use (`signInWithPassword`, `signUp`,
- * `resetPasswordForEmail`, `signOut`, `exchangeCodeForSession`, `verifyOtp`). Auth calls
- * are recorded in `authCalls` and answered by per-test `handlers`.
+ * `resetPasswordForEmail`, `signOut`, `exchangeCodeForSession`,
+ * `signInWithIdToken`, `signInWithOAuth`, `verifyOtp`). Auth calls are recorded in
+ * `authCalls` and answered by per-test `handlers`.
  */
 export function createFakeSupabase(
   options: {
@@ -313,6 +318,18 @@ export function createFakeSupabase(
           calls.updateUserById.push({ id, attrs });
           return { data: { user: null }, error: options.updateUserError ?? null };
         },
+      },
+      signInWithIdToken: async (...args: unknown[]) => {
+        authCalls.push({ method: "signInWithIdToken", args });
+        return options.auth?.signInWithIdToken
+          ? options.auth.signInWithIdToken(...args)
+          : { data: { user: null }, error: null };
+      },
+      signInWithOAuth: async (...args: unknown[]) => {
+        authCalls.push({ method: "signInWithOAuth", args });
+        return options.auth?.signInWithOAuth
+          ? options.auth.signInWithOAuth(...args)
+          : { data: { url: null }, error: null };
       },
       signInWithPassword: async (...args: unknown[]) => {
         authCalls.push({ method: "signInWithPassword", args });

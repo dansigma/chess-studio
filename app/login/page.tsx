@@ -6,7 +6,6 @@ import { useSearchParams } from "next/navigation";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tAuth, type AuthMessage as AuthFormMessage, type AuthStringKey } from "@/src/i18n/auth-strings";
 import { MIN_PASSWORD_LENGTH, passwordRequirementHint } from "@/src/lib/auth/password";
-import { oauthRedirectTo } from "@/src/lib/auth/oauth";
 import { safeAuthNext } from "@/src/lib/auth/redirect-path";
 import { Button } from "@/src/studio/ui/Button";
 import { useStudioStore } from "@/src/store/studio-store";
@@ -46,24 +45,14 @@ function LoginForm() {
   const [mode, setMode] = useState<Mode>("signin");
   const [state, formAction, pending] = useActionState(submitAuth, {} as AuthFormState);
   const [oauthPending, setOauthPending] = useState(false);
-  const [oauthError, setOauthError] = useState(false);
   const supabase = createBrowserSupabase();
 
-  // Runs in the browser on purpose: a server action would redirect cross-origin from a form
-  // submission, which the CSP `form-action 'self'` directive blocks once enforced.
-  async function signInWithGoogle() {
-    if (!supabase) return;
+  function signInWithGoogle() {
     setOauthPending(true);
-    setOauthError(false);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: oauthRedirectTo(window.location.origin, next) },
-    });
-    if (error) {
-      setOauthError(true);
-      setOauthPending(false);
-    }
-    // On success the browser is navigating to Google; keep the button disabled.
+    const start = new URL("/auth/google/start", window.location.origin);
+    start.searchParams.set("next", safeAuthNext(next));
+    // Let the browser follow the route's cross-origin redirect to the OAuth provider.
+    window.location.assign(start);
   }
 
   function switchMode(nextMode: Mode) {
@@ -113,11 +102,6 @@ function LoginForm() {
               ? tAuth(locale, "auth.google.redirecting")
               : tAuth(locale, "auth.google.continue")}
           </Button>
-          {oauthError ? (
-            <div className="mt-3">
-              <AuthMessage tone="error">{tAuth(locale, "auth.google.startError")}</AuthMessage>
-            </div>
-          ) : null}
           <div className="mt-6 flex items-center gap-3 text-caption text-studio-faint" aria-hidden="true">
             <span className="h-px flex-1 bg-studio-border" />
             {tAuth(locale, "auth.divider.or")}

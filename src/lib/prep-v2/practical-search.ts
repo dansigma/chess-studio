@@ -333,7 +333,7 @@ export function evalLineToExpectedScoreStm(
   return 0.5;
 }
 
-function lineEvalContext(evalRes: PositionEval, band: number): LineEvalContext {
+export function lineEvalContext(evalRes: PositionEval, band: number): LineEvalContext {
   return {
     fen: evalRes.fen,
     rawChances: evalRes.maia.rawChances,
@@ -341,7 +341,7 @@ function lineEvalContext(evalRes: PositionEval, band: number): LineEvalContext {
   };
 }
 
-function lineCpStm(line: StockfishLineEval): number {
+export function lineCpStm(line: StockfishLineEval): number {
   if (line.cp !== null) return line.cp;
   if (line.mate !== null) {
     return line.mate > 0
@@ -351,7 +351,7 @@ function lineCpStm(line: StockfishLineEval): number {
   return 0;
 }
 
-function nodeSfScoreOurPov(
+export function nodeSfScoreOurPov(
   evalRes: PositionEval,
   ourColor: OpponentColor,
   band: number,
@@ -667,7 +667,7 @@ function resolveMainMoveAtNode(
   return first ? { uci: first.lan, san: first.san } : null;
 }
 
-class CachedEvaluator {
+export class CachedEvaluator {
   private readonly searchCache = new Map<string, PositionEval>();
   private readonly deepCache = new Map<string, PositionEval>();
   private readonly evaluator: PositionEvaluator;
@@ -769,7 +769,7 @@ class CachedEvaluator {
   }
 }
 
-type BuildConfig = {
+export type BuildConfig = {
   ourColor: OpponentColor;
   band: number;
   opponentTree: OpponentTree;
@@ -809,7 +809,7 @@ type TreeDraftNode = {
   }>;
 };
 
-async function developMiniRepertoire(
+export async function developMiniRepertoire(
   rootFen: string,
   rootHistoryFens: readonly string[],
   deviationUci: string,
@@ -1197,7 +1197,7 @@ function expectedNodeOpponentError(
   return err;
 }
 
-function computeTreeSummaryMetrics(
+export function computeTreeSummaryMetrics(
   tree: RepertoireNode,
   cachedEval: CachedEvaluator,
   opponentTree: OpponentTree,

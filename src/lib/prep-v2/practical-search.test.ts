@@ -4,11 +4,17 @@ import { Chess } from "chess.js";
 import { bookKey } from "@/src/chess/opening-book";
 import type { CountsBook, CountsPosition } from "@/src/chess/opening-book-counts-format";
 import type { PlayerGame } from "@/src/lib/player-types";
+import { buildOpponentTree } from "./opponent-tree";
 import {
+  CachedEvaluator,
   computeOpponentPolicy,
+  computeTreeSummaryMetrics,
   detectOnlyMove,
+  developMiniRepertoire,
   evalLineToExpectedScoreStm,
   formatPracticalPrepText,
+  lineCpStm,
+  nodeSfScoreOurPov,
   searchPracticalDeviations,
   type EvalRequest,
   type PositionEval,
@@ -1020,4 +1026,46 @@ test("mainLine d30 evaluation runs even when maxEvalCalls budget is exhausted", 
     evaluator.calls.some((c) => c.budget === "deep_leaf" && c.fen === res.mainLine?.endFen),
     "mainLine deep_leaf must run even after maxEvalCalls is exhausted",
   );
+});
+
+test("exported tree helpers (CachedEvaluator, developMiniRepertoire, computeTreeSummaryMetrics, lineCpStm, nodeSfScoreOurPov) work directly", async () => {
+  assert.equal(lineCpStm({ move: "e2e4", pv: ["e2e4"], cp: 45, mate: null, wdl: null, depth: 16, nodes: 100 }), 45);
+  assert.equal(lineCpStm({ move: "e2e4", pv: ["e2e4"], cp: null, mate: 2, wdl: null, depth: 16, nodes: 100 }), 9980);
+
+  const games = [makeGame("1", "black", ["1.", "e4", "c5", "2.", "Nf3", "d6"])];
+  const opponentTree = buildOpponentTree(games, { color: "black", start: "1.e4 c5" });
+  const evaluator = new FakeEvaluator();
+  const cachedEval = new CachedEvaluator(evaluator, "white", 2100, 2100, 50);
+
+  const rootEvMap = await cachedEval.ensureBatch([{ fen: opponentTree.startFen }], "search");
+  const rootEv = rootEvMap.get(opponentTree.startFen)!;
+  const sf = nodeSfScoreOurPov(rootEv, "white", 2100);
+  assert.ok(sf.es >= 0 && sf.es <= 1);
+
+  const { tree } = await developMiniRepertoire(
+    opponentTree.startFen,
+    [opponentTree.startFen],
+    "b1c3",
+    "Nc3",
+    ["unfaced"],
+    cachedEval,
+    {
+      ourColor: "white",
+      band: 2100,
+      opponentTree,
+      countsBook: null,
+      concessionLimitCp: 1000,
+      maxOurMoves: 3,
+      minHisMovesBeforeSettle: 3,
+      policyCoverage: 0.8,
+      minReachProb: 0.05,
+      maxRepliesPerNode: 3,
+      skipDeepLeaf: true,
+    },
+  );
+  const summary = computeTreeSummaryMetrics(tree, cachedEval, opponentTree);
+  assert.ok(tree.practicalValue >= 0 && tree.practicalValue <= 1);
+  assert.ok(summary.findPathChance >= 0 && summary.findPathChance <= 1);
+  assert.ok(summary.expectedOpponentError >= 0);
+  assert.ok(!evaluator.calls.some((c) => c.budget === "deep_leaf"));
 });

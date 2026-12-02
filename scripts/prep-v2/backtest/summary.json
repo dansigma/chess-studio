@@ -1,0 +1,3154 @@
+{
+  "totalEvents": 762,
+  "uniqueConcedingPlayers": 714,
+  "uniqueOpponents": 714,
+  "meanEvalCallsPerTree": 14.358267716535433,
+  "overall": {
+    "n": 762,
+    "clusters": 714,
+    "obsMean": 0.47506561679790027,
+    "sfMean": 0.4750035406519888,
+    "mainMean": 0.5188309152610945,
+    "pvMean": 0.48197746620731036,
+    "obsMinusSf": {
+      "estimate": 0.00006207614591105577,
+      "ciLow": -0.027947809277744925,
+      "ciHigh": 0.02880937456742366,
+      "replicates": 1000
+    },
+    "obsMinusMain": {
+      "estimate": -0.04376529846319452,
+      "ciLow": -0.07292598386082905,
+      "ciHigh": -0.014772285130059319,
+      "replicates": 1000
+    },
+    "predictors": {
+      "sfExpectedScore": {
+        "label": "SF Expected Score",
+        "logLoss": {
+          "estimate": 0.6654785813830888,
+          "ciLow": 0.653414934951457,
+          "ciHigh": 0.6768484562549429,
+          "replicates": 1000
+        },
+        "brier": {
+          "estimate": 0.1461715824873401,
+          "ciLow": 0.13696573559298128,
+          "ciHigh": 0.15601908004400186,
+          "replicates": 1000
+        },
+        "deltaLogLossVsSf": {
+          "estimate": 0,
+          "ciLow": 0,
+          "ciHigh": 0,
+          "replicates": 1000
+        },
+        "deltaBrierVsSf": {
+          "estimate": 0,
+          "ciLow": 0,
+          "ciHigh": 0,
+          "replicates": 1000
+        }
+      },
+      "practicalValue": {
+        "label": "Practical Value",
+        "logLoss": {
+          "estimate": 0.6642801965101423,
+          "ciLow": 0.652571506749568,
+          "ciHigh": 0.6752553785718107,
+          "replicates": 1000
+        },
+        "brier": {
+          "estimate": 0.14558765563568596,
+          "ciLow": 0.1365264026918071,
+          "ciHigh": 0.1546525868025456,
+          "replicates": 1000
+        },
+        "deltaLogLossVsSf": {
+          "estimate": -0.0011983848729465452,
+          "ciLow": -0.004290400925269777,
+          "ciHigh": 0.0017502903563082484,
+          "replicates": 1000
+        },
+        "deltaBrierVsSf": {
+          "estimate": -0.0005839268516541485,
+          "ciLow": -0.0019717538193723405,
+          "ciHigh": 0.000719328351889037,
+          "replicates": 1000
+        }
+      },
+      "mainLineSfExpectedScore": {
+        "label": "Engine Main Line (SF)",
+        "logLoss": {
+          "estimate": 0.6699678932568442,
+          "ciLow": 0.6584363584400518,
+          "ciHigh": 0.6809581848353069,
+          "replicates": 1000
+        },
+        "brier": {
+          "estimate": 0.14826245724118509,
+          "ciLow": 0.13931336470070668,
+          "ciHigh": 0.15799008617381768,
+          "replicates": 1000
+        },
+        "deltaLogLossVsSf": {
+          "estimate": 0.004489311873755453,
+          "ciLow": -0.002610972836692982,
+          "ciHigh": 0.011296129888231699,
+          "replicates": 1000
+        },
+        "deltaBrierVsSf": {
+          "estimate": 0.002090874753844979,
+          "ciLow": -0.001196575119604415,
+          "ciHigh": 0.005291042883392827,
+          "replicates": 1000
+        }
+      },
+      "weaponSearchScore": {
+        "label": "Surpresas Weapon Search",
+        "logLoss": {
+          "estimate": 0.7222175187223262,
+          "ciLow": 0.6891397826768214,
+          "ciHigh": 0.7588584505615331,
+          "replicates": 1000
+        },
+        "brier": {
+          "estimate": 0.15907098650586002,
+          "ciLow": 0.14776149847469935,
+          "ciHigh": 0.1717027887195562,
+          "replicates": 1000
+        },
+        "deltaLogLossVsSf": {
+          "estimate": 0.056738937339237405,
+          "ciLow": 0.032014512693761876,
+          "ciHigh": 0.08805121103356939,
+          "replicates": 1000
+        },
+        "deltaBrierVsSf": {
+          "estimate": 0.012899404018519911,
+          "ciLow": 0.007548997467296342,
+          "ciHigh": 0.01794320380797193,
+          "replicates": 1000
+        }
+      },
+      "oofSfOnly": {
+        "label": "OOF Logistic (SF only)",
+        "logLoss": {
+          "estimate": 0.666805205713342,
+          "ciLow": 0.6529109161207763,
+          "ciHigh": 0.6803249612325546,
+          "replicates": 1000
+        },
+        "brier": {
+          "estimate": 0.14672114003347514,
+          "ciLow": 0.13738057222480174,
+          "ciHigh": 0.15668050334763106,
+          "replicates": 1000
+        },
+        "deltaLogLossVsSf": {
+          "estimate": 0.0013266243302532121,
+          "ciLow": -0.0007389027433049034,
+          "ciHigh": 0.0033610652110185324,
+          "replicates": 1000
+        },
+        "deltaBrierVsSf": {
+          "estimate": 0.0005495575461350322,
+          "ciLow": -0.0003003195272283654,
+          "ciHigh": 0.0014008743809679203,
+          "replicates": 1000
+        }
+      },
+      "oofSfFindPath": {
+        "label": "OOF Logistic (SF + findPath)",
+        "logLoss": {
+          "estimate": 0.6681734599351258,
+          "ciLow": 0.6540068986658855,
+          "ciHigh": 0.681540418177569,
+          "replicates": 1000
+        },
+        "brier": {
+          "estimate": 0.14739885810007813,
+          "ciLow": 0.13788937835494347,
+          "ciHigh": 0.15743346005986322,
+          "replicates": 1000
+        },
+        "deltaLogLossVsSf": {
+          "estimate": 0.0026948785520369833,
+          "ciLow": 0.0002999327130860374,
+          "ciHigh": 0.005076954423969937,
+          "replicates": 1000
+        },
+        "deltaBrierVsSf": {
+          "estimate": 0.0012272756127380269,
+          "ciLow": 0.00016871250618241684,
+          "ciHigh": 0.0022831888259375877,
+          "replicates": 1000
+        }
+      },
+      "oofSfExpErr": {
+        "label": "OOF Logistic (SF + expErr)",
+        "logLoss": {
+          "estimate": 0.6657851251832213,
+          "ciLow": 0.6520067590475377,
+          "ciHigh": 0.679022348886967,
+          "replicates": 1000
+        },
+        "brier": {
+          "estimate": 0.14623406077573636,
+          "ciLow": 0.13683092051842716,
+          "ciHigh": 0.1559974382185632,
+          "replicates": 1000
+        },
+        "deltaLogLossVsSf": {
+          "estimate": 0.00030654380013250826,
+          "ciLow": -0.0027963567578668247,
+          "ciHigh": 0.0034387391334125272,
+          "replicates": 1000
+        },
+        "deltaBrierVsSf": {
+          "estimate": 0.00006247828839625602,
+          "ciLow": -0.0013419197524691395,
+          "ciHigh": 0.001481136764307306,
+          "replicates": 1000
+        }
+      },
+      "oofSfBoth": {
+        "label": "OOF Logistic (SF + both)",
+        "logLoss": {
+          "estimate": 0.6673857862827197,
+          "ciLow": 0.6537994953099361,
+          "ciHigh": 0.6809006175321021,
+          "replicates": 1000
+        },
+        "brier": {
+          "estimate": 0.14699551536694136,
+          "ciLow": 0.13745831708434275,
+          "ciHigh": 0.15705559228034227,
+          "replicates": 1000
+        },
+        "deltaLogLossVsSf": {
+          "estimate": 0.001907204899630921,
+          "ciLow": -0.0013842765122799028,
+          "ciHigh": 0.005043011238661466,
+          "replicates": 1000
+        },
+        "deltaBrierVsSf": {
+          "estimate": 0.0008239328796012524,
+          "ciLow": -0.0006377501298447108,
+          "ciHigh": 0.002238004637031721,
+          "replicates": 1000
+        }
+      }
+    }
+  },
+  "byBand": {
+    "2000-2200": {
+      "n": 277,
+      "clusters": 275,
+      "obsMean": 0.4891696750902527,
+      "sfMean": 0.49443296572918066,
+      "mainMean": 0.5382973898291602,
+      "pvMean": 0.5026472619055993,
+      "obsMinusSf": {
+        "estimate": -0.005263290638928238,
+        "ciLow": -0.05361568343615065,
+        "ciHigh": 0.04084908414419387,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.04912771473890767,
+        "ciLow": -0.09692332336516693,
+        "ciHigh": -0.003700171275057518,
+        "replicates": 1000
+      },
+      "predictors": {
+        "sfExpectedScore": {
+          "label": "SF Expected Score",
+          "logLoss": {
+            "estimate": 0.6643842998983622,
+            "ciLow": 0.6452014641614572,
+            "ciHigh": 0.6849466106756684,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16701089221191448,
+            "ciLow": 0.15152638488594758,
+            "ciHigh": 0.18310186309874388,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          }
+        },
+        "practicalValue": {
+          "label": "Practical Value",
+          "logLoss": {
+            "estimate": 0.6620621692295865,
+            "ciLow": 0.643261680742752,
+            "ciHigh": 0.6821825252364829,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16595749065761023,
+            "ciLow": 0.1510819257751346,
+            "ciHigh": 0.18202839146779876,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.002322130668775735,
+            "ciLow": -0.0077439026293888436,
+            "ciHigh": 0.0028097317528331667,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.0010534015543042508,
+            "ciLow": -0.003588905135255005,
+            "ciHigh": 0.0013414493599803734,
+            "replicates": 1000
+          }
+        },
+        "mainLineSfExpectedScore": {
+          "label": "Engine Main Line (SF)",
+          "logLoss": {
+            "estimate": 0.6744477223022849,
+            "ciLow": 0.6537372252089693,
+            "ciHigh": 0.6961870241526809,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.17148701206547962,
+            "ciLow": 0.1557372813808809,
+            "ciHigh": 0.18718714032577227,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.010063422403922662,
+            "ciLow": -0.0018838840585460037,
+            "ciHigh": 0.022709289637175223,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.004476119853565136,
+            "ciLow": -0.0010638879390584,
+            "ciHigh": 0.010223287646682788,
+            "replicates": 1000
+          }
+        },
+        "weaponSearchScore": {
+          "label": "Surpresas Weapon Search",
+          "logLoss": {
+            "estimate": 0.7163621417663147,
+            "ciLow": 0.6595218240709211,
+            "ciHigh": 0.7812093248661057,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.17785691908560516,
+            "ciLow": 0.157143964403622,
+            "ciHigh": 0.19765580186511375,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.05197784186795251,
+            "ciLow": 0.0083399895697156,
+            "ciHigh": 0.10703100450587089,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.010846026873690684,
+            "ciLow": 0.0017047589828016185,
+            "ciHigh": 0.020777466922182714,
+            "replicates": 1000
+          }
+        },
+        "oofSfOnly": {
+          "label": "OOF Logistic (SF only)",
+          "logLoss": {
+            "estimate": 0.6655729537746808,
+            "ciLow": 0.6441252682799137,
+            "ciHigh": 0.6888488445998346,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16757832617121535,
+            "ciLow": 0.15187883071691907,
+            "ciHigh": 0.1847896623439089,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0011886538763186127,
+            "ciLow": -0.0019837686401668053,
+            "ciHigh": 0.004836722380885727,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.000567433959300867,
+            "ciLow": -0.0007678699446985182,
+            "ciHigh": 0.0020099934462176616,
+            "replicates": 1000
+          }
+        },
+        "oofSfFindPath": {
+          "label": "OOF Logistic (SF + findPath)",
+          "logLoss": {
+            "estimate": 0.6665630671092861,
+            "ciLow": 0.6451958032839952,
+            "ciHigh": 0.6906933483166592,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16811348716625563,
+            "ciLow": 0.1519989968320837,
+            "ciHigh": 0.18503383974912044,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0021787672109239153,
+            "ciLow": -0.0017976993902774074,
+            "ciHigh": 0.006506780227968911,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0011025949543411462,
+            "ciLow": -0.0005940961742965378,
+            "ciHigh": 0.0030296622285837516,
+            "replicates": 1000
+          }
+        },
+        "oofSfExpErr": {
+          "label": "OOF Logistic (SF + expErr)",
+          "logLoss": {
+            "estimate": 0.6663033736578782,
+            "ciLow": 0.6450509125568391,
+            "ciHigh": 0.6894537831636003,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16803304259452176,
+            "ciLow": 0.15227917462722845,
+            "ciHigh": 0.18571659946181943,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0019190737595159435,
+            "ciLow": -0.003936707619241919,
+            "ciHigh": 0.008222886575630861,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0010221503826072786,
+            "ciLow": -0.00153688283036027,
+            "ciHigh": 0.003733025081671365,
+            "replicates": 1000
+          }
+        },
+        "oofSfBoth": {
+          "label": "OOF Logistic (SF + both)",
+          "logLoss": {
+            "estimate": 0.6676959090483189,
+            "ciLow": 0.6457828847392427,
+            "ciHigh": 0.6908997675333376,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16871203406841392,
+            "ciLow": 0.15275691666089058,
+            "ciHigh": 0.1860231423938776,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0033116091499566513,
+            "ciLow": -0.0025399909857311,
+            "ciHigh": 0.009367522872349543,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.001701141856499444,
+            "ciLow": -0.0009207828998007983,
+            "ciHigh": 0.004441914466487701,
+            "replicates": 1000
+          }
+        }
+      }
+    },
+    "2200-2400": {
+      "n": 258,
+      "clusters": 251,
+      "obsMean": 0.5174418604651163,
+      "sfMean": 0.47250011346260673,
+      "mainMean": 0.51387728128237,
+      "pvMean": 0.4800009928961248,
+      "obsMinusSf": {
+        "estimate": 0.04494174700250954,
+        "ciLow": 0.0012449332780602512,
+        "ciHigh": 0.0876986047336986,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": 0.003564579182746447,
+        "ciLow": -0.040415612824746844,
+        "ciHigh": 0.04688813402412826,
+        "replicates": 1000
+      },
+      "predictors": {
+        "sfExpectedScore": {
+          "label": "SF Expected Score",
+          "logLoss": {
+            "estimate": 0.6623488465796555,
+            "ciLow": 0.6424956829127436,
+            "ciHigh": 0.6824221635378162,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13782251971553383,
+            "ciLow": 0.12234631726078657,
+            "ciHigh": 0.15313035834105956,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          }
+        },
+        "practicalValue": {
+          "label": "Practical Value",
+          "logLoss": {
+            "estimate": 0.6615563939174613,
+            "ciLow": 0.6418021615764828,
+            "ciHigh": 0.6802791611893713,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13729322987282336,
+            "ciLow": 0.1215352935585156,
+            "ciHigh": 0.15269412163942925,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.0007924526621941874,
+            "ciLow": -0.005384553745331866,
+            "ciHigh": 0.0041062285939956755,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.0005292898427104731,
+            "ciLow": -0.002790304195588539,
+            "ciHigh": 0.0018092560188306128,
+            "replicates": 1000
+          }
+        },
+        "mainLineSfExpectedScore": {
+          "label": "Engine Main Line (SF)",
+          "logLoss": {
+            "estimate": 0.6597829582830846,
+            "ciLow": 0.6415624858193316,
+            "ciHigh": 0.677951131300182,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13625702679817564,
+            "ciLow": 0.1206854813510358,
+            "ciHigh": 0.1510939468153177,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.002565888296570895,
+            "ciLow": -0.011708786893155687,
+            "ciHigh": 0.007423465258273865,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.001565492917358191,
+            "ciLow": -0.005921735643543119,
+            "ciHigh": 0.0030439690128524766,
+            "replicates": 1000
+          }
+        },
+        "weaponSearchScore": {
+          "label": "Surpresas Weapon Search",
+          "logLoss": {
+            "estimate": 0.7219669718864112,
+            "ciLow": 0.670780679364874,
+            "ciHigh": 0.7811865715678211,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.15110239778673656,
+            "ciLow": 0.1317328777823136,
+            "ciHigh": 0.17122811099047816,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0596181253067557,
+            "ciLow": 0.018667906170382942,
+            "ciHigh": 0.10758736880259812,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.013279878071202733,
+            "ciLow": 0.0042510955369651215,
+            "ciHigh": 0.02181864427569538,
+            "replicates": 1000
+          }
+        },
+        "oofSfOnly": {
+          "label": "OOF Logistic (SF only)",
+          "logLoss": {
+            "estimate": 0.6642303468408167,
+            "ciLow": 0.6418468542508617,
+            "ciHigh": 0.6870111575981537,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13863911434938828,
+            "ciLow": 0.12212334975212541,
+            "ciHigh": 0.1550818769038277,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0018815002611611842,
+            "ciLow": -0.0017984216763861083,
+            "ciHigh": 0.005485068979874774,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.000816594633854445,
+            "ciLow": -0.0006826963957837773,
+            "ciHigh": 0.002374839707386611,
+            "replicates": 1000
+          }
+        },
+        "oofSfFindPath": {
+          "label": "OOF Logistic (SF + findPath)",
+          "logLoss": {
+            "estimate": 0.666371092434919,
+            "ciLow": 0.6439150241558235,
+            "ciHigh": 0.6894177289531266,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13965602161386387,
+            "ciLow": 0.12320708855215402,
+            "ciHigh": 0.1561486612298212,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.004022245855263451,
+            "ciLow": -0.0003195870755782204,
+            "ciHigh": 0.008539283561830313,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0018335018983300366,
+            "ciLow": -0.00007997530481844428,
+            "ciHigh": 0.0037948683147471796,
+            "replicates": 1000
+          }
+        },
+        "oofSfExpErr": {
+          "label": "OOF Logistic (SF + expErr)",
+          "logLoss": {
+            "estimate": 0.6617670106243032,
+            "ciLow": 0.6388183427718452,
+            "ciHigh": 0.6846453004809864,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13741110403186108,
+            "ciLow": 0.12102820988521004,
+            "ciHigh": 0.15393539430511166,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.0005818359553523278,
+            "ciLow": -0.006229387754831284,
+            "ciHigh": 0.0050574715031314055,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.0004114156836727556,
+            "ciLow": -0.002994343254741627,
+            "ciHigh": 0.002153992598973392,
+            "replicates": 1000
+          }
+        },
+        "oofSfBoth": {
+          "label": "OOF Logistic (SF + both)",
+          "logLoss": {
+            "estimate": 0.6640214699478926,
+            "ciLow": 0.641082661779267,
+            "ciHigh": 0.6873896771060434,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1384820761037146,
+            "ciLow": 0.12185006564448267,
+            "ciHigh": 0.154797381232185,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0016726233682370362,
+            "ciLow": -0.004231860149946254,
+            "ciHigh": 0.007790141024070829,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0006595563881807709,
+            "ciLow": -0.00208512153890561,
+            "ciHigh": 0.0033522196801222537,
+            "replicates": 1000
+          }
+        }
+      }
+    },
+    "2400+": {
+      "n": 227,
+      "clusters": 212,
+      "obsMean": 0.40969162995594716,
+      "sfMean": 0.45413981143823823,
+      "mainMean": 0.500706792402755,
+      "pvMean": 0.4590012402419335,
+      "obsMinusSf": {
+        "estimate": -0.04444818148229122,
+        "ciLow": -0.09068175736909695,
+        "ciHigh": 0.0021770743190994706,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.09101516244680777,
+        "ciLow": -0.13768058469860955,
+        "ciHigh": -0.0451128827810194,
+        "replicates": 1000
+      },
+      "predictors": {
+        "sfExpectedScore": {
+          "label": "SF Expected Score",
+          "logLoss": {
+            "estimate": 0.6703710375529368,
+            "ciLow": 0.6503593998059946,
+            "ciHigh": 0.6896807687618068,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13023135958610127,
+            "ciLow": 0.11394665280006709,
+            "ciHigh": 0.14543641203012092,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          }
+        },
+        "practicalValue": {
+          "label": "Practical Value",
+          "logLoss": {
+            "estimate": 0.6700825516891076,
+            "ciLow": 0.6502092935491197,
+            "ciHigh": 0.6893459463969898,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13015821751121703,
+            "ciLow": 0.11415597243701923,
+            "ciHigh": 0.14495817411341452,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.00028848586382923536,
+            "ciLow": -0.004484005694970539,
+            "ciHigh": 0.004407240836176385,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.00007314207488423596,
+            "ciLow": -0.002011506955410386,
+            "ciHigh": 0.0021032159563271757,
+            "replicates": 1000
+          }
+        },
+        "mainLineSfExpectedScore": {
+          "label": "Engine Main Line (SF)",
+          "logLoss": {
+            "estimate": 0.6760771469028477,
+            "ciLow": 0.6613524148670807,
+            "ciHigh": 0.6895962270142867,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13356730027187563,
+            "ciLow": 0.11779782203740745,
+            "ciHigh": 0.1490346242175213,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.005706109349910893,
+            "ciLow": -0.007031278492446447,
+            "ciHigh": 0.017226059300668006,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0033359406857743634,
+            "ciLow": -0.0025638987117048984,
+            "ciHigh": 0.008811320731637512,
+            "replicates": 1000
+          }
+        },
+        "weaponSearchScore": {
+          "label": "Surpresas Weapon Search",
+          "logLoss": {
+            "estimate": 0.7296473887684967,
+            "ciLow": 0.6816023698370997,
+            "ciHigh": 0.7869941178720351,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1452039933998881,
+            "ciLow": 0.12473535391352049,
+            "ciHigh": 0.1649219631725949,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.05927635121555985,
+            "ciLow": 0.024814644898913052,
+            "ciHigh": 0.10215484461401558,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.014972633813786829,
+            "ciLow": 0.00767454980672265,
+            "ciHigh": 0.02332570343212681,
+            "replicates": 1000
+          }
+        },
+        "oofSfOnly": {
+          "label": "OOF Logistic (SF only)",
+          "logLoss": {
+            "estimate": 0.671235370365857,
+            "ciLow": 0.6483427696750997,
+            "ciHigh": 0.6933707187608713,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1304555984755033,
+            "ciLow": 0.11351629589423232,
+            "ciHigh": 0.14588875630392847,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0008643328129201988,
+            "ciLow": -0.0025195571851985843,
+            "ciHigh": 0.004304835787953265,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.00022423888940203973,
+            "ciLow": -0.0012962347193469226,
+            "ciHigh": 0.001742209793324706,
+            "replicates": 1000
+          }
+        },
+        "oofSfFindPath": {
+          "label": "OOF Logistic (SF + findPath)",
+          "logLoss": {
+            "estimate": 0.672187070630328,
+            "ciLow": 0.649701997875947,
+            "ciHigh": 0.6943682013818758,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13092176366004268,
+            "ciLow": 0.11403222431831453,
+            "ciHigh": 0.14657270954872867,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0018160330773911992,
+            "ciLow": -0.0017956218309356231,
+            "ciHigh": 0.005691484397514879,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0006904040739414141,
+            "ciLow": -0.0009297575395311869,
+            "ciHigh": 0.0024915347076042427,
+            "replicates": 1000
+          }
+        },
+        "oofSfExpErr": {
+          "label": "OOF Logistic (SF + expErr)",
+          "logLoss": {
+            "estimate": 0.6697195689220814,
+            "ciLow": 0.6467816405340031,
+            "ciHigh": 0.691643933751727,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.12966139503175544,
+            "ciLow": 0.11342415602547104,
+            "ciHigh": 0.1450982617684864,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.0006514686308554118,
+            "ciLow": -0.005947890093672137,
+            "ciHigh": 0.004625782709105297,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.0005699645543458254,
+            "ciLow": -0.003010755111035976,
+            "ciHigh": 0.0018810020741346634,
+            "replicates": 1000
+          }
+        },
+        "oofSfBoth": {
+          "label": "OOF Logistic (SF + both)",
+          "logLoss": {
+            "estimate": 0.6708311149537108,
+            "ciLow": 0.647805739905795,
+            "ciHigh": 0.6932304920292877,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13017169003480364,
+            "ciLow": 0.11363673439127905,
+            "ciHigh": 0.14594994761497335,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.00046007740077402826,
+            "ciLow": -0.0050772240461921525,
+            "ciHigh": 0.005990138468345729,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.00005966955129763085,
+            "ciLow": -0.00266297840323354,
+            "ciHigh": 0.0024073532664374286,
+            "replicates": 1000
+          }
+        }
+      }
+    }
+  },
+  "byBucket": {
+    "15-30": {
+      "n": 300,
+      "clusters": 289,
+      "obsMean": 0.48,
+      "sfMean": 0.4948486539100732,
+      "mainMean": 0.5174777464238938,
+      "pvMean": 0.5005035979181808,
+      "obsMinusSf": {
+        "estimate": -0.01484865391007306,
+        "ciLow": -0.057726094750703325,
+        "ciHigh": 0.026127844287212643,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.03747774642389409,
+        "ciLow": -0.0797213442776616,
+        "ciHigh": 0.004064242789156362,
+        "replicates": 1000
+      },
+      "predictors": {
+        "sfExpectedScore": {
+          "label": "SF Expected Score",
+          "logLoss": {
+            "estimate": 0.6763647665411683,
+            "ciLow": 0.6629096035582561,
+            "ciHigh": 0.6887722276230563,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1350907482918314,
+            "ciLow": 0.12218808705692415,
+            "ciHigh": 0.14864776337134672,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          }
+        },
+        "practicalValue": {
+          "label": "Practical Value",
+          "logLoss": {
+            "estimate": 0.6761953625669305,
+            "ciLow": 0.66189839345672,
+            "ciHigh": 0.6890081029805483,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13502095732099856,
+            "ciLow": 0.12161083741059253,
+            "ciHigh": 0.14888822655552128,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.00016940397423781395,
+            "ciLow": -0.003085017567637016,
+            "ciHigh": 0.002663167686272394,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.0000697909708328448,
+            "ciLow": -0.0014929216898011965,
+            "ciHigh": 0.0013097967550831091,
+            "replicates": 1000
+          }
+        },
+        "mainLineSfExpectedScore": {
+          "label": "Engine Main Line (SF)",
+          "logLoss": {
+            "estimate": 0.677023610442834,
+            "ciLow": 0.6633568622827447,
+            "ciHigh": 0.6889768561198187,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13545393894047394,
+            "ciLow": 0.12246866971157175,
+            "ciHigh": 0.1490658470829557,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0006588439016657066,
+            "ciLow": -0.004620071616445842,
+            "ciHigh": 0.006039070466393737,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0003631906486425418,
+            "ciLow": -0.00222575906319028,
+            "ciHigh": 0.0029999817585021626,
+            "replicates": 1000
+          }
+        },
+        "weaponSearchScore": {
+          "label": "Surpresas Weapon Search",
+          "logLoss": {
+            "estimate": 0.6887968829549893,
+            "ciLow": 0.6735510765447412,
+            "ciHigh": 0.7041599713988643,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.14089490893574713,
+            "ciLow": 0.12774049534913043,
+            "ciHigh": 0.15483851511175284,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.012432116413821026,
+            "ciLow": 0.0024512139488043205,
+            "ciHigh": 0.02375309768113565,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.005804160643915729,
+            "ciLow": 0.0016396429517002986,
+            "ciHigh": 0.01030167761547282,
+            "replicates": 1000
+          }
+        },
+        "oofSfOnly": {
+          "label": "OOF Logistic (SF only)",
+          "logLoss": {
+            "estimate": 0.6762399659500087,
+            "ciLow": 0.6602125081579054,
+            "ciHigh": 0.6909227853670997,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13504378472031425,
+            "ciLow": 0.12153429766208533,
+            "ciHigh": 0.14906749302231517,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.00012480059115960174,
+            "ciLow": -0.002601763530743151,
+            "ciHigh": 0.0022137244723392513,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.00004696357151715014,
+            "ciLow": -0.0011719526240361322,
+            "ciHigh": 0.0010360402496177312,
+            "replicates": 1000
+          }
+        },
+        "oofSfFindPath": {
+          "label": "OOF Logistic (SF + findPath)",
+          "logLoss": {
+            "estimate": 0.679119019318621,
+            "ciLow": 0.6637377617110877,
+            "ciHigh": 0.693396466684693,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1365024600745104,
+            "ciLow": 0.12267625276389597,
+            "ciHigh": 0.15066878774375886,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0027542527774526704,
+            "ciLow": -0.00029729369394160265,
+            "ciHigh": 0.005859873385142378,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0014117117826789871,
+            "ciLow": -0.000016287879181536846,
+            "ciHigh": 0.002904434550549728,
+            "replicates": 1000
+          }
+        },
+        "oofSfExpErr": {
+          "label": "OOF Logistic (SF + expErr)",
+          "logLoss": {
+            "estimate": 0.675775403467605,
+            "ciLow": 0.6599323329507968,
+            "ciHigh": 0.6906524240431953,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.13484772966233305,
+            "ciLow": 0.12149216400195874,
+            "ciHigh": 0.14936080585273867,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.000589363073563276,
+            "ciLow": -0.004303986904902524,
+            "ciHigh": 0.0029810242419614497,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.00024301862949835384,
+            "ciLow": -0.002013189679310301,
+            "ciHigh": 0.0014638853778805583,
+            "replicates": 1000
+          }
+        },
+        "oofSfBoth": {
+          "label": "OOF Logistic (SF + both)",
+          "logLoss": {
+            "estimate": 0.6774482453217566,
+            "ciLow": 0.6615259976132254,
+            "ciHigh": 0.6918898917151222,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1356897118296481,
+            "ciLow": 0.12235853277407435,
+            "ciHigh": 0.14990188481117464,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0010834787805883428,
+            "ciLow": -0.003050180284647319,
+            "ciHigh": 0.0050032205319962,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.000598963537816688,
+            "ciLow": -0.0013425107367548428,
+            "ciHigh": 0.0024955579509209347,
+            "replicates": 1000
+          }
+        }
+      }
+    },
+    "30-60": {
+      "n": 292,
+      "clusters": 284,
+      "obsMean": 0.5,
+      "sfMean": 0.4758050746377597,
+      "mainMean": 0.5182723489107303,
+      "pvMean": 0.4828213606492847,
+      "obsMinusSf": {
+        "estimate": 0.02419492536224027,
+        "ciLow": -0.018430289700403904,
+        "ciHigh": 0.0706317503390896,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.018272348910730443,
+        "ciLow": -0.060486167076013966,
+        "ciHigh": 0.02820585000554986,
+        "replicates": 1000
+      },
+      "predictors": {
+        "sfExpectedScore": {
+          "label": "SF Expected Score",
+          "logLoss": {
+            "estimate": 0.6591188293151168,
+            "ciLow": 0.642880773712167,
+            "ciHigh": 0.6741238950492374,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.14809174364574523,
+            "ciLow": 0.1338071683233306,
+            "ciHigh": 0.1613080601147159,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          }
+        },
+        "practicalValue": {
+          "label": "Practical Value",
+          "logLoss": {
+            "estimate": 0.6570238366137678,
+            "ciLow": 0.6405801256075071,
+            "ciHigh": 0.6727145312952113,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1470611664743312,
+            "ciLow": 0.1329873230899925,
+            "ciHigh": 0.16038102822968656,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.002094992701348941,
+            "ciLow": -0.006319811487013105,
+            "ciHigh": 0.00209125590513215,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.0010305771714140266,
+            "ciLow": -0.0030604106861470692,
+            "ciHigh": 0.0009506332130498896,
+            "replicates": 1000
+          }
+        },
+        "mainLineSfExpectedScore": {
+          "label": "Engine Main Line (SF)",
+          "logLoss": {
+            "estimate": 0.6592447580627929,
+            "ciLow": 0.6420762368554975,
+            "ciHigh": 0.6748719248701278,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.14824146976038843,
+            "ciLow": 0.13358764355919434,
+            "ciHigh": 0.16183936262916382,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.0001259287476761406,
+            "ciLow": -0.00845392756327068,
+            "ciHigh": 0.008399552566804136,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.00014972611464320051,
+            "ciLow": -0.004022141749516178,
+            "ciHigh": 0.004065183009635431,
+            "replicates": 1000
+          }
+        },
+        "weaponSearchScore": {
+          "label": "Surpresas Weapon Search",
+          "logLoss": {
+            "estimate": 0.6747098686136922,
+            "ciLow": 0.6492884387984214,
+            "ciHigh": 0.7012499611879058,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.15492954365471315,
+            "ciLow": 0.1391650068864552,
+            "ciHigh": 0.16978256146292636,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.015591039298575415,
+            "ciLow": -0.00001809400031849151,
+            "ciHigh": 0.032724769386074604,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.006837800008967915,
+            "ciLow": 0.0010617308828057836,
+            "ciHigh": 0.012837218647474141,
+            "replicates": 1000
+          }
+        },
+        "oofSfOnly": {
+          "label": "OOF Logistic (SF only)",
+          "logLoss": {
+            "estimate": 0.6587040482539378,
+            "ciLow": 0.6403576181893308,
+            "ciHigh": 0.675549014274933,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1479714370450083,
+            "ciLow": 0.13350271954783244,
+            "ciHigh": 0.16206653092945486,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.0004147810611789815,
+            "ciLow": -0.003288881936052146,
+            "ciHigh": 0.0024898737416376715,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.00012030660073691912,
+            "ciLow": -0.0014027929715229315,
+            "ciHigh": 0.0011495172394239694,
+            "replicates": 1000
+          }
+        },
+        "oofSfFindPath": {
+          "label": "OOF Logistic (SF + findPath)",
+          "logLoss": {
+            "estimate": 0.6589894950357205,
+            "ciLow": 0.6398349135850807,
+            "ciHigh": 0.6761303825639772,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1481653405871188,
+            "ciLow": 0.1334285314064517,
+            "ciHigh": 0.162572008948948,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.00012933427939632036,
+            "ciLow": -0.003768922325191215,
+            "ciHigh": 0.0035626829207910937,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.00007359694137357153,
+            "ciLow": -0.0015958062128106354,
+            "ciHigh": 0.0017727909302081846,
+            "replicates": 1000
+          }
+        },
+        "oofSfExpErr": {
+          "label": "OOF Logistic (SF + expErr)",
+          "logLoss": {
+            "estimate": 0.6570207196444451,
+            "ciLow": 0.6372969009868994,
+            "ciHigh": 0.6749667819800973,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.14716808133533402,
+            "ciLow": 0.13283671910371675,
+            "ciHigh": 0.16138231175890372,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.0020981096706716995,
+            "ciLow": -0.006818578346455384,
+            "ciHigh": 0.002875985434035222,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.0009236623104112163,
+            "ciLow": -0.003073374815739882,
+            "ciHigh": 0.0013596350855548944,
+            "replicates": 1000
+          }
+        },
+        "oofSfBoth": {
+          "label": "OOF Logistic (SF + both)",
+          "logLoss": {
+            "estimate": 0.6585938563743083,
+            "ciLow": 0.6385634752518611,
+            "ciHigh": 0.6770562810899348,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1479384507246493,
+            "ciLow": 0.13325544076240725,
+            "ciHigh": 0.16215312742552476,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.0005249729408084436,
+            "ciLow": -0.005486309529290967,
+            "ciHigh": 0.004949842348669575,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.00015329292109592108,
+            "ciLow": -0.0025044260023768528,
+            "ciHigh": 0.0023927197122494692,
+            "replicates": 1000
+          }
+        }
+      }
+    },
+    "60-100": {
+      "n": 120,
+      "clusters": 119,
+      "obsMean": 0.44166666666666665,
+      "sfMean": 0.45307629915123315,
+      "mainMean": 0.5265619411629539,
+      "pvMean": 0.462122523702873,
+      "obsMinusSf": {
+        "estimate": -0.011409632484566648,
+        "ciLow": -0.08541603632906938,
+        "ciHigh": 0.060186666605305666,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.0848952744962874,
+        "ciLow": -0.1593908309341499,
+        "ciHigh": -0.011975536348098663,
+        "replicates": 1000
+      },
+      "predictors": {
+        "sfExpectedScore": {
+          "label": "SF Expected Score",
+          "logLoss": {
+            "estimate": 0.6695658704082619,
+            "ciLow": 0.6303593089440753,
+            "ciHigh": 0.7097985508020426,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16326224725984256,
+            "ciLow": 0.13743481035693,
+            "ciHigh": 0.1884871990915312,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          }
+        },
+        "practicalValue": {
+          "label": "Practical Value",
+          "logLoss": {
+            "estimate": 0.6699326037126718,
+            "ciLow": 0.6334853290866117,
+            "ciHigh": 0.7060000284586246,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16371245006614027,
+            "ciLow": 0.13810940740665328,
+            "ciHigh": 0.18938676624714382,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.00036673330440994967,
+            "ciLow": -0.010243748313798706,
+            "ciHigh": 0.011198742891622593,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0004502028062977059,
+            "ciLow": -0.004263652985956545,
+            "ciHigh": 0.005147678125558858,
+            "replicates": 1000
+          }
+        },
+        "mainLineSfExpectedScore": {
+          "label": "Engine Main Line (SF)",
+          "logLoss": {
+            "estimate": 0.6834425234626327,
+            "ciLow": 0.6464190486174993,
+            "ciHigh": 0.7247119857326398,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16958018410966438,
+            "ciLow": 0.14277314634424784,
+            "ciHigh": 0.19666751159031182,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.013876653054370802,
+            "ciLow": -0.01271617210502074,
+            "ciHigh": 0.04057626090992972,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.00631793684982182,
+            "ciLow": -0.005733486183229025,
+            "ciHigh": 0.01883307859560901,
+            "replicates": 1000
+          }
+        },
+        "weaponSearchScore": {
+          "label": "Surpresas Weapon Search",
+          "logLoss": {
+            "estimate": 0.8705907756421184,
+            "ciLow": 0.7235442663999482,
+            "ciHigh": 1.048384333026514,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.19645522543445793,
+            "ciLow": 0.15779789827554805,
+            "ciHigh": 0.23557601399806682,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.20102490523385652,
+            "ciLow": 0.07915139363529777,
+            "ciHigh": 0.36053419794106134,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.03319297817461536,
+            "ciLow": 0.014503226750170128,
+            "ciHigh": 0.05320433316614889,
+            "replicates": 1000
+          }
+        },
+        "oofSfOnly": {
+          "label": "OOF Logistic (SF only)",
+          "logLoss": {
+            "estimate": 0.6758362703089544,
+            "ciLow": 0.6303551878655278,
+            "ciHigh": 0.722370008614244,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16564067626962714,
+            "ciLow": 0.13846384941082365,
+            "ciHigh": 0.1926024364078504,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.006270399900692558,
+            "ciLow": -0.0008488046250952896,
+            "ciHigh": 0.014008093233941366,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0023784290097845773,
+            "ciLow": -0.00039078373349091255,
+            "ciHigh": 0.005250494794747623,
+            "replicates": 1000
+          }
+        },
+        "oofSfFindPath": {
+          "label": "OOF Logistic (SF + findPath)",
+          "logLoss": {
+            "estimate": 0.6745480934611598,
+            "ciLow": 0.6289318799089876,
+            "ciHigh": 0.7198082986403144,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16502445009569153,
+            "ciLow": 0.13849602569675762,
+            "ciHigh": 0.19214093316431807,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.004982223052897972,
+            "ciLow": -0.0024109294418903637,
+            "ciHigh": 0.012935631746951337,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0017622028358489639,
+            "ciLow": -0.00111415768873796,
+            "ciHigh": 0.00492498342914735,
+            "replicates": 1000
+          }
+        },
+        "oofSfExpErr": {
+          "label": "OOF Logistic (SF + expErr)",
+          "logLoss": {
+            "estimate": 0.6769877463123869,
+            "ciLow": 0.6330983526022277,
+            "ciHigh": 0.7221354910099264,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16610284388724847,
+            "ciLow": 0.13876724952461017,
+            "ciHigh": 0.1937900140922551,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.007421875904125019,
+            "ciLow": -0.004122149233289796,
+            "ciHigh": 0.01951446712821181,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.002840596627405906,
+            "ciLow": -0.0021433759838105915,
+            "ciHigh": 0.00799764966552391,
+            "replicates": 1000
+          }
+        },
+        "oofSfBoth": {
+          "label": "OOF Logistic (SF + both)",
+          "logLoss": {
+            "estimate": 0.6772853272856874,
+            "ciLow": 0.63410783344781,
+            "ciHigh": 0.7231109560202682,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16629677409299512,
+            "ciLow": 0.13891068902784823,
+            "ciHigh": 0.1936558652232108,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.007719456877425479,
+            "ciLow": -0.004290303664123751,
+            "ciHigh": 0.020393809349567138,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0030345268331525566,
+            "ciLow": -0.0021699959353139453,
+            "ciHigh": 0.00855162595485165,
+            "replicates": 1000
+          }
+        }
+      }
+    },
+    "100-150": {
+      "n": 50,
+      "clusters": 50,
+      "obsMean": 0.38,
+      "sfMean": 0.4038772822284003,
+      "mainMean": 0.5116574936059641,
+      "pvMean": 0.4135441944116012,
+      "obsMinusSf": {
+        "estimate": -0.02387728222840037,
+        "ciLow": -0.12417906267039996,
+        "ciHigh": 0.08603538498428148,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.1316574936059642,
+        "ciLow": -0.23313598296820287,
+        "ciHigh": -0.02224819322327838,
+        "replicates": 1000
+      },
+      "predictors": {
+        "sfExpectedScore": {
+          "label": "SF Expected Score",
+          "logLoss": {
+            "estimate": 0.6274929288511655,
+            "ciLow": 0.5440571989402051,
+            "ciHigh": 0.7196172580090638,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1604252510412984,
+            "ciLow": 0.11903580536838536,
+            "ciHigh": 0.2054585613599735,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          }
+        },
+        "practicalValue": {
+          "label": "Practical Value",
+          "logLoss": {
+            "estimate": 0.6216005646781602,
+            "ciLow": 0.5429526360098792,
+            "ciHigh": 0.7123712241561654,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1568830355930321,
+            "ciLow": 0.11589083912248613,
+            "ciHigh": 0.20346159674377615,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.0058923641730053156,
+            "ciLow": -0.023477851373588043,
+            "ciHigh": 0.011096948318935151,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.0035422154482663004,
+            "ciLow": -0.011397131666509047,
+            "ciHigh": 0.003844698530803936,
+            "replicates": 1000
+          }
+        },
+        "mainLineSfExpectedScore": {
+          "label": "Engine Main Line (SF)",
+          "logLoss": {
+            "estimate": 0.6579175871802758,
+            "ciLow": 0.5824042232477576,
+            "ciHigh": 0.7312192971564848,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.17407358944895193,
+            "ciLow": 0.13424460118214232,
+            "ciHigh": 0.21679088627385157,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.030424658329110343,
+            "ciLow": -0.025327463418275187,
+            "ciHigh": 0.08347484735568822,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.013648338407653532,
+            "ciLow": -0.011338470683510238,
+            "ciHigh": 0.037584710616301364,
+            "replicates": 1000
+          }
+        },
+        "weaponSearchScore": {
+          "label": "Surpresas Weapon Search",
+          "logLoss": {
+            "estimate": 0.8440901933532565,
+            "ciLow": 0.586547918920119,
+            "ciHigh": 1.1518122155581003,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.2025913047485986,
+            "ciLow": 0.12767570937729944,
+            "ciHigh": 0.28604388930781793,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.21659726450209105,
+            "ciLow": 0.03402222658124421,
+            "ciHigh": 0.4412158786900211,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0421660537073002,
+            "ciLow": 0.0012631778351633316,
+            "ciHigh": 0.08747766482622957,
+            "replicates": 1000
+          }
+        },
+        "oofSfOnly": {
+          "label": "OOF Logistic (SF only)",
+          "logLoss": {
+            "estimate": 0.6358328488267991,
+            "ciLow": 0.5427341314655851,
+            "ciHigh": 0.7369025007681697,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16407665039832234,
+            "ciLow": 0.1194771328113957,
+            "ciHigh": 0.21158614505684029,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.008339919975633658,
+            "ciLow": -0.004414924124712671,
+            "ciHigh": 0.02169040110885956,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.003651399357023938,
+            "ciLow": -0.0013423915303016065,
+            "ciHigh": 0.008907487902120925,
+            "replicates": 1000
+          }
+        },
+        "oofSfFindPath": {
+          "label": "OOF Logistic (SF + findPath)",
+          "logLoss": {
+            "estimate": 0.6408353381841987,
+            "ciLow": 0.5474079534704314,
+            "ciHigh": 0.7429814955772368,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1659995677396913,
+            "ciLow": 0.1216375952541976,
+            "ciHigh": 0.21563849658075956,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.013342409333033212,
+            "ciLow": -0.0001599858212756322,
+            "ciHigh": 0.028462756003085676,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.005574316698392895,
+            "ciLow": 0.00011676621860837177,
+            "ciHigh": 0.011722965362220644,
+            "replicates": 1000
+          }
+        },
+        "oofSfExpErr": {
+          "label": "OOF Logistic (SF + expErr)",
+          "logLoss": {
+            "estimate": 0.6301412931133767,
+            "ciLow": 0.5399584862843547,
+            "ciHigh": 0.7283074136378659,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16141228792047738,
+            "ciLow": 0.11804521373630139,
+            "ciHigh": 0.2098494311502886,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.002648364262211267,
+            "ciLow": -0.014377603247864967,
+            "ciHigh": 0.019730770267181508,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0009870368791789763,
+            "ciLow": -0.006983060344333464,
+            "ciHigh": 0.008967633198078723,
+            "replicates": 1000
+          }
+        },
+        "oofSfBoth": {
+          "label": "OOF Logistic (SF + both)",
+          "logLoss": {
+            "estimate": 0.6345970043065062,
+            "ciLow": 0.5437867478673764,
+            "ciHigh": 0.7354430732326999,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.163000573159159,
+            "ciLow": 0.11954377054112399,
+            "ciHigh": 0.21319790081488688,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.007104075455340753,
+            "ciLow": -0.011246082592819562,
+            "ciHigh": 0.026079520992745686,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.002575322117860601,
+            "ciLow": -0.005385756667985686,
+            "ciHigh": 0.011123588534925372,
+            "replicates": 1000
+          }
+        }
+      }
+    },
+    "60-150": {
+      "n": 170,
+      "clusters": 169,
+      "obsMean": 0.4235294117647059,
+      "sfMean": 0.4386060000562826,
+      "mainMean": 0.5221782801167805,
+      "pvMean": 0.44783477979367514,
+      "obsMinusSf": {
+        "estimate": -0.01507658829157654,
+        "ciLow": -0.07324309548361298,
+        "ciHigh": 0.047490791291608936,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.09864886835207473,
+        "ciLow": -0.1574631199038528,
+        "ciHigh": -0.03815610804896715,
+        "replicates": 1000
+      },
+      "predictors": {
+        "sfExpectedScore": {
+          "label": "SF Expected Score",
+          "logLoss": {
+            "estimate": 0.657191475832645,
+            "ciLow": 0.6199649189994448,
+            "ciHigh": 0.6965420496691807,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16242783660732962,
+            "ciLow": 0.14139222929666723,
+            "ciHigh": 0.1864116355935573,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0,
+            "ciLow": 0,
+            "ciHigh": 0,
+            "replicates": 1000
+          }
+        },
+        "practicalValue": {
+          "label": "Practical Value",
+          "logLoss": {
+            "estimate": 0.6557172981142863,
+            "ciLow": 0.6201770951829247,
+            "ciHigh": 0.6938244967777671,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16170379875052027,
+            "ciLow": 0.1411133873474996,
+            "ciHigh": 0.1857892516171705,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": -0.0014741777183587823,
+            "ciLow": -0.010752478862889103,
+            "ciHigh": 0.00783705941447288,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": -0.0007240378568093564,
+            "ciLow": -0.004696016344826859,
+            "ciHigh": 0.003385666197481624,
+            "replicates": 1000
+          }
+        },
+        "mainLineSfExpectedScore": {
+          "label": "Engine Main Line (SF)",
+          "logLoss": {
+            "estimate": 0.6759351892619395,
+            "ciLow": 0.6422107302954847,
+            "ciHigh": 0.7078945418735816,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.17090177391533723,
+            "ciLow": 0.15038857463728442,
+            "ciHigh": 0.19400403930418447,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.018743713429294484,
+            "ciLow": -0.007837442946282747,
+            "ciHigh": 0.042351181705503116,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.008473937308007606,
+            "ciLow": -0.0032924201273959453,
+            "ciHigh": 0.019256441593360513,
+            "replicates": 1000
+          }
+        },
+        "weaponSearchScore": {
+          "label": "Surpresas Weapon Search",
+          "logLoss": {
+            "estimate": 0.8627964867336299,
+            "ciLow": 0.7427396782815625,
+            "ciHigh": 1.0074611149356592,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1982599546444993,
+            "ciLow": 0.16470379645386876,
+            "ciHigh": 0.23362169678749892,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.20560501090098482,
+            "ciLow": 0.11273789571207304,
+            "ciHigh": 0.3227144348583978,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.03583211803716968,
+            "ciLow": 0.01756867404268747,
+            "ciHigh": 0.05492240237317772,
+            "replicates": 1000
+          }
+        },
+        "oofSfOnly": {
+          "label": "OOF Logistic (SF only)",
+          "logLoss": {
+            "estimate": 0.6640705581083208,
+            "ciLow": 0.6214193799809468,
+            "ciHigh": 0.7076819876278265,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1651806686604199,
+            "ciLow": 0.14308717382185468,
+            "ciHigh": 0.19014780389583186,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.006879082275675796,
+            "ciLow": 0.0007296613203591207,
+            "ciHigh": 0.013723049724231884,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.002752832053090265,
+            "ciLow": 0.00043295368096230025,
+            "ciHigh": 0.00527846641282656,
+            "replicates": 1000
+          }
+        },
+        "oofSfFindPath": {
+          "label": "OOF Logistic (SF + findPath)",
+          "logLoss": {
+            "estimate": 0.6646325772032297,
+            "ciLow": 0.6215176777422154,
+            "ciHigh": 0.7088825482669338,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.1653112494027503,
+            "ciLow": 0.14344601680207625,
+            "ciHigh": 0.19043963338692005,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.007441101370584624,
+            "ciLow": 0.0006549676256688564,
+            "ciHigh": 0.014372214848750398,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0028834127954206756,
+            "ciLow": 0.00018959080719263555,
+            "ciHigh": 0.005627316431842638,
+            "replicates": 1000
+          }
+        },
+        "oofSfExpErr": {
+          "label": "OOF Logistic (SF + expErr)",
+          "logLoss": {
+            "estimate": 0.663209377724443,
+            "ciLow": 0.6218513180263201,
+            "ciHigh": 0.7073794718056564,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16472326860290396,
+            "ciLow": 0.1426202431664416,
+            "ciHigh": 0.18887041317898334,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.006017901891797961,
+            "ciLow": -0.0030007215378117236,
+            "ciHigh": 0.01579537199135994,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.002295431995574332,
+            "ciLow": -0.0016566013203717367,
+            "ciHigh": 0.0064653308093126916,
+            "replicates": 1000
+          }
+        },
+        "oofSfBoth": {
+          "label": "OOF Logistic (SF + both)",
+          "logLoss": {
+            "estimate": 0.6647299381741634,
+            "ciLow": 0.6227598763924718,
+            "ciHigh": 0.708855756500132,
+            "replicates": 1000
+          },
+          "brier": {
+            "estimate": 0.16532730323010225,
+            "ciLow": 0.14324282472435332,
+            "ciHigh": 0.1895401735672152,
+            "replicates": 1000
+          },
+          "deltaLogLossVsSf": {
+            "estimate": 0.007538462341518337,
+            "ciLow": -0.0015487715904813903,
+            "ciHigh": 0.01779179727559621,
+            "replicates": 1000
+          },
+          "deltaBrierVsSf": {
+            "estimate": 0.0028994666227726285,
+            "ciLow": -0.0010545188637788028,
+            "ciHigh": 0.007287513028312292,
+            "replicates": 1000
+          }
+        }
+      }
+    }
+  },
+  "byCell": {
+    "2000-2200:15-30": {
+      "n": 100,
+      "obsMean": 0.515,
+      "sfMean": 0.5184431118351993,
+      "pvMean": 0.5254770782047209,
+      "mainMean": 0.5426186279131271,
+      "obsMinusSf": {
+        "estimate": -0.0034431118351991507,
+        "ciLow": -0.082202332795945,
+        "ciHigh": 0.07089565133270076,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.02761862791312684,
+        "ciLow": -0.10505683277351681,
+        "ciHigh": 0.04638294398359381,
+        "replicates": 1000
+      }
+    },
+    "2000-2200:30-60": {
+      "n": 100,
+      "obsMean": 0.535,
+      "sfMean": 0.49704094175640173,
+      "pvMean": 0.5036882711536024,
+      "mainMean": 0.5354851062525035,
+      "obsMinusSf": {
+        "estimate": 0.03795905824359827,
+        "ciLow": -0.039752776565382605,
+        "ciHigh": 0.1193770444429327,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.00048510625250355156,
+        "ciLow": -0.07879703245481631,
+        "ciHigh": 0.07980969531801463,
+        "replicates": 1000
+      }
+    },
+    "2000-2200:60-100": {
+      "n": 54,
+      "obsMean": 0.46296296296296297,
+      "sfMean": 0.49268741170070113,
+      "pvMean": 0.5025001532849251,
+      "mainMean": 0.5609560910754282,
+      "obsMinusSf": {
+        "estimate": -0.029724448737738073,
+        "ciLow": -0.13925588210850873,
+        "ciHigh": 0.09085255452253288,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.09799312811246537,
+        "ciLow": -0.20514584033669328,
+        "ciHigh": 0.026077201803565986,
+        "replicates": 1000
+      }
+    },
+    "2000-2200:100-150": {
+      "n": 23,
+      "obsMean": 0.2391304347826087,
+      "sfMean": 0.38280025721674665,
+      "pvMean": 0.3992064493318568,
+      "mainMean": 0.4785380281757069,
+      "obsMinusSf": {
+        "estimate": -0.14366982243413806,
+        "ciLow": -0.2859252096393209,
+        "ciHigh": 0.02166203250859339,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.23940759339309814,
+        "ciLow": -0.38137098086271337,
+        "ciHigh": -0.07445818532994339,
+        "replicates": 1000
+      }
+    },
+    "2000-2200:60-150": {
+      "n": 77,
+      "obsMean": 0.3961038961038961,
+      "sfMean": 0.45986397594575384,
+      "pvMean": 0.47164618976647626,
+      "mainMean": 0.5363377086508362,
+      "obsMinusSf": {
+        "estimate": -0.06376007984185755,
+        "ciLow": -0.15326175344451068,
+        "ciHigh": 0.026377187540525968,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.14023381254694012,
+        "ciLow": -0.23039778689974655,
+        "ciHigh": -0.05118672042092255,
+        "replicates": 1000
+      }
+    },
+    "2200-2400:15-30": {
+      "n": 100,
+      "obsMean": 0.525,
+      "sfMean": 0.48790012386590575,
+      "pvMean": 0.49265611966364936,
+      "mainMean": 0.5076512789216417,
+      "obsMinusSf": {
+        "estimate": 0.037099876134093955,
+        "ciLow": -0.035489847534214275,
+        "ciHigh": 0.10844994329605222,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": 0.017348721078358,
+        "ciLow": -0.054498559051233304,
+        "ciHigh": 0.08739280571931898,
+        "replicates": 1000
+      }
+    },
+    "2200-2400:30-60": {
+      "n": 100,
+      "obsMean": 0.55,
+      "sfMean": 0.4742265152261871,
+      "pvMean": 0.4868214865565485,
+      "mainMean": 0.5160279502865024,
+      "obsMinusSf": {
+        "estimate": 0.07577348477381297,
+        "ciLow": 0.004260673133732934,
+        "ciHigh": 0.15012371986380404,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": 0.03397204971349762,
+        "ciLow": -0.038925656669159696,
+        "ciHigh": 0.10838854127958837,
+        "replicates": 1000
+      }
+    },
+    "2200-2400:60-100": {
+      "n": 41,
+      "obsMean": 0.4146341463414634,
+      "sfMean": 0.4333287572794233,
+      "pvMean": 0.4375442013332068,
+      "mainMean": 0.5009406034033304,
+      "obsMinusSf": {
+        "estimate": -0.018694610937959905,
+        "ciLow": -0.12079285943476759,
+        "ciHigh": 0.09455408486234498,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.08630645706186676,
+        "ciLow": -0.18956332685564012,
+        "ciHigh": 0.028035470212666565,
+        "replicates": 1000
+      }
+    },
+    "2200-2400:100-150": {
+      "n": 17,
+      "obsMean": 0.5294117647058824,
+      "sfMean": 0.4662286068051106,
+      "pvMean": 0.4678343112069946,
+      "mainMean": 0.5690500535588497,
+      "obsMinusSf": {
+        "estimate": 0.06318315790077177,
+        "ciLow": -0.0957111576862431,
+        "ciHigh": 0.22330561855596856,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.03963828885296728,
+        "ciLow": -0.20149422998440158,
+        "ciHigh": 0.12059026843057333,
+        "replicates": 1000
+      }
+    },
+    "2200-2400:60-150": {
+      "n": 58,
+      "obsMean": 0.4482758620689655,
+      "sfMean": 0.44297181662315915,
+      "pvMean": 0.44642233698586875,
+      "mainMean": 0.5209037181040859,
+      "obsMinusSf": {
+        "estimate": 0.0053040454458062715,
+        "ciLow": -0.08159553492693175,
+        "ciHigh": 0.09804484522083809,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.07262785603512034,
+        "ciLow": -0.16136069027329897,
+        "ciHigh": 0.01908590278632213,
+        "replicates": 1000
+      }
+    },
+    "2400+:15-30": {
+      "n": 100,
+      "obsMean": 0.4,
+      "sfMean": 0.4782027260291142,
+      "pvMean": 0.483377595886173,
+      "mainMean": 0.5021633324369134,
+      "obsMinusSf": {
+        "estimate": -0.07820272602911402,
+        "ciLow": -0.14106032926987563,
+        "ciHigh": -0.012315184489490575,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.10216333243691339,
+        "ciLow": -0.16450812026845024,
+        "ciHigh": -0.03780028288416257,
+        "replicates": 1000
+      }
+    },
+    "2400+:30-60": {
+      "n": 92,
+      "obsMean": 0.4076086956521739,
+      "sfMean": 0.454438435825728,
+      "pvMean": 0.4557919732453901,
+      "mainMean": 0.5020023937829642,
+      "obsMinusSf": {
+        "estimate": -0.046829740173553965,
+        "ciLow": -0.11909347320165173,
+        "ciHigh": 0.02158807733285277,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.09439369813079015,
+        "ciLow": -0.16517170393106748,
+        "ciHigh": -0.025462584089472978,
+        "replicates": 1000
+      }
+    },
+    "2400+:60-100": {
+      "n": 25,
+      "obsMean": 0.44,
+      "sfMean": 0.3999022647141514,
+      "pvMean": 0.41521529249189176,
+      "mainMean": 0.49428957127779305,
+      "obsMinusSf": {
+        "estimate": 0.04009773528584863,
+        "ciLow": -0.12496474412630867,
+        "ciHigh": 0.20287111691786255,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.05428957127779292,
+        "ciLow": -0.21325701270811892,
+        "ciHigh": 0.1112165185547477,
+        "replicates": 1000
+      }
+    },
+    "2400+:100-150": {
+      "n": 10,
+      "obsMean": 0.45,
+      "sfMean": 0.3463571879747963,
+      "pvMean": 0.3542278095428443,
+      "mainMean": 0.4902649121756507,
+      "obsMinusSf": {
+        "estimate": 0.10364281202520367,
+        "ciLow": -0.17319796544741145,
+        "ciHigh": 0.4126589462159814,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.0402649121756508,
+        "ciLow": -0.3076168852945979,
+        "ciHigh": 0.26355970007639407,
+        "replicates": 1000
+      }
+    },
+    "2400+:60-150": {
+      "n": 35,
+      "obsMean": 0.44285714285714284,
+      "sfMean": 0.38460367136004997,
+      "pvMean": 0.3977902973635925,
+      "mainMean": 0.4931396686771808,
+      "obsMinusSf": {
+        "estimate": 0.058253471497092944,
+        "ciLow": -0.0717885516475426,
+        "ciHigh": 0.19367250282318968,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.050282525820038025,
+        "ciLow": -0.17961263030483102,
+        "ciHigh": 0.08798564727123916,
+        "replicates": 1000
+      }
+    }
+  },
+  "calibration": {
+    "sfExpectedScore": [
+      {
+        "decile": 1,
+        "n": 76,
+        "minPred": 0.09356224266113822,
+        "maxPred": 0.35630057533321335,
+        "predMean": 0.2778510355346129,
+        "obsMean": 0.29605263157894735,
+        "diff": 0.018201596044334467
+      },
+      {
+        "decile": 2,
+        "n": 76,
+        "minPred": 0.3572117778667063,
+        "maxPred": 0.40610978405620357,
+        "predMean": 0.38593949047759707,
+        "obsMean": 0.39473684210526316,
+        "diff": 0.008797351627666095
+      },
+      {
+        "decile": 3,
+        "n": 76,
+        "minPred": 0.40642514824654463,
+        "maxPred": 0.44023756038961614,
+        "predMean": 0.4225570006231917,
+        "obsMean": 0.32894736842105265,
+        "diff": -0.09360963220213903
+      },
+      {
+        "decile": 4,
+        "n": 76,
+        "minPred": 0.44034450863867625,
+        "maxPred": 0.46232107376556797,
+        "predMean": 0.4519282286159951,
+        "obsMean": 0.5,
+        "diff": 0.048071771384004924
+      },
+      {
+        "decile": 5,
+        "n": 77,
+        "minPred": 0.4623623345462764,
+        "maxPred": 0.4814087369835931,
+        "predMean": 0.4718372611375398,
+        "obsMean": 0.4155844155844156,
+        "diff": -0.05625284555312421
+      },
+      {
+        "decile": 6,
+        "n": 76,
+        "minPred": 0.48155713186269455,
+        "maxPred": 0.5002093080830905,
+        "predMean": 0.49128880750171733,
+        "obsMean": 0.4605263157894737,
+        "diff": -0.030762491712243656
+      },
+      {
+        "decile": 7,
+        "n": 76,
+        "minPred": 0.5002611091762865,
+        "maxPred": 0.5192307068758184,
+        "predMean": 0.5099333141884457,
+        "obsMean": 0.5263157894736842,
+        "diff": 0.016382475285238507
+      },
+      {
+        "decile": 8,
+        "n": 76,
+        "minPred": 0.519370447750796,
+        "maxPred": 0.5426034968653304,
+        "predMean": 0.5289708846770297,
+        "obsMean": 0.5394736842105263,
+        "diff": 0.010502799533496643
+      },
+      {
+        "decile": 9,
+        "n": 76,
+        "minPred": 0.5426977633212369,
+        "maxPred": 0.5834815910577673,
+        "predMean": 0.5607345501025756,
+        "obsMean": 0.5855263157894737,
+        "diff": 0.024791765686898115
+      },
+      {
+        "decile": 10,
+        "n": 77,
+        "minPred": 0.5841094899191341,
+        "maxPred": 0.8086436361372262,
+        "predMean": 0.6467763269924244,
+        "obsMean": 0.7012987012987013,
+        "diff": 0.05452237430627693
+      }
+    ],
+    "practicalValue": [
+      {
+        "decile": 1,
+        "n": 76,
+        "minPred": 0.11477318644601418,
+        "maxPred": 0.3567233449685987,
+        "predMean": 0.28939089807165325,
+        "obsMean": 0.3157894736842105,
+        "diff": 0.026398575612557262
+      },
+      {
+        "decile": 2,
+        "n": 76,
+        "minPred": 0.3592659890125066,
+        "maxPred": 0.40746204974632927,
+        "predMean": 0.38601294679681053,
+        "obsMean": 0.3618421052631579,
+        "diff": -0.02417084153365262
+      },
+      {
+        "decile": 3,
+        "n": 76,
+        "minPred": 0.4075705715906384,
+        "maxPred": 0.44259607694122866,
+        "predMean": 0.4235213337383308,
+        "obsMean": 0.3355263157894737,
+        "diff": -0.08799501794885711
+      },
+      {
+        "decile": 4,
+        "n": 76,
+        "minPred": 0.44298976659823264,
+        "maxPred": 0.466590287710055,
+        "predMean": 0.45611207563482775,
+        "obsMean": 0.4342105263157895,
+        "diff": -0.02190154931903826
+      },
+      {
+        "decile": 5,
+        "n": 77,
+        "minPred": 0.46688627178654635,
+        "maxPred": 0.48923949071467,
+        "predMean": 0.4783055758916859,
+        "obsMean": 0.4675324675324675,
+        "diff": -0.010773108359218353
+      },
+      {
+        "decile": 6,
+        "n": 76,
+        "minPred": 0.4900391062417944,
+        "maxPred": 0.5048552725172735,
+        "predMean": 0.4979539643504386,
+        "obsMean": 0.48026315789473684,
+        "diff": -0.017690806455701757
+      },
+      {
+        "decile": 7,
+        "n": 76,
+        "minPred": 0.5050677163357182,
+        "maxPred": 0.526181157056015,
+        "predMean": 0.5152191603234969,
+        "obsMean": 0.5197368421052632,
+        "diff": 0.0045176817817662585
+      },
+      {
+        "decile": 8,
+        "n": 76,
+        "minPred": 0.5262412841960608,
+        "maxPred": 0.5506031218096451,
+        "predMean": 0.5372049772367209,
+        "obsMean": 0.5460526315789473,
+        "diff": 0.008847654342226452
+      },
+      {
+        "decile": 9,
+        "n": 76,
+        "minPred": 0.5525117312523016,
+        "maxPred": 0.5972646689315205,
+        "predMean": 0.572762055882791,
+        "obsMean": 0.6052631578947368,
+        "diff": 0.03250110201194578
+      },
+      {
+        "decile": 10,
+        "n": 77,
+        "minPred": 0.5975160633465618,
+        "maxPred": 0.8605179245168134,
+        "predMean": 0.660984631060325,
+        "obsMean": 0.6818181818181818,
+        "diff": 0.020833550757856756
+      }
+    ],
+    "weaponSearchScore": [
+      {
+        "decile": 1,
+        "n": 76,
+        "minPred": 0.00015177029527713664,
+        "maxPred": 0.2266247882565835,
+        "predMean": 0.0983820546259617,
+        "obsMean": 0.35526315789473684,
+        "diff": 0.2568811032687751
+      },
+      {
+        "decile": 2,
+        "n": 76,
+        "minPred": 0.257947691029576,
+        "maxPred": 0.40406965709012144,
+        "predMean": 0.3481624118878191,
+        "obsMean": 0.3355263157894737,
+        "diff": -0.012636096098345428
+      },
+      {
+        "decile": 3,
+        "n": 76,
+        "minPred": 0.4053239675889446,
+        "maxPred": 0.45701349430035254,
+        "predMean": 0.4334510217231507,
+        "obsMean": 0.4407894736842105,
+        "diff": 0.007338451961059811
+      },
+      {
+        "decile": 4,
+        "n": 76,
+        "minPred": 0.45716638665785303,
+        "maxPred": 0.4784993050797993,
+        "predMean": 0.4683140584632222,
+        "obsMean": 0.3881578947368421,
+        "diff": -0.08015616372638013
+      },
+      {
+        "decile": 5,
+        "n": 77,
+        "minPred": 0.4785887054634181,
+        "maxPred": 0.49125809331709513,
+        "predMean": 0.4855068072227266,
+        "obsMean": 0.5324675324675324,
+        "diff": 0.04696072524480582
+      },
+      {
+        "decile": 6,
+        "n": 76,
+        "minPred": 0.4914633557595043,
+        "maxPred": 0.5004674295339147,
+        "predMean": 0.4961421079827016,
+        "obsMean": 0.5592105263157895,
+        "diff": 0.0630684183330879
+      },
+      {
+        "decile": 7,
+        "n": 76,
+        "minPred": 0.5006162176142694,
+        "maxPred": 0.5072522508390886,
+        "predMean": 0.5037043151988457,
+        "obsMean": 0.42105263157894735,
+        "diff": -0.08265168361989839
+      },
+      {
+        "decile": 8,
+        "n": 76,
+        "minPred": 0.5072708219853083,
+        "maxPred": 0.5241614276915828,
+        "predMean": 0.5141767908641512,
+        "obsMean": 0.5526315789473685,
+        "diff": 0.03845478808321723
+      },
+      {
+        "decile": 9,
+        "n": 76,
+        "minPred": 0.5242120080190258,
+        "maxPred": 0.5854550513865718,
+        "predMean": 0.5445783520421908,
+        "obsMean": 0.5328947368421053,
+        "diff": -0.01168361520008554
+      },
+      {
+        "decile": 10,
+        "n": 77,
+        "minPred": 0.5875899350934978,
+        "maxPred": 1,
+        "predMean": 0.7367909520580782,
+        "obsMean": 0.6298701298701299,
+        "diff": -0.1069208221879483
+      }
+    ],
+    "oofSfBoth": [
+      {
+        "decile": 1,
+        "n": 76,
+        "minPred": 0.08446385563364937,
+        "maxPred": 0.34900210841720347,
+        "predMean": 0.26313552207523516,
+        "obsMean": 0.3092105263157895,
+        "diff": 0.04607500424055433
+      },
+      {
+        "decile": 2,
+        "n": 76,
+        "minPred": 0.34984009324357535,
+        "maxPred": 0.39155363517751934,
+        "predMean": 0.37272815195058345,
+        "obsMean": 0.3618421052631579,
+        "diff": -0.010886046687425543
+      },
+      {
+        "decile": 3,
+        "n": 76,
+        "minPred": 0.3917921891835209,
+        "maxPred": 0.4262434063682491,
+        "predMean": 0.40786862824198233,
+        "obsMean": 0.375,
+        "diff": -0.032868628241982334
+      },
+      {
+        "decile": 4,
+        "n": 76,
+        "minPred": 0.4265286583466699,
+        "maxPred": 0.4564500074712865,
+        "predMean": 0.4409053473944036,
+        "obsMean": 0.48026315789473684,
+        "diff": 0.03935781050033321
+      },
+      {
+        "decile": 5,
+        "n": 77,
+        "minPred": 0.45721067431234974,
+        "maxPred": 0.4759818095273832,
+        "predMean": 0.46591211611113603,
+        "obsMean": 0.4025974025974026,
+        "diff": -0.06331471351373341
+      },
+      {
+        "decile": 6,
+        "n": 76,
+        "minPred": 0.47702575531484137,
+        "maxPred": 0.5016081196513416,
+        "predMean": 0.48784330032389955,
+        "obsMean": 0.46710526315789475,
+        "diff": -0.020738037166004808
+      },
+      {
+        "decile": 7,
+        "n": 76,
+        "minPred": 0.5022853977657399,
+        "maxPred": 0.5239740136289841,
+        "predMean": 0.5123922575569523,
+        "obsMean": 0.5197368421052632,
+        "diff": 0.007344584548310884
+      },
+      {
+        "decile": 8,
+        "n": 76,
+        "minPred": 0.5241304545171218,
+        "maxPred": 0.554234043031825,
+        "predMean": 0.5372199890496937,
+        "obsMean": 0.5526315789473685,
+        "diff": 0.015411589897674771
+      },
+      {
+        "decile": 9,
+        "n": 76,
+        "minPred": 0.5547824982435421,
+        "maxPred": 0.610617225689735,
+        "predMean": 0.5811459090705928,
+        "obsMean": 0.6052631578947368,
+        "diff": 0.02411724882414401
+      },
+      {
+        "decile": 10,
+        "n": 77,
+        "minPred": 0.6114161326002601,
+        "maxPred": 0.8776733461949421,
+        "predMean": 0.6857314155965277,
+        "obsMean": 0.6753246753246753,
+        "diff": -0.0104067402718524
+      }
+    ]
+  },
+  "fineBins": [
+    {
+      "range": "15-30",
+      "n": 300,
+      "obsMean": 0.48,
+      "sfMean": 0.4948486539100732,
+      "mainMean": 0.5174777464238938,
+      "obsMinusSf": {
+        "estimate": -0.01484865391007306,
+        "ciLow": -0.057726094750703325,
+        "ciHigh": 0.026127844287212643,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.03747774642389409,
+        "ciLow": -0.0797213442776616,
+        "ciHigh": 0.004064242789156362,
+        "replicates": 1000
+      },
+      "recN": 8,
+      "recObsMinusMain": {
+        "estimate": 0.02986692512639725,
+        "ciLow": -0.1519901278733123,
+        "ciHigh": 0.20048096418057304,
+        "replicates": 1000
+      }
+    },
+    {
+      "range": "30-50",
+      "n": 233,
+      "obsMean": 0.48497854077253216,
+      "sfMean": 0.4791939005429413,
+      "mainMean": 0.5180020418780577,
+      "obsMinusSf": {
+        "estimate": 0.005784640229590739,
+        "ciLow": -0.0436720069042276,
+        "ciHigh": 0.0548223909638194,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.03302350110552544,
+        "ciLow": -0.08304612518589985,
+        "ciHigh": 0.016569105613472343,
+        "replicates": 1000
+      },
+      "recN": 7,
+      "recObsMinusMain": {
+        "estimate": -0.039230072723577404,
+        "ciLow": -0.2591538773159629,
+        "ciHigh": 0.2075510443938192,
+        "replicates": 1000
+      }
+    },
+    {
+      "range": "50-60",
+      "n": 59,
+      "obsMean": 0.559322033898305,
+      "sfMean": 0.4624220841986523,
+      "mainMean": 0.5193398326160316,
+      "obsMinusSf": {
+        "estimate": 0.09689994969965286,
+        "ciLow": 0.0086147707023525,
+        "ciHigh": 0.1871147248386836,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": 0.039982201282273595,
+        "ciLow": -0.049768469001516165,
+        "ciHigh": 0.13175015763726575,
+        "replicates": 1000
+      },
+      "recN": 1,
+      "recObsMinusMain": {
+        "estimate": -0.27676904324539026,
+        "ciLow": -0.27676904324539026,
+        "ciHigh": -0.27676904324539026,
+        "replicates": 1000
+      }
+    },
+    {
+      "range": "60-70",
+      "n": 41,
+      "obsMean": 0.45121951219512196,
+      "sfMean": 0.45605186294503486,
+      "mainMean": 0.5147382478006963,
+      "obsMinusSf": {
+        "estimate": -0.004832350749912953,
+        "ciLow": -0.13339786416173355,
+        "ciHigh": 0.10597495760184036,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.06351873560557435,
+        "ciLow": -0.18736054161466195,
+        "ciHigh": 0.04537024654410443,
+        "replicates": 1000
+      },
+      "recN": 0,
+      "recObsMinusMain": null
+    },
+    {
+      "range": "70-100",
+      "n": 79,
+      "obsMean": 0.43670886075949367,
+      "sfMean": 0.4515320192076147,
+      "mainMean": 0.5326982883509609,
+      "obsMinusSf": {
+        "estimate": -0.014823158448121066,
+        "ciLow": -0.10278730449914741,
+        "ciHigh": 0.07362217189146804,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.09598942759146759,
+        "ciLow": -0.1854374210877999,
+        "ciHigh": -0.008860025473974305,
+        "replicates": 1000
+      },
+      "recN": 1,
+      "recObsMinusMain": {
+        "estimate": -0.36237055659705497,
+        "ciLow": -0.36237055659705497,
+        "ciHigh": -0.36237055659705497,
+        "replicates": 1000
+      }
+    },
+    {
+      "range": "100-150",
+      "n": 50,
+      "obsMean": 0.38,
+      "sfMean": 0.4038772822284003,
+      "mainMean": 0.5116574936059641,
+      "obsMinusSf": {
+        "estimate": -0.02387728222840037,
+        "ciLow": -0.12417906267039996,
+        "ciHigh": 0.08603538498428148,
+        "replicates": 1000
+      },
+      "obsMinusMain": {
+        "estimate": -0.1316574936059642,
+        "ciLow": -0.23313598296820287,
+        "ciHigh": -0.02224819322327838,
+        "replicates": 1000
+      },
+      "recN": 1,
+      "recObsMinusMain": {
+        "estimate": -0.12070989511138083,
+        "ciLow": -0.12070989511138083,
+        "ciHigh": -0.12070989511138083,
+        "replicates": 1000
+      }
+    }
+  ],
+  "capSweep": [
+    {
+      "cap": 30,
+      "n": 317,
+      "recN": 9,
+      "recShare": 0.028391167192429023,
+      "recLossRate": 0.2222222222222222,
+      "recObsMinusMain": {
+        "estimate": -0.00290862275334513,
+        "ciLow": -0.17603604075368132,
+        "ciHigh": 0.15499757728558974,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": 0.0075294187116823836,
+        "ciLow": -0.16667271921864935,
+        "ciHigh": 0.16716536446075242,
+        "replicates": 1000
+      }
+    },
+    {
+      "cap": 40,
+      "n": 446,
+      "recN": 12,
+      "recShare": 0.026905829596412557,
+      "recLossRate": 0.3333333333333333,
+      "recObsMinusMain": {
+        "estimate": -0.009664662696346332,
+        "ciLow": -0.19603577313924306,
+        "ciHigh": 0.17212645760711107,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": 0.0009250950082549022,
+        "ciLow": -0.18140948361071385,
+        "ciHigh": 0.1823674900288337,
+        "replicates": 1000
+      }
+    },
+    {
+      "cap": 50,
+      "n": 537,
+      "recN": 15,
+      "recShare": 0.027932960893854747,
+      "recLossRate": 0.26666666666666666,
+      "recObsMinusMain": {
+        "estimate": -0.0023783405369242542,
+        "ciLow": -0.15695173436231005,
+        "ciHigh": 0.1348811697770749,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": 0.01193565646298956,
+        "ciLow": -0.13747712111497098,
+        "ciHigh": 0.14857379035397975,
+        "replicates": 1000
+      }
+    },
+    {
+      "cap": 55,
+      "n": 568,
+      "recN": 15,
+      "recShare": 0.02640845070422535,
+      "recLossRate": 0.26666666666666666,
+      "recObsMinusMain": {
+        "estimate": -0.0023783405369242542,
+        "ciLow": -0.15695173436231005,
+        "ciHigh": 0.1348811697770749,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": 0.01193565646298956,
+        "ciLow": -0.13747712111497098,
+        "ciHigh": 0.14857379035397975,
+        "replicates": 1000
+      }
+    },
+    {
+      "cap": 60,
+      "n": 598,
+      "recN": 16,
+      "recShare": 0.026755852842809364,
+      "recLossRate": 0.3125,
+      "recObsMinusMain": {
+        "estimate": -0.01952775945620338,
+        "ciLow": -0.16465603095687328,
+        "ciHigh": 0.12158852518379365,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": -0.004889148616891638,
+        "ciLow": -0.1481626737219448,
+        "ciHigh": 0.13622635134533714,
+        "replicates": 1000
+      }
+    },
+    {
+      "cap": 65,
+      "n": 621,
+      "recN": 16,
+      "recShare": 0.02576489533011272,
+      "recLossRate": 0.3125,
+      "recObsMinusMain": {
+        "estimate": -0.01952775945620338,
+        "ciLow": -0.16465603095687328,
+        "ciHigh": 0.12158852518379365,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": -0.004889148616891638,
+        "ciLow": -0.1481626737219448,
+        "ciHigh": 0.13622635134533714,
+        "replicates": 1000
+      }
+    },
+    {
+      "cap": 70,
+      "n": 636,
+      "recN": 16,
+      "recShare": 0.025157232704402517,
+      "recLossRate": 0.3125,
+      "recObsMinusMain": {
+        "estimate": -0.01952775945620338,
+        "ciLow": -0.16465603095687328,
+        "ciHigh": 0.12158852518379365,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": -0.004889148616891638,
+        "ciLow": -0.1481626737219448,
+        "ciHigh": 0.13622635134533714,
+        "replicates": 1000
+      }
+    },
+    {
+      "cap": 80,
+      "n": 674,
+      "recN": 17,
+      "recShare": 0.025222551928783383,
+      "recLossRate": 0.35294117647058826,
+      "recObsMinusMain": {
+        "estimate": -0.03969498281742994,
+        "ciLow": -0.180011499312702,
+        "ciHigh": 0.09437332026784047,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": -0.021231178959613756,
+        "ciLow": -0.15789360879866154,
+        "ciHigh": 0.1134428942158096,
+        "replicates": 1000
+      }
+    },
+    {
+      "cap": 100,
+      "n": 716,
+      "recN": 17,
+      "recShare": 0.023743016759776536,
+      "recLossRate": 0.35294117647058826,
+      "recObsMinusMain": {
+        "estimate": -0.03969498281742994,
+        "ciLow": -0.180011499312702,
+        "ciHigh": 0.09437332026784047,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": -0.021231178959613756,
+        "ciLow": -0.15789360879866154,
+        "ciHigh": 0.1134428942158096,
+        "replicates": 1000
+      }
+    },
+    {
+      "cap": 150,
+      "n": 762,
+      "recN": 18,
+      "recShare": 0.023622047244094488,
+      "recLossRate": 0.3888888888888889,
+      "recObsMinusMain": {
+        "estimate": -0.044195811278204995,
+        "ciLow": -0.1829059143097924,
+        "ciHigh": 0.09215478067125073,
+        "replicates": 1000
+      },
+      "recObsMinusSf": {
+        "estimate": -0.025249571387476227,
+        "ciLow": -0.16069949523232488,
+        "ciHigh": 0.10951319308655855,
+        "replicates": 1000
+      }
+    }
+  ]
+}
