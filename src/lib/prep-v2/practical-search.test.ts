@@ -518,7 +518,6 @@ test("settle rule requires >= 3 his moves AND |E(search) - E(d30)| <= 0.03 stabi
         const lines: StockfishLineEval[] = legal.slice(0, 2).map((m, idx) =>
           makeLine(m.lan, cp - idx * 10, wdl, req.budget === "deep_leaf" ? 30 : 20),
         );
-        const uniform = legal.length > 0 ? 1 / legal.length : 0;
         return {
           fen: board.fen(),
           budget: req.budget,

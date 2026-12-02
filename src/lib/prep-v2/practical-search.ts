@@ -714,8 +714,11 @@ class CachedEvaluator {
       else this.stats.searchBatchCalls += 1;
 
       const results = await this.evaluator.evaluateBatch(missing.map((m) => m.req));
+      if (results.length !== missing.length) {
+        throw new Error(`Eval service returned ${results.length} results for ${missing.length} positions`);
+      }
       this.stats.totalPositionsEvaluated += results.length;
-      for (let i = 0; i < missing.length && i < results.length; i += 1) {
+      for (let i = 0; i < missing.length; i += 1) {
         cache.set(missing[i].cKey, results[i]);
       }
     }
@@ -1816,7 +1819,9 @@ export function formatPracticalPrepText(result: PracticalPrepResult): string {
         let leafStr = "";
         if (leaf.children.length === 0) {
           const depthTag = leaf.deepLeafDepth ? `d${leaf.deepLeafDepth}` : "search";
-          const cpStr = leaf.sfCp !== null ? `${leaf.sfCp}cp` : leaf.sfMate !== null ? `#${leaf.sfMate}` : "?";
+          let cpStr = "?";
+          if (leaf.sfCp !== null) cpStr = `${leaf.sfCp}cp`;
+          else if (leaf.sfMate !== null) cpStr = `#${leaf.sfMate}`;
           leafStr = ` -> ${leaf.practicalValue.toFixed(3)} E (${cpStr}, ${depthTag}, ${leaf.stopReason ?? "leaf"})`;
         } else {
           leafStr = ` -> ${leaf.practicalValue.toFixed(3)} E`;

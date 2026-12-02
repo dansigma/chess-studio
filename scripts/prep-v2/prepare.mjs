@@ -86,7 +86,13 @@ const maxDeviations = intOpt("max-deviations", 3);
 const maxOurMoves = intOpt("max-our-moves", 10);
 const maxShortlist = intOpt("max-shortlist", 6);
 const maxEvalCalls = intOpt("max-eval-calls", 1500);
-const minPracticalGain = args["min-gain"] !== undefined ? Number(args["min-gain"]) : undefined;
+let minPracticalGain;
+if (args["min-gain"] !== undefined) {
+  minPracticalGain = Number(args["min-gain"]);
+  if (!Number.isFinite(minPracticalGain)) {
+    throw new Error(`--min-gain must be a number, got "${args["min-gain"]}"`);
+  }
+}
 
 let now = Date.now();
 if (args.now) {
@@ -104,6 +110,11 @@ const games = parsePgnToPlayerGames(gamesPgn, {
   source: "pgn",
 });
 console.error(`Loaded ${games.length} games (opponent=${opponentColor}, ourColor=${args.color})`);
+if (games.length === 0) {
+  throw new Error(
+    `No ${opponentColor} games found in ${args.games}${args.player ? ` for --player "${args.player}"` : ""}`,
+  );
+}
 
 let countsBook = null;
 const bookPath = args["no-counts-book"] ? null : (args["counts-book"] ?? DEFAULT_COUNTS_BOOK);
