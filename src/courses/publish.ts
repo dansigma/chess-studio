@@ -7,11 +7,10 @@ import type { Json } from "@/src/lib/supabase/database.types";
 import { createServiceSupabase } from "@/src/lib/supabase/admin";
 import { createServerSupabase } from "@/src/lib/supabase/server";
 import type { CourseAdminErrorKey, CourseAdminMessage } from "@/src/i18n/course-admin-strings";
-import { courseOwnershipError, courseSlugError, isCourseId, parseChapters, slugify } from "./catalog";
+import { courseOwnershipError, isCourseId, parseChapters, slugify } from "./catalog";
 import { sanitizeCourseHtml } from "./description";
 import { normalizeChapters } from "./draft";
 import { courseCoverUrl } from "./media";
-import { SEED_COURSES } from "./seed";
 import { canTransition, type TransitionReason } from "./status";
 import { COURSES_FREE_LAUNCH } from "./free-launch";
 import { validateCourseDraft } from "./validate-draft";
@@ -247,10 +246,6 @@ export async function publishCourse(input: Course): Promise<{ ok: true; course: 
   if ("error" in checked) {
     return { ok: false, error: checked.error };
   }
-  const seedCollision = courseSlugError(checked.course.slug, SEED_COURSES, checked.course.id);
-  if (seedCollision) {
-    return { ok: false, error: seedCollision };
-  }
   // Point query by slug: the DB unique constraint on slug is the final race
   // arbiter (23505), this read is a fast pre-check, not a full-table scan.
   // The eq filter guarantees every row carries the queried slug, so a row
@@ -430,10 +425,6 @@ export async function saveCourseDraft(input: Course): Promise<{ ok: true; course
   const checked = checkedCourse(input);
   if ("error" in checked) {
     return { ok: false, error: checked.error };
-  }
-  const seedCollision = courseSlugError(checked.course.slug, SEED_COURSES, checked.course.id);
-  if (seedCollision) {
-    return { ok: false, error: seedCollision };
   }
   const { data: slugRows, error: slugError } = await gate.admin
     .from("courses")

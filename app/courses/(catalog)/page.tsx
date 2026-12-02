@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { CatalogView } from "@/src/courses/CatalogView";
-import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isMissingSchemaError, isPublishedCourse, mergeCourseLists, toCatalogCourses, toCourse } from "@/src/courses/catalog";
-import { SEED_COURSES } from "@/src/courses/seed";
+import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isMissingSchemaError, isPublishedCourse, toCatalogCourses, toCourse } from "@/src/courses/catalog";
 import { SITE_NAME } from "@/src/site/sections";
 import type { Course } from "@/src/courses/types";
 import { createPublicServerSupabase } from "@/src/lib/supabase/server";
@@ -30,18 +29,18 @@ export async function generateMetadata(): Promise<Metadata> {
 async function loadCatalog(): Promise<{ courses: Course[]; notice: string | null }> {
   const supabase = createPublicServerSupabase();
   if (!supabase) {
-    return { courses: [...SEED_COURSES], notice: null };
+    return { courses: [], notice: null };
   }
   const { data, error } = await supabase
     .from("courses")
     .select(COURSE_SELECT_FIELDS)
     .order("updated_at", { ascending: false });
   if (error) {
-    // A missing table/schema (fresh project) is not a failure: serve the
-    // built-in catalog with a notice, like the pre-RSC client path does.
+    // A missing table/schema (fresh project) is not a failure: serve an
+    // empty catalog with a notice, like the pre-RSC client path does.
     // Genuine failures reach the error boundary (HTTP 500), not an empty list.
     if (isMissingSchemaError(error)) {
-      return { courses: [...SEED_COURSES], notice: MISSING_SCHEMA_NOTICE };
+      return { courses: [], notice: MISSING_SCHEMA_NOTICE };
     }
     throw new Error("Published courses could not be loaded.");
   }
@@ -54,7 +53,7 @@ async function loadCatalog(): Promise<{ courses: Course[]; notice: string | null
       published.push(course);
     }
   }
-  return { courses: mergeCourseLists(published, SEED_COURSES), notice: null };
+  return { courses: published, notice: null };
 }
 
 export default async function CoursesPage() {

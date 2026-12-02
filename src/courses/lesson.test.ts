@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { importPgn } from "../chess/pgn.ts";
-import { SEED_COURSES } from "./seed-data.ts";
 import { lessonFrames, planMarks, lineProgressLabel, moveMatches, progressAfterStep, studentMoveMatches } from "./lesson.ts";
 
-// The shipped Caro-Kann line is the lesson fixture: a malformed seed PGN
-// fails this suite instead of passing silently.
-const SEED_PGN = SEED_COURSES[0]?.chapters[0]?.variations[0]?.pgn;
-assert.ok(SEED_PGN);
-assert.match(SEED_PGN, /Caro-Kann/);
+// A commented Caro-Kann line (formerly the built-in demo course) is the
+// lesson fixture.
+const CARO_KANN_PGN = `[Result "*"]
+
+{The Caro-Kann is a defense against 1.e4. Black prepares to challenge the center with the d-pawn.}
+1. e4 {White opens the game. Black prepares a pawn challenge in the center.} c6 {1...c6 clears the way for the d-pawn. Black will challenge the center on the next move.}
+2. d4 d5 {Black attacks the e4-pawn.} 3. e5 {The Advance Variation: White closes the center and gains space.}
+Bf5 {The bishop steps out before ...e6, so it is not shut in.} 4. c3 {4.c3 supports d4. It is the solid continuation, in the spirit of a French structure with the bishop already outside the chain.}`;
 
 describe("course lessons", () => {
   it("asks the student to play the black moves of the Caro-Kann", () => {
-    const imported = importPgn(SEED_PGN);
+    const imported = importPgn(CARO_KANN_PGN);
     const frames = lessonFrames(imported.tree, "black");
     assert.equal(frames[0]?.move?.san, "e4");
     assert.equal(frames[0]?.move?.student, false);
@@ -79,7 +81,7 @@ describe("course lessons", () => {
   });
 
   it("leaves a line without marks unchanged", () => {
-    const frames = lessonFrames(importPgn(SEED_PGN).tree, "black");
+    const frames = lessonFrames(importPgn(CARO_KANN_PGN).tree, "black");
     assert.equal(frames.every((frame) => frame.marks === undefined), true);
     assert.equal(planMarks(frames), undefined);
     assert.equal(planMarks([]), undefined);

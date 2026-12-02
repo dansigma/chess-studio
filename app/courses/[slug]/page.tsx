@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { CourseView } from "@/src/courses/CourseView";
 import { loadCourse } from "@/src/courses/load-course";
 import { courseSummaryText } from "@/src/courses/description";
-import { SEED_COURSES } from "@/src/courses/seed";
 import { SITE_NAME } from "@/src/site/sections";
 import type { Course } from "@/src/courses/types";
 import { isSupabaseConfigured } from "@/src/lib/supabase/env";
@@ -16,7 +15,7 @@ export const revalidate = 60;
 export const dynamicParams = true;
 
 async function loadAllSlugs(): Promise<string[]> {
-  const slugs = new Set(SEED_COURSES.map((course) => course.slug));
+  const slugs = new Set<string>();
   const supabase = createPublicServerSupabase();
   if (supabase) {
     // SIG-861: drafts never pre-render — skip non-published rows.

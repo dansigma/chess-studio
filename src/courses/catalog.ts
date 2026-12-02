@@ -16,11 +16,6 @@ export function slugify(title: string): string {
     .slice(0, 60);
 }
 
-export function mergeCourseLists(published: Course[], seed: Course[]): Course[] {
-  const slugs = new Set(published.map((course) => course.slug));
-  return [...published, ...seed.filter((course) => !slugs.has(course.slug))];
-}
-
 /**
  * Chapters-free catalog card for one course. Empty chapters (no lines) are
  * dropped, matching the catalog rendering. Access tier and price ride along
@@ -367,7 +362,7 @@ export function toPreviewCourse(row: PreviewCourseRow): Course | null {
   };
 }
 
-/** User-facing copy when the courses schema is missing (fresh project): the seed ships with this notice. */
+/** User-facing copy when the courses schema is missing (fresh project): the empty catalog ships with this notice. */
 export const MISSING_SCHEMA_NOTICE = "Published courses are not available yet.";
 
 /** True for a missing-table/schema failure (fresh project, schema lag). */
