@@ -29,6 +29,13 @@ export const PROFILE_DEFAULT_CONCESSION_CP: Record<PrepProfile, number> = {
 };
 
 export const DEFAULT_POLICY_COVERAGE = 0.92;
+export const DEFAULT_STAGE1_COVERAGE = 0.90;
+export const DEFAULT_STAGE1_DEPTH = 16;
+export const DEFAULT_STAGE1_MAX_HIS_MOVES = 2;
+export const DEFAULT_MIN_HIS_MOVES_BEFORE_SETTLE = 3;
+export const DEFAULT_STABILITY_THRESHOLD_ES = 0.03;
+export const DEFAULT_MIN_PRACTICAL_GAIN = 0.015;
+export const DEFAULT_MAX_FACED_COUNT = 2;
 export const DEFAULT_MAX_OUR_MOVES = 10;
 export const DEFAULT_MIN_REACH_PROB = 0.01;
 export const DEFAULT_MAX_DEVIATIONS = 3;
@@ -131,7 +138,11 @@ export type DeviationMetrics = {
   practicalValue: number;
   mainLinePracticalValue: number;
   practicalGain: number;
-  opponentKeepAdvantageChance: number;
+  /** Product over his nodes along the critical line of P(move within 0.10 E of best). */
+  findPathChance: number;
+  /** Stage-2 expected opponent error: sum over his nodes of reachProb * sum_m p(m) * loss(m) in E. */
+  expectedOpponentError: number;
+  stage1ExpectedOpponentError: number;
   opponentOnlyMoves: number;
   naturalMoveLossEs: number;
   naturalMoveLossCp: number;
@@ -147,6 +158,7 @@ export type RankedDeviation = {
   pathSans: string[];
   nodeGames: number;
   nodeReachProb: number;
+  facedCount: number;
   moveUci: string;
   moveSan: string;
   mainMoveUci: string;
@@ -162,12 +174,15 @@ export type RejectedCandidate = {
   nodeKey: string;
   nodeFen: string;
   pathSans: string[];
+  facedCount: number;
   moveUci: string;
   moveSan: string;
   origins: CandidateOrigin[];
   concessionCp: number;
   concessionExpectedScore: number;
-  reason: "concession_limit" | "no_gain";
+  stage1ExpectedOpponentError?: number;
+  practicalGain?: number;
+  reason: "concession_limit" | "known_to_him" | "no_gain" | "stage1_cutoff";
 };
 
 export type PracticalPrepInput = {
@@ -178,11 +193,14 @@ export type PracticalPrepInput = {
   start: string;
   profile?: PrepProfile;
   concessionLimitCp?: number;
+  minPracticalGain?: number;
+  maxFacedCount?: number;
   countsBook?: CountsBook | null;
   now?: number;
   maxPly?: number;
   maxDeviations?: number;
   maxOurMoves?: number;
+  minHisMovesBeforeSettle?: number;
   policyCoverage?: number;
   minReachProb?: number;
   maxRepliesPerNode?: number;
@@ -648,18 +666,19 @@ class CachedEvaluator {
     return this.stats.totalPositionsEvaluated < this.maxEvalCalls;
   }
 
-  private cacheKey(fen: string, budget: EvalBudget): string {
-    return `${budget}:${keyHex(bookKey(fen))}:${turnFromFen(fen)}`;
+  private cacheKey(fen: string, budget: EvalBudget, depth?: number): string {
+    return `${budget}:${depth ?? "default"}:${keyHex(bookKey(fen))}:${turnFromFen(fen)}`;
   }
 
-  getCached(fen: string, budget: EvalBudget): PositionEval | undefined {
+  getCached(fen: string, budget: EvalBudget, depth?: number): PositionEval | undefined {
     const cache = budget === "deep_leaf" ? this.deepCache : this.searchCache;
-    return cache.get(this.cacheKey(fen, budget));
+    return cache.get(this.cacheKey(fen, budget, depth));
   }
 
   async ensureBatch(
     items: Array<{ fen: string; historyFens?: readonly string[]; previousUci?: string }>,
     budget: EvalBudget,
+    depth?: number,
   ): Promise<Map<string, PositionEval>> {
     const cache = budget === "deep_leaf" ? this.deepCache : this.searchCache;
     const missing: Array<{
@@ -669,7 +688,7 @@ class CachedEvaluator {
     const seenKeys = new Set<string>();
 
     for (const item of items) {
-      const cKey = this.cacheKey(item.fen, budget);
+      const cKey = this.cacheKey(item.fen, budget, depth);
       if (cache.has(cKey) || seenKeys.has(cKey)) continue;
       if (this.stats.totalPositionsEvaluated + missing.length >= this.maxEvalCalls) break;
       seenKeys.add(cKey);
@@ -683,6 +702,7 @@ class CachedEvaluator {
           elo: isOurTurn ? this.ourRating : this.opponentRating,
           oppoElo: isOurTurn ? this.opponentRating : this.ourRating,
           budget,
+          depth,
           multipv: 5,
           previousUci: item.previousUci,
         },
@@ -702,7 +722,7 @@ class CachedEvaluator {
 
     const out = new Map<string, PositionEval>();
     for (const item of items) {
-      const hit = cache.get(this.cacheKey(item.fen, budget));
+      const hit = cache.get(this.cacheKey(item.fen, budget, depth));
       if (hit) out.set(item.fen, hit);
     }
     return out;
@@ -716,6 +736,7 @@ type BuildConfig = {
   countsBook: CountsBook | null;
   concessionLimitCp: number;
   maxOurMoves: number;
+  minHisMovesBeforeSettle: number;
   policyCoverage: number;
   minReachProb: number;
   maxRepliesPerNode: number;
@@ -728,6 +749,7 @@ type TreeDraftNode = {
   turn: "w" | "b";
   isOurTurn: boolean;
   ourMovesFromDeviation: number;
+  hisMovesFromDeviation: number;
   reachProb: number;
   historyFens: string[];
   previousUci?: string;
@@ -769,6 +791,7 @@ async function developMiniRepertoire(
     turn: turnFromFen(afterDev.fen),
     isOurTurn: turnFromFen(afterDev.fen) === ourTurnChar,
     ourMovesFromDeviation: 1,
+    hisMovesFromDeviation: 0,
     reachProb: 1.0,
     historyFens: [...rootHistoryFens.slice(-7), afterDev.fen],
     previousUci: deviationUci,
@@ -796,6 +819,35 @@ async function developMiniRepertoire(
       })),
       "search",
     );
+
+    // Identify HIS nodes that meet depth + out-of-prep + 2-node-no-only-move and need stability check
+    const settleCandidates: TreeDraftNode[] = [];
+    if (!cfg.skipDeepLeaf) {
+      for (const node of frontier) {
+        if (node.isOurTurn) continue;
+        if (node.reachProb < cfg.minReachProb || node.ourMovesFromDeviation >= cfg.maxOurMoves) continue;
+        if (node.hisMovesFromDeviation < cfg.minHisMovesBeforeSettle || node.inOpponentPrep) continue;
+        const board = new Chess(node.fen);
+        if (board.isGameOver()) continue;
+        const evalRes = cachedEval.getCached(node.fen, "search");
+        if (!evalRes) continue;
+        const isOnly = detectOnlyMove(node.fen, evalRes, cfg.band);
+        const nextNoOnly = !isOnly ? node.consecutiveNoOnlyOutOfPrep + 1 : 0;
+        if (nextNoOnly >= 2) {
+          settleCandidates.push(node);
+        }
+      }
+      if (settleCandidates.length > 0 && cachedEval.hasBudget()) {
+        await cachedEval.ensureBatch(
+          settleCandidates.map((n) => ({
+            fen: n.fen,
+            historyFens: n.historyFens,
+            previousUci: n.previousUci,
+          })),
+          "deep_leaf",
+        );
+      }
+    }
 
     const nextFrontier: TreeDraftNode[] = [];
     for (const node of frontier) {
@@ -826,9 +878,26 @@ async function developMiniRepertoire(
         const nextNoOnly = !node.inOpponentPrep && !isOnly ? node.consecutiveNoOnlyOutOfPrep + 1 : 0;
         node.consecutiveNoOnlyOutOfPrep = nextNoOnly;
 
-        if (!node.inOpponentPrep && nextNoOnly >= 2) {
-          node.stopReason = "out_of_prep_settled";
-          continue;
+        // Settle requires: >= 3 his moves expanded, out of prep, no only-move at last 2 nodes,
+        // AND |E(search) - E(depth 30)| <= 0.03.
+        if (
+          node.hisMovesFromDeviation >= cfg.minHisMovesBeforeSettle &&
+          !node.inOpponentPrep &&
+          nextNoOnly >= 2
+        ) {
+          if (cfg.skipDeepLeaf) {
+            node.stopReason = "out_of_prep_settled";
+            continue;
+          }
+          const deepEval = cachedEval.getCached(node.fen, "deep_leaf");
+          if (deepEval) {
+            const searchEs = nodeSfScoreOurPov(evalRes, cfg.ourColor, cfg.band).es;
+            const deepEs = nodeSfScoreOurPov(deepEval, cfg.ourColor, cfg.band).es;
+            if (Math.abs(searchEs - deepEs) <= DEFAULT_STABILITY_THRESHOLD_ES) {
+              node.stopReason = "out_of_prep_settled";
+              continue;
+            }
+          }
         }
         if (node.ourMovesFromDeviation >= cfg.maxOurMoves) {
           node.stopReason = "move_cap";
@@ -854,6 +923,7 @@ async function developMiniRepertoire(
             turn: turnFromFen(childPos.fen),
             isOurTurn: turnFromFen(childPos.fen) === ourTurnChar,
             ourMovesFromDeviation: node.ourMovesFromDeviation,
+            hisMovesFromDeviation: node.hisMovesFromDeviation + 1,
             reachProb: node.reachProb * reply.prob,
             historyFens: [...node.historyFens.slice(-7), childPos.fen],
             previousUci: reply.uci,
@@ -875,9 +945,7 @@ async function developMiniRepertoire(
           nextFrontier.push(childNode);
         }
       } else {
-        // OUR NODE: pick ONE prepared answer (best immediate SF/practical choice within concession)
-        // To keep tree expansion tractable, at high reachProb (>= 0.05) we can compare top 2 SF/book
-        // candidates by 1-ply opponent policy + SF; otherwise SF #1.
+        // OUR NODE: pick ONE prepared answer
         const lines = evalRes.stockfish.lines;
         const bestLine = lines[0];
         if (!bestLine) {
@@ -896,6 +964,7 @@ async function developMiniRepertoire(
           turn: turnFromFen(childPos.fen),
           isOurTurn: turnFromFen(childPos.fen) === ourTurnChar,
           ourMovesFromDeviation: node.ourMovesFromDeviation + 1,
+          hisMovesFromDeviation: node.hisMovesFromDeviation,
           reachProb: node.reachProb,
           historyFens: [...node.historyFens.slice(-7), childPos.fen],
           previousUci: chosenUci,
@@ -1067,11 +1136,34 @@ async function developMiniRepertoire(
   return { tree: rootNode, naturalMoveLossEs, naturalMoveLossCp };
 }
 
+function expectedNodeOpponentError(
+  fen: string,
+  evalRes: PositionEval,
+  treeNode: OpponentTreeNode | undefined,
+  band: number,
+): number {
+  const lines = evalRes.stockfish.lines;
+  if (lines.length === 0) return 0;
+  const ctx = lineEvalContext(evalRes, band);
+  const bestE = evalLineToExpectedScoreStm(lines[0], ctx);
+  const worstE = evalLineToExpectedScoreStm(lines[lines.length - 1], ctx);
+  const lineByMove = new Map(lines.map((l) => [l.move, evalLineToExpectedScoreStm(l, ctx)]));
+  const policy = computeOpponentPolicy(fen, evalRes, treeNode);
+  let err = 0;
+  for (const [uci, prob] of policy) {
+    const moveE = lineByMove.get(uci) ?? worstE;
+    err += prob * Math.max(0, bestE - moveE);
+  }
+  return err;
+}
+
 function computeTreeSummaryMetrics(
   tree: RepertoireNode,
   cachedEval: CachedEvaluator,
+  opponentTree: OpponentTree,
 ): {
-  opponentKeepAdvantageChance: number;
+  findPathChance: number;
+  expectedOpponentError: number;
   opponentOnlyMoves: number;
   worstCaseEs: number;
   worstCaseCp: number | null;
@@ -1079,21 +1171,45 @@ function computeTreeSummaryMetrics(
 } {
   // Branches to memorize = number of leaves in the mini-repertoire
   let branchesToMemorize = 0;
-  const countLeaves = (n: RepertoireNode) => {
+  let expectedOpponentError = 0;
+  const walk = (n: RepertoireNode) => {
+    if (!n.isOurTurn && n.children.length > 0) {
+      const ev = cachedEval.getCached(n.fen, "search");
+      if (ev) {
+        expectedOpponentError +=
+          n.reachProb * expectedNodeOpponentError(n.fen, ev, opponentTree.nodes[n.key], cachedEval.band);
+      }
+    }
     if (n.children.length === 0) {
       branchesToMemorize += 1;
       return;
     }
-    for (const c of n.children) countLeaves(c.node);
+    for (const c of n.children) walk(c.node);
   };
-  countLeaves(tree);
+  walk(tree);
 
-  // Follow critical defence path for worstCase and opponentOnlyMoves
+  // Follow critical defence path (his best defence at each of his nodes)
+  // for worstCase, opponentOnlyMoves, and findPathChance.
   let cur: RepertoireNode = tree;
   let opponentOnlyMoves = 0;
+  let findPathChance = 1.0;
   while (cur.children.length > 0) {
     if (!cur.isOurTurn) {
       if (cur.isOnlyMove) opponentOnlyMoves += 1;
+      const ev = cachedEval.getCached(cur.fen, "search");
+      if (ev && ev.stockfish.lines.length > 0) {
+        const lines = ev.stockfish.lines;
+        const ctx = lineEvalContext(ev, cachedEval.band);
+        const bestE = evalLineToExpectedScoreStm(lines[0], ctx);
+        const policy = computeOpponentPolicy(cur.fen, ev, opponentTree.nodes[cur.key]);
+        let goodProb = 0;
+        for (const line of lines) {
+          if (bestE - evalLineToExpectedScoreStm(line, ctx) <= ERROR_REGRET_THRESHOLD) {
+            goodProb += policy.get(line.move) ?? 0;
+          }
+        }
+        findPathChance *= goodProb;
+      }
       const crit = cur.children.find((c) => c.isCriticalDefence) ?? cur.children[0];
       cur = crit.node;
     } else {
@@ -1103,34 +1219,130 @@ function computeTreeSummaryMetrics(
   const worstCaseEs = cur.sfExpectedScore;
   const worstCaseCp = cur.sfCp;
 
-  // Chance he keeps his advantage (finds a good move within 0.10 E of best at every his-node)
-  const keepChance = (n: RepertoireNode): number => {
-    if (n.children.length === 0) return 1.0;
-    if (n.isOurTurn) return keepChance(n.children[0].node);
-    const ev = cachedEval.getCached(n.fen, "search");
-    const lines = ev?.stockfish.lines ?? [];
-    const ctx = ev ? lineEvalContext(ev, cachedEval.band) : undefined;
-    const bestE = lines[0] ? evalLineToExpectedScoreStm(lines[0], ctx) : null;
-    let total = 0;
-    for (const edge of n.children) {
-      const line = lines.find((l) => l.move === edge.uci);
-      const isGood =
-        bestE === null ||
-        (line !== undefined && bestE - evalLineToExpectedScoreStm(line, ctx) <= ERROR_REGRET_THRESHOLD);
-      if (isGood) {
-        total += edge.prob * keepChance(edge.node);
-      }
-    }
-    return total;
-  };
-
   return {
-    opponentKeepAdvantageChance: keepChance(tree.children[0].node),
+    findPathChance,
+    expectedOpponentError,
     opponentOnlyMoves,
     worstCaseEs,
     worstCaseCp,
     branchesToMemorize,
   };
+}
+
+/**
+ * Stage 1 cheap screening: for each candidate deviation, expand 2 of HIS moves deep
+ * (at depth 16, replies covering 90% + critical defence) in level-by-level batches
+ * across all candidates, and score each by expected opponent error:
+ *   sum_{his nodes} reachProb * sum_m p(m) * loss(m) in calibrated E.
+ */
+async function screenCandidatesStage1(
+  candidates: Array<{
+    node: OurNodeEntry;
+    candidate: CandidateMoveInfo;
+    mainMove: { uci: string; san: string };
+    facedCount: number;
+    concessionCp: number;
+    concessionEs: number;
+  }>,
+  cachedEval: CachedEvaluator,
+  ourColor: OpponentColor,
+  opponentTree: OpponentTree,
+): Promise<Map<number, number>> {
+  const ourTurnChar = ourColor === "white" ? "w" : "b";
+  const scores = new Map<number, number>();
+  type S1Node = {
+    candIdx: number;
+    fen: string;
+    key: string;
+    isOurTurn: boolean;
+    hisMoves: number;
+    reachProb: number;
+    historyFens: string[];
+    previousUci?: string;
+  };
+
+  let frontier: S1Node[] = [];
+  for (let idx = 0; idx < candidates.length; idx += 1) {
+    scores.set(idx, 0);
+    const item = candidates[idx];
+    const afterDev = makeMove(item.node.fen, item.candidate.uci);
+    frontier.push({
+      candIdx: idx,
+      fen: afterDev.fen,
+      key: afterDev.key,
+      isOurTurn: turnFromFen(afterDev.fen) === ourTurnChar,
+      hisMoves: 0,
+      reachProb: 1.0,
+      historyFens: [...item.node.historyFens.slice(-7), afterDev.fen],
+      previousUci: item.candidate.uci,
+    });
+  }
+
+  while (frontier.length > 0 && cachedEval.hasBudget()) {
+    await cachedEval.ensureBatch(
+      frontier.map((n) => ({
+        fen: n.fen,
+        historyFens: n.historyFens,
+        previousUci: n.previousUci,
+      })),
+      "search",
+      DEFAULT_STAGE1_DEPTH,
+    );
+
+    const nextFrontier: S1Node[] = [];
+    for (const node of frontier) {
+      const board = new Chess(node.fen);
+      if (board.isGameOver() || node.reachProb < DEFAULT_MIN_REACH_PROB) continue;
+      const evalRes = cachedEval.getCached(node.fen, "search", DEFAULT_STAGE1_DEPTH);
+      if (!evalRes || evalRes.stockfish.lines.length === 0) continue;
+
+      if (!node.isOurTurn) {
+        if (node.hisMoves >= DEFAULT_STAGE1_MAX_HIS_MOVES) continue;
+        const treeNode = opponentTree.nodes[node.key];
+        const nodeErr = expectedNodeOpponentError(node.fen, evalRes, treeNode, cachedEval.band);
+        scores.set(node.candIdx, (scores.get(node.candIdx) ?? 0) + node.reachProb * nodeErr);
+
+        if (node.hisMoves + 1 >= DEFAULT_STAGE1_MAX_HIS_MOVES) continue;
+        const policy = computeOpponentPolicy(node.fen, evalRes, treeNode);
+        const { selected } = selectOpponentReplies(
+          node.fen,
+          evalRes,
+          policy,
+          DEFAULT_STAGE1_COVERAGE,
+          5,
+        );
+        for (const reply of selected) {
+          const childPos = makeMove(node.fen, reply.uci);
+          nextFrontier.push({
+            candIdx: node.candIdx,
+            fen: childPos.fen,
+            key: childPos.key,
+            isOurTurn: turnFromFen(childPos.fen) === ourTurnChar,
+            hisMoves: node.hisMoves + 1,
+            reachProb: node.reachProb * reply.prob,
+            historyFens: [...node.historyFens.slice(-7), childPos.fen],
+            previousUci: reply.uci,
+          });
+        }
+      } else {
+        const bestMove = evalRes.stockfish.lines[0].move;
+        const childPos = makeMove(node.fen, bestMove);
+        nextFrontier.push({
+          candIdx: node.candIdx,
+          fen: childPos.fen,
+          key: childPos.key,
+          isOurTurn: turnFromFen(childPos.fen) === ourTurnChar,
+          hisMoves: node.hisMoves,
+          reachProb: node.reachProb,
+          historyFens: [...node.historyFens.slice(-7), childPos.fen],
+          previousUci: bestMove,
+        });
+      }
+    }
+    frontier = nextFrontier;
+  }
+
+  return scores;
 }
 
 /**
@@ -1145,14 +1357,18 @@ export async function searchPracticalDeviations(
   const tStart = Date.now();
   const profile: PrepProfile = input.profile ?? "pratica";
   const concessionLimitCp = input.concessionLimitCp ?? PROFILE_DEFAULT_CONCESSION_CP[profile];
+  const minPracticalGain = input.minPracticalGain ?? DEFAULT_MIN_PRACTICAL_GAIN;
+  const maxFacedCount = input.maxFacedCount ?? DEFAULT_MAX_FACED_COUNT;
   const maxDeviations = input.maxDeviations ?? DEFAULT_MAX_DEVIATIONS;
   const maxOurMoves = input.maxOurMoves ?? DEFAULT_MAX_OUR_MOVES;
+  const minHisMovesBeforeSettle =
+    input.minHisMovesBeforeSettle ?? DEFAULT_MIN_HIS_MOVES_BEFORE_SETTLE;
   const policyCoverage = input.policyCoverage ?? DEFAULT_POLICY_COVERAGE;
   const minReachProb = input.minReachProb ?? DEFAULT_MIN_REACH_PROB;
   const maxRepliesPerNode = input.maxRepliesPerNode ?? 6;
   const maxDeviationNodes = input.maxDeviationNodes ?? 12;
   const maxShortlist = input.maxShortlist ?? 6;
-  const maxEvalCalls = input.maxEvalCalls ?? 500;
+  const maxEvalCalls = input.maxEvalCalls ?? 1500;
   const minNodeGames = input.minNodeGames ?? 1;
   const skipDeepLeaf = input.skipDeepLeaf ?? false;
 
@@ -1196,21 +1412,11 @@ export async function searchPracticalDeviations(
   );
 
   const rejected: RejectedCandidate[] = [];
-  type ShortlistCandidate = {
-    node: OurNodeEntry;
-    candidate: CandidateMoveInfo;
-    mainMove: { uci: string; san: string };
-    concessionCp: number;
-    concessionEs: number;
-    promiseScore: number;
-  };
-  const shortlistPool: ShortlistCandidate[] = [];
-  const childEvalsNeeded: Array<{ fen: string; historyFens: string[]; previousUci: string }> = [];
-
   type PendingCandidate = {
     node: OurNodeEntry;
     candidate: CandidateMoveInfo;
     mainMove: { uci: string; san: string };
+    facedCount: number;
     bestCp: number;
     bestEs: number;
     lineCp: number | null;
@@ -1219,6 +1425,7 @@ export async function searchPracticalDeviations(
     childHistory: string[];
   };
   const pending: PendingCandidate[] = [];
+  const childEvalsNeeded: Array<{ fen: string; historyFens: string[]; previousUci: string }> = [];
 
   for (const node of ourNodes) {
     const evalRes = cachedEval.getCached(node.fen, "search");
@@ -1228,6 +1435,7 @@ export async function searchPracticalDeviations(
     const mainMove = resolveMainMoveAtNode(node.fen, evalRes, treeNode, input.countsBook ?? null);
     if (!mainMove) continue;
 
+    const facedCountMap = new Map(treeNode?.moves.map((m) => [m.uci, m.count]) ?? []);
     const bestLine = evalRes.stockfish.lines[0];
     const nodeCtx = lineEvalContext(evalRes, cachedEval.band);
     const bestCp = lineCpStm(bestLine);
@@ -1240,16 +1448,9 @@ export async function searchPracticalDeviations(
       input.countsBook ?? null,
     );
 
-    // Ensure mainMove child is evaluated too for comparison
-    const mainChild = makeMove(node.fen, mainMove.uci);
-    childEvalsNeeded.push({
-      fen: mainChild.fen,
-      historyFens: [...node.historyFens.slice(-7), mainChild.fen],
-      previousUci: mainMove.uci,
-    });
-
     for (const cand of candidates) {
       if (cand.uci === mainMove.uci) continue;
+      const facedCount = facedCountMap.get(cand.uci) ?? 0;
       const sfLine = evalRes.stockfish.lines.find((l) => l.move === cand.uci);
       const childPos = makeMove(node.fen, cand.uci);
       const childHistory = [...node.historyFens.slice(-7), childPos.fen];
@@ -1262,6 +1463,7 @@ export async function searchPracticalDeviations(
             nodeKey: node.key,
             nodeFen: node.fen,
             pathSans: node.pathSans,
+            facedCount,
             moveUci: cand.uci,
             moveSan: cand.san,
             origins: cand.origins,
@@ -1271,10 +1473,26 @@ export async function searchPracticalDeviations(
           });
           continue;
         }
+        if (facedCount > maxFacedCount) {
+          rejected.push({
+            nodeKey: node.key,
+            nodeFen: node.fen,
+            pathSans: node.pathSans,
+            facedCount,
+            moveUci: cand.uci,
+            moveSan: cand.san,
+            origins: cand.origins,
+            concessionCp: cCp,
+            concessionExpectedScore: cEs,
+            reason: "known_to_him",
+          });
+          continue;
+        }
         pending.push({
           node,
           candidate: cand,
           mainMove,
+          facedCount,
           bestCp,
           bestEs,
           lineCp: lineCpStm(sfLine),
@@ -1282,13 +1500,13 @@ export async function searchPracticalDeviations(
           childFen: childPos.fen,
           childHistory,
         });
-        childEvalsNeeded.push({ fen: childPos.fen, historyFens: childHistory, previousUci: cand.uci });
       } else {
         // Non-SF candidate (e.g. book/unfaced): evaluate child to check concession
         pending.push({
           node,
           candidate: cand,
           mainMove,
+          facedCount,
           bestCp,
           bestEs,
           lineCp: null,
@@ -1301,26 +1519,34 @@ export async function searchPracticalDeviations(
     }
   }
 
-  // Batch evaluate all 1-ply children
   if (childEvalsNeeded.length > 0 && cachedEval.hasBudget()) {
     await cachedEval.ensureBatch(childEvalsNeeded, "search");
   }
 
+  const stage1Candidates: Array<{
+    node: OurNodeEntry;
+    candidate: CandidateMoveInfo;
+    mainMove: { uci: string; san: string };
+    facedCount: number;
+    concessionCp: number;
+    concessionEs: number;
+    stage1ExpectedOpponentError: number;
+  }> = [];
+
   for (const p of pending) {
-    const childEval = cachedEval.getCached(p.childFen, "search");
     let concessionCp: number;
     let concessionEs: number;
 
     if (p.lineCp !== null && p.lineEs !== null) {
       concessionCp = Math.max(0, p.bestCp - p.lineCp);
       concessionEs = Math.max(0, p.bestEs - p.lineEs);
-    } else if (childEval && childEval.stockfish.lines.length > 0) {
+    } else {
+      const childEval = cachedEval.getCached(p.childFen, "search");
+      if (!childEval || childEval.stockfish.lines.length === 0) continue;
       const childScore = nodeSfScoreOurPov(childEval, input.ourColor, cachedEval.band);
       const childCp = childScore.cp !== null ? childScore.cp : 0;
       concessionCp = Math.max(0, p.bestCp - childCp);
       concessionEs = Math.max(0, p.bestEs - childScore.es);
-    } else {
-      continue;
     }
 
     if (concessionCp > concessionLimitCp) {
@@ -1328,6 +1554,7 @@ export async function searchPracticalDeviations(
         nodeKey: p.node.key,
         nodeFen: p.node.fen,
         pathSans: p.node.pathSans,
+        facedCount: p.facedCount,
         moveUci: p.candidate.uci,
         moveSan: p.candidate.san,
         origins: p.candidate.origins,
@@ -1338,40 +1565,61 @@ export async function searchPracticalDeviations(
       continue;
     }
 
-    // 1-ply practical promise: how much Maia/his policy errs at the immediate reply
-    let promiseScore = p.node.reachProb * 0.01;
-    if (childEval && childEval.stockfish.lines.length > 0) {
-      const childKey = keyHex(bookKey(p.childFen));
-      const childPolicy = computeOpponentPolicy(p.childFen, childEval, opponentTree.nodes[childKey]);
-      const childCtx = lineEvalContext(childEval, cachedEval.band);
-      const bestReplyEs = evalLineToExpectedScoreStm(childEval.stockfish.lines[0], childCtx);
-      let expectedRegret = 0;
-      for (const [uci, prob] of childPolicy) {
-        const line = childEval.stockfish.lines.find((l) => l.move === uci);
-        if (line) {
-          expectedRegret += prob * Math.max(0, bestReplyEs - evalLineToExpectedScoreStm(line, childCtx));
-        } else {
-          const worstLine = childEval.stockfish.lines[childEval.stockfish.lines.length - 1];
-          expectedRegret += prob * Math.max(0, bestReplyEs - evalLineToExpectedScoreStm(worstLine, childCtx));
-        }
-      }
-      const outOfPrepBonus = opponentTree.nodes[childKey]?.games ? 0 : 0.02;
-      promiseScore =
-        (expectedRegret - concessionEs * 0.5 + outOfPrepBonus) * Math.sqrt(p.node.reachProb);
+    if (p.facedCount > maxFacedCount) {
+      rejected.push({
+        nodeKey: p.node.key,
+        nodeFen: p.node.fen,
+        pathSans: p.node.pathSans,
+        facedCount: p.facedCount,
+        moveUci: p.candidate.uci,
+        moveSan: p.candidate.san,
+        origins: p.candidate.origins,
+        concessionCp,
+        concessionExpectedScore: concessionEs,
+        reason: "known_to_him",
+      });
+      continue;
     }
 
-    shortlistPool.push({
+    stage1Candidates.push({
       node: p.node,
       candidate: p.candidate,
       mainMove: p.mainMove,
+      facedCount: p.facedCount,
       concessionCp,
       concessionEs,
-      promiseScore,
+      stage1ExpectedOpponentError: 0,
     });
   }
 
-  shortlistPool.sort((a, b) => b.promiseScore - a.promiseScore);
-  const shortlisted = shortlistPool.slice(0, maxShortlist);
+  // Stage 1: cheap depth-16 look-ahead (2 his moves, 90% coverage + critical)
+  const stage1Scores = await screenCandidatesStage1(
+    stage1Candidates,
+    cachedEval,
+    input.ourColor,
+    opponentTree,
+  );
+  for (let i = 0; i < stage1Candidates.length; i += 1) {
+    stage1Candidates[i].stage1ExpectedOpponentError = stage1Scores.get(i) ?? 0;
+  }
+
+  stage1Candidates.sort((a, b) => b.stage1ExpectedOpponentError - a.stage1ExpectedOpponentError);
+  const shortlisted = stage1Candidates.slice(0, maxShortlist);
+  for (const dropped of stage1Candidates.slice(maxShortlist)) {
+    rejected.push({
+      nodeKey: dropped.node.key,
+      nodeFen: dropped.node.fen,
+      pathSans: dropped.node.pathSans,
+      facedCount: dropped.facedCount,
+      moveUci: dropped.candidate.uci,
+      moveSan: dropped.candidate.san,
+      origins: dropped.candidate.origins,
+      concessionCp: dropped.concessionCp,
+      concessionExpectedScore: dropped.concessionEs,
+      stage1ExpectedOpponentError: dropped.stage1ExpectedOpponentError,
+      reason: "stage1_cutoff",
+    });
+  }
 
   const buildCfg: BuildConfig = {
     ourColor: input.ourColor,
@@ -1380,15 +1628,16 @@ export async function searchPracticalDeviations(
     countsBook: input.countsBook ?? null,
     concessionLimitCp,
     maxOurMoves,
+    minHisMovesBeforeSettle,
     policyCoverage,
     minReachProb,
     maxRepliesPerNode,
     skipDeepLeaf,
   };
 
-  // Cache main-line mini-repertoire per nodeKey so we don't recompute if multiple deviations share a node
+  // Stage 2: full depth-20 + depth-30 leaves on top shortlist
   const mainLineCache = new Map<string, number>();
-  const developed: Array<Omit<RankedDeviation, "rank"> & { rankScore: number }> = [];
+  const developed: Array<Omit<RankedDeviation, "rank">> = [];
   const practicalLimitCp = PROFILE_DEFAULT_CONCESSION_CP.pratica;
 
   for (const item of shortlisted) {
@@ -1419,8 +1668,27 @@ export async function searchPracticalDeviations(
       buildCfg,
     );
 
-    const summary = computeTreeSummaryMetrics(devRes.tree, cachedEval);
+    const summary = computeTreeSummaryMetrics(devRes.tree, cachedEval, opponentTree);
     const practicalGain = devRes.tree.practicalValue - mainLinePracticalValue;
+
+    if (practicalGain < minPracticalGain) {
+      rejected.push({
+        nodeKey: item.node.key,
+        nodeFen: item.node.fen,
+        pathSans: item.node.pathSans,
+        facedCount: item.facedCount,
+        moveUci: item.candidate.uci,
+        moveSan: item.candidate.san,
+        origins: item.candidate.origins,
+        concessionCp: item.concessionCp,
+        concessionExpectedScore: item.concessionEs,
+        stage1ExpectedOpponentError: item.stage1ExpectedOpponentError,
+        practicalGain,
+        reason: "no_gain",
+      });
+      continue;
+    }
+
     const isTrap = item.concessionCp > practicalLimitCp;
     const recommended = !isTrap;
 
@@ -1430,6 +1698,7 @@ export async function searchPracticalDeviations(
       pathSans: item.node.pathSans,
       nodeGames: item.node.games,
       nodeReachProb: item.node.reachProb,
+      facedCount: item.facedCount,
       moveUci: item.candidate.uci,
       moveSan: item.candidate.san,
       mainMoveUci: item.mainMove.uci,
@@ -1443,7 +1712,9 @@ export async function searchPracticalDeviations(
         practicalValue: devRes.tree.practicalValue,
         mainLinePracticalValue,
         practicalGain,
-        opponentKeepAdvantageChance: summary.opponentKeepAdvantageChance,
+        findPathChance: summary.findPathChance,
+        expectedOpponentError: summary.expectedOpponentError,
+        stage1ExpectedOpponentError: item.stage1ExpectedOpponentError,
         opponentOnlyMoves: summary.opponentOnlyMoves,
         naturalMoveLossEs: devRes.naturalMoveLossEs,
         naturalMoveLossCp: devRes.naturalMoveLossCp,
@@ -1452,19 +1723,19 @@ export async function searchPracticalDeviations(
         branchesToMemorize: summary.branchesToMemorize,
       },
       tree: devRes.tree,
-      rankScore: practicalGain * Math.sqrt(item.node.reachProb),
     });
   }
 
-  developed.sort((a, b) => b.rankScore - a.rankScore);
+  // Rank by practicalGain descending; ties by expectedOpponentError descending
+  developed.sort((a, b) => {
+    const gainDiff = b.metrics.practicalGain - a.metrics.practicalGain;
+    if (Math.abs(gainDiff) > 1e-9) return gainDiff;
+    return b.metrics.expectedOpponentError - a.metrics.expectedOpponentError;
+  });
 
   const deviations: RankedDeviation[] = developed
     .slice(0, maxDeviations)
-    .map((d, idx) => {
-      const { rankScore: _unused, ...rest } = d;
-      void _unused;
-      return { rank: idx + 1, ...rest };
-    });
+    .map((d, idx) => ({ rank: idx + 1, ...d }));
 
   return {
     ourColor: input.ourColor,
@@ -1517,7 +1788,7 @@ export function formatPracticalPrepText(result: PracticalPrepResult): string {
       `  Concession: ${m.concessionCp} cp (${m.concessionExpectedScore.toFixed(3)} E) | Practical value: ${m.practicalValue.toFixed(3)} vs main ${m.mainLinePracticalValue.toFixed(3)} (${sign}${m.practicalGain.toFixed(3)})`,
     );
     lines.push(
-      `  Opponent keeps advantage: ${(m.opponentKeepAdvantageChance * 100).toFixed(1)}% | Only moves: ${m.opponentOnlyMoves} | Natural move loss: ${m.naturalMoveLossCp} cp (${m.naturalMoveLossEs.toFixed(3)} E)`,
+      `  Chance he finds the path: ${(m.findPathChance * 100).toFixed(1)}% | Expected opponent error: ${m.expectedOpponentError.toFixed(3)} E | Only moves: ${m.opponentOnlyMoves} | Natural move loss: ${m.naturalMoveLossCp} cp (${m.naturalMoveLossEs.toFixed(3)} E)`,
     );
     const worstCpStr = m.worstCaseCp !== null ? ` (${m.worstCaseCp} cp)` : "";
     lines.push(

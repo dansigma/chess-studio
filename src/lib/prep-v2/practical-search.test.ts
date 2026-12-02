@@ -145,6 +145,7 @@ test("concession gate respects solida (20cp), pratica (60cp), and armadilha (unl
       opponentRating: 2400,
       start: "1.e4 e5 2.Nf3 Nc6",
       profile: "solida",
+      minPracticalGain: -1,
       maxOurMoves: 2,
       skipDeepLeaf: true,
     },
@@ -163,6 +164,7 @@ test("concession gate respects solida (20cp), pratica (60cp), and armadilha (unl
       opponentRating: 2400,
       start: "1.e4 e5 2.Nf3 Nc6",
       profile: "pratica",
+      minPracticalGain: -1,
       maxOurMoves: 2,
       maxDeviationNodes: 1,
       maxDeviations: 5,
@@ -182,6 +184,7 @@ test("concession gate respects solida (20cp), pratica (60cp), and armadilha (unl
       opponentRating: 2400,
       start: "1.e4 e5 2.Nf3 Nc6",
       profile: "armadilha",
+      minPracticalGain: -1,
       maxOurMoves: 2,
       maxDeviationNodes: 1,
       maxDeviations: 5,
@@ -265,6 +268,7 @@ test("critical defence is always included even if improbable, and unexpanded mas
       opponentRating: 2400,
       start: "1.e4 e5 2.Nf3 Nc6",
       profile: "pratica",
+      minPracticalGain: -1,
       policyCoverage: 0.92,
       maxOurMoves: 2,
       maxDeviationNodes: 1,
@@ -381,6 +385,7 @@ test("deep_leaf is called for leaves when skipDeepLeaf is false, and text format
       opponentRating: 2500,
       start: "1.e4 c5 2.Nf3 d6",
       profile: "pratica",
+      minPracticalGain: -1,
       maxOurMoves: 2,
       maxShortlist: 2,
       skipDeepLeaf: false,
@@ -415,6 +420,7 @@ test("deviations can be found at deeper OUR nodes and stop rules terminate lines
       opponentRating: 2500,
       start: "1.e4 c5 2.Nf3",
       profile: "pratica",
+      minPracticalGain: -1,
       maxOurMoves: 3,
       maxDeviations: 3,
       skipDeepLeaf: true,
@@ -460,5 +466,261 @@ test("combinedChances at band 2200 gives clearly larger E gap for +50 cp than St
   assert.ok(
     calibratedGap > wdlGap * 1.3,
     `Expected band-2200 calibrated gap (${calibratedGap.toFixed(4)}) to be clearly larger than SF WDL gap (${wdlGap.toFixed(4)})`,
+  );
+});
+
+test("settle rule requires >= 3 his moves AND |E(search) - E(d30)| <= 0.03 stability", async () => {
+  const games = [
+    makeGame("1", "black", ["e4", "e5", "Nf3", "Nc6"]),
+  ];
+
+  // When search gives 0.50 and deep_leaf gives 0.50 (stable: diff 0 <= 0.03),
+  // it still must expand at least 3 of HIS moves before settling.
+  const stableEval = new FakeEvaluator();
+  const stableRes = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2400,
+      start: "1.e4 e5 2.Nf3 Nc6",
+      minPracticalGain: -1,
+      maxOurMoves: 6,
+      maxDeviationNodes: 1,
+      maxShortlist: 1,
+      maxDeviations: 1,
+      maxRepliesPerNode: 1,
+      skipDeepLeaf: false,
+    },
+    stableEval,
+  );
+  assert.ok(stableRes.deviations.length === 1);
+  // Count max his-moves depth in the tree: must be >= 3 before any out_of_prep_settled
+  const checkSettleDepth = (n: typeof stableRes.deviations[0]["tree"], hisDepth: number) => {
+    if (n.stopReason === "out_of_prep_settled") {
+      assert.ok(hisDepth >= 3, `settled too early at hisDepth=${hisDepth}`);
+    }
+    for (const c of n.children) {
+      checkSettleDepth(c.node, n.isOurTurn ? hisDepth : hisDepth + 1);
+    }
+  };
+  checkSettleDepth(stableRes.deviations[0].tree, 0);
+
+  // When search gives +30 cp (~0.53 E) and deep_leaf gives +300 cp (~0.85 E),
+  // |E(search) - E(d30)| > 0.03, so it must NOT settle at hisDepth 3 and instead hit move_cap!
+  const unstableEval: PositionEvaluator = {
+    async evaluateBatch(requests) {
+      return requests.map((req) => {
+        const board = new Chess(req.fen);
+        const legal = board.moves({ verbose: true });
+        const cp = req.budget === "deep_leaf" ? 300 : 30;
+        const wdl: [number, number, number] = req.budget === "deep_leaf" ? [800, 150, 50] : [250, 560, 190];
+        const lines: StockfishLineEval[] = legal.slice(0, 2).map((m, idx) =>
+          makeLine(m.lan, cp - idx * 10, wdl, req.budget === "deep_leaf" ? 30 : 20),
+        );
+        const uniform = legal.length > 0 ? 1 / legal.length : 0;
+        return {
+          fen: board.fen(),
+          budget: req.budget,
+          stockfish: {
+            depth: req.budget === "deep_leaf" ? 30 : 20,
+            nodes: 1000,
+            bestMove: lines[0]?.move ?? null,
+            lines,
+          },
+          maia: {
+            elo: req.elo,
+            moves: legal.map((m, idx) => ({ uci: m.lan, prob: idx === 0 ? 1 : 0 })),
+            expectedScoreWhite: 0.5,
+            expectedScoreStm: 0.5,
+          },
+        };
+      });
+    },
+  };
+  const unstableRes = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2400,
+      start: "1.e4 e5 2.Nf3 Nc6",
+      minPracticalGain: -1,
+      maxOurMoves: 4,
+      maxDeviationNodes: 1,
+      maxShortlist: 1,
+      maxDeviations: 1,
+      maxRepliesPerNode: 1,
+      skipDeepLeaf: false,
+    },
+    unstableEval,
+  );
+  const collectStops = (n: typeof unstableRes.deviations[0]["tree"], out: string[]) => {
+    if (n.stopReason) out.push(n.stopReason);
+    for (const c of n.children) collectStops(c.node, out);
+  };
+  const stops: string[] = [];
+  collectStops(unstableRes.deviations[0].tree, stops);
+  assert.ok(!stops.includes("out_of_prep_settled"), "unstable eval must not settle early");
+  assert.ok(stops.includes("move_cap"), "should reach move_cap when unstable");
+});
+
+test("recommendation filter rejects known_to_him (>2 faced) and no_gain (<0.015 E)", async () => {
+  const bRoot = new Chess();
+  bRoot.move("e4"); bRoot.move("e5"); bRoot.move("Nf3"); bRoot.move("Nc6");
+  const rootFen = bRoot.fen();
+
+  // Opponent faced Bc4 3 times (> 2) and Bb5 10 times (main). Neutral eval => 0 gain.
+  const games = [
+    ...Array.from({ length: 10 }, (_, i) => makeGame(`m${i}`, "black", ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"])),
+    ...Array.from({ length: 3 }, (_, i) => makeGame(`b${i}`, "black", ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"])),
+  ];
+  const evaluator = new FakeEvaluator({
+    [rootFen]: (req) => ({
+      fen: rootFen,
+      budget: req.budget,
+      stockfish: {
+        depth: req.depth ?? 20,
+        nodes: 1000,
+        bestMove: "f1b5",
+        lines: [
+          makeLine("f1b5", 20, [220, 580, 200]),
+          makeLine("f1c4", 15, [210, 580, 210]),
+          makeLine("d2d4", 10, [205, 580, 215]),
+        ],
+      },
+      maia: {
+        elo: req.elo,
+        moves: [
+          { uci: "f1b5", prob: 0.6 },
+          { uci: "f1c4", prob: 0.3 },
+          { uci: "d2d4", prob: 0.1 },
+        ],
+        expectedScoreWhite: 0.52,
+        expectedScoreStm: 0.52,
+      },
+    }),
+  });
+  const res = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2400,
+      start: "1.e4 e5 2.Nf3 Nc6",
+      maxDeviationNodes: 1,
+      maxOurMoves: 2,
+      skipDeepLeaf: true,
+    },
+    evaluator,
+  );
+
+  // Neutral fake evaluator gives 0 gain -> 0 recommended deviations is expected!
+  assert.equal(res.deviations.length, 0);
+  assert.ok(res.rejected.some((r) => r.moveUci === "f1c4" && r.reason === "known_to_him"));
+  assert.ok(res.rejected.some((r) => r.reason === "no_gain"));
+});
+
+test("two-stage search uses depth 16 in Stage 1 and records stage1_cutoff in rejected", async () => {
+  const games = [makeGame("1", "black", ["e4", "e5", "Nf3", "Nc6"])];
+  const evaluator = new FakeEvaluator();
+  const res = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2400,
+      start: "1.e4 e5 2.Nf3 Nc6",
+      minPracticalGain: -1,
+      maxDeviationNodes: 1,
+      maxShortlist: 1,
+      maxOurMoves: 2,
+      skipDeepLeaf: true,
+    },
+    evaluator,
+  );
+
+  assert.ok(evaluator.calls.some((c) => c.depth === 16), "Stage 1 must request depth 16");
+  assert.ok(
+    res.rejected.some((r) => r.reason === "stage1_cutoff" && typeof r.stage1ExpectedOpponentError === "number"),
+    "Candidates beyond maxShortlist should be recorded with stage1_cutoff and stage1ExpectedOpponentError",
+  );
+});
+
+test("findPathChance computes product of good-move probabilities along critical line", async () => {
+  const bRoot = new Chess();
+  bRoot.move("e4"); bRoot.move("e5"); bRoot.move("Nf3"); bRoot.move("Nc6");
+  const rootFen = bRoot.fen();
+
+  const bAfterBc4 = new Chess(rootFen);
+  bAfterBc4.move("Bc4");
+  const hisFen1 = bAfterBc4.fen();
+
+  // After Bc4, Black's critical move g8f6 has prob 0.70, and a bad move a7a6 has prob 0.30.
+  // Only g8f6 is within 0.10 E of best => findPathChance at this node is 0.70.
+  const evaluator = new FakeEvaluator({
+    [rootFen]: {
+      fen: rootFen,
+      budget: "search",
+      stockfish: {
+        depth: 20,
+        nodes: 1000,
+        bestMove: "f1b5",
+        lines: [makeLine("f1b5", 20, [220, 580, 200]), makeLine("f1c4", 15, [210, 580, 210])],
+      },
+      maia: {
+        elo: 2300,
+        moves: [{ uci: "f1b5", prob: 0.7 }, { uci: "f1c4", prob: 0.3 }],
+        expectedScoreWhite: 0.52,
+        expectedScoreStm: 0.52,
+      },
+    },
+    [hisFen1]: (req) => ({
+      fen: hisFen1,
+      budget: req.budget,
+      stockfish: {
+        depth: req.depth ?? 20,
+        nodes: 1000,
+        bestMove: "g8f6",
+        lines: [
+          makeLine("g8f6", 0, [200, 600, 200]),    // 0.50 E (good)
+          makeLine("a7a6", -200, [50, 300, 650]), // 0.20 E (bad, gap 0.30 > 0.10)
+        ],
+      },
+      maia: {
+        elo: req.elo,
+        moves: [
+          { uci: "g8f6", prob: 0.7 },
+          { uci: "a7a6", prob: 0.3 },
+        ],
+        expectedScoreWhite: 0.5,
+        expectedScoreStm: 0.5,
+      },
+    }),
+  });
+
+  const games = [makeGame("1", "black", ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"])];
+  const res = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2400,
+      start: "1.e4 e5 2.Nf3 Nc6",
+      minPracticalGain: -1,
+      maxDeviationNodes: 1,
+      maxOurMoves: 2,
+      maxDeviations: 5,
+      skipDeepLeaf: true,
+    },
+    evaluator,
+  );
+
+  const bc4 = res.deviations.find((d) => d.moveUci === "f1c4");
+  assert.ok(bc4, "Bc4 should be present");
+  // Along critical line: hisNode1 has goodProb = 0.70, and deeper default FakeEvaluator his-nodes have goodProb = 1.0
+  assert.ok(
+    Math.abs(bc4.metrics.findPathChance - 0.7) < 1e-6,
+    `Expected findPathChance ≈ 0.70, got ${bc4.metrics.findPathChance}`,
   );
 });

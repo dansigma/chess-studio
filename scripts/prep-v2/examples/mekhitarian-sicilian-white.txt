@@ -1,44 +1,5 @@
 Preparação v2 — Our colour: white (2300) vs 2550 | profile: pratica (limit: 60 cp)
 Start FEN: rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
-Service calls: 50 search batches, 8 deep_leaf batches (396 positions, 821.4s)
+Service calls: 92 search batches, 23 deep_leaf batches (1054 positions, 6699.9s)
 
-#1 Be3 (c1e3) vs main f3 — after d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 (10 games, 27.8% reach) [stockfish, book, unfaced]
-  Concession: 0 cp (0.000 E) | Practical value: 0.460 vs main 0.460 (+0.001)
-  Opponent keeps advantage: 97.7% | Only moves: 0 | Natural move loss: 6 cp (0.005 E)
-  Worst case: 0.473 E (22 cp) | Branches to memorize: 3
-  └─ Be3 (OUR) [out-of-prep] -> 0.460 E
-     ├─ e5 (HIS 63.9%) [natural, out-of-prep] -> 0.454 E
-     │  └─ Nb3 (OUR) -> 0.454 E (28cp, d30, out_of_prep_settled)
-     ├─ Ng4 (HIS 21.6%) [critical, out-of-prep] -> 0.473 E
-     │  └─ Bc1 (OUR) -> 0.473 E (22cp, d30, out_of_prep_settled)
-     └─ e6 (HIS 12.2%) [out-of-prep] -> 0.468 E
-        └─ f3 (OUR) -> 0.468 E (41cp, d30, out_of_prep_settled)
-
-#2 Nc3 (b1c3) vs main d4 — after d6 (14 games, 38.9% reach) [stockfish, book, unfaced]
-  Concession: 0 cp (0.000 E) | Practical value: 0.454 vs main 0.459 (-0.005)
-  Opponent keeps advantage: 97.7% | Only moves: 0 | Natural move loss: 20 cp (0.019 E)
-  Worst case: 0.435 E (19 cp) | Branches to memorize: 4
-  └─ Nc3 (OUR) [out-of-prep] -> 0.454 E
-     ├─ Nf6 (HIS 53.7%) [natural, out-of-prep] -> 0.457 E
-     │  └─ d4 (OUR) -> 0.457 E (28cp, d30, out_of_prep_settled)
-     ├─ e5 (HIS 19.0%) [critical, out-of-prep] -> 0.435 E
-     │  └─ Bc4 (OUR) -> 0.435 E (19cp, d30, out_of_prep_settled)
-     ├─ a6 (HIS 15.8%) [out-of-prep] -> 0.458 E
-     │  └─ d4 (OUR) -> 0.458 E (30cp, d30, out_of_prep_settled)
-     └─ Nc6 (HIS 9.1%) [out-of-prep] -> 0.471 E
-        └─ d4 (OUR) -> 0.471 E (35cp, d30, out_of_prep_settled)
-
-#3 Nb3 (d4b3) vs main f3 — after d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 (10 games, 27.8% reach) [stockfish, unfaced]
-  Concession: 9 cp (0.008 E) | Practical value: 0.438 vs main 0.460 (-0.021)
-  Opponent keeps advantage: 92.6% | Only moves: 0 | Natural move loss: 0 cp (0.000 E)
-  Worst case: 0.426 E (7 cp) | Branches to memorize: 4
-  └─ Nb3 (OUR) [out-of-prep] -> 0.438 E
-     ├─ e6 (HIS 56.7%) [critical, natural, out-of-prep] -> 0.426 E
-     │  └─ a3 (OUR) -> 0.426 E (7cp, d30, out_of_prep_settled)
-     ├─ g6 (HIS 17.2%) [out-of-prep] -> 0.442 E
-     │  └─ Be2 (OUR) -> 0.442 E (12cp, d30, out_of_prep_settled)
-     ├─ Nbd7 (HIS 10.1%) [out-of-prep] -> 0.460 E
-     │  └─ Be3 (OUR) -> 0.460 E (29cp, d30, out_of_prep_settled)
-     └─ Nc6 (HIS 8.6%) [out-of-prep] -> 0.470 E
-        └─ Be3 (OUR) -> 0.470 E (35cp, d30, out_of_prep_settled)
-
+No deviations passed the profile criteria.

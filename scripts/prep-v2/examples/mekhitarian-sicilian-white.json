@@ -6,851 +6,67 @@
   "concessionLimitCp": 60,
   "startFen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
   "rootKey": "e71488072e109097",
-  "deviations": [
+  "deviations": [],
+  "rejected": [
     {
-      "rank": 1,
-      "nodeKey": "92eb601f769d87d8",
-      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
       "pathSans": [
-        "d6",
-        "d4",
-        "cxd4",
-        "Nxd4",
-        "Nf6",
-        "Nc3",
-        "a6"
+        "Nc6"
       ],
-      "nodeGames": 10,
-      "nodeReachProb": 0.2777777777777778,
-      "moveUci": "c1e3",
-      "moveSan": "Be3",
-      "mainMoveUci": "f2f3",
-      "mainMoveSan": "f3",
-      "origins": [
-        "stockfish",
-        "book",
-        "unfaced"
-      ],
-      "isTrap": false,
-      "recommended": true,
-      "metrics": {
-        "concessionCp": 0,
-        "concessionExpectedScore": 0,
-        "practicalValue": 0.4603168308819329,
-        "mainLinePracticalValue": 0.4597505547966111,
-        "practicalGain": 0.0005662760853218374,
-        "opponentKeepAdvantageChance": 0.9766830899475784,
-        "opponentOnlyMoves": 0,
-        "naturalMoveLossEs": 0.005156488570875362,
-        "naturalMoveLossCp": 6,
-        "worstCaseEs": 0.47343862405311143,
-        "worstCaseCp": 22,
-        "branchesToMemorize": 3
-      },
-      "tree": {
-        "fen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
-        "key": "92eb601f769d87d8",
-        "turn": "w",
-        "isOurTurn": true,
-        "ourMovesFromDeviation": 0,
-        "reachProb": 1,
-        "inOpponentPrep": true,
-        "isOnlyMove": false,
-        "stopReason": null,
-        "practicalValue": 0.4603168308819329,
-        "sfExpectedScore": 0.4669405140491517,
-        "sfCp": 32,
-        "sfMate": null,
-        "deepLeafDepth": null,
-        "children": [
-          {
-            "uci": "c1e3",
-            "san": "Be3",
-            "prob": 1,
-            "isCriticalDefence": false,
-            "isNaturalMove": false,
-            "origins": [
-              "stockfish",
-              "book",
-              "unfaced"
-            ],
-            "node": {
-              "fen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N1B3/PPP2PPP/R2QKB1R b KQkq - 1 6",
-              "key": "da613eb5f8d83335",
-              "turn": "b",
-              "isOurTurn": false,
-              "ourMovesFromDeviation": 1,
-              "reachProb": 1,
-              "inOpponentPrep": false,
-              "isOnlyMove": false,
-              "stopReason": null,
-              "practicalValue": 0.4603168308819329,
-              "sfExpectedScore": 0.4669405140491517,
-              "sfCp": 32,
-              "sfMate": null,
-              "deepLeafDepth": null,
-              "children": [
-                {
-                  "uci": "e7e5",
-                  "san": "e5",
-                  "prob": 0.639152203840511,
-                  "isCriticalDefence": false,
-                  "isNaturalMove": true,
-                  "node": {
-                    "fen": "rnbqkb1r/1p3ppp/p2p1n2/4p3/3NP3/2N1B3/PPP2PPP/R2QKB1R w KQkq - 0 7",
-                    "key": "721076841e82669a",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.639152203840511,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.45421094631497716,
-                    "sfExpectedScore": 0.44563449883489725,
-                    "sfCp": 38,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "d4b3",
-                        "san": "Nb3",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "rnbqkb1r/1p3ppp/p2p1n2/4p3/4P3/1NN1B3/PPP2PPP/R2QKB1R b KQkq - 1 7",
-                          "key": "e29b96931d54617b",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.639152203840511,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.45421094631497716,
-                          "sfExpectedScore": 0.45421094631497716,
-                          "sfCp": 28,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "uci": "f6g4",
-                  "san": "Ng4",
-                  "prob": 0.21564603430573323,
-                  "isCriticalDefence": true,
-                  "isNaturalMove": false,
-                  "node": {
-                    "fen": "rnbqkb1r/1p2pppp/p2p4/8/3NP1n1/2N1B3/PPP2PPP/R2QKB1R w KQkq - 2 7",
-                    "key": "ea8dbecee50bd042",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.21564603430573323,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.47343862405311143,
-                    "sfExpectedScore": 0.4466986069246055,
-                    "sfCp": 22,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "e3c1",
-                        "san": "Bc1",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "rnbqkb1r/1p2pppp/p2p4/8/3NP1n1/2N5/PPP2PPP/R1BQKB1R b KQkq - 3 7",
-                          "key": "77423fab02e4dfc3",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.21564603430573323,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.47343862405311143,
-                          "sfExpectedScore": 0.47343862405311143,
-                          "sfCp": 22,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "uci": "e7e6",
-                  "san": "e6",
-                  "prob": 0.12188485180133415,
-                  "isCriticalDefence": false,
-                  "isNaturalMove": false,
-                  "node": {
-                    "fen": "rnbqkb1r/1p3ppp/p2ppn2/8/3NP3/2N1B3/PPP2PPP/R2QKB1R w KQkq - 0 7",
-                    "key": "44274509f9291b04",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.12188485180133415,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.46785249326180056,
-                    "sfExpectedScore": 0.47543141350848483,
-                    "sfCp": 51,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "f2f3",
-                        "san": "f3",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "rnbqkb1r/1p3ppp/p2ppn2/8/3NP3/2N1BP2/PPP3PP/R2QKB1R b KQkq - 0 7",
-                          "key": "79700d0d8c872bd7",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.12188485180133415,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.46785249326180056,
-                          "sfExpectedScore": 0.46785249326180056,
-                          "sfCp": 41,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
-      "rank": 2,
-      "nodeKey": "91416fcc1e4a6724",
-      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
-      "pathSans": [
-        "d6"
-      ],
-      "nodeGames": 14,
-      "nodeReachProb": 0.3888888888888889,
+      "facedCount": 4,
       "moveUci": "b1c3",
       "moveSan": "Nc3",
-      "mainMoveUci": "d2d4",
-      "mainMoveSan": "d4",
       "origins": [
         "stockfish",
-        "book",
-        "unfaced"
+        "book"
       ],
-      "isTrap": false,
-      "recommended": true,
-      "metrics": {
-        "concessionCp": 0,
-        "concessionExpectedScore": 0,
-        "practicalValue": 0.45397980202230426,
-        "mainLinePracticalValue": 0.45901768307335017,
-        "practicalGain": -0.0050378810510459116,
-        "opponentKeepAdvantageChance": 0.9768773858769062,
-        "opponentOnlyMoves": 0,
-        "naturalMoveLossEs": 0.018946494918674506,
-        "naturalMoveLossCp": 20,
-        "worstCaseEs": 0.4351045778376267,
-        "worstCaseCp": 19,
-        "branchesToMemorize": 4
-      },
-      "tree": {
-        "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
-        "key": "91416fcc1e4a6724",
-        "turn": "w",
-        "isOurTurn": true,
-        "ourMovesFromDeviation": 0,
-        "reachProb": 1,
-        "inOpponentPrep": true,
-        "isOnlyMove": false,
-        "stopReason": null,
-        "practicalValue": 0.45397980202230426,
-        "sfExpectedScore": 0.4460218517746425,
-        "sfCp": 26,
-        "sfMate": null,
-        "deepLeafDepth": null,
-        "children": [
-          {
-            "uci": "b1c3",
-            "san": "Nc3",
-            "prob": 1,
-            "isCriticalDefence": false,
-            "isNaturalMove": false,
-            "origins": [
-              "stockfish",
-              "book",
-              "unfaced"
-            ],
-            "node": {
-              "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/2N2N2/PPPP1PPP/R1BQKB1R b KQkq - 1 3",
-              "key": "1c386d882e3a8305",
-              "turn": "b",
-              "isOurTurn": false,
-              "ourMovesFromDeviation": 1,
-              "reachProb": 1,
-              "inOpponentPrep": false,
-              "isOnlyMove": false,
-              "stopReason": null,
-              "practicalValue": 0.45397980202230426,
-              "sfExpectedScore": 0.4460218517746425,
-              "sfCp": 26,
-              "sfMate": null,
-              "deepLeafDepth": null,
-              "children": [
-                {
-                  "uci": "g8f6",
-                  "san": "Nf6",
-                  "prob": 0.5367917406927979,
-                  "isCriticalDefence": false,
-                  "isNaturalMove": true,
-                  "node": {
-                    "fen": "rnbqkb1r/pp2pppp/3p1n2/2p5/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 2 4",
-                    "key": "5b229360ea4dd2f4",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.5367917406927979,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.45695817103366865,
-                    "sfExpectedScore": 0.4695373030752248,
-                    "sfCp": 40,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "d2d4",
-                        "san": "d4",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "rnbqkb1r/pp2pppp/3p1n2/2p5/3PP3/2N2N2/PPP2PPP/R1BQKB1R b KQkq - 0 4",
-                          "key": "e4539b1f34e69e73",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.5367917406927979,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.45695817103366865,
-                          "sfExpectedScore": 0.45695817103366865,
-                          "sfCp": 28,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "uci": "e7e5",
-                  "san": "e5",
-                  "prob": 0.19044834826276127,
-                  "isCriticalDefence": true,
-                  "isNaturalMove": false,
-                  "node": {
-                    "fen": "rnbqkbnr/pp3ppp/3p4/2p1p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 0 4",
-                    "key": "5c11530ba71cab68",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.19044834826276127,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.4351045778376267,
-                    "sfExpectedScore": 0.4386447365970565,
-                    "sfCp": 26,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "f1c4",
-                        "san": "Bc4",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "rnbqkbnr/pp3ppp/3p4/2p1p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R b KQkq - 1 4",
-                          "key": "f3e2a7cbb2a1fb0f",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.19044834826276127,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.4351045778376267,
-                          "sfExpectedScore": 0.4351045778376267,
-                          "sfCp": 19,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "uci": "a7a6",
-                  "san": "a6",
-                  "prob": 0.15838193272004972,
-                  "isCriticalDefence": false,
-                  "isNaturalMove": false,
-                  "node": {
-                    "fen": "rnbqkbnr/1p2pppp/p2p4/2p5/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 0 4",
-                    "key": "17759d61f45aae94",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.15838193272004972,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.4579894695842597,
-                    "sfExpectedScore": 0.4623647174983522,
-                    "sfCp": 35,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "d2d4",
-                        "san": "d4",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "rnbqkbnr/1p2pppp/p2p4/2p5/3PP3/2N2N2/PPP2PPP/R1BQKB1R b KQkq - 0 4",
-                          "key": "51860fae31403213",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.15838193272004972,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.4579894695842597,
-                          "sfExpectedScore": 0.4579894695842597,
-                          "sfCp": 30,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "uci": "b8c6",
-                  "san": "Nc6",
-                  "prob": 0.09125536420129735,
-                  "isCriticalDefence": false,
-                  "isNaturalMove": false,
-                  "node": {
-                    "fen": "r1bqkbnr/pp2pppp/2np4/2p5/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 2 4",
-                    "key": "1d6a60f4c11a4610",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.09125536420129735,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.4709096681327223,
-                    "sfExpectedScore": 0.4553860958848366,
-                    "sfCp": 31,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "d2d4",
-                        "san": "d4",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "r1bqkbnr/pp2pppp/2np4/2p5/3PP3/2N2N2/PPP2PPP/R1BQKB1R b KQkq - 0 4",
-                          "key": "4f21ac07e6d9430f",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.09125536420129735,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.4709096681327223,
-                          "sfExpectedScore": 0.4709096681327223,
-                          "sfCp": 35,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
+      "concessionCp": 0,
+      "concessionExpectedScore": 0,
+      "reason": "known_to_him"
     },
     {
-      "rank": 3,
-      "nodeKey": "92eb601f769d87d8",
-      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
       "pathSans": [
-        "d6",
+        "Nc6"
+      ],
+      "facedCount": 7,
+      "moveUci": "d2d4",
+      "moveSan": "d4",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 7,
+      "concessionExpectedScore": 0.006448689146286157,
+      "reason": "known_to_him"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
         "d4",
         "cxd4",
         "Nxd4",
         "Nf6",
         "Nc3",
-        "a6"
+        "e5",
+        "Ndb5",
+        "d6"
       ],
-      "nodeGames": 10,
-      "nodeReachProb": 0.2777777777777778,
-      "moveUci": "d4b3",
-      "moveSan": "Nb3",
-      "mainMoveUci": "f2f3",
-      "mainMoveSan": "f3",
+      "facedCount": 3,
+      "moveUci": "c3d5",
+      "moveSan": "Nd5",
       "origins": [
         "stockfish",
-        "unfaced"
+        "book"
       ],
-      "isTrap": false,
-      "recommended": true,
-      "metrics": {
-        "concessionCp": 9,
-        "concessionExpectedScore": 0.007969429945489048,
-        "practicalValue": 0.43831753503371285,
-        "mainLinePracticalValue": 0.4597505547966111,
-        "practicalGain": -0.021433019762898242,
-        "opponentKeepAdvantageChance": 0.925975356317334,
-        "opponentOnlyMoves": 0,
-        "naturalMoveLossEs": 0,
-        "naturalMoveLossCp": 0,
-        "worstCaseEs": 0.4264233581449688,
-        "worstCaseCp": 7,
-        "branchesToMemorize": 4
-      },
-      "tree": {
-        "fen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
-        "key": "92eb601f769d87d8",
-        "turn": "w",
-        "isOurTurn": true,
-        "ourMovesFromDeviation": 0,
-        "reachProb": 1,
-        "inOpponentPrep": true,
-        "isOnlyMove": false,
-        "stopReason": null,
-        "practicalValue": 0.43831753503371285,
-        "sfExpectedScore": 0.45369534921354004,
-        "sfCp": 14,
-        "sfMate": null,
-        "deepLeafDepth": null,
-        "children": [
-          {
-            "uci": "d4b3",
-            "san": "Nb3",
-            "prob": 1,
-            "isCriticalDefence": false,
-            "isNaturalMove": false,
-            "origins": [
-              "stockfish",
-              "unfaced"
-            ],
-            "node": {
-              "fen": "rnbqkb1r/1p2pppp/p2p1n2/8/4P3/1NN5/PPP2PPP/R1BQKB1R b KQkq - 1 6",
-              "key": "b5aefdcf12588cb9",
-              "turn": "b",
-              "isOurTurn": false,
-              "ourMovesFromDeviation": 1,
-              "reachProb": 1,
-              "inOpponentPrep": false,
-              "isOnlyMove": false,
-              "stopReason": null,
-              "practicalValue": 0.43831753503371285,
-              "sfExpectedScore": 0.45369534921354004,
-              "sfCp": 14,
-              "sfMate": null,
-              "deepLeafDepth": null,
-              "children": [
-                {
-                  "uci": "e7e6",
-                  "san": "e6",
-                  "prob": 0.5670640083059252,
-                  "isCriticalDefence": true,
-                  "isNaturalMove": true,
-                  "node": {
-                    "fen": "rnbqkb1r/1p3ppp/p2ppn2/8/4P3/1NN5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
-                    "key": "aaa985e8f92753d0",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.5670640083059252,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.4264233581449688,
-                    "sfExpectedScore": 0.4256891550383344,
-                    "sfCp": 11,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "a2a3",
-                        "san": "a3",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "rnbqkb1r/1p3ppp/p2ppn2/8/4P3/PNN5/1PP2PPP/R1BQKB1R b KQkq - 0 7",
-                          "key": "c0143d5f5ca0c813",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.5670640083059252,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.4264233581449688,
-                          "sfExpectedScore": 0.4264233581449688,
-                          "sfCp": 7,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "uci": "g7g6",
-                  "san": "g6",
-                  "prob": 0.17170681166797258,
-                  "isCriticalDefence": false,
-                  "isNaturalMove": false,
-                  "node": {
-                    "fen": "rnbqkb1r/1p2pp1p/p2p1np1/8/4P3/1NN5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
-                    "key": "854231faf0306944",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.17170681166797258,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.44248433972191115,
-                    "sfExpectedScore": 0.45614780198669336,
-                    "sfCp": 39,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "f1e2",
-                        "san": "Be2",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "rnbqkb1r/1p2pp1p/p2p1np1/8/4P3/1NN5/PPP1BPPP/R1BQK2R b KQkq - 1 7",
-                          "key": "4b4e961ecc484383",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.17170681166797258,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.44248433972191115,
-                          "sfExpectedScore": 0.44248433972191115,
-                          "sfCp": 12,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "uci": "b8d7",
-                  "san": "Nbd7",
-                  "prob": 0.10112755474822444,
-                  "isCriticalDefence": false,
-                  "isNaturalMove": false,
-                  "node": {
-                    "fen": "r1bqkb1r/1p1npppp/p2p1n2/8/4P3/1NN5/PPP2PPP/R1BQKB1R w KQkq - 2 7",
-                    "key": "a2644f91a072bf46",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.10112755474822444,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.4598105392144216,
-                    "sfExpectedScore": 0.44930379696712286,
-                    "sfCp": 33,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "c1e3",
-                        "san": "Be3",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "r1bqkb1r/1p1npppp/p2p1n2/8/4P3/1NN1B3/PPP2PPP/R2QKB1R b KQkq - 3 7",
-                          "key": "e4ead1acacf27b2f",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.10112755474822444,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.4598105392144216,
-                          "sfExpectedScore": 0.4598105392144216,
-                          "sfCp": 29,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "uci": "b8c6",
-                  "san": "Nc6",
-                  "prob": 0.08607698159521168,
-                  "isCriticalDefence": false,
-                  "isNaturalMove": false,
-                  "node": {
-                    "fen": "r1bqkb1r/1p2pppp/p1np1n2/8/4P3/1NN5/PPP2PPP/R1BQKB1R w KQkq - 2 7",
-                    "key": "482f46c82ca99c62",
-                    "turn": "w",
-                    "isOurTurn": true,
-                    "ourMovesFromDeviation": 1,
-                    "reachProb": 0.08607698159521168,
-                    "inOpponentPrep": false,
-                    "isOnlyMove": false,
-                    "stopReason": null,
-                    "practicalValue": 0.4698871678385411,
-                    "sfExpectedScore": 0.43984025142696553,
-                    "sfCp": 26,
-                    "sfMate": null,
-                    "deepLeafDepth": null,
-                    "children": [
-                      {
-                        "uci": "c1e3",
-                        "san": "Be3",
-                        "prob": 1,
-                        "isCriticalDefence": false,
-                        "isNaturalMove": false,
-                        "origins": [
-                          "stockfish",
-                          "unfaced"
-                        ],
-                        "node": {
-                          "fen": "r1bqkb1r/1p2pppp/p1np1n2/8/4P3/1NN1B3/PPP2PPP/R2QKB1R b KQkq - 3 7",
-                          "key": "1cc1761f8cd8b3a3",
-                          "turn": "b",
-                          "isOurTurn": false,
-                          "ourMovesFromDeviation": 2,
-                          "reachProb": 0.08607698159521168,
-                          "inOpponentPrep": false,
-                          "isOnlyMove": false,
-                          "stopReason": "out_of_prep_settled",
-                          "practicalValue": 0.4698871678385411,
-                          "sfExpectedScore": 0.4698871678385411,
-                          "sfCp": 35,
-                          "sfMate": null,
-                          "deepLeafDepth": 30,
-                          "children": []
-                        }
-                      }
-                    ]
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
-    }
-  ],
-  "rejected": [
+      "concessionCp": 0,
+      "concessionExpectedScore": 0,
+      "reason": "known_to_him"
+    },
     {
       "nodeKey": "30c9957c8de73b20",
       "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/1Bp5/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
@@ -859,6 +75,7 @@
         "Bb5",
         "Nf6"
       ],
+      "facedCount": 1,
       "moveUci": "d2d3",
       "moveSan": "d3",
       "origins": [
@@ -877,6 +94,7 @@
         "d4",
         "cxd4"
       ],
+      "facedCount": 0,
       "moveUci": "c2c3",
       "moveSan": "c3",
       "origins": [
@@ -895,6 +113,7 @@
         "d4",
         "cxd4"
       ],
+      "facedCount": 0,
       "moveUci": "f1d3",
       "moveSan": "Bd3",
       "origins": [
@@ -913,6 +132,7 @@
         "d4",
         "cxd4"
       ],
+      "facedCount": 0,
       "moveUci": "f1c4",
       "moveSan": "Bc4",
       "origins": [
@@ -931,6 +151,7 @@
         "d4",
         "cxd4"
       ],
+      "facedCount": 0,
       "moveUci": "f1e2",
       "moveSan": "Be2",
       "origins": [
@@ -951,6 +172,7 @@
         "Nxd4",
         "Nf6"
       ],
+      "facedCount": 0,
       "moveUci": "g2g3",
       "moveSan": "g3",
       "origins": [
@@ -962,6 +184,28 @@
       "reason": "concession_limit"
     },
     {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 3,
+      "moveUci": "h2h3",
+      "moveSan": "h3",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 5,
+      "concessionExpectedScore": 0,
+      "reason": "known_to_him"
+    },
+    {
       "nodeKey": "361b426e73541859",
       "nodeFen": "r1bqkbnr/pp1ppppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
       "pathSans": [
@@ -969,6 +213,7 @@
         "d4",
         "cxd4"
       ],
+      "facedCount": 0,
       "moveUci": "e4e5",
       "moveSan": "e5",
       "origins": [
@@ -988,6 +233,7 @@
         "Nxd4",
         "Nf6"
       ],
+      "facedCount": 0,
       "moveUci": "f1e2",
       "moveSan": "Be2",
       "origins": [
@@ -996,13 +242,1082 @@
       "concessionCp": 108,
       "concessionExpectedScore": 0.11447907313248074,
       "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5",
+        "Ndb5",
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "b5a3",
+      "moveSan": "Na3",
+      "origins": [
+        "unfaced"
+      ],
+      "concessionCp": 33,
+      "concessionExpectedScore": 0.0253918394011175,
+      "stage1ExpectedOpponentError": 0.019564827525418525,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "5484483a25391802",
+      "nodeFen": "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 21,
+      "concessionExpectedScore": 0.01804489279737298,
+      "stage1ExpectedOpponentError": 0.01887764578104256,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "h2h3",
+      "moveSan": "h3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 28,
+      "concessionExpectedScore": 0.025526868272797376,
+      "stage1ExpectedOpponentError": 0.01882521848631647,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "afc49c40d1788984",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d1d3",
+      "moveSan": "Qd3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 42,
+      "concessionExpectedScore": 0.03569847071299581,
+      "stage1ExpectedOpponentError": 0.017398693684644504,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "30c9957c8de73b20",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/1Bp5/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d1e2",
+      "moveSan": "Qe2",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 36,
+      "concessionExpectedScore": 0.03189604886867775,
+      "stage1ExpectedOpponentError": 0.013995603255189164,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "5484483a25391802",
+      "nodeFen": "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1d3",
+      "moveSan": "Bd3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 29,
+      "concessionExpectedScore": 0.024990375214669125,
+      "stage1ExpectedOpponentError": 0.0137647743670367,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "b5e2",
+      "moveSan": "Be2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 10,
+      "concessionExpectedScore": 0.009070706871921352,
+      "stage1ExpectedOpponentError": 0.013009413902043718,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4b3",
+      "moveSan": "Nb3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 9,
+      "concessionExpectedScore": 0.007969429945489048,
+      "stage1ExpectedOpponentError": 0.012546083781408607,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 10,
+      "concessionExpectedScore": 0.008699540727745148,
+      "stage1ExpectedOpponentError": 0.012315973544169686,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 2,
+      "moveUci": "c1g5",
+      "moveSan": "Bg5",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 2,
+      "concessionExpectedScore": 0,
+      "stage1ExpectedOpponentError": 0.012012720223325876,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "6ce1ad3d95bb0987",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 28,
+      "concessionExpectedScore": 0.02484028629869217,
+      "stage1ExpectedOpponentError": 0.011733276618591323,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 1,
+      "moveUci": "b5c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 49,
+      "concessionExpectedScore": 0.054835331234035944,
+      "stage1ExpectedOpponentError": 0.011634811553863564,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "b5c6",
+      "moveSan": "Bxc6",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 29,
+      "concessionExpectedScore": 0.02573527818613952,
+      "stage1ExpectedOpponentError": 0.011511051776931045,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "5484483a25391802",
+      "nodeFen": "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f2f3",
+      "moveSan": "f3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 33,
+      "concessionExpectedScore": 0.028480728244692166,
+      "stage1ExpectedOpponentError": 0.011378652691871185,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "h2h3",
+      "moveSan": "h3",
+      "origins": [
+        "unfaced"
+      ],
+      "concessionCp": 35,
+      "concessionExpectedScore": 0.026994911691680334,
+      "stage1ExpectedOpponentError": 0.01092638462434761,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "6ce1ad3d95bb0987",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "d1d4",
+      "moveSan": "Qxd4",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 11,
+      "concessionExpectedScore": 0.009702149405367622,
+      "stage1ExpectedOpponentError": 0.010365602961672634,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1d3",
+      "moveSan": "Bd3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 13,
+      "concessionExpectedScore": 0.01152452511101315,
+      "stage1ExpectedOpponentError": 0.009496297396531838,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "a2a4",
+      "moveSan": "a4",
+      "origins": [
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 32,
+      "concessionExpectedScore": 0.04009046428959917,
+      "stage1ExpectedOpponentError": 0.009312549311317742,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1e2",
+      "moveSan": "Be2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 13,
+      "concessionExpectedScore": 0.011320178443863016,
+      "stage1ExpectedOpponentError": 0.009064967525808473,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 1,
+      "moveUci": "f1c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 22,
+      "concessionExpectedScore": 0.015493665202712614,
+      "stage1ExpectedOpponentError": 0.008925469946644752,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "ea4c898cbddfa4c8",
+      "nodeFen": "r1bqkb1r/pp1p1ppp/2n2n2/4p3/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4e2",
+      "moveSan": "Nde2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 30,
+      "concessionExpectedScore": 0.0251471640748262,
+      "stage1ExpectedOpponentError": 0.008760832960132317,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "b5a4",
+      "moveSan": "Ba4",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 25,
+      "concessionExpectedScore": 0.02277112179132912,
+      "stage1ExpectedOpponentError": 0.008676431157393716,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "d2d3",
+      "moveSan": "d3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 22,
+      "concessionExpectedScore": 0.020020901606142116,
+      "stage1ExpectedOpponentError": 0.00863423972418204,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "b1c3",
+      "moveSan": "Nc3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 0,
+      "concessionExpectedScore": 0,
+      "stage1ExpectedOpponentError": 0.008375138628960959,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "6ce1ad3d95bb0987",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "c2c3",
+      "moveSan": "c3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 42,
+      "concessionExpectedScore": 0.03746581611139421,
+      "stage1ExpectedOpponentError": 0.008210268557239882,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "5484483a25391802",
+      "nodeFen": "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1b5",
+      "moveSan": "Bb5+",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 33,
+      "concessionExpectedScore": 0.028480728244692166,
+      "stage1ExpectedOpponentError": 0.008191947196330112,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "pathSans": [
+        "Nc6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d2d3",
+      "moveSan": "d3",
+      "origins": [
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 47,
+      "concessionExpectedScore": 0.062146477521031196,
+      "stage1ExpectedOpponentError": 0.007776444383740535,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "pathSans": [
+        "Nc6"
+      ],
+      "facedCount": 0,
+      "moveUci": "h2h3",
+      "moveSan": "h3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 23,
+      "concessionExpectedScore": 0.02130002149214183,
+      "stage1ExpectedOpponentError": 0.0072618780634092755,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 1,
+      "moveUci": "f1b5",
+      "moveSan": "Bb5+",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 19,
+      "concessionExpectedScore": 0.016578131101906424,
+      "stage1ExpectedOpponentError": 0.00699127196527654,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 1,
+      "moveUci": "c2c3",
+      "moveSan": "c3",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 23,
+      "concessionExpectedScore": 0.027021416027302347,
+      "stage1ExpectedOpponentError": 0.0064880503866872104,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "ea4c898cbddfa4c8",
+      "nodeFen": "r1bqkb1r/pp1p1ppp/2n2n2/4p3/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4c6",
+      "moveSan": "Nxc6",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 37,
+      "concessionExpectedScore": 0.031107955091163098,
+      "stage1ExpectedOpponentError": 0.006232112238689026,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "6ce1ad3d95bb0987",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1b5",
+      "moveSan": "Bb5+",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 21,
+      "concessionExpectedScore": 0.018583517763816726,
+      "stage1ExpectedOpponentError": 0.006014268932292655,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "pathSans": [
+        "Nc6"
+      ],
+      "facedCount": 0,
+      "moveUci": "c2c3",
+      "moveSan": "c3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 16,
+      "concessionExpectedScore": 0.01478223311459026,
+      "stage1ExpectedOpponentError": 0.005889463857699836,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "ea4c898cbddfa4c8",
+      "nodeFen": "r1bqkb1r/pp1p1ppp/2n2n2/4p3/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4b3",
+      "moveSan": "Nb3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 54,
+      "concessionExpectedScore": 0.04577134147996326,
+      "stage1ExpectedOpponentError": 0.005532929340308965,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "afc49c40d1788984",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4c6",
+      "moveSan": "Nxc6",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 28,
+      "concessionExpectedScore": 0.023652633245385135,
+      "stage1ExpectedOpponentError": 0.005233655878383517,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5",
+        "Ndb5",
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "c1e3",
+      "moveSan": "Be3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 30,
+      "concessionExpectedScore": 0.025500076223362755,
+      "stage1ExpectedOpponentError": 0.005224053994167103,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5",
+        "Ndb5",
+        "d6"
+      ],
+      "facedCount": 1,
+      "moveUci": "a2a4",
+      "moveSan": "a4",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 18,
+      "concessionExpectedScore": 0.015220371415964551,
+      "stage1ExpectedOpponentError": 0.004634641170804531,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "30c9957c8de73b20",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/1Bp5/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6"
+      ],
+      "facedCount": 1,
+      "moveUci": "b5c6",
+      "moveSan": "Bxc6",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 5,
+      "concessionExpectedScore": 0.004390526760894964,
+      "stage1ExpectedOpponentError": 0.004588893296297976,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 0,
+      "moveUci": "c1e3",
+      "moveSan": "Be3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 0,
+      "concessionExpectedScore": 0,
+      "stage1ExpectedOpponentError": 0.004141094419421868,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 1,
+      "moveUci": "f1e2",
+      "moveSan": "Be2",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 14,
+      "concessionExpectedScore": 0.012414669619270069,
+      "stage1ExpectedOpponentError": 0.0035594713680325517,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5",
+        "Ndb5",
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1e2",
+      "moveSan": "Be2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 24,
+      "concessionExpectedScore": 0.02034528151268411,
+      "stage1ExpectedOpponentError": 0.002638327658964942,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "ea4c898cbddfa4c8",
+      "nodeFen": "r1bqkb1r/pp1p1ppp/2n2n2/4p3/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4f5",
+      "moveSan": "Nf5",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 33,
+      "concessionExpectedScore": 0.027696722466856782,
+      "stage1ExpectedOpponentError": 0.0025930518576033905,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "30c9957c8de73b20",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/1Bp5/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6"
+      ],
+      "facedCount": 1,
+      "moveUci": "e4e5",
+      "moveSan": "e5",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 18,
+      "concessionExpectedScore": 0.015859501214368577,
+      "stage1ExpectedOpponentError": 0.0017221876003090065,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "f3d4",
+      "moveSan": "Nxd4",
+      "origins": [
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 20,
+      "concessionExpectedScore": 0.022056111922449717,
+      "stage1ExpectedOpponentError": 0.0005538427326342041,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "afc49c40d1788984",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f2f3",
+      "moveSan": "f3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 45,
+      "concessionExpectedScore": 0.03830307876623318,
+      "stage1ExpectedOpponentError": 0.027271789204219236,
+      "practicalGain": -0.012416462399092165,
+      "reason": "no_gain"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "d2d3",
+      "moveSan": "d3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 20,
+      "concessionExpectedScore": 0.017699491614467378,
+      "stage1ExpectedOpponentError": 0.023270869814196814,
+      "practicalGain": -0.02840682394679872,
+      "reason": "no_gain"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "a2a4",
+      "moveSan": "a4",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 39,
+      "concessionExpectedScore": 0.03472698571458149,
+      "stage1ExpectedOpponentError": 0.022397247892213472,
+      "practicalGain": -0.0859838788451634,
+      "reason": "no_gain"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "d1e2",
+      "moveSan": "Qe2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 30,
+      "concessionExpectedScore": 0.026631323024673248,
+      "stage1ExpectedOpponentError": 0.021292076745069086,
+      "practicalGain": -0.068407413186098,
+      "reason": "no_gain"
     }
   ],
   "mainLine": null,
   "stats": {
-    "searchBatchCalls": 50,
-    "deepLeafBatchCalls": 8,
-    "totalPositionsEvaluated": 396,
-    "elapsedMs": 821373
+    "searchBatchCalls": 92,
+    "deepLeafBatchCalls": 23,
+    "totalPositionsEvaluated": 1054,
+    "elapsedMs": 6699866
   }
 }

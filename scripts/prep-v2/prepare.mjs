@@ -43,6 +43,7 @@ const { values: args } = parseArgs({
     "max-our-moves": { type: "string" },
     "max-shortlist": { type: "string" },
     "max-eval-calls": { type: "string" },
+    "min-gain": { type: "string" },
     now: { type: "string" },
     json: { type: "boolean", default: false },
     "out-json": { type: "string" },
@@ -84,7 +85,8 @@ const concessionLimitCp = args["concession-limit"] !== undefined
 const maxDeviations = intOpt("max-deviations", 3);
 const maxOurMoves = intOpt("max-our-moves", 10);
 const maxShortlist = intOpt("max-shortlist", 6);
-const maxEvalCalls = intOpt("max-eval-calls", 500);
+const maxEvalCalls = intOpt("max-eval-calls", 1500);
+const minPracticalGain = args["min-gain"] !== undefined ? Number(args["min-gain"]) : undefined;
 
 let now = Date.now();
 if (args.now) {
@@ -222,6 +224,7 @@ const result = await searchPracticalDeviations(
     maxOurMoves,
     maxShortlist,
     maxEvalCalls,
+    minPracticalGain,
   },
   httpEvaluator,
 );
