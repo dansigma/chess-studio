@@ -14,9 +14,8 @@ as $$
         'variations', coalesce(
           (
             select jsonb_agg(
-              jsonb_strip_nulls(jsonb_build_object(
-                'id', variation -> 'id',
-                'title', variation -> 'title',
+              jsonb_build_object('id', variation -> 'id', 'title', variation -> 'title')
+              || jsonb_strip_nulls(jsonb_build_object(
                 'kind', case when variation ->> 'kind' in ('trainable', 'informational') then variation -> 'kind' end,
                 'priority', case when jsonb_typeof(variation -> 'priority') = 'boolean' then variation -> 'priority' end,
                 'quickstart', case when jsonb_typeof(variation -> 'quickstart') = 'boolean' then variation -> 'quickstart' end
@@ -41,4 +40,5 @@ revoke all on function private.course_outline(jsonb) from public, anon, authenti
 -- `chapters`, and courses_sync_published_at only on status/published_at,
 -- so rewriting `outline` triggers neither.
 update public.courses
-set outline = private.course_outline(chapters);
+set outline = private.course_outline(chapters)
+where outline is distinct from private.course_outline(chapters);

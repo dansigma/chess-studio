@@ -50,8 +50,9 @@ export function CourseProgressHeader({
   const continueId = scoped.nextLineId ?? scoped.firstLineId;
   const continueHref = continueId ? withStudyFilter(`${base}/${continueId}`, filter) : null;
   const reviewTarget = isCustomBase ? null : withStudyFilter(reviewHref(course.slug), filter);
-  const completeReviewHref = summary.complete && scoped.total > 0 ? reviewTarget : null;
-  const primaryHref = completeReviewHref ?? continueHref;
+  const scopeEmpty = scoped.total === 0;
+  const scopeComplete = scoped.complete;
+  const primaryHref = scopeComplete ? reviewTarget : scopeEmpty ? null : continueHref;
   return (
     <section
       aria-label={tCourse(locale, "course.course.progressHeading")}
@@ -83,8 +84,10 @@ export function CourseProgressHeader({
           href={primaryHref}
           className={`${BUTTON} bg-studio-accent text-studio-accent-fg hover:bg-studio-accent-strong`}
         >
-          {tCourse(locale, summary.complete ? "course.progress.header.reviewCourse" : "course.progress.header.continue")}
-        </Link> : null}
+          {tCourse(locale, scopeComplete ? "course.progress.header.reviewCourse" : "course.progress.header.continue")}
+        </Link> : scopeEmpty ? (
+          <span className="text-caption text-studio-muted">{tCourse(locale, "course.variation.noneToStudy")}</span>
+        ) : null}
         {scoped.due > 0 && reviewTarget ? (
           <Link
             href={reviewTarget}

@@ -1,13 +1,13 @@
 "use client";
 
-import { isTrainable, matchesStudyFilter, withStudyFilter, type StudyFilter } from "../variation-types";
+import { isTrainable, withStudyFilter, type StudyFilter } from "../variation-types";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { courseThemeLabel } from "../catalog";
-import { nextLineId } from "../next-line";
+import { studyCta } from "../study-cta";
 import type { Course, CourseLevel, VariationProgress } from "../types";
 
 const LEVELS: readonly CourseLevel[] = ["beginner", "intermediate", "advanced"];
@@ -56,7 +56,7 @@ export function CourseInfoCard({
   locale: SiteLocale;
   filter?: StudyFilter;
 }) {
-  const chapters = course.chapters.filter((chapter) => chapter.variations.length > 0);
+  const chapters = course.chapters.filter((chapter) => chapter.variations.some(isTrainable));
   const variations = chapters.flatMap((chapter) => chapter.variations);
   const trainable = variations.filter(isTrainable);
   const counts = {
@@ -65,17 +65,16 @@ export function CourseInfoCard({
     priority: trainable.filter((line) => line.priority).length,
     quickstart: trainable.filter((line) => line.quickstart).length,
   };
-  const ids = trainable.filter((variation) => matchesStudyFilter(variation, filter)).map((variation) => variation.id);
-  const hasProgress = ready && ids.some((id) => progress[id]?.learned || (progress[id]?.step ?? 0) > 0);
-  const targetId = (hasProgress ? nextLineId(ids, progress) : null) ?? ids[0] ?? (filter === "all" ? variations[0]?.id : undefined) ?? null;
+  const cta = studyCta(course, progress, ready, filter);
+  const hasProgress = cta.kind === "line" && cta.hasProgress;
   const base = courseHref ?? `/courses/${course.slug}`;
-  const href = targetId ? withStudyFilter(`${base}/${targetId}`, filter) : null;
+  const href = cta.kind === "line" ? withStudyFilter(`${base}/${cta.lineId}`, filter) : null;
   const levelLabel = tCourse(locale, `course.info.level.${course.level}`);
   const levelIndex = LEVELS.indexOf(course.level);
   const lineCount =
-    variations.length === 1
+    trainable.length === 1
       ? tCourse(locale, "course.catalog.lines.one")
-      : tCourse(locale, "course.catalog.lines.other", { count: formatInteger(locale, variations.length) });
+      : tCourse(locale, "course.catalog.lines.other", { count: formatInteger(locale, trainable.length) });
   const chapterCount =
     chapters.length === 1
       ? tCourse(locale, "course.catalog.chapters.one")
@@ -132,7 +131,9 @@ export function CourseInfoCard({
         className="mt-4 inline-flex h-8 w-full items-center justify-center rounded-lg bg-studio-accent px-3.5 text-body font-medium text-studio-accent-fg hover:bg-studio-accent-strong"
       >
         {tCourse(locale, hasProgress ? "course.info.continue" : "course.info.start")}
-      </Link> : null}
+      </Link> : cta.kind === "empty" ? (
+        <p className="mt-4 text-caption text-studio-muted">{tCourse(locale, "course.variation.noneToStudy")}</p>
+      ) : null}
     </aside>
   );
 }

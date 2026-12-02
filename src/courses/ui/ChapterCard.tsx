@@ -83,7 +83,7 @@ export function ChapterCard({
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-studio-muted">
             <span className="inline-flex items-center gap-1">
               <ListTree size={14} aria-hidden />
-              {linesLabel(locale, chapter.variations.length)}
+              {linesLabel(locale, summary.total)}
             </span>
             {hasVideo ? (
               <Video

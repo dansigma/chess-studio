@@ -10,6 +10,7 @@ let saveProgressCalls = 0;
 mock.module("next/navigation", {
   namedExports: {
     useRouter: () => ({ push: () => {} }),
+    useSearchParams: () => new URLSearchParams(typeof window === "undefined" ? "" : window.location.search),
     usePathname: () => "/admin/courses/11111111-1111-4111-8111-111111111111/preview/v1",
   },
 });

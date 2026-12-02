@@ -467,7 +467,11 @@ function LineDraft({
               {tCourseAdmin(locale, "course.admin.line.kind")}
               <select
                 value={variation.kind ?? "trainable"}
-                onChange={(event) => onMetadata({ kind: event.target.value === "informational" ? "informational" : "trainable" })}
+                onChange={(event) => onMetadata(
+                  event.target.value === "informational"
+                    ? { kind: "informational", priority: false, quickstart: false }
+                    : { kind: "trainable" },
+                )}
                 className="rounded-lg border border-studio-border bg-studio-bg px-2 py-1"
               >
                 <option value="trainable">{tCourseAdmin(locale, "course.admin.line.trainable")}</option>

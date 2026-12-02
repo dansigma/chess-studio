@@ -1,10 +1,10 @@
 "use client";
 
 import { VariationReader } from "./lesson/VariationReader";
-import { isTrainable, matchesStudyFilter, STUDY_FILTER_PARAM, studyFilter, withStudyFilter, type StudyFilter } from "./variation-types";
+import { isTrainable, matchesStudyFilter, STUDY_FILTER_PARAM, studyFilter, withStudyFilter } from "./variation-types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Chess, type Square } from "chess.js";
 import { ExternalLink } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
@@ -138,15 +138,13 @@ export function LessonView({
   }, [loaded]);
 
   const informational = loaded?.variation.kind === "informational";
-  const [filter, setFilter] = useState<StudyFilter>("all");
+  const filterParam = useSearchParams()?.get(STUDY_FILTER_PARAM);
+  const filter = useMemo(() => studyFilter(filterParam), [filterParam]);
   const lastStep = Math.max(frames.length - 1, 0);
   const currentLessonKey = `${course.slug}/${variationId}`;
   if (lessonKey !== currentLessonKey && effectiveReady && loaded && !informational) {
     setLessonKey(currentLessonKey);
     const mode = lessonModeFromUrl();
-    if (typeof window !== "undefined") {
-      setFilter(studyFilter(new URLSearchParams(window.location.search).get(STUDY_FILTER_PARAM)));
-    }
     setSession(
       lessonSessionReducer(INITIAL_LESSON_SESSION, {
         type: "open",

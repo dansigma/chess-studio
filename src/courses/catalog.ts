@@ -18,12 +18,12 @@ export function slugify(title: string): string {
 }
 
 /**
- * Chapters-free catalog card for one course. Empty chapters (no lines) are
+ * Chapters-free catalog card for one course. Chapters without trainable lines are
  * dropped, matching the catalog rendering. Access tier and price ride along
  * so cards render the TierBadge without re-reading the course.
  */
 export function toCatalogCourse(course: Course): CatalogCourse {
-  const chapters = course.chapters.filter((chapter) => chapter.variations.length > 0);
+  const chapters = course.chapters.filter((chapter) => chapter.variations.some(isTrainable));
   const variationIds = chapters.flatMap((chapter) => chapter.variations.filter(isTrainable).map((variation) => variation.id));
   return {
     id: course.id,

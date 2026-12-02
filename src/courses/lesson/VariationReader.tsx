@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { START_FEN } from "@/src/chess/tree";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame } from "../lesson";
@@ -29,7 +30,7 @@ export function VariationReader({
   const [step, setStep] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const last = frames.length - 1;
+  const last = Math.max(frames.length - 1, 0);
   const frame = frames[Math.min(step, last)];
 
   useEffect(() => {
@@ -67,9 +68,10 @@ export function VariationReader({
         board={
           <StudyBoard
             id={`reader-${id}`}
-            fen={frame.fen}
+            fen={frame?.fen ?? START_FEN}
+            
             orientation={(color === "white") !== flipped ? "white" : "black"}
-            marks={frame.marks}
+            marks={frame?.marks}
             interactive={false}
           />
         }
@@ -80,8 +82,8 @@ export function VariationReader({
             canForward={step < last}
             canEnd={step < last}
             onStart={() => setStep(0)}
-            onBack={() => setStep(step - 1)}
-            onForward={() => setStep(step + 1)}
+            onBack={() => setStep((value) => Math.max(0, value - 1))}
+            onForward={() => setStep((value) => Math.min(last, value + 1))}
             onEnd={() => setStep(last)}
             onFlip={() => setFlipped(!flipped)}
             onHelp={() => setShowShortcuts(true)}

@@ -76,10 +76,21 @@ export function CourseView({
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
       {previewQueueHref ? <AdminPreviewBanner href={previewQueueHref} locale={locale} /> : null}
-      <Suspense fallback={<CourseBody {...body} />}>
+      <Suspense fallback={<CourseSkeleton />}>
         <CourseBodyFromUrl {...body} />
       </Suspense>
     </div>
+  );
+}
+
+/** Neutral first paint while the URL (filter, chapter) is not known yet. */
+function CourseSkeleton() {
+  return (
+    <main className="mx-auto max-w-5xl px-6 py-8" aria-busy="true">
+      <div className="h-8 w-2/3 animate-pulse rounded-lg bg-studio-hover-subtle" />
+      <div className="mt-4 h-24 animate-pulse rounded-xl bg-studio-hover-subtle" />
+      <div className="mt-6 h-40 animate-pulse rounded-xl bg-studio-hover-subtle" />
+    </main>
   );
 }
 
@@ -176,7 +187,7 @@ function CourseBody({
       ) : null}
       {studentGrid ? (
         <CourseChapters course={course} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
-      ) : scopedCourse.chapters.some((chapter) => chapter.variations.length > 0) ? (
+      ) : filter === "all" || scopedCourse.chapters.some((chapter) => chapter.variations.length > 0) ? (
         <CourseSyllabus
           course={scopedCourse}
           filter={filter}
@@ -192,9 +203,9 @@ function CourseBody({
             router.push(written ? "/studio" : withStudyFilter(`${courseHref}/${variation.id}`, filter));
           }}
         />
-      ) : filter !== "all" ? (
+      ) : (
         <p className="mt-4 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>
-      ) : null}
+      )}
     </main>
   );
 }

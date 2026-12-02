@@ -35,6 +35,7 @@ export function withStudyFilter(href: string, filter: StudyFilter): string {
 export function variationMetadata(value: { kind?: unknown; priority?: unknown; quickstart?: unknown }) {
   const metadata: Pick<CourseVariation, "kind" | "priority" | "quickstart"> = {};
   if (value.kind === "trainable" || value.kind === "informational") metadata.kind = value.kind;
+  if (metadata.kind === "informational") return metadata;
   if (typeof value.priority === "boolean") metadata.priority = value.priority;
   if (typeof value.quickstart === "boolean") metadata.quickstart = value.quickstart;
   return metadata;

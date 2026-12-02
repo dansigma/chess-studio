@@ -64,7 +64,10 @@ export function ChapterDetail({
   const description = chapter.description?.trim() ?? "";
   const hasVideo = chapter.hasVideo === true || Boolean(chapter.videoUrl);
   const base = courseHref ?? `/courses/${course.slug}`;
-  const variations = chapter.variations.filter((line) => matchesStudyFilter(line, filter));
+  // Line numbers follow the position in the full chapter, not the filtered list.
+  const variations = chapter.variations
+    .map((line, index) => ({ line, number: index + 1 }))
+    .filter(({ line }) => matchesStudyFilter(line, filter));
   return (
     <section className="mt-8" aria-labelledby="course-chapter-heading">
       <Link
@@ -86,14 +89,14 @@ export function ChapterDetail({
       {variations.length === 0 ? (
         <p className="mt-3 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>
       ) : <ul aria-label={tCourse(locale, "course.chapter.linesStep")} className="mt-3 space-y-2">
-        {variations.map((variation, index) => (
+        {variations.map(({ line: variation, number: lineNumber }) => (
           <LineCard
             key={variation.id}
             courseSlug={course.slug}
             courseHref={base}
             variation={variation}
             filter={filter}
-            number={index + 1}
+            number={lineNumber}
             progress={progress}
             locale={locale}
             now={now}

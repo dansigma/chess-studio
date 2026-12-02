@@ -31,11 +31,16 @@ export function ChapterGrid({
   // A chapter without lines has nothing to study; numbering follows the
   // chapters that are shown, matching the syllabus order.
   const shown = chapters.filter((chapter) => chapter.variations.length > 0);
-  const scoped = shown.map((chapter) => ({
-    ...chapter,
-    variations: chapter.variations.filter((line) => matchesStudyFilter(line, filter)),
-  }));
-  if (scoped.every((chapter) => chapter.variations.length === 0) && filter !== "all") {
+  // The index stays the position among all chapters with lines, so the
+  // number and the `?capitulo=N` link match CourseChapters / ReviewSession.
+  const scoped = shown.map((chapter, index) => ({
+    index,
+    chapter: {
+      ...chapter,
+      variations: chapter.variations.filter((line) => matchesStudyFilter(line, filter)),
+    },
+  })).filter(({ chapter }) => chapter.variations.length > 0);
+  if (scoped.length === 0 && filter !== "all") {
     return <p className="mt-4 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>;
   }
   return (
@@ -44,7 +49,7 @@ export function ChapterGrid({
         {tCourse(locale, "course.chapters.heading")}
       </h2>
       <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {scoped.map((chapter, index) => chapter.variations.length > 0 && (
+        {scoped.map(({ chapter, index }) => (
           <ChapterCard
             key={chapter.id}
             course={course}
