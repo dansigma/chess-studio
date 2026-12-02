@@ -187,3 +187,24 @@ test("LessonView in preview mode links the last variation's next button back to 
   assert.equal(recordEnrollmentCalls, 0);
   assert.equal(saveProgressCalls, 0);
 });
+
+test("informational lines ignore train mode and browse without recording progress", () => {
+  setTestUrl(`/courses/${COURSE.slug}/v1?modo=treinar`);
+  const chapter = COURSE.chapters[0];
+  const variation = {
+    ...chapter.variations[0],
+    kind: "informational" as const,
+    pgn: "{Introduction.} 1. e4 {Control the center.} e5",
+  };
+  const course = { ...COURSE, chapters: [{ ...chapter, variations: [variation] }] };
+
+  const { container } = render(<LessonView course={course} variationId={variation.id} />);
+  assert.equal(container.querySelector("[data-lesson-mode]"), null);
+  assert.ok(screen.getAllByText("Introduction.").length > 0);
+  fireEvent.keyDown(window, { key: "ArrowRight" });
+  assert.equal(container.querySelector("[data-move-step='1'][aria-current='step']")?.textContent, "e4");
+  assert.ok(screen.getAllByText("Control the center.").length > 0);
+  fireEvent.keyDown(window, { key: "End" });
+  assert.equal(container.querySelector("[data-move-step='2'][aria-current='step']")?.textContent, "e5");
+  assert.equal(saveProgressCalls, 0);
+});

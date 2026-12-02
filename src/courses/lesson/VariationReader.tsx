@@ -1,0 +1,97 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { tCourse } from "@/src/i18n/course-strings";
+import type { SiteLocale } from "@/src/i18n/locale";
+import type { LessonFrame } from "../lesson";
+import type { CourseColor } from "../types";
+import { StudyBoard } from "../ui/StudyBoard";
+import { LessonMoveList, LessonMoveStrip } from "./LessonMoveList";
+import { ShortcutsDialog } from "./ShortcutsDialog";
+import { StudyLayout } from "./StudyLayout";
+import { StudyTransport } from "./StudyTransport";
+import { lessonShortcut } from "./model";
+
+export function VariationReader({
+  id, title, courseTitle, courseHref, color, frames, locale, videoUrl, videoTitle,
+}: {
+  id: string;
+  title: string;
+  courseTitle: string;
+  courseHref: string;
+  color: CourseColor;
+  frames: LessonFrame[];
+  locale: SiteLocale;
+  videoUrl?: string;
+  videoTitle: string;
+}) {
+  const [step, setStep] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const last = frames.length - 1;
+  const frame = frames[Math.min(step, last)];
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const action = lessonShortcut(event, { dialogOpen: showShortcuts });
+      if (!action || action === "primary") return;
+      event.preventDefault();
+      switch (action) {
+        case "start": setStep(0); break;
+        case "end": setStep(last); break;
+        case "back": setStep((value) => Math.max(0, value - 1)); break;
+        case "forward": setStep((value) => Math.min(last, value + 1)); break;
+        case "flip": setFlipped((value) => !value); break;
+        case "help": setShowShortcuts(true); break;
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [last, showShortcuts]);
+
+  const moveList = { locale, frames, reachedStep: last, viewStep: step, onSelect: setStep, showComments: true };
+  return (
+    <>
+      <header className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-3">
+        <Link href={courseHref} className="text-caption text-studio-muted hover:text-studio-fg">{courseTitle}</Link>
+        <div className="flex items-center gap-2">
+          <h1 className="text-body font-semibold text-studio-fg">{title}</h1>
+          <span className="text-caption text-studio-muted">{tCourse(locale, "course.variation.reader")}</span>
+        </div>
+      </header>
+      <StudyLayout
+        locale={locale}
+        videoUrl={videoUrl}
+        videoTitle={videoTitle}
+        board={
+          <StudyBoard
+            id={`reader-${id}`}
+            fen={frame.fen}
+            orientation={(color === "white") !== flipped ? "white" : "black"}
+            marks={frame.marks}
+            interactive={false}
+          />
+        }
+        controls={
+          <StudyTransport
+            locale={locale}
+            atStart={step === 0}
+            canForward={step < last}
+            canEnd={step < last}
+            onStart={() => setStep(0)}
+            onBack={() => setStep(step - 1)}
+            onForward={() => setStep(step + 1)}
+            onEnd={() => setStep(last)}
+            onFlip={() => setFlipped(!flipped)}
+            onHelp={() => setShowShortcuts(true)}
+          />
+        }
+      >
+        <LessonMoveList {...moveList} />
+        <LessonMoveStrip {...moveList} />
+      </StudyLayout>
+      {showShortcuts ? <ShortcutsDialog locale={locale} onClose={() => setShowShortcuts(false)} /> : null}
+    </>
+  );
+}

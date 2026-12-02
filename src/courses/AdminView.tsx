@@ -478,6 +478,7 @@ export function AdminView() {
                     }
                     onVariationTitle={(variationId, title) => updateVariation(chapter.id, variationId, { title })}
                     onVariationPgn={(variationId, pgn) => updateVariation(chapter.id, variationId, { pgn })}
+                    onVariationMetadata={(variationId, patch) => updateVariation(chapter.id, variationId, patch)}
                     onMoveVariation={(variationIndex, direction) => moveVariation(chapter.id, variationIndex, direction)}
                     onReorderVariation={(from, to) => moveVariationTo(chapter.id, from, to)}
                     onDuplicateVariation={(variationId) => duplicateVariation(chapter.id, variationId)}

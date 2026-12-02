@@ -88,6 +88,7 @@ export function ChapterDraft({
   onAddLine,
   onVariationTitle,
   onVariationPgn,
+  onVariationMetadata,
   onMoveVariation,
   onReorderVariation,
   onDuplicateVariation,
@@ -110,6 +111,7 @@ export function ChapterDraft({
   onAddLine: () => void;
   onVariationTitle: (variationId: string, title: string) => void;
   onVariationPgn: (variationId: string, pgn: string) => void;
+  onVariationMetadata: (variationId: string, patch: VariationMetadata) => void;
   onMoveVariation: (index: number, direction: -1 | 1) => void;
   onReorderVariation: (from: number, to: number) => void;
   onDuplicateVariation: (variationId: string) => void;
@@ -271,6 +273,7 @@ export function ChapterDraft({
                 locale={locale}
                 onTitle={(lineTitle) => onVariationTitle(variation.id, lineTitle)}
                 onPgn={(pgn) => onVariationPgn(variation.id, pgn)}
+                onMetadata={(patch) => onVariationMetadata(variation.id, patch)}
                 onMove={(lineIndex, direction) => onMoveVariation(lineIndex, direction)}
                 onReorder={(from, to) => onReorderVariation(from, to)}
                 onDuplicate={() => onDuplicateVariation(variation.id)}
@@ -307,6 +310,8 @@ export function ChapterDraft({
   );
 }
 
+type VariationMetadata = Pick<CourseVariation, "kind" | "priority" | "quickstart">;
+
 function LineDraft({
   variation,
   index,
@@ -314,6 +319,7 @@ function LineDraft({
   locale,
   onTitle,
   onPgn,
+  onMetadata,
   onMove,
   onReorder,
   onDuplicate,
@@ -325,6 +331,7 @@ function LineDraft({
   locale: SiteLocale;
   onTitle: (title: string) => void;
   onPgn: (pgn: string) => void;
+  onMetadata: (patch: VariationMetadata) => void;
   onMove: (index: number, direction: -1 | 1) => void;
   onReorder: (from: number, to: number) => void;
   onDuplicate: () => void;
@@ -455,6 +462,30 @@ function LineDraft({
       </div>
       {collapsed ? null : (
         <>
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-caption text-studio-fg">
+            <label className="flex items-center gap-2">
+              {tCourseAdmin(locale, "course.admin.line.kind")}
+              <select
+                value={variation.kind ?? "trainable"}
+                onChange={(event) => onMetadata({ kind: event.target.value === "informational" ? "informational" : "trainable" })}
+                className="rounded-lg border border-studio-border bg-studio-bg px-2 py-1"
+              >
+                <option value="trainable">{tCourseAdmin(locale, "course.admin.line.trainable")}</option>
+                <option value="informational">{tCourseAdmin(locale, "course.admin.line.informational")}</option>
+              </select>
+            </label>
+            {(["priority", "quickstart"] as const).map((flag) => (
+              <label key={flag} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={variation[flag] ?? false}
+                  disabled={variation.kind === "informational"}
+                  onChange={(event) => onMetadata({ [flag]: event.target.checked })}
+                />
+                {tCourseAdmin(locale, `course.admin.line.${flag}`)}
+              </label>
+            ))}
+          </div>
           <textarea
             value={variation.pgn}
             onChange={(event) => onPgn(event.target.value)}

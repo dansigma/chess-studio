@@ -75,6 +75,7 @@ function Harness({ calls }: { calls: Calls }) {
           ),
         }))
       }
+      onVariationMetadata={() => {}}
       onVariationPgn={(variationId, pgn) =>
         setCurrent((value) => ({
           ...value,

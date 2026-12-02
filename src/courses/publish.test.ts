@@ -396,3 +396,16 @@ test("coach cannot save over a published, archived or in_review course", async (
     assert.equal(service.calls.upsert.length, 0, status);
   }
 });
+
+test("publishing preserves variation types and study flags in chapters", async () => {
+  const { service } = withCourseRow(null, ADMIN, "admin");
+  const input = course();
+  input.chapters[0].variations.push(
+    { id: "reader", title: "Plan", pgn: "{Control the center.} *", kind: "informational" },
+    { id: "essential", title: "Main line", pgn: "1. d4 d5", kind: "trainable", priority: true, quickstart: true },
+  );
+  const result = await publishCourse(input);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const row = service.calls.upsert.find((call) => call.table === "courses")?.row as { chapters: unknown };
+  assert.deepEqual(row.chapters, input.chapters);
+});

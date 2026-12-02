@@ -1,4 +1,5 @@
-import type { VariationProgress } from "./types";
+import { isTrainable, matchesStudyFilter, withStudyFilter, type StudyFilter } from "./variation-types";
+import type { CourseVariation, VariationProgress } from "./types";
 
 /**
  * The line a student should open next: the first line, in course order, that
@@ -21,32 +22,32 @@ export function nextLineId(
 export type CourseLineOrder = {
   slug: string;
   chapters: readonly {
-    variations: readonly { id: string }[];
+    variations: readonly Pick<CourseVariation, "id" | "kind" | "priority" | "quickstart">[];
   }[];
 };
 
 /**
- * Address of the next line in course order: the next line of the chapter,
- * else the first line of the next chapter with lines, else the course page
- * once the last line is done. Unknown lines also fall back to the course page.
+ * Address of the next trainable line in course order within the study filter.
+ * Unknown lines and the last line in the selection fall back to the course page.
  */
 export function nextLineHref(
   course: CourseLineOrder,
   currentId: string,
   courseHref = `/courses/${course.slug}`,
+  filter: StudyFilter = "all",
 ): string {
   let takeNext = false;
   for (const chapter of course.chapters) {
     for (const variation of chapter.variations) {
-      if (takeNext) {
-        return `${courseHref}/${variation.id}`;
+      if (takeNext && isTrainable(variation) && matchesStudyFilter(variation, filter)) {
+        return withStudyFilter(`${courseHref}/${variation.id}`, filter);
       }
       if (variation.id === currentId) {
         takeNext = true;
       }
     }
   }
-  return courseHref;
+  return withStudyFilter(courseHref, filter);
 }
 
 /** What `nextStudyLine` needs from a course: chapters and lines with titles. */
@@ -54,7 +55,7 @@ export type CourseStudyOrder = {
   chapters: readonly {
     id: string;
     title: string;
-    variations: readonly { id: string; title: string }[];
+    variations: readonly Pick<CourseVariation, "id" | "title" | "kind">[];
   }[];
 };
 
@@ -82,7 +83,7 @@ export function nextStudyLine(
   for (const chapters of scopes) {
     for (const chapter of chapters) {
       for (const variation of chapter.variations) {
-        if (!progress[variation.id]?.learned) {
+        if (isTrainable(variation) && !progress[variation.id]?.learned) {
           return {
             id: variation.id,
             title: variation.title,

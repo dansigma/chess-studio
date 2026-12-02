@@ -1,6 +1,7 @@
 // SIG-1375: the queue behind a review session. A line is due when its saved
 // review_due_at has passed; the session walks every due line of the course
 // (or of one chapter), most overdue first.
+import { isTrainable } from "./variation-types";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -56,7 +57,7 @@ export function dueQueue(
     }
     for (const variation of chapter.variations) {
       const saved = progress[variation.id];
-      if (studyStatus(saved, now) !== "review" || !saved?.reviewDueAt) {
+      if (!isTrainable(variation) || studyStatus(saved, now) !== "review" || !saved?.reviewDueAt) {
         continue;
       }
       queue.push({

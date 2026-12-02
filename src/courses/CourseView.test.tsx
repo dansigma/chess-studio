@@ -4,6 +4,7 @@ import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import type { Course, VariationProgress } from "./types.ts";
 
+let query = "";
 let recordEnrollmentCalls = 0;
 let checkCourseAccessCalls = 0;
 let fakeCourseData = {
@@ -21,7 +22,7 @@ mock.module("next/navigation", {
   namedExports: {
     useRouter: () => ({ push: () => {} }),
     usePathname: () => "/admin/courses/c1/preview",
-    useSearchParams: () => new URLSearchParams(),
+    useSearchParams: () => new URLSearchParams(query),
   },
 });
 
@@ -109,6 +110,7 @@ after(async () => {
 
 beforeEach(() => {
   cleanup();
+  query = "";
   recordEnrollmentCalls = 0;
   checkCourseAccessCalls = 0;
   fakeCourseData = {
@@ -179,4 +181,27 @@ test("CourseView without preview props records enrollment and uses public /cours
   assert.equal(screen.getByRole("link", { name: "Start course" }).getAttribute("href"), "/courses/london-review/v1");
   assert.equal(checkCourseAccessCalls, 1);
   assert.equal(recordEnrollmentCalls, 1);
+});
+
+test("the course page keeps full counts while scoping Learn and Review links to the URL filter", () => {
+  query = "linhas=quickstart";
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    chapters: [{
+      ...chapter,
+      variations: [
+        { ...chapter.variations[0], quickstart: true },
+        chapter.variations[1],
+        { id: "reader", title: "Reader", pgn: "", kind: "informational" },
+      ],
+    }],
+  };
+  const { container } = render(<CourseView course={course} />);
+  assert.equal((screen.getByRole("combobox", { name: "Study lines" }) as HTMLSelectElement).value, "quickstart");
+  assert.equal(screen.getByText("Informational").nextElementSibling?.textContent, "1");
+  assert.equal(screen.getByText("Trainable").nextElementSibling?.textContent, "2");
+  assert.ok(container.querySelector('a[href="/courses/london-review/v1?linhas=quickstart"]'));
+  assert.ok(container.querySelector('a[href="/courses/london-review/revisar?linhas=quickstart"]'));
+  assert.ok(container.querySelector('a[data-chapter-open][href="?capitulo=1&linhas=quickstart"], a[data-chapter-open][href="/courses/london-review?capitulo=1&linhas=quickstart"]'));
 });

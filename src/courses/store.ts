@@ -1,3 +1,4 @@
+import { isTrainable } from "./variation-types";
 import { readCourseLanguage, readCourseLevel, readNullableInt } from "./catalog-fields";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import {
@@ -423,6 +424,8 @@ export async function saveVariationProgress(
   progress: VariationProgress,
   course?: Course,
 ): Promise<string | null> {
+  const variation = course && findVariation(course, variationId)?.variation;
+  if (variation && !isTrainable(variation)) return null;
   // Stamp the save time so browser-only progress also orders the catalog rail.
   progress = { ...progress, updatedAt: new Date().toISOString() };
   progressCache = { ...progressCache, [variationId]: progress };
@@ -464,7 +467,7 @@ export function findVariation(course: Course, variationId: string) {
 }
 
 export function courseVariationIds(course: Pick<Course, "chapters">): string[] {
-  return course.chapters.flatMap((chapter) => chapter.variations.map((variation) => variation.id));
+  return course.chapters.flatMap((chapter) => chapter.variations.filter(isTrainable).map((variation) => variation.id));
 }
 
 export function coursePercent(course: Course, progress = progressCache): number {

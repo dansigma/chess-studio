@@ -1,3 +1,4 @@
+import { isTrainable } from "./variation-types";
 import { courseVariationIds } from "./store";
 import { nextLineId } from "./next-line";
 import { studyStatus } from "./review";
@@ -10,6 +11,7 @@ export function hasCourseProgress(
 ): boolean {
   return course.chapters.some((chapter) =>
     chapter.variations.some((variation) => {
+      if (!isTrainable(variation)) return false;
       const saved = progress[variation.id];
       return Boolean(saved?.learned) || (saved?.step ?? 0) > 0;
     }),
@@ -136,7 +138,8 @@ export function chapterSummary(
   let learned = 0;
   let due = 0;
   let started = false;
-  for (const variation of chapter.variations) {
+  const trainable = chapter.variations.filter(isTrainable);
+  for (const variation of trainable) {
     const saved = progress[variation.id];
     if (saved?.learned) {
       learned += 1;
@@ -147,7 +150,7 @@ export function chapterSummary(
       due += 1;
     }
   }
-  const total = chapter.variations.length;
+  const total = trainable.length;
   const status: ChapterStatus =
     due > 0
       ? "review"

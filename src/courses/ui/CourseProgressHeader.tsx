@@ -1,5 +1,6 @@
 "use client";
 
+import { studyScope, withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -26,6 +27,7 @@ export function CourseProgressHeader({
   ready,
   locale,
   now = new Date(),
+  filter = "all",
 }: {
   course: Course;
   courseHref?: string;
@@ -33,6 +35,7 @@ export function CourseProgressHeader({
   ready: boolean;
   locale: SiteLocale;
   now?: Date;
+  filter?: StudyFilter;
 }) {
   if (!ready) {
     return null;
@@ -43,9 +46,12 @@ export function CourseProgressHeader({
   }
   const base = courseHref ?? `/courses/${course.slug}`;
   const isCustomBase = courseHref !== undefined && courseHref !== `/courses/${course.slug}`;
-  const lineHref = (id: string | null) => (id ? `${base}/${id}` : base);
-  const continueHref = summary.complete ? lineHref(summary.firstLineId) : lineHref(summary.nextLineId);
-  const reviewTarget = isCustomBase ? null : reviewHref(course.slug);
+  const scoped = filter === "all" ? summary : courseProgressSummary(studyScope(course, filter), progress, now);
+  const continueId = scoped.nextLineId ?? scoped.firstLineId;
+  const continueHref = continueId ? withStudyFilter(`${base}/${continueId}`, filter) : null;
+  const reviewTarget = isCustomBase ? null : withStudyFilter(reviewHref(course.slug), filter);
+  const completeReviewHref = summary.complete && scoped.total > 0 ? reviewTarget : null;
+  const primaryHref = completeReviewHref ?? continueHref;
   return (
     <section
       aria-label={tCourse(locale, "course.course.progressHeading")}
@@ -73,18 +79,18 @@ export function CourseProgressHeader({
         </p>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Link
-          href={summary.complete && reviewTarget ? reviewTarget : continueHref}
+        {primaryHref ? <Link
+          href={primaryHref}
           className={`${BUTTON} bg-studio-accent text-studio-accent-fg hover:bg-studio-accent-strong`}
         >
           {tCourse(locale, summary.complete ? "course.progress.header.reviewCourse" : "course.progress.header.continue")}
-        </Link>
-        {summary.due > 0 && reviewTarget ? (
+        </Link> : null}
+        {scoped.due > 0 && reviewTarget ? (
           <Link
             href={reviewTarget}
             className={`${BUTTON} bg-studio-hover-strong text-studio-fg hover:bg-studio-selected`}
           >
-            {tCourse(locale, "course.progress.header.review", { count: formatInteger(locale, summary.due) })}
+            {tCourse(locale, "course.progress.header.review", { count: formatInteger(locale, scoped.due) })}
           </Link>
         ) : (
           <span className="text-caption text-studio-muted">{tCourse(locale, "course.progress.header.noneDue")}</span>

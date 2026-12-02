@@ -146,3 +146,14 @@ test("a bad chapter video points at that chapter's own input", () => {
   assert.deepEqual([result.tab, result.field], ["chapters", "chapterVideo:c2"]);
   assert.equal(locateError(result.error)?.field, "chapterVideo:c2");
 });
+
+test("draft validation accepts an informational introduction and study flags", () => {
+  const draft = validDraft();
+  draft.chapters[0].variations = [
+    { id: "intro", title: "Introduction", pgn: "{Control the center.} *", kind: "informational" },
+    { id: "main", title: "Main", pgn: "1. d4 d5", priority: true, quickstart: true },
+  ];
+  assert.deepEqual(validateCourseDraft(draft), { ok: true });
+  draft.chapters[0].variations[0].kind = "trainable";
+  assert.equal(failure(draft).error.key, "course.admin.error.lineNoMoves");
+});

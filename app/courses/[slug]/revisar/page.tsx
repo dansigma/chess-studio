@@ -4,6 +4,7 @@ import { CHAPTER_PARAM } from "@/src/courses/chapter-param";
 import { ReviewSession } from "@/src/courses/lesson/ReviewSession";
 import { loadCourse } from "@/src/courses/load-course";
 import { SITE_NAME } from "@/src/site/sections";
+import { STUDY_FILTER_PARAM, studyFilter } from "@/src/courses/variation-types";
 import type { Course } from "@/src/courses/types";
 
 // SIG-1375: `/courses/[slug]/revisar` is a static segment and wins over
@@ -52,7 +53,7 @@ export default async function ReviewPage({
           {notice}
         </p>
       ) : null}
-      <ReviewSession course={course} chapterParam={chapterParam} />
+      <ReviewSession course={course} chapterParam={chapterParam} filter={studyFilter(query[STUDY_FILTER_PARAM])} />
     </>
   );
 }
