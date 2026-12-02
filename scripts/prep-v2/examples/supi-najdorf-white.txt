@@ -1,6 +1,42 @@
 Preparação v2 — Our colour: white (2300) vs 2550 | profile: pratica (limit: 60 cp)
 Start FEN: rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6
-Service calls: 66 search batches, 19 deep_leaf batches (1500 positions, 10459.0s)
+Service calls: 66 search batches, 20 deep_leaf batches (1501 positions, 239.7s)
+
+Variante principal completa (referência):
+  Avaliação (d30): -7 cp | 0.429 E (brancas) | Parada: fim das partidas dele e da teoria da Base XD (30 lances)
+  Linha: 6. Be3 e5 7. Nb3 Be7 8. f3 Be6 9. Qd2 O-O 10. O-O-O Nbd7 11. g4 b5 12. g5 b4 13. Ne2 Ne8 14. f4 a5 15. f5 a4 16. Nbd4 exd4 17. Nxd4 b3 18. Kb1 bxc2+ 19. Nxc2 Bb3 20. axb3 axb3
+  FEN final: r2qnrk1/3nbppp/3p4/5PP1/4P3/1p2B3/1PNQ3P/1K1R1B1R w - - 0 21
+  Lances:
+    6. Be3 (c1e3) [OUR] 6/17 jogos (his games)
+    6... e5 (e7e5) [HIS] 5/6 jogos (his games)
+    7. Nb3 (d4b3) [OUR] 4/5 jogos (his games)
+    7... Be7 (f8e7) [HIS] 3/4 jogos (his games)
+    8. f3 (f2f3) [OUR] 3338/4895 jogos (xd book)
+    8... Be6 (c8e6) [HIS] 3583/4096 jogos (xd book)
+    9. Qd2 (d1d2) [OUR] 11820/12021 jogos (xd book)
+    9... O-O (e8g8) [HIS] 8558/12624 jogos (xd book)
+    10. O-O-O (e1c1) [OUR] 8725/8940 jogos (xd book)
+    10... Nbd7 (b8d7) [HIS] 6237/8733 jogos (xd book)
+    11. g4 (g2g4) [OUR] 6392/6512 jogos (xd book)
+    11... b5 (b7b5) [HIS] 6363/7153 jogos (xd book)
+    12. g5 (g4g5) [OUR] 6111/6977 jogos (xd book)
+    12... b4 (b5b4) [HIS] 4024/6110 jogos (xd book)
+    13. Ne2 (c3e2) [OUR] 3091/4023 jogos (xd book)
+    13... Ne8 (f6e8) [HIS] 3025/3090 jogos (xd book)
+    14. f4 (f3f4) [OUR] 2648/3025 jogos (xd book)
+    14... a5 (a6a5) [HIS] 2581/2648 jogos (xd book)
+    15. f5 (f4f5) [OUR] 2466/2582 jogos (xd book)
+    15... a4 (a5a4) [HIS] 1885/2465 jogos (xd book)
+    16. Nbd4 (b3d4) [OUR] 1271/1885 jogos (xd book)
+    16... exd4 (e5d4) [HIS] 1186/1271 jogos (xd book)
+    17. Nxd4 (e2d4) [OUR] 1185/1187 jogos (xd book)
+    17... b3 (b4b3) [HIS] 1177/1185 jogos (xd book)
+    18. Kb1 (c1b1) [OUR] 1171/1177 jogos (xd book)
+    18... bxc2+ (b3c2) [HIS] 1218/1248 jogos (xd book)
+    19. Nxc2 (d4c2) [OUR] 1194/1200 jogos (xd book)
+    19... Bb3 (e6b3) [HIS] 1103/1194 jogos (xd book)
+    20. axb3 (a2b3) [OUR] 1101/1102 jogos (xd book)
+    20... axb3 (a4b3) [HIS] 1100/1101 jogos (xd book)
 
 #1 h4 (h2h4) vs main Be3 — after Rg1 Nc6 g4 h6 (2 games, 11.8% reach) [stockfish, unfaced]
   Concession: 7 cp (0.007 E) | Practical value: 0.531 vs main 0.495 (+0.036)

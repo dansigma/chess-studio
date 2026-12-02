@@ -1315,11 +1315,151 @@
       "reason": "no_gain"
     }
   ],
-  "mainLine": null,
+  "mainLine": {
+    "startFen": "rnbqkb1r/pppppppp/5n2/8/2P5/5N2/PP1PPPPP/RNBQKB1R b KQkq - 0 2",
+    "moves": [
+      {
+        "ply": 1,
+        "san": "e6",
+        "uci": "e7e6",
+        "playedBy": "our",
+        "turn": "b",
+        "source": "his games",
+        "games": 19,
+        "nodeGames": 30
+      },
+      {
+        "ply": 2,
+        "san": "Nc3",
+        "uci": "b1c3",
+        "playedBy": "his",
+        "turn": "w",
+        "source": "his games",
+        "games": 19,
+        "nodeGames": 19
+      },
+      {
+        "ply": 3,
+        "san": "d5",
+        "uci": "d7d5",
+        "playedBy": "our",
+        "turn": "b",
+        "source": "his games",
+        "games": 14,
+        "nodeGames": 19
+      },
+      {
+        "ply": 4,
+        "san": "d4",
+        "uci": "d2d4",
+        "playedBy": "his",
+        "turn": "w",
+        "source": "his games",
+        "games": 11,
+        "nodeGames": 14
+      },
+      {
+        "ply": 5,
+        "san": "Be7",
+        "uci": "f8e7",
+        "playedBy": "our",
+        "turn": "b",
+        "source": "his games",
+        "games": 4,
+        "nodeGames": 11
+      },
+      {
+        "ply": 6,
+        "san": "cxd5",
+        "uci": "c4d5",
+        "playedBy": "his",
+        "turn": "w",
+        "source": "his games",
+        "games": 4,
+        "nodeGames": 4
+      },
+      {
+        "ply": 7,
+        "san": "exd5",
+        "uci": "e6d5",
+        "playedBy": "our",
+        "turn": "b",
+        "source": "his games",
+        "games": 4,
+        "nodeGames": 4
+      },
+      {
+        "ply": 8,
+        "san": "Bf4",
+        "uci": "c1f4",
+        "playedBy": "his",
+        "turn": "w",
+        "source": "his games",
+        "games": 4,
+        "nodeGames": 4
+      },
+      {
+        "ply": 9,
+        "san": "c6",
+        "uci": "c7c6",
+        "playedBy": "our",
+        "turn": "b",
+        "source": "xd book",
+        "games": 514,
+        "nodeGames": 752
+      },
+      {
+        "ply": 10,
+        "san": "e3",
+        "uci": "e2e3",
+        "playedBy": "his",
+        "turn": "w",
+        "source": "xd book",
+        "games": 328,
+        "nodeGames": 592
+      },
+      {
+        "ply": 11,
+        "san": "Bf5",
+        "uci": "c8f5",
+        "playedBy": "our",
+        "turn": "b",
+        "source": "xd book",
+        "games": 206,
+        "nodeGames": 334
+      },
+      {
+        "ply": 12,
+        "san": "Bd3",
+        "uci": "f1d3",
+        "playedBy": "his",
+        "turn": "w",
+        "source": "xd book",
+        "games": 103,
+        "nodeGames": 294
+      },
+      {
+        "ply": 13,
+        "san": "Bxd3",
+        "uci": "f5d3",
+        "playedBy": "our",
+        "turn": "b",
+        "source": "xd book",
+        "games": 98,
+        "nodeGames": 103
+      }
+    ],
+    "endFen": "rn1qk2r/pp2bppp/2p2n2/3p4/3P1B2/2NbPN2/PP3PPP/R2QK2R w KQkq - 0 9",
+    "stopReason": "out_of_theory",
+    "sfCp": 0,
+    "sfMate": null,
+    "expectedScore": 0.4523668491596853,
+    "evalDepth": 30
+  },
   "stats": {
     "searchBatchCalls": 56,
-    "deepLeafBatchCalls": 16,
-    "totalPositionsEvaluated": 831,
-    "elapsedMs": 2917076
+    "deepLeafBatchCalls": 17,
+    "totalPositionsEvaluated": 832,
+    "elapsedMs": 139879
   }
 }
