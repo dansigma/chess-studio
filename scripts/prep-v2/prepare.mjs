@@ -90,6 +90,9 @@ const maxShortlist = intOpt("max-shortlist", 6);
 const maxEvalCalls = intOpt("max-eval-calls", 1500);
 const minHisGames = intOpt("min-his-games", 3);
 const minBookGames = intOpt("min-book-games", 20);
+if (minHisGames < 1 || minBookGames < 1) {
+  throw new Error("--min-his-games and --min-book-games must be at least 1");
+}
 let minPracticalGain;
 if (args["min-gain"] !== undefined) {
   minPracticalGain = Number(args["min-gain"]);

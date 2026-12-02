@@ -241,8 +241,8 @@ export type MainLine = {
   sfCp: number | null;
   /** Stockfish mate in N from OUR POV (null if not mate). */
   sfMate: number | null;
-  /** Band-calibrated expected score (combinedChances) from OUR POV. */
-  expectedScore: number;
+  /** Band-calibrated expected score (combinedChances) from OUR POV; null when the service gave no eval. */
+  expectedScore: number | null;
   /** Evaluation depth (30 for deep_leaf, or search depth when skipDeepLeaf is true). */
   evalDepth: number | null;
 };
@@ -1494,7 +1494,7 @@ async function computeMainLine(
 
   let sfCp: number | null = null;
   let sfMate: number | null = null;
-  let expectedScoreVal = 0.5;
+  let expectedScoreVal: number | null = null;
   let evalDepth: number | null = null;
 
   if (evalRes) {
@@ -2012,14 +2012,15 @@ function formatMainLineBlock(
     cpStr = `#${mainLine.sfMate}`;
   }
   const colorLabel = ourColor === "white" ? "brancas" : "pretas";
-  const stopLabel =
-    mainLine.stopReason === "out_of_theory"
-      ? "fim das partidas dele e da teoria da Base XD"
-      : mainLine.stopReason === "ply_cap"
-        ? "limite de lances"
-        : "fim de jogo";
+  const stopLabels: Record<MainLineStopReason, string> = {
+    out_of_theory: "fim das partidas dele e da teoria da Base XD",
+    ply_cap: "limite de lances",
+    terminal: "fim de jogo",
+  };
+  const stopLabel = stopLabels[mainLine.stopReason];
+  const esStr = mainLine.expectedScore === null ? "? E" : `${mainLine.expectedScore.toFixed(3)} E`;
   out.push(
-    `  Avaliação (${depthTag}): ${cpStr} | ${mainLine.expectedScore.toFixed(3)} E (${colorLabel}) | Parada: ${stopLabel} (${mainLine.moves.length} lances)`,
+    `  Avaliação (${depthTag}): ${cpStr} | ${esStr} (${colorLabel}) | Parada: ${stopLabel} (${mainLine.moves.length} lances)`,
   );
   out.push(`  Linha: ${formatMainLineMovesCompact(mainLine)}`);
   out.push(`  FEN final: ${mainLine.endFen}`);

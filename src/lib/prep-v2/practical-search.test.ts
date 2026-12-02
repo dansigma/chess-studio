@@ -852,7 +852,7 @@ test("mainLine follows his trunk, most-faced at our nodes, XD book continuation,
   assert.equal(ml.evalDepth, 30);
   assert.equal(ml.sfCp, 45);
   // combinedChances differs from raw SF WDL (0.25 + 0.275 = 0.525)
-  assert.ok(ml.expectedScore > 0.5 && ml.expectedScore < 0.7);
+  assert.ok(ml.expectedScore !== null && ml.expectedScore > 0.5 && ml.expectedScore < 0.7);
   assert.ok(
     evaluator.calls.some((c) => c.budget === "deep_leaf" && c.fen === fenAfterNf6),
     "should evaluate mainLine endFen with deep_leaf",
