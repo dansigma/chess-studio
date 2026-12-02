@@ -56,7 +56,7 @@ export async function submitAuth(_state: AuthFormState, formData: FormData): Pro
       console.error("[auth] Site URL resolution failed:", siteUrlResult.cause);
       return { error: { key: "auth.error.resetSendFailed" } };
     }
-    const redirectTo = `${siteUrlResult.url}/auth/callback?next=${encodeURIComponent("/login/update-password")}`;
+    const redirectTo = `${siteUrlResult.url}/auth/confirm?next=${encodeURIComponent("/login/update-password")}`;
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
     if (error) {
       return { error: { key: "auth.error.resetSendFailed" } };
@@ -82,7 +82,7 @@ export async function submitAuth(_state: AuthFormState, formData: FormData): Pro
     const { error } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: `${siteUrlResult.url}/auth/callback?next=${encodeURIComponent(next)}` },
+      options: { emailRedirectTo: `${siteUrlResult.url}/auth/confirm?next=${encodeURIComponent(next)}` },
     });
     if (error) return { error: { key: "auth.error.signupFailed" } };
     return { message: { key: "auth.message.signupConfirm" } };

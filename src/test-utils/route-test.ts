@@ -189,6 +189,7 @@ export interface FakeSupabaseClient {
     getUser(...args: unknown[]): Promise<unknown>;
     updateUser(...args: unknown[]): Promise<unknown>;
     exchangeCodeForSession(...args: unknown[]): Promise<unknown>;
+    verifyOtp(...args: unknown[]): Promise<unknown>;
   };
 }
 
@@ -202,6 +203,7 @@ export interface FakeSupabaseAuthHandlers {
   getUser?: (...args: unknown[]) => Promise<unknown>;
   updateUser?: (...args: unknown[]) => Promise<unknown>;
   exchangeCodeForSession?: (...args: unknown[]) => Promise<unknown>;
+  verifyOtp?: (...args: unknown[]) => Promise<unknown>;
 }
 
 /**
@@ -216,7 +218,7 @@ export interface FakeSupabaseAuthHandlers {
  * `auth.admin.updateUserById(id, attrs)`, plus the auth
  * methods actions/callback use (`signInWithPassword`, `signUp`,
  * `resetPasswordForEmail`, `signOut`, `exchangeCodeForSession`,
- * `signInWithIdToken`, `signInWithOAuth`). Auth calls are recorded in
+ * `signInWithIdToken`, `signInWithOAuth`, `verifyOtp`). Auth calls are recorded in
  * `authCalls` and answered by per-test `handlers`.
  */
 export function createFakeSupabase(
@@ -369,6 +371,12 @@ export function createFakeSupabase(
         authCalls.push({ method: "exchangeCodeForSession", args });
         return options.auth?.exchangeCodeForSession
           ? options.auth.exchangeCodeForSession(...args)
+          : { data: { user: null }, error: null };
+      },
+      verifyOtp: async (...args: unknown[]) => {
+        authCalls.push({ method: "verifyOtp", args });
+        return options.auth?.verifyOtp
+          ? options.auth.verifyOtp(...args)
           : { data: { user: null }, error: null };
       },
     },
