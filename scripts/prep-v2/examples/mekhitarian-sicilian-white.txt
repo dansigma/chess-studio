@@ -1,0 +1,5 @@
+Preparação v2 — Our colour: white (2300) vs 2550 | profile: pratica (limit: 60 cp)
+Start FEN: rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
+Service calls: 92 search batches, 23 deep_leaf batches (1054 positions, 6699.9s)
+
+No deviations passed the profile criteria.

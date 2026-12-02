@@ -1,0 +1,1323 @@
+{
+  "ourColor": "white",
+  "ourRating": 2300,
+  "opponentRating": 2550,
+  "profile": "pratica",
+  "concessionLimitCp": 60,
+  "startFen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+  "rootKey": "e71488072e109097",
+  "deviations": [],
+  "rejected": [
+    {
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "pathSans": [
+        "Nc6"
+      ],
+      "facedCount": 4,
+      "moveUci": "b1c3",
+      "moveSan": "Nc3",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 0,
+      "concessionExpectedScore": 0,
+      "reason": "known_to_him"
+    },
+    {
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "pathSans": [
+        "Nc6"
+      ],
+      "facedCount": 7,
+      "moveUci": "d2d4",
+      "moveSan": "d4",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 7,
+      "concessionExpectedScore": 0.006448689146286157,
+      "reason": "known_to_him"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5",
+        "Ndb5",
+        "d6"
+      ],
+      "facedCount": 3,
+      "moveUci": "c3d5",
+      "moveSan": "Nd5",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 0,
+      "concessionExpectedScore": 0,
+      "reason": "known_to_him"
+    },
+    {
+      "nodeKey": "30c9957c8de73b20",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/1Bp5/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6"
+      ],
+      "facedCount": 1,
+      "moveUci": "d2d3",
+      "moveSan": "d3",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 68,
+      "concessionExpectedScore": 0.06100026756008031,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "361b426e73541859",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "c2c3",
+      "moveSan": "c3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 63,
+      "concessionExpectedScore": 0.054706315169225805,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "361b426e73541859",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1d3",
+      "moveSan": "Bd3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 87,
+      "concessionExpectedScore": 0.07650555314758106,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "361b426e73541859",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 95,
+      "concessionExpectedScore": 0.08391154196056172,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "361b426e73541859",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1e2",
+      "moveSan": "Be2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 111,
+      "concessionExpectedScore": 0.09892918983395665,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "afc49c40d1788984",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "g2g3",
+      "moveSan": "g3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 94,
+      "concessionExpectedScore": 0.08223974617946206,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 3,
+      "moveUci": "h2h3",
+      "moveSan": "h3",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 5,
+      "concessionExpectedScore": 0,
+      "reason": "known_to_him"
+    },
+    {
+      "nodeKey": "361b426e73541859",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "e4e5",
+      "moveSan": "e5",
+      "origins": [
+        "unfaced"
+      ],
+      "concessionCp": 157,
+      "concessionExpectedScore": 0.16886356475932723,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "afc49c40d1788984",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1e2",
+      "moveSan": "Be2",
+      "origins": [
+        "unfaced"
+      ],
+      "concessionCp": 108,
+      "concessionExpectedScore": 0.11447907313248074,
+      "reason": "concession_limit"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5",
+        "Ndb5",
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "b5a3",
+      "moveSan": "Na3",
+      "origins": [
+        "unfaced"
+      ],
+      "concessionCp": 33,
+      "concessionExpectedScore": 0.0253918394011175,
+      "stage1ExpectedOpponentError": 0.019564827525418525,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "5484483a25391802",
+      "nodeFen": "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 21,
+      "concessionExpectedScore": 0.01804489279737298,
+      "stage1ExpectedOpponentError": 0.01887764578104256,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "h2h3",
+      "moveSan": "h3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 28,
+      "concessionExpectedScore": 0.025526868272797376,
+      "stage1ExpectedOpponentError": 0.01882521848631647,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "afc49c40d1788984",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d1d3",
+      "moveSan": "Qd3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 42,
+      "concessionExpectedScore": 0.03569847071299581,
+      "stage1ExpectedOpponentError": 0.017398693684644504,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "30c9957c8de73b20",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/1Bp5/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d1e2",
+      "moveSan": "Qe2",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 36,
+      "concessionExpectedScore": 0.03189604886867775,
+      "stage1ExpectedOpponentError": 0.013995603255189164,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "5484483a25391802",
+      "nodeFen": "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1d3",
+      "moveSan": "Bd3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 29,
+      "concessionExpectedScore": 0.024990375214669125,
+      "stage1ExpectedOpponentError": 0.0137647743670367,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "b5e2",
+      "moveSan": "Be2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 10,
+      "concessionExpectedScore": 0.009070706871921352,
+      "stage1ExpectedOpponentError": 0.013009413902043718,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4b3",
+      "moveSan": "Nb3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 9,
+      "concessionExpectedScore": 0.007969429945489048,
+      "stage1ExpectedOpponentError": 0.012546083781408607,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 10,
+      "concessionExpectedScore": 0.008699540727745148,
+      "stage1ExpectedOpponentError": 0.012315973544169686,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 2,
+      "moveUci": "c1g5",
+      "moveSan": "Bg5",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 2,
+      "concessionExpectedScore": 0,
+      "stage1ExpectedOpponentError": 0.012012720223325876,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "6ce1ad3d95bb0987",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 28,
+      "concessionExpectedScore": 0.02484028629869217,
+      "stage1ExpectedOpponentError": 0.011733276618591323,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 1,
+      "moveUci": "b5c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 49,
+      "concessionExpectedScore": 0.054835331234035944,
+      "stage1ExpectedOpponentError": 0.011634811553863564,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "b5c6",
+      "moveSan": "Bxc6",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 29,
+      "concessionExpectedScore": 0.02573527818613952,
+      "stage1ExpectedOpponentError": 0.011511051776931045,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "5484483a25391802",
+      "nodeFen": "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f2f3",
+      "moveSan": "f3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 33,
+      "concessionExpectedScore": 0.028480728244692166,
+      "stage1ExpectedOpponentError": 0.011378652691871185,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "h2h3",
+      "moveSan": "h3",
+      "origins": [
+        "unfaced"
+      ],
+      "concessionCp": 35,
+      "concessionExpectedScore": 0.026994911691680334,
+      "stage1ExpectedOpponentError": 0.01092638462434761,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "6ce1ad3d95bb0987",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "d1d4",
+      "moveSan": "Qxd4",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 11,
+      "concessionExpectedScore": 0.009702149405367622,
+      "stage1ExpectedOpponentError": 0.010365602961672634,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1d3",
+      "moveSan": "Bd3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 13,
+      "concessionExpectedScore": 0.01152452511101315,
+      "stage1ExpectedOpponentError": 0.009496297396531838,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "a2a4",
+      "moveSan": "a4",
+      "origins": [
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 32,
+      "concessionExpectedScore": 0.04009046428959917,
+      "stage1ExpectedOpponentError": 0.009312549311317742,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1e2",
+      "moveSan": "Be2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 13,
+      "concessionExpectedScore": 0.011320178443863016,
+      "stage1ExpectedOpponentError": 0.009064967525808473,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 1,
+      "moveUci": "f1c4",
+      "moveSan": "Bc4",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 22,
+      "concessionExpectedScore": 0.015493665202712614,
+      "stage1ExpectedOpponentError": 0.008925469946644752,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "ea4c898cbddfa4c8",
+      "nodeFen": "r1bqkb1r/pp1p1ppp/2n2n2/4p3/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4e2",
+      "moveSan": "Nde2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 30,
+      "concessionExpectedScore": 0.0251471640748262,
+      "stage1ExpectedOpponentError": 0.008760832960132317,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "b5a4",
+      "moveSan": "Ba4",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 25,
+      "concessionExpectedScore": 0.02277112179132912,
+      "stage1ExpectedOpponentError": 0.008676431157393716,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "d2d3",
+      "moveSan": "d3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 22,
+      "concessionExpectedScore": 0.020020901606142116,
+      "stage1ExpectedOpponentError": 0.00863423972418204,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "b1c3",
+      "moveSan": "Nc3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 0,
+      "concessionExpectedScore": 0,
+      "stage1ExpectedOpponentError": 0.008375138628960959,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "6ce1ad3d95bb0987",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "c2c3",
+      "moveSan": "c3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 42,
+      "concessionExpectedScore": 0.03746581611139421,
+      "stage1ExpectedOpponentError": 0.008210268557239882,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "5484483a25391802",
+      "nodeFen": "rnbqkb1r/pp2pppp/3p1n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1b5",
+      "moveSan": "Bb5+",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 33,
+      "concessionExpectedScore": 0.028480728244692166,
+      "stage1ExpectedOpponentError": 0.008191947196330112,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "pathSans": [
+        "Nc6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d2d3",
+      "moveSan": "d3",
+      "origins": [
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 47,
+      "concessionExpectedScore": 0.062146477521031196,
+      "stage1ExpectedOpponentError": 0.007776444383740535,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "pathSans": [
+        "Nc6"
+      ],
+      "facedCount": 0,
+      "moveUci": "h2h3",
+      "moveSan": "h3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 23,
+      "concessionExpectedScore": 0.02130002149214183,
+      "stage1ExpectedOpponentError": 0.0072618780634092755,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 1,
+      "moveUci": "f1b5",
+      "moveSan": "Bb5+",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 19,
+      "concessionExpectedScore": 0.016578131101906424,
+      "stage1ExpectedOpponentError": 0.00699127196527654,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "91416fcc1e4a6724",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "pathSans": [
+        "d6"
+      ],
+      "facedCount": 1,
+      "moveUci": "c2c3",
+      "moveSan": "c3",
+      "origins": [
+        "book"
+      ],
+      "concessionCp": 23,
+      "concessionExpectedScore": 0.027021416027302347,
+      "stage1ExpectedOpponentError": 0.0064880503866872104,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "ea4c898cbddfa4c8",
+      "nodeFen": "r1bqkb1r/pp1p1ppp/2n2n2/4p3/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4c6",
+      "moveSan": "Nxc6",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 37,
+      "concessionExpectedScore": 0.031107955091163098,
+      "stage1ExpectedOpponentError": 0.006232112238689026,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "6ce1ad3d95bb0987",
+      "nodeFen": "rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1b5",
+      "moveSan": "Bb5+",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 21,
+      "concessionExpectedScore": 0.018583517763816726,
+      "stage1ExpectedOpponentError": 0.006014268932292655,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "23f2751e5cd76022",
+      "nodeFen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "pathSans": [
+        "Nc6"
+      ],
+      "facedCount": 0,
+      "moveUci": "c2c3",
+      "moveSan": "c3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 16,
+      "concessionExpectedScore": 0.01478223311459026,
+      "stage1ExpectedOpponentError": 0.005889463857699836,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "ea4c898cbddfa4c8",
+      "nodeFen": "r1bqkb1r/pp1p1ppp/2n2n2/4p3/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4b3",
+      "moveSan": "Nb3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 54,
+      "concessionExpectedScore": 0.04577134147996326,
+      "stage1ExpectedOpponentError": 0.005532929340308965,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "afc49c40d1788984",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4c6",
+      "moveSan": "Nxc6",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 28,
+      "concessionExpectedScore": 0.023652633245385135,
+      "stage1ExpectedOpponentError": 0.005233655878383517,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5",
+        "Ndb5",
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "c1e3",
+      "moveSan": "Be3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 30,
+      "concessionExpectedScore": 0.025500076223362755,
+      "stage1ExpectedOpponentError": 0.005224053994167103,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5",
+        "Ndb5",
+        "d6"
+      ],
+      "facedCount": 1,
+      "moveUci": "a2a4",
+      "moveSan": "a4",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 18,
+      "concessionExpectedScore": 0.015220371415964551,
+      "stage1ExpectedOpponentError": 0.004634641170804531,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "30c9957c8de73b20",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/1Bp5/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6"
+      ],
+      "facedCount": 1,
+      "moveUci": "b5c6",
+      "moveSan": "Bxc6",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 5,
+      "concessionExpectedScore": 0.004390526760894964,
+      "stage1ExpectedOpponentError": 0.004588893296297976,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 0,
+      "moveUci": "c1e3",
+      "moveSan": "Be3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 0,
+      "concessionExpectedScore": 0,
+      "stage1ExpectedOpponentError": 0.004141094419421868,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "92eb601f769d87d8",
+      "nodeFen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "a6"
+      ],
+      "facedCount": 1,
+      "moveUci": "f1e2",
+      "moveSan": "Be2",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 14,
+      "concessionExpectedScore": 0.012414669619270069,
+      "stage1ExpectedOpponentError": 0.0035594713680325517,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "3f328e1f9b239b94",
+      "nodeFen": "r1bqkb1r/pp3ppp/2np1n2/1N2p3/4P3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 7",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5",
+        "Ndb5",
+        "d6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f1e2",
+      "moveSan": "Be2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 24,
+      "concessionExpectedScore": 0.02034528151268411,
+      "stage1ExpectedOpponentError": 0.002638327658964942,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "ea4c898cbddfa4c8",
+      "nodeFen": "r1bqkb1r/pp1p1ppp/2n2n2/4p3/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6",
+        "Nc3",
+        "e5"
+      ],
+      "facedCount": 0,
+      "moveUci": "d4f5",
+      "moveSan": "Nf5",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 33,
+      "concessionExpectedScore": 0.027696722466856782,
+      "stage1ExpectedOpponentError": 0.0025930518576033905,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "30c9957c8de73b20",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/1Bp5/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6"
+      ],
+      "facedCount": 1,
+      "moveUci": "e4e5",
+      "moveSan": "e5",
+      "origins": [
+        "stockfish",
+        "book"
+      ],
+      "concessionCp": 18,
+      "concessionExpectedScore": 0.015859501214368577,
+      "stage1ExpectedOpponentError": 0.0017221876003090065,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "015cca83f11c88c8",
+      "nodeFen": "r1b1kb1r/ppqppppp/5n2/1Bp5/3nP3/2N2N2/PPPP1PPP/R1BQ1RK1 w kq - 8 6",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7",
+        "O-O",
+        "Nd4"
+      ],
+      "facedCount": 0,
+      "moveUci": "f3d4",
+      "moveSan": "Nxd4",
+      "origins": [
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 20,
+      "concessionExpectedScore": 0.022056111922449717,
+      "stage1ExpectedOpponentError": 0.0005538427326342041,
+      "reason": "stage1_cutoff"
+    },
+    {
+      "nodeKey": "afc49c40d1788984",
+      "nodeFen": "r1bqkb1r/pp1ppppp/2n2n2/8/3NP3/8/PPP2PPP/RNBQKB1R w KQkq - 1 5",
+      "pathSans": [
+        "Nc6",
+        "d4",
+        "cxd4",
+        "Nxd4",
+        "Nf6"
+      ],
+      "facedCount": 0,
+      "moveUci": "f2f3",
+      "moveSan": "f3",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 45,
+      "concessionExpectedScore": 0.03830307876623318,
+      "stage1ExpectedOpponentError": 0.027271789204219236,
+      "practicalGain": -0.012416462399092165,
+      "reason": "no_gain"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "d2d3",
+      "moveSan": "d3",
+      "origins": [
+        "stockfish",
+        "book",
+        "unfaced"
+      ],
+      "concessionCp": 20,
+      "concessionExpectedScore": 0.017699491614467378,
+      "stage1ExpectedOpponentError": 0.023270869814196814,
+      "practicalGain": -0.02840682394679872,
+      "reason": "no_gain"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "a2a4",
+      "moveSan": "a4",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 39,
+      "concessionExpectedScore": 0.03472698571458149,
+      "stage1ExpectedOpponentError": 0.022397247892213472,
+      "practicalGain": -0.0859838788451634,
+      "reason": "no_gain"
+    },
+    {
+      "nodeKey": "4933110b32af89e4",
+      "nodeFen": "r1b1kb1r/ppqppppp/2n2n2/1Bp5/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5",
+      "pathSans": [
+        "Nc6",
+        "Bb5",
+        "Nf6",
+        "Nc3",
+        "Qc7"
+      ],
+      "facedCount": 0,
+      "moveUci": "d1e2",
+      "moveSan": "Qe2",
+      "origins": [
+        "stockfish",
+        "unfaced"
+      ],
+      "concessionCp": 30,
+      "concessionExpectedScore": 0.026631323024673248,
+      "stage1ExpectedOpponentError": 0.021292076745069086,
+      "practicalGain": -0.068407413186098,
+      "reason": "no_gain"
+    }
+  ],
+  "mainLine": null,
+  "stats": {
+    "searchBatchCalls": 92,
+    "deepLeafBatchCalls": 23,
+    "totalPositionsEvaluated": 1054,
+    "elapsedMs": 6699866
+  }
+}

@@ -1,0 +1,173 @@
+Preparação v2 — Our colour: white (2300) vs 2550 | profile: pratica (limit: 60 cp)
+Start FEN: rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6
+Service calls: 66 search batches, 19 deep_leaf batches (1500 positions, 10459.0s)
+
+#1 h4 (h2h4) vs main Be3 — after Rg1 Nc6 g4 h6 (2 games, 11.8% reach) [stockfish, unfaced]
+  Concession: 7 cp (0.007 E) | Practical value: 0.531 vs main 0.495 (+0.036)
+  Chance he finds the path: 69.8% | Expected opponent error: 0.062 E | Only moves: 0 | Natural move loss: 0 cp (0.000 E)
+  Worst case: 0.458 E (15 cp) | Branches to memorize: 79
+  └─ h4 (OUR) [out-of-prep] -> 0.531 E
+     ├─ g6 (HIS 31.3%) [critical, natural, out-of-prep] -> 0.462 E
+     │  └─ g5 (OUR) [out-of-prep] -> 0.462 E
+     │     └─ hxg5 (HIS 94.6%) [critical, natural, out-of-prep] -> 0.462 E
+     │        └─ hxg5 (OUR) [out-of-prep] -> 0.462 E
+     │           ├─ Nd7 (HIS 85.4%) [critical, natural, out-of-prep] -> 0.458 E
+     │           │  └─ Be3 (OUR) -> 0.458 E (15cp, d30, out_of_prep_settled)
+     │           └─ Nh5 (HIS 10.9%) [out-of-prep] -> 0.496 E
+     │              └─ Be3 (OUR) -> 0.496 E (51cp, d30, out_of_prep_settled)
+     ├─ Nxd4 (HIS 26.8%) [out-of-prep] -> 0.569 E
+     │  └─ Qxd4 (OUR) [out-of-prep] -> 0.569 E
+     │     ├─ Nxg4 (HIS 59.2%) [critical, natural, out-of-prep] -> 0.556 E
+     │     │  └─ Nd5 (OUR) [out-of-prep] -> 0.556 E
+     │     │     ├─ Bd7 (HIS 44.9%) [critical, natural, out-of-prep] -> 0.464 E
+     │     │     │  └─ Be2 (OUR) -> 0.464 E (26cp, d30, out_of_prep_settled)
+     │     │     ├─ Ne5 (HIS 22.5%) [out-of-prep] -> 0.775 E
+     │     │     │  └─ Qc3 (OUR) [out-of-prep] -> 0.775 E
+     │     │     │     ├─ Rb8 (HIS 28.7%) [natural, out-of-prep] -> 0.758 E
+     │     │     │     │  └─ Bf4 (OUR) [only-move, out-of-prep] -> 0.758 E
+     │     │     │     │     ├─ Nc6 (HIS 74.1%) [critical, natural] -> 0.742 E (289cp, d30, low_reach_prob)
+     │     │     │     │     ├─ e6 (HIS 13.4%) -> 0.840 E (664cp, d30, low_reach_prob)
+     │     │     │     │     ├─ f6 (HIS 3.2%) -> 0.875 E (777cp, d30, low_reach_prob)
+     │     │     │     │     └─ Be6 (HIS 2.3%) -> 0.869 E (769cp, d30, low_reach_prob)
+     │     │     │     ├─ Nc6 (HIS 26.3%) -> 0.837 E (612cp, d30, low_reach_prob)
+     │     │     │     ├─ Bg4 (HIS 24.2%) [critical] -> 0.707 E (275cp, d30, low_reach_prob)
+     │     │     │     ├─ Bd7 (HIS 5.7%) -> 0.823 E (664cp, d30, low_reach_prob)
+     │     │     │     ├─ Be6 (HIS 4.9%) -> 0.810 E (590cp, d30, low_reach_prob)
+     │     │     │     └─ Kd7 (HIS 3.3%) -> 0.891 E (652cp, d30, low_reach_prob)
+     │     │     ├─ Be6 (HIS 8.3%) [out-of-prep] -> 0.587 E
+     │     │     │  └─ Nb6 (OUR) [out-of-prep] -> 0.587 E
+     │     │     │     ├─ Ne5 (HIS 87.2%) [critical, natural, out-of-prep] -> 0.566 E
+     │     │     │     │  └─ Be2 (OUR) -> 0.566 E (126cp, d30, out_of_prep_settled)
+     │     │     │     └─ Rb8 (HIS 7.8%) -> 0.816 E (664cp, d30, low_reach_prob)
+     │     │     ├─ Nf6 (HIS 7.7%) [out-of-prep] -> 0.472 E
+     │     │     │  └─ Nb6 (OUR) -> 0.472 E (59cp, d30, out_of_prep_settled)
+     │     │     ├─ e5 (HIS 7.4%) [out-of-prep] -> 0.592 E
+     │     │     │  └─ Qc4 (OUR) -> 0.592 E (130cp, d30, out_of_prep_settled)
+     │     │     └─ e6 (HIS 3.8%) -> 0.565 E (149cp, d30, low_reach_prob)
+     │     ├─ e5 (HIS 29.5%) [out-of-prep] -> 0.499 E
+     │     │  └─ Qd1 (OUR) [out-of-prep] -> 0.499 E
+     │     │     ├─ d5 (HIS 47.6%) [critical, natural, out-of-prep] -> 0.465 E
+     │     │     │  └─ exd5 (OUR) -> 0.465 E (23cp, d30, out_of_prep_settled)
+     │     │     ├─ Be6 (HIS 23.9%) [out-of-prep] -> 0.489 E
+     │     │     │  └─ g5 (OUR) -> 0.489 E (51cp, d30, out_of_prep_settled)
+     │     │     ├─ b5 (HIS 5.2%) -> 0.621 E (187cp, d30, low_reach_prob)
+     │     │     ├─ g6 (HIS 4.7%) -> 0.513 E (82cp, d30, low_reach_prob)
+     │     │     ├─ h5 (HIS 4.4%) -> 0.647 E (220cp, d30, low_reach_prob)
+     │     │     └─ Qb6 (HIS 3.4%) -> 0.689 E (246cp, d30, low_reach_prob)
+     │     └─ Bxg4 (HIS 10.7%) [out-of-prep] -> 0.836 E
+     │        └─ Rxg4 (OUR) [only-move, out-of-prep] -> 0.836 E
+     │           └─ Nxg4 (HIS 99.7%) [critical, natural, out-of-prep] -> 0.836 E
+     │              └─ Qa4+ (OUR) [only-move, out-of-prep] -> 0.836 E
+     │                 ├─ Qd7 (HIS 85.6%) [critical, natural, out-of-prep] -> 0.827 E
+     │                 │  └─ Bb5 (OUR) [only-move, out-of-prep] -> 0.827 E
+     │                 │     ├─ axb5 (HIS 90.9%) [critical, natural, out-of-prep] -> 0.825 E
+     │                 │     │  └─ Qxa8+ (OUR) [only-move, out-of-prep] -> 0.825 E
+     │                 │     │     └─ Qd8 (HIS 99.9%) [critical, natural, out-of-prep] -> 0.825 E
+     │                 │     │        └─ Qxb7 (OUR) [out-of-prep] -> 0.825 E
+     │                 │     │           ├─ e6 (HIS 74.0%) [critical, natural, out-of-prep] -> 0.804 E
+     │                 │     │           │  └─ Qxb5+ (OUR) -> 0.804 E (291cp, d30, out_of_prep_settled)
+     │                 │     │           ├─ b4 (HIS 5.3%) -> 0.906 E (386cp, d30, low_reach_prob)
+     │                 │     │           ├─ f6 (HIS 4.5%) -> 0.940 E (659cp, d30, low_reach_prob)
+     │                 │     │           ├─ Ne5 (HIS 3.3%) -> 0.950 E (713cp, d30, low_reach_prob)
+     │                 │     │           ├─ g5 (HIS 3.0%) -> 0.907 E (428cp, d30, low_reach_prob)
+     │                 │     │           └─ e5 (HIS 2.8%) -> 0.934 E (615cp, d30, low_reach_prob)
+     │                 │     └─ Qxb5 (HIS 4.2%) -> 0.933 E (821cp, d30, low_reach_prob)
+     │                 └─ b5 (HIS 14.4%) -> 0.893 E (607cp, d30, low_reach_prob)
+     ├─ Qb6 (HIS 11.9%) [out-of-prep] -> 0.628 E
+     │  └─ Nb3 (OUR) [out-of-prep] -> 0.628 E
+     │     ├─ e6 (HIS 33.7%) [natural, out-of-prep] -> 0.595 E
+     │     │  └─ Be3 (OUR) [out-of-prep] -> 0.595 E
+     │     │     └─ Qc7 (HIS 98.7%) [critical, natural, out-of-prep] -> 0.596 E
+     │     │        └─ g5 (OUR) -> 0.596 E (154cp, d30, out_of_prep_settled)
+     │     ├─ Ne5 (HIS 19.5%) [critical, out-of-prep] -> 0.649 E
+     │     │  └─ Be3 (OUR) [out-of-prep] -> 0.649 E
+     │     │     ├─ Qc7 (HIS 59.0%) [natural, out-of-prep] -> 0.668 E
+     │     │     │  └─ g5 (OUR) [out-of-prep] -> 0.668 E
+     │     │     │     ├─ hxg5 (HIS 77.7%) [natural, out-of-prep] -> 0.673 E
+     │     │     │     │  └─ hxg5 (OUR) [out-of-prep] -> 0.673 E
+     │     │     │     │     ├─ Bg4 (HIS 69.9%) [critical, natural] -> 0.627 E (194cp, d30, low_reach_prob)
+     │     │     │     │     └─ Nfg4 (HIS 24.2%) -> 0.803 E (664cp, d30, low_reach_prob)
+     │     │     │     └─ Bg4 (HIS 19.7%) [critical] -> 0.653 E (220cp, d30, low_reach_prob)
+     │     │     ├─ Qc6 (HIS 31.6%) [critical] -> 0.597 E (140cp, d30, low_reach_prob)
+     │     │     └─ Qd8 (HIS 6.4%) -> 0.751 E (378cp, d30, low_reach_prob)
+     │     ├─ h5 (HIS 18.2%) [out-of-prep] -> 0.664 E
+     │     │  └─ Be3 (OUR) [only-move, out-of-prep] -> 0.664 E
+     │     │     ├─ Qd8 (HIS 85.8%) [critical, natural, out-of-prep] -> 0.654 E
+     │     │     │  └─ Nd5 (OUR) [out-of-prep] -> 0.654 E
+     │     │     │     ├─ Nxd5 (HIS 43.1%) [natural] -> 0.681 E (278cp, d30, low_reach_prob)
+     │     │     │     ├─ Nd7 (HIS 37.7%) [critical] -> 0.607 E (143cp, d30, low_reach_prob)
+     │     │     │     ├─ Bxg4 (HIS 6.0%) -> 0.690 E (304cp, d30, low_reach_prob)
+     │     │     │     ├─ Nxg4 (HIS 4.6%) -> 0.809 E (699cp, d30, low_reach_prob)
+     │     │     │     └─ e6 (HIS 2.2%) -> 0.810 E (742cp, d30, low_reach_prob)
+     │     │     └─ Qc7 (HIS 13.3%) -> 0.732 E (385cp, d30, low_reach_prob)
+     │     ├─ g6 (HIS 11.1%) [out-of-prep] -> 0.629 E
+     │     │  └─ Be3 (OUR) [out-of-prep] -> 0.629 E
+     │     │     ├─ Qd8 (HIS 56.8%) [critical, natural] -> 0.619 E (183cp, d30, low_reach_prob)
+     │     │     └─ Qc7 (HIS 42.9%) -> 0.642 E (209cp, d30, low_reach_prob)
+     │     ├─ Be6 (HIS 9.1%) [out-of-prep] -> 0.628 E
+     │     │  └─ Be3 (OUR) [out-of-prep] -> 0.628 E
+     │     │     ├─ Qc7 (HIS 58.5%) [natural] -> 0.638 E (185cp, d30, low_reach_prob)
+     │     │     └─ Qd8 (HIS 38.7%) [critical] -> 0.616 E (146cp, d30, low_reach_prob)
+     │     └─ g5 (HIS 3.6%) -> 0.716 E (344cp, d30, low_reach_prob)
+     ├─ d5 (HIS 8.1%) [out-of-prep] -> 0.609 E
+     │  └─ exd5 (OUR) [out-of-prep] -> 0.609 E
+     │     ├─ Nxd5 (HIS 85.8%) [natural, out-of-prep] -> 0.611 E
+     │     │  └─ Nxd5 (OUR) [only-move, out-of-prep] -> 0.611 E
+     │     │     └─ Qxd5 (HIS 99.9%) [critical, natural, out-of-prep] -> 0.611 E
+     │     │        └─ Bg2 (OUR) [out-of-prep] -> 0.611 E
+     │     │           ├─ Qe5+ (HIS 50.0%) [natural, out-of-prep] -> 0.578 E
+     │     │           │  └─ Be3 (OUR) -> 0.578 E (118cp, d30, out_of_prep_settled)
+     │     │           ├─ Qc4 (HIS 20.9%) [critical, out-of-prep] -> 0.646 E
+     │     │           │  └─ Nxc6 (OUR) [only-move, out-of-prep] -> 0.646 E
+     │     │           │     └─ bxc6 (HIS 97.3%) [critical, natural, out-of-prep] -> 0.646 E
+     │     │           │        └─ b3 (OUR) [out-of-prep] -> 0.646 E
+     │     │           │           ├─ Qc3+ (HIS 58.6%) [critical, natural] -> 0.632 E (165cp, d30, low_reach_prob)
+     │     │           │           ├─ Qe6+ (HIS 19.8%) -> 0.653 E (171cp, d30, low_reach_prob)
+     │     │           │           ├─ Qc5 (HIS 8.7%) -> 0.719 E (240cp, d30, low_reach_prob)
+     │     │           │           └─ Qb5 (HIS 8.3%) -> 0.679 E (195cp, d30, low_reach_prob)
+     │     │           ├─ Qa5+ (HIS 20.6%) [out-of-prep] -> 0.651 E
+     │     │           │  └─ Bd2 (OUR) [only-move, out-of-prep] -> 0.651 E
+     │     │           │     ├─ Qe5+ (HIS 84.9%) [critical, natural, out-of-prep] -> 0.644 E
+     │     │           │     │  └─ Be3 (OUR) [out-of-prep] -> 0.644 E
+     │     │           │     │     ├─ Bd7 (HIS 58.0%) [natural] -> 0.636 E (181cp, d30, low_reach_prob)
+     │     │           │     │     ├─ Nxd4 (HIS 23.2%) -> 0.695 E (243cp, d30, low_reach_prob)
+     │     │           │     │     ├─ Qh2 (HIS 9.5%) [critical] -> 0.617 E (135cp, d30, low_reach_prob)
+     │     │           │     │     └─ Qa5+ (HIS 7.2%) -> 0.601 E (146cp, d30, low_reach_prob)
+     │     │           │     └─ Qb6 (HIS 7.6%) -> 0.795 E (431cp, d30, low_reach_prob)
+     │     │           └─ Qc5 (HIS 3.1%) -> 0.741 E (304cp, d30, low_reach_prob)
+     │     └─ Nb4 (HIS 13.5%) [critical, out-of-prep] -> 0.601 E
+     │        └─ Nb3 (OUR) [out-of-prep] -> 0.601 E
+     │           ├─ e6 (HIS 25.1%) [natural] -> 0.545 E (113cp, d30, low_reach_prob)
+     │           ├─ Qd6 (HIS 21.6%) [critical] -> 0.531 E (98cp, d30, low_reach_prob)
+     │           ├─ Nfxd5 (HIS 15.1%) -> 0.581 E (150cp, d30, low_reach_prob)
+     │           ├─ Nbxd5 (HIS 12.5%) -> 0.780 E (528cp, d30, low_reach_prob)
+     │           ├─ Bxg4 (HIS 8.0%) -> 0.720 E (381cp, d30, low_reach_prob)
+     │           └─ h5 (HIS 5.2%) -> 0.753 E (446cp, d30, low_reach_prob)
+     ├─ e6 (HIS 5.9%) [out-of-prep] -> 0.587 E
+     │  └─ g5 (OUR) [out-of-prep] -> 0.587 E
+     │     └─ hxg5 (HIS 95.7%) [critical, natural, out-of-prep] -> 0.586 E
+     │        └─ hxg5 (OUR) [out-of-prep] -> 0.586 E
+     │           ├─ Nd7 (HIS 84.1%) [critical, natural, out-of-prep] -> 0.584 E
+     │           │  └─ Be3 (OUR) -> 0.584 E (141cp, d30, out_of_prep_settled)
+     │           ├─ Nxd4 (HIS 7.6%) -> 0.577 E (144cp, d30, low_reach_prob)
+     │           └─ Nh5 (HIS 5.9%) -> 0.638 E (215cp, d30, low_reach_prob)
+     └─ h5 (HIS 4.7%) [out-of-prep] -> 0.518 E
+        └─ gxh5 (OUR) [out-of-prep] -> 0.518 E
+           ├─ Rxh5 (HIS 55.9%) [critical, natural, out-of-prep] -> 0.520 E
+           │  └─ Bg5 (OUR) [out-of-prep] -> 0.520 E
+           │     ├─ Rh8 (HIS 43.3%) [natural, out-of-prep] -> 0.534 E
+           │     │  └─ Bc4 (OUR) -> 0.534 E (107cp, d30, out_of_prep_settled)
+           │     ├─ g6 (HIS 40.0%) [critical, out-of-prep] -> 0.486 E
+           │     │  └─ Qd2 (OUR) -> 0.486 E (45cp, d30, out_of_prep_settled)
+           │     ├─ Qb6 (HIS 5.8%) -> 0.588 E (135cp, d30, low_reach_prob)
+           │     └─ Nxd4 (HIS 4.4%) -> 0.642 E (222cp, d30, low_reach_prob)
+           ├─ Nxh5 (HIS 27.4%) [out-of-prep] -> 0.532 E
+           │  └─ Bc4 (OUR) [out-of-prep] -> 0.532 E
+           │     ├─ e6 (HIS 26.2%) [natural] -> 0.555 E (144cp, d30, low_reach_prob)
+           │     ├─ Nxd4 (HIS 20.8%) -> 0.518 E (107cp, d30, low_reach_prob)
+           │     ├─ Nf6 (HIS 15.1%) -> 0.514 E (106cp, d30, low_reach_prob)
+           │     ├─ g6 (HIS 12.8%) -> 0.528 E (116cp, d30, low_reach_prob)
+           │     ├─ Ne5 (HIS 12.8%) -> 0.566 E (147cp, d30, low_reach_prob)
+           │     └─ Bd7 (HIS 8.2%) [critical] -> 0.489 E (77cp, d30, low_reach_prob)
+           └─ Nxd4 (HIS 11.7%) -> 0.499 E (97cp, d30, low_reach_prob)
+
