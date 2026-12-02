@@ -405,8 +405,13 @@ export function indexRepertoirePgn(repertoirePgn: string): Map<string, Repertoir
   const seenPerKey = new Map<string, Set<string>>();
 
   for (const chunk of chunks) {
-    const imported = importPgn(chunk);
-    const index = buildRepertoireIndex(imported.tree);
+    let index: ReturnType<typeof buildRepertoireIndex>;
+    try {
+      index = buildRepertoireIndex(importPgn(chunk).tree);
+    } catch {
+      // One malformed chapter must not discard the rest of the repertoire.
+      continue;
+    }
     for (const [fk, options] of index) {
       let entry = merged.get(fk);
       if (!entry) {
@@ -598,8 +603,10 @@ export function parsePgnToPlayerGames(pgnText: string, options: ParsePgnGamesOpt
       } else {
         continue;
       }
+    } else if (options.color) {
+      color = options.color;
     } else {
-      color = options.color ?? "white";
+      throw new Error("parsePgnToPlayerGames needs either playerName or color");
     }
 
     const winner = parseWinner(headers.Result);
@@ -636,7 +643,7 @@ export function parsePgnToPlayerGames(pgnText: string, options: ParsePgnGamesOpt
 }
 
 function formatTagCounts(record: Record<string, number>): string {
-  const entries = Object.entries(record).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const entries = Object.entries(record).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return entries.map(([k, v]) => `${k}:${v}`).join(",");
 }
 

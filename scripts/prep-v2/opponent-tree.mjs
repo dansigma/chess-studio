@@ -48,11 +48,27 @@ if (args.now) {
     throw new Error(`Invalid --now date "${args.now}", expected YYYY-MM-DD`);
   }
   now = Date.parse(`${args.now}T00:00:00Z`);
+  if (!Number.isFinite(now) || new Date(now).toISOString().slice(0, 10) !== args.now) {
+    throw new Error(`Invalid --now date "${args.now}"`);
+  }
 }
 
-const maxPly = args["max-ply"] ? Number.parseInt(args["max-ply"], 10) : undefined;
-const maxDepth = args["max-depth"] ? Number.parseInt(args["max-depth"], 10) : undefined;
-const minCount = args["min-count"] ? Number.parseInt(args["min-count"], 10) : undefined;
+function positiveInt(name) {
+  const raw = args[name];
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) throw new Error(`--${name} must be a positive integer, got "${raw}"`);
+  return value;
+}
+
+const SOURCES = new Set(["lichess", "chesscom", "studio", "xadrez-digital", "pgn"]);
+if (args.source !== undefined && !SOURCES.has(args.source)) {
+  throw new Error(`--source must be one of ${[...SOURCES].join(", ")}, got "${args.source}"`);
+}
+
+const maxPly = positiveInt("max-ply");
+const maxDepth = positiveInt("max-depth");
+const minCount = positiveInt("min-count");
 
 const gamesPgn = readFileSync(args.games, "utf8");
 const games = parsePgnToPlayerGames(gamesPgn, {
@@ -72,12 +88,13 @@ const commonPositions = args.repertoire
   ? suggestCommonPositions(games, readFileSync(args.repertoire, "utf8"), {
       color: args.color,
       now,
+      maxPly,
       includeRoot: false,
     })
   : null;
 
 if (args.json) {
-  console.log(JSON.stringify(commonPositions ? { tree, commonPositions } : { tree }, null, 2));
+  console.log(JSON.stringify({ tree, commonPositions }, null, 2));
 } else {
   console.log(formatOpponentTreeText(tree, { maxDepth, minCount }));
   if (commonPositions) {

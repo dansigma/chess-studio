@@ -100,7 +100,7 @@ function addGame(build: HistoryBuild, game: PlayerGame): void {
 
 /** Build once per opponent and reference time (UTC milliseconds). Undated games
  * contribute familiarity. Partial dates use the first day of the known period.
- * Only the first {@link OPPONENT_HISTORY_MAX_PLY} plies of each game count. */
+ * Only the first `maxPly` plies of each game count (default {@link OPPONENT_HISTORY_MAX_PLY}). */
 export function buildOpponentHistory(
   games: readonly PlayerGame[],
   now: number,
@@ -111,7 +111,7 @@ export function buildOpponentHistory(
   return build.history;
 }
 
-/** Same result as {@link buildOpponentHistory}, yielding to the event loop between
+/** Same result as {@link buildOpponentHistory} (including `maxPly`), yielding to the event loop between
  * small batches so a few hundred games never block the page. */
 export async function buildOpponentHistoryAsync(
   games: readonly PlayerGame[],
