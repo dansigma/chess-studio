@@ -78,3 +78,23 @@ test("unsafe next falls back to /studio", async () => {
   const res = await confirm("token_hash=abc&type=email&next=https://evil.example");
   assert.equal(res.headers.get("location"), "http://x/studio");
 });
+
+test("a PKCE code from the default Supabase templates is exchanged for a session", async () => {
+  const fake = createFakeSupabase({
+    auth: { exchangeCodeForSession: async () => ({ data: { user }, error: null }) },
+  });
+  serverState.server = fake;
+  const res = await confirm("code=pkce-code&next=%2Flogin%2Fupdate-password");
+  assert.deepEqual(fake.authCalls, [{ method: "exchangeCodeForSession", args: ["pkce-code"] }]);
+  assert.deepEqual(signInCalls, [[user.id, user.email, user.email_confirmed_at, user.app_metadata]]);
+  assert.equal(res.headers.get("location"), "http://x/login/update-password");
+});
+
+test("a failed PKCE code exchange redirects to the auth error", async () => {
+  serverState.server = createFakeSupabase({
+    auth: { exchangeCodeForSession: async () => ({ data: { user: null }, error: new Error("bad code") }) },
+  });
+  const res = await confirm("code=stale&next=/courses");
+  assert.equal(res.headers.get("location"), "http://x/login?error=auth");
+  assert.deepEqual(signInCalls, []);
+});
