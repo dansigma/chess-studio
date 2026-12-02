@@ -69,6 +69,8 @@ export function duplicateVariation(chapter: CourseChapter, variationId: string):
   return { ...chapter, variations };
 }
 
+export const MAX_CHAPTER_LINES = 200;
+
 export function normalizeChapters(
   chapters: CourseChapter[],
 ): { chapters: CourseChapter[] } | { error: CourseAdminMessage } {
@@ -96,7 +98,7 @@ export function normalizeChapters(
       }
       variations.push({ id: variation.id, title: lineTitle, pgn });
     }
-    if (variations.length > 40) {
+    if (variations.length > MAX_CHAPTER_LINES) {
       return { error: { key: "course.admin.error.tooManyLines" } };
     }
     const videoUrl = chapter.videoUrl?.trim() ?? "";

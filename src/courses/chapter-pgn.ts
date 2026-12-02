@@ -1,7 +1,9 @@
-import { importPgn } from "@/src/chess/pgn";
-import { parsePgnCollection } from "@/src/chess/pgn-games";
+import { mergeMarks, parseMarksFromComment } from "@/src/chess/marks";
+import { exportPgn, importPgn } from "@/src/chess/pgn";
+import { splitPgnGames } from "@/src/chess/pgn-games";
+import { fenKey, flattenMainLine, moveNumberForPath, plyColor, type GameTree, type TreeNode } from "@/src/chess/tree";
 import { linePgnWarnings, type LinePgnWarning } from "./line-check";
-import type { CourseVariation } from "./types";
+import type { CourseColor, CourseVariation } from "./types";
 
 const GENERIC = new Set(["", "?", "white", "black", "unknown"]);
 
@@ -40,36 +42,152 @@ export function variationTitleFromHeaders(headers: Record<string, string>, index
   return `Line ${index + 1}`;
 }
 
-/** SIG-1366: one imported line whose PGN skipped moves, with its first problem. */
-export type ChapterPgnWarning = { title: string; warning: LinePgnWarning };
-
-export type ChapterPgnVariations = {
-  lines: CourseVariation[];
-  warnings: ChapterPgnWarning[];
+export type ChapterPgnOptions = {
+  color: CourseColor;
+  split: boolean;
+  titleFormat: "moves" | "headers" | "comment";
+  mainLast: boolean;
+  allowDuplicates: boolean;
 };
 
-export function variationsFromChapterPgn(text: string): ChapterPgnVariations {
-  const { games } = parsePgnCollection(text, 40, { requireMoves: true });
-  const lines: CourseVariation[] = [];
-  const warnings: ChapterPgnWarning[] = [];
-  for (const game of games) {
-    const imported = importPgn(game.pgn);
-    if (imported.tree.children.length === 0) {
-      continue;
-    }
-    const title = variationTitleFromHeaders(imported.headers, lines.length);
-    lines.push({
-      id: game.id,
-      title,
-      pgn: game.pgn.trim(),
-    });
-    // SIG-1366: an import that skipped moves must say so instead of looking clean.
-    const first = linePgnWarnings(imported.warnings)[0];
-    if (first) {
-      warnings.push({ title, warning: first });
+export type ChapterPgnWarning = { lineId: string; title: string; warning: LinePgnWarning };
+
+type PreviewLine = Pick<CourseVariation, "id" | "title"> & { moves: number; toPgn: () => string };
+
+type LineStep = { node: TreeNode; alternatives: TreeNode[]; diverges: boolean };
+
+function* trainingPaths(
+  children: TreeNode[],
+  fen: string,
+  student: "w" | "b",
+  path: LineStep[] = [],
+): Generator<LineStep[]> {
+  if (children.length === 0) {
+    yield [...path];
+    return;
+  }
+  const studentTurn = fen.split(" ")[1] === student;
+  const alternatives = studentTurn ? children.slice(1) : [];
+  const choices = studentTurn ? children.slice(0, 1) : children;
+  for (const [index, node] of choices.entries()) {
+    path.push({ node, alternatives, diverges: index > 0 });
+    yield* trainingPaths(node.children, node.fen, student, path);
+    path.pop();
+  }
+}
+
+function mainLineNode(node: TreeNode, children: TreeNode[]): TreeNode {
+  if (!node.commentBefore) return { ...node, children };
+  // PGN readers attach a comment before a mid-line move to the preceding move.
+  // Keep the promoted sideline's introduction on the move it describes.
+  const before = parseMarksFromComment(node.commentBefore);
+  return {
+    ...node,
+    children,
+    commentBefore: undefined,
+    comment: [before.text, node.comment].filter(Boolean).join(" ") || undefined,
+    marks: mergeMarks(before.marks, node.marks),
+  };
+}
+
+function titleFromMoves(tree: GameTree, moves: TreeNode[], branches: number[]): string {
+  const start = branches[0] ?? 0;
+  const indices = [start, start + 1, start + 2].filter((index) => index < moves.length);
+  const notation = (index: number, numbered: boolean) => {
+    const white = plyColor(tree.startFen, index + 1) === "w";
+    const prefix = white || numbered ? `${moveNumberForPath(tree.startFen, index + 1)}${white ? "." : "..."}` : "";
+    return `${prefix}${moves[index].san}`;
+  };
+  return [
+    ...indices.map((index) => notation(index, index === start)),
+    ...branches.filter((index) => index > start + 2).map((index) => notation(index, true)),
+  ].join(" ");
+}
+
+function lineKey(tree: GameTree, moves: TreeNode[]): string {
+  return `${fenKey(tree.startFen)}|${moves.map((move) => move.uci).join(" ")}`;
+}
+
+export function variationsFromChapterPgn(
+  text: string,
+  options: ChapterPgnOptions,
+  existing: CourseVariation[] = [],
+) {
+  const seen = new Set<string>();
+  if (!options.allowDuplicates) {
+    for (const line of existing) {
+      const { tree } = importPgn(line.pgn);
+      seen.add(lineKey(tree, flattenMainLine(tree)));
     }
   }
-  return { lines, warnings };
+
+  const lines: PreviewLine[] = [];
+  const warnings: ChapterPgnWarning[] = [];
+  const headersByGame: Record<string, string>[] = [];
+  let duplicates = 0;
+  const student = options.color === "white" ? "w" : "b";
+
+  for (const pgn of splitPgnGames(text)) {
+    const { tree, headers, warnings: problems } = importPgn(pgn);
+    if (!tree.children.length) continue;
+    headersByGame.push(headers);
+    const warning = linePgnWarnings(problems)[0];
+    const main = flattenMainLine(tree);
+    const paths = options.split ? trainingPaths(tree.children, tree.startFen, student) : [undefined];
+    const gameLines: PreviewLine[] = [];
+    let mainLine: PreviewLine | undefined;
+
+    for (const path of paths) {
+      const moves = path?.map((step) => step.node) ?? main;
+      if (!options.allowDuplicates) {
+        const key = lineKey(tree, moves);
+        if (seen.has(key)) {
+          duplicates += 1;
+          continue;
+        }
+        seen.add(key);
+      }
+
+      const branches = path?.flatMap((step, index) => step.diverges ? [index] : []) ?? [];
+      const headerTitle = variationTitleFromHeaders(headers, lines.length + gameLines.length + Number(!!mainLine));
+      let title = headerTitle;
+      if (options.titleFormat === "moves") {
+        title = titleFromMoves(tree, moves, branches);
+      } else if (options.titleFormat === "comment") {
+        title = tree.startComment?.trim()
+          || moves.flatMap((move) => [move.commentBefore, move.comment]).find((comment) => comment?.trim())?.trim()
+          || headerTitle;
+      }
+
+      const line = {
+        id: crypto.randomUUID(),
+        title: title.slice(0, 120),
+        toPgn: path
+          ? () => exportPgn({
+              ...tree,
+              children: path.reduceRight<TreeNode[]>((children, step) => [
+                mainLineNode(step.node, children),
+                ...step.alternatives,
+              ], []),
+            }, { ...headers, Result: "*" }).trim()
+          : () => pgn,
+        moves: moves.length,
+      };
+      if (options.mainLast && branches.length === 0) {
+        mainLine = line;
+      } else {
+        gameLines.push(line);
+      }
+      if (warning) warnings.push({ lineId: line.id, title: line.title, warning });
+    }
+    lines.push(...gameLines);
+    if (mainLine) lines.push(mainLine);
+  }
+
+  const headerValues = (key: string) => headersByGame.flatMap((headers) => meaningful(headers[key]) ?? []);
+  const suggested = sharedHeader(headerValues("Chapter"), headersByGame.length)
+    || sharedHeader(headerValues("Event"), headersByGame.length);
+  return { lines, warnings, duplicates, suggested };
 }
 
 function sharedHeader(values: string[], gameCount: number): string {
@@ -78,22 +196,4 @@ function sharedHeader(values: string[], gameCount: number): string {
     return "";
   }
   return first.slice(0, 120);
-}
-
-export function chapterTitleFromPgn(text: string): string {
-  const { games } = parsePgnCollection(text, 40, { requireMoves: true });
-  const chapters: string[] = [];
-  const events: string[] = [];
-  for (const game of games) {
-    const headers = importPgn(game.pgn).headers;
-    const chapter = meaningful(headers.Chapter);
-    const event = meaningful(headers.Event);
-    if (chapter) {
-      chapters.push(chapter);
-    }
-    if (event) {
-      events.push(event);
-    }
-  }
-  return sharedHeader(chapters, games.length) || sharedHeader(events, games.length);
 }

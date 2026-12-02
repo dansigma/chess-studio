@@ -470,7 +470,8 @@ export function AdminView() {
                         chapters: current.chapters.filter((item) => item.id !== chapter.id),
                       }));
                     }}
-                    onUpload={(file) => void addChapterPgn(chapter.id, file)}
+                    color={draft.color}
+                    onImport={(update) => addChapterPgn(chapter.id, update)}
                     onAddLine={() =>
                       updateChapter(chapter.id, {
                         variations: [...chapter.variations, { id: crypto.randomUUID(), title: "", pgn: "" }],
