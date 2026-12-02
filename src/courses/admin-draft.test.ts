@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { appendChapterPgn, importChapterPgn, type ChapterPgnUpdate } from "./admin-draft.ts";
+import { appendChapterPgn, previewChapterPgn, type ChapterPgnUpdate } from "./admin-draft.ts";
+import { normalizeChapters } from "./draft.ts";
+import type { ChapterPgnOptions } from "./chapter-pgn.ts";
 import type { CourseChapter } from "./types.ts";
 
 const FILE = `[Event "Jobava London"]
@@ -23,9 +25,13 @@ function chapter(id: string, lines: number, title = "Chapter"): CourseChapter {
   };
 }
 
-describe("importChapterPgn", () => {
+const OPTIONS: ChapterPgnOptions = {
+  color: "black", split: true, titleFormat: "headers", mainLast: false, allowDuplicates: false,
+};
+
+describe("previewChapterPgn", () => {
   it("returns the parsed lines and the suggested chapter title", () => {
-    const result = importChapterPgn(FILE, [chapter("c1", 0, "")], "c1");
+    const result = previewChapterPgn(FILE, chapter("c1", 0, ""), OPTIONS);
     assert.ok(result && "lines" in result);
     assert.equal(result.lines.length, 2);
     assert.equal(result.suggested, "Jobava London");
@@ -33,38 +39,42 @@ describe("importChapterPgn", () => {
   });
 
   it("passes the import warnings through", () => {
-    const result = importChapterPgn(
+    const result = previewChapterPgn(
       '[Event "Bad"]\n[Chapter "Main"]\n\n1. e4 e5 2. e5 *\n',
-      [chapter("c1", 0, "")],
-      "c1",
+      chapter("c1", 0, ""),
+      OPTIONS,
     );
     assert.ok(result && "lines" in result);
     assert.equal(result.warnings.length, 1);
-    assert.deepEqual(result.warnings[0], { title: "Main", warning: { kind: "illegalMove", move: "e5" } });
+    assert.deepEqual(result.warnings[0], { lineId: result.lines[0].id, title: "Main", warning: { kind: "illegalMove", move: "e5" } });
   });
 
   it("rejects a file larger than one million characters", () => {
-    const result = importChapterPgn("x".repeat(1_000_001), [chapter("c1", 0)], "c1");
+    const result = previewChapterPgn("x".repeat(1_000_001), chapter("c1", 0), OPTIONS);
     assert.deepEqual(result, { error: { key: "course.admin.error.pgnTooLarge" } });
   });
 
   it("rejects a file with no playable lines", () => {
-    const result = importChapterPgn("[Event \"Empty\"]\n\n*", [chapter("c1", 0)], "c1");
+    const result = previewChapterPgn("[Event \"Empty\"]\n\n*", chapter("c1", 0), OPTIONS);
     assert.deepEqual(result, { error: { key: "course.admin.error.pgnNoLines" } });
   });
 
-  it("rejects a file that would push the chapter past 40 lines", () => {
-    const result = importChapterPgn(FILE, [chapter("c1", 39)], "c1");
-    assert.deepEqual(result, { error: { key: "course.admin.error.tooManyLines" } });
+  it("previews all candidates even when they cannot all fit", () => {
+    const result = previewChapterPgn(FILE, chapter("c1", 199), OPTIONS);
+    assert.ok("lines" in result);
+    assert.equal(result.lines.length, 2);
   });
+});
 
-  it("accepts a file that lands exactly on the 40-line cap", () => {
-    const result = importChapterPgn(FILE, [chapter("c1", 38)], "c1");
-    assert.ok(result && "lines" in result);
-  });
-
-  it("returns null when the chapter no longer exists", () => {
-    assert.equal(importChapterPgn(FILE, [chapter("other", 0)], "c1"), null);
+describe("chapter line cap", () => {
+  it("allows 200 lines and rejects the 201st", () => {
+    const draft = chapter("c1", 201);
+    for (const line of draft.variations) line.pgn = "1. e4 *";
+    assert.deepEqual(normalizeChapters([draft]), { error: { key: "course.admin.error.tooManyLines" } });
+    draft.variations.pop();
+    const result = normalizeChapters([draft]);
+    assert.ok("chapters" in result);
+    assert.equal(result.chapters[0].variations.length, 200);
   });
 });
 

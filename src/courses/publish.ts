@@ -3,11 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { userCanPublishCourses } from "@/src/lib/auth/course-permissions";
 import { canAuthorCourses, getRole, isAdmin, type Role } from "@/src/lib/auth/roles";
-import type { Json } from "@/src/lib/supabase/database.types";
+import type { Database, Json } from "@/src/lib/supabase/database.types";
 import { createServiceSupabase } from "@/src/lib/supabase/admin";
 import { createServerSupabase } from "@/src/lib/supabase/server";
 import type { CourseAdminErrorKey, CourseAdminMessage } from "@/src/i18n/course-admin-strings";
-import { courseOwnershipError, isCourseId, parseChapters, slugify } from "./catalog";
+import { COURSE_SELECT_FIELDS, toCourse, courseOwnershipError, isCourseId, parseChapters, slugify } from "./catalog";
 import { sanitizeCourseHtml } from "./description";
 import { normalizeChapters } from "./draft";
 import { courseCoverUrl } from "./media";
@@ -237,7 +237,29 @@ async function readCourseRow(
   return { row: (data ?? null) as CourseStatusRow | null };
 }
 
-export async function publishCourse(input: Course): Promise<{ ok: true; course: Course } | { ok: false; error: CourseAdminMessage }> {
+async function writeCourse(
+  gate: Extract<PublisherGate, { ok: true }>,
+  id: string,
+  fields: Omit<Database["public"]["Tables"]["courses"]["Insert"], "id" | "created_by">,
+  existing: CourseStatusRow | null,
+): Promise<CourseAdminMessage | null> {
+  if (!existing) {
+    const { error } = await gate.admin.from("courses").upsert({ ...fields, id, created_by: gate.userId });
+    return error ? { key: databaseError(error) } : null;
+  }
+
+  // A concurrent archive, status change, or delete must not be undone by
+  // a save or publish that read the course before that operation.
+  let update = gate.admin.from("courses").update(fields).eq("id", id).eq("status", rowStatus(existing));
+  if (!gate.superAdmin) {
+    update = update.eq("created_by", gate.userId);
+  }
+  const { data, error } = await update.select("id");
+  if (error) return { key: databaseError(error) };
+  return data.length ? null : { key: "course.admin.error.invalid_status_change" };
+}
+
+export async function publishCourse(input: Course, mustExist = false): Promise<{ ok: true; course: Course } | { ok: false; error: CourseAdminMessage }> {
   const gate = await requirePublisher();
   if (!gate.ok) {
     return gate;
@@ -265,6 +287,9 @@ export async function publishCourse(input: Course): Promise<{ ok: true; course: 
     return { ok: false, error: read.error };
   }
   const existingRow = read.row;
+  if (mustExist && !existingRow) {
+    return { ok: false, error: { key: "course.admin.error.loadFailed" } };
+  }
   const ownership = courseOwnershipError(existingRow, gate.userId, gate.superAdmin);
   if (ownership) {
     return { ok: false, error: ownership };
@@ -287,11 +312,8 @@ export async function publishCourse(input: Course): Promise<{ ok: true; course: 
   // SIG-861: publishing means visible to anon — stamp published_at.
   // SIG-1050: status is the source of truth; write both (the trigger is a
   // backstop for out-of-band writes).
-  // Point-read ownership keeps the race window minimal; the residual upsert
-  // race is between trusted publishers (LOW, accepted).
   const publishedAt = new Date().toISOString();
-  const { error } = await gate.admin.from("courses").upsert({
-    id: checked.course.id,
+  const error = await writeCourse(gate, checked.course.id, {
     slug: checked.course.slug,
     title: checked.course.title,
     summary: checked.course.summary,
@@ -300,7 +322,6 @@ export async function publishCourse(input: Course): Promise<{ ok: true; course: 
     color: checked.course.color,
     theme: checked.course.theme,
     chapters: chaptersJson,
-    created_by: existingRow ? existingRow.created_by : gate.userId,
     updated_at: publishedAt,
     published_at: publishedAt,
     status: "published",
@@ -312,9 +333,9 @@ export async function publishCourse(input: Course): Promise<{ ok: true; course: 
     elo_max: checked.course.eloMax ?? null,
     language: checked.course.language,
     duration_minutes: checked.course.durationMinutes ?? null,
-  });
+  }, existingRow);
   if (error) {
-    return { ok: false, error: { key: databaseError(error) } };
+    return { ok: false, error };
   }
   // Published means public: any content write (including same-slug edits
   // and slug changes, old + new slug) invalidates the public surface.
@@ -361,7 +382,44 @@ export async function unpublishCourse(id: string): Promise<{ ok: true } | { ok: 
   return { ok: true };
 }
 
-export async function removePublishedCourse(id: string): Promise<{ ok: true } | { ok: false; error: CourseAdminMessage }> {
+export async function listAdminCourses() {
+  const gate = await requirePublisher();
+  if (!gate.ok) {
+    return gate;
+  }
+  const courses: Array<{ course: Course; updatedAt: string; students: number; purchases: number }> = [];
+  const pageSize = 100;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data: rows, error } = await gate.admin.from("courses")
+      .select(`${COURSE_SELECT_FIELDS}, updated_at`)
+      .order("updated_at", { ascending: false })
+      .order("id")
+      .range(offset, offset + pageSize - 1);
+    if (error) {
+      return { ok: false as const, error: { key: databaseError(error) } };
+    }
+    if (rows.length === 0) break;
+    const usage = await gate.admin.rpc("admin_course_usage", { p_ids: rows.map((row) => row.id) });
+    if (usage.error) {
+      return { ok: false as const, error: { key: databaseError(usage.error) } };
+    }
+    const byId = new Map(usage.data.map((row) => [row.course_id, row]));
+    for (const row of rows) {
+      const course = toCourse(row);
+      const counts = byId.get(row.id);
+      if (course && counts) {
+        courses.push({ course, updatedAt: row.updated_at, students: counts.students, purchases: counts.purchases });
+      }
+    }
+    if (rows.length < pageSize) break;
+  }
+  return { ok: true as const, courses };
+}
+
+export async function removePublishedCourse(
+  id: string,
+  title: string,
+): Promise<{ ok: true } | { ok: false; error: CourseAdminMessage; usage?: { students: number; purchases: number } }> {
   if (!isCourseId(id)) {
     return { ok: false, error: { key: "course.admin.error.invalidId" } };
   }
@@ -369,46 +427,30 @@ export async function removePublishedCourse(id: string): Promise<{ ok: true } | 
   if (!gate.ok) {
     return gate;
   }
-  const read = await readCourseRow(gate.admin, id);
-  if ("error" in read) {
-    return { ok: false, error: read.error };
-  }
-  const ownership = courseOwnershipError(read.row, gate.userId, gate.superAdmin);
-  if (ownership) {
-    return { ok: false, error: ownership };
-  }
-  const slug = read.row?.slug ?? null;
-  if (gate.superAdmin) {
-    const { error } = await gate.admin.from("courses").delete().eq("id", id);
-    if (error) {
-      return { ok: false, error: { key: databaseError(error) } };
-    }
-    // Deletion always revalidates: a published course stops being public.
-    if (slug) {
-      revalidateCourse(slug);
-    } else {
-      revalidatePath("/courses");
-    }
-    return { ok: true };
-  }
-  const { data: deleted, error } = await gate.admin
-    .from("courses")
-    .delete()
-    .eq("id", id)
-    .eq("created_by", gate.userId)
-    .select("id");
+  const { data, error } = await gate.admin.rpc("admin_delete_unused_course", { p_id: id, p_title: title });
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
   }
-  if (!deleted || deleted.length === 0) {
-    return { ok: false, error: { key: "course.admin.error.ownershipChanged" } };
+  const result = data[0];
+  switch (result?.outcome) {
+    case "retained": {
+      const usage = { students: result.students, purchases: result.purchases };
+      return { ok: false, error: { key: "course.admin.error.deleteRetained", vars: usage }, usage };
+    }
+    case "title_mismatch":
+      return { ok: false, error: { key: "course.admin.error.deleteTitleMismatch" } };
+    case "deleted":
+      if (result.slug) {
+        revalidateCourse(result.slug);
+      } else {
+        revalidatePath("/courses");
+      }
+      return { ok: true };
+    case "missing":
+      return { ok: false, error: { key: "course.admin.error.courseMissing" } };
+    default:
+      return { ok: false, error: { key: "course.admin.error.loadFailed" } };
   }
-  if (slug) {
-    revalidateCourse(slug);
-  } else {
-    revalidatePath("/courses");
-  }
-  return { ok: true };
 }
 
 /**
@@ -417,7 +459,7 @@ export async function removePublishedCourse(id: string): Promise<{ ok: true } | 
  * The review note is never written here, so a rejected course keeps its
  * note for the resubmission context ("clears nothing else").
  */
-export async function saveCourseDraft(input: Course): Promise<{ ok: true; course: Course } | { ok: false; error: CourseAdminMessage }> {
+export async function saveCourseDraft(input: Course, mustExist = false): Promise<{ ok: true; course: Course } | { ok: false; error: CourseAdminMessage }> {
   const gate = await requireAuthor();
   if (!gate.ok) {
     return gate;
@@ -441,6 +483,9 @@ export async function saveCourseDraft(input: Course): Promise<{ ok: true; course
     return { ok: false, error: read.error };
   }
   const existingRow = read.row;
+  if (mustExist && !existingRow) {
+    return { ok: false, error: { key: "course.admin.error.loadFailed" } };
+  }
   if (!gate.superAdmin && existingRow && existingRow.created_by !== gate.userId) {
     return { ok: false, error: { key: "course.admin.error.not_owner" } };
   }
@@ -469,8 +514,7 @@ export async function saveCourseDraft(input: Course): Promise<{ ok: true; course
   // normalized values straight through (no silent nulling).
   const priceCents = checked.course.priceCents;
   const now = new Date().toISOString();
-  const { error } = await gate.admin.from("courses").upsert({
-    id: checked.course.id,
+  const error = await writeCourse(gate, checked.course.id, {
     slug: checked.course.slug,
     title: checked.course.title,
     summary: checked.course.summary,
@@ -479,7 +523,6 @@ export async function saveCourseDraft(input: Course): Promise<{ ok: true; course
     color: checked.course.color,
     theme: checked.course.theme,
     chapters: chaptersJson,
-    created_by: existingRow ? existingRow.created_by : gate.userId,
     updated_at: now,
     // Omitted for a kept status: a published row keeps its published_at (the
     // courses_sync_published_at trigger fills/clears it on status changes).
@@ -493,9 +536,9 @@ export async function saveCourseDraft(input: Course): Promise<{ ok: true; course
     elo_max: checked.course.eloMax ?? null,
     language: checked.course.language,
     duration_minutes: checked.course.durationMinutes ?? null,
-  });
+  }, existingRow);
   if (error) {
-    return { ok: false, error: { key: databaseError(error) } };
+    return { ok: false, error };
   }
   // Content edits on a published course go live: revalidate like a republish.
   // A save that keeps a non-public status never changes public visibility.
@@ -665,12 +708,17 @@ export async function archiveCourse(id: string): Promise<{ ok: true } | { ok: fa
   if (!transition.ok) {
     return { ok: false, error: transitionError(transition.reason) };
   }
-  const { error } = await gate.admin
+  const { data, error } = await gate.admin
     .from("courses")
     .update({ status: "archived", published_at: null, updated_at: new Date().toISOString() })
-    .eq("id", id);
+    .eq("id", id)
+    .eq("status", from)
+    .select("id");
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
+  }
+  if (!data.length) {
+    return { ok: false, error: { key: "course.admin.error.invalid_status_change" } };
   }
   if (read.row.slug) {
     revalidateCourse(read.row.slug);

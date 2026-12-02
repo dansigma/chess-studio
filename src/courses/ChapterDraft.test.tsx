@@ -5,6 +5,7 @@ import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { DEFAULT_SETTINGS } from "../store/slices/settings.ts";
 import { useStudioStore } from "../store/studio-store.ts";
+import { appendChapterPgn } from "./admin-draft.ts";
 import type { CourseChapter } from "./types.ts";
 
 before(() => {
@@ -65,7 +66,8 @@ function Harness({ calls }: { calls: Calls }) {
       onReorder={(from, to) => calls.reorders.push([from, to])}
       onDuplicate={() => calls.duplicates.push("chapter")}
       onRemove={() => calls.removes.push("chapter")}
-      onUpload={() => {}}
+      color="white"
+      onImport={(update) => setCurrent((value) => appendChapterPgn([value], value.id, update)[0])}
       onAddLine={() => {}}
       onVariationTitle={(variationId, title) =>
         setCurrent((value) => ({
@@ -176,4 +178,18 @@ test("collapsing a line unmounts its board", () => {
   assert.equal(view.getAllByText("Strategic plan").length, 2);
   fireEvent.click(view.getAllByRole("button", { name: "Collapse line" })[0] as HTMLElement);
   assert.equal(view.getAllByText("Strategic plan").length, 1);
+});
+
+test("a PGN preview skips existing lines and only adds the selected candidates", async () => {
+  const { view } = setup();
+  const file = new File(["1. e4 e5 (1... c5 {Sicilian}) (1... c6 {Caro-Kann}) *"], "tree.pgn");
+  fireEvent.change(view.getByLabelText("Upload PGN", { selector: "input" }), { target: { files: [file] } });
+  assert.equal((view.getByRole("checkbox", { name: "Split sidelines into lines" }) as HTMLInputElement).checked, true);
+  fireEvent.click(view.getByRole("button", { name: "Preview lines" }));
+  await view.findByText("2 of 2 lines selected · 1 skipped as duplicates");
+  assert.equal(view.queryByDisplayValue("1...c5"), null);
+  fireEvent.click(view.getByRole("checkbox", { name: /1\.\.\.c6/ }));
+  fireEvent.click(view.getByRole("button", { name: "Add selected lines" }));
+  assert.ok(view.getByDisplayValue("1...c5"));
+  assert.equal(view.queryByDisplayValue("1...c6"), null);
 });

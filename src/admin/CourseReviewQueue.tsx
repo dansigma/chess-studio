@@ -23,6 +23,7 @@ import type { ReviewQueueRowData } from "@/app/admin/courses/actions";
 import { emptyReviewQueueState, isReviewNoteValid, reviewQueueState } from "./review-queue";
 import { courseAdminErrorToReviewCode, reviewQueueErrorKey } from "./rules";
 import type { ReviewQueueCode } from "@/app/admin/courses/actions";
+import { CourseEditLink } from "@/src/courses/ui/CourseEditLink";
 import { tAdminUsers } from "./strings";
 
 const ERROR_ALERT_CLASS =
@@ -45,6 +46,7 @@ function ReviewRowActions({
 }) {
   return (
     <>
+      <CourseEditLink id={id} locale={locale} />
       <Link href={`/admin/courses/${id}/preview`} className={PREVIEW_LINK_CLASS}>
         {tAdminUsers(locale, "admin.review.preview")}
       </Link>

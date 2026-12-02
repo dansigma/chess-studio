@@ -172,8 +172,8 @@ test("CourseView in preview mode shows banner, uses previewBasePath links, force
 });
 
 test("CourseView without preview props records enrollment and uses public /courses links", async () => {
-  fakeCourseData = { ...fakeCourseData, progress: {} };
-  const { container } = render(<CourseView course={COURSE} />);
+  fakeCourseData = { ...fakeCourseData, progress: {}, admin: false, isAdmin: false, userId: "student-1" };
+  const { container } = render(<CourseView course={{ ...COURSE, status: "published" }} />);
   await Promise.resolve();
   await Promise.resolve();
 
@@ -204,4 +204,11 @@ test("the course page keeps full counts while scoping Learn and Review links to 
   assert.ok(container.querySelector('a[href="/courses/london-review/v1?linhas=quickstart"]'));
   assert.ok(container.querySelector('a[href="/courses/london-review/revisar?linhas=quickstart"]'));
   assert.ok(container.querySelector('a[data-chapter-open][href="?capitulo=1&linhas=quickstart"], a[data-chapter-open][href="/courses/london-review?capitulo=1&linhas=quickstart"]'));
+});
+
+test("CourseView links admins to the course editor without creating an enrollment", async () => {
+  render(<CourseView course={{ ...COURSE, status: "published" }} />);
+  await Promise.resolve();
+  assert.equal(screen.getByRole("link", { name: "Edit" }).getAttribute("href"), `/courses/admin?course=${COURSE.id}`);
+  assert.equal(recordEnrollmentCalls, 0);
 });

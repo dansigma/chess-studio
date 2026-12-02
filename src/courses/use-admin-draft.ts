@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
-import { appendChapterPgn, emptyCourse, importChapterPgn, type CourseDraft } from "./admin-draft";
+import { appendChapterPgn, emptyCourse, type ChapterPgnUpdate, type CourseDraft } from "./admin-draft";
 import type { ChapterPgnWarning } from "./chapter-pgn";
 import { duplicateChapter, duplicateVariation, moveListItem, moveListItemTo } from "./draft";
 import type { CourseChapter, CourseVariation } from "./types";
@@ -12,14 +12,10 @@ import type { CourseChapter, CourseVariation } from "./types";
  * reported through the caller's `setError` so the admin form keeps a single
  * error slot alongside the session state.
  */
-export function useAdminDraft(setError: (message: CourseAdminMessage | null) => void) {
-  const [draft, setDraft] = useState<CourseDraft>(emptyCourse);
+export function useAdminDraft(setError: (message: CourseAdminMessage | null) => void, initialCourse?: CourseDraft) {
+  const [draft, setDraft] = useState<CourseDraft>(() => initialCourse ?? emptyCourse());
   // SIG-1366: lines whose imported PGN skipped moves, surfaced above the chapters.
   const [importWarnings, setImportWarnings] = useState<ChapterPgnWarning[]>([]);
-  const draftRef = useRef(draft);
-  useEffect(() => {
-    draftRef.current = draft;
-  });
 
   function updateChapter(chapterId: string, patch: Partial<CourseChapter>) {
     setDraft({
@@ -91,23 +87,7 @@ export function useAdminDraft(setError: (message: CourseAdminMessage | null) => 
     setImportWarnings([]);
   }
 
-  async function addChapterPgn(chapterId: string, file: File) {
-    setImportWarnings([]);
-    let text = "";
-    try {
-      text = await file.text();
-    } catch {
-      setError({ key: "course.admin.error.pgnUnreadable" });
-      return;
-    }
-    const update = importChapterPgn(text, draftRef.current.chapters, chapterId);
-    if (update === null) {
-      return;
-    }
-    if ("error" in update) {
-      setError(update.error);
-      return;
-    }
+  function addChapterPgn(chapterId: string, update: ChapterPgnUpdate) {
     setDraft((current) => ({
       ...current,
       chapters: appendChapterPgn(current.chapters, chapterId, update),

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
 import { CourseView } from "@/src/courses/CourseView";
 import { loadCourse } from "@/src/courses/load-course";
 import { courseSummaryText } from "@/src/courses/description";
@@ -50,7 +50,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     course = null;
   }
   if (!course) {
-    return { title: `Course not found · ${SITE_NAME}` };
+    // The page may still render an archived course for enrolled students
+    // (client fallback), so never index the empty case.
+    return { title: `Course not found · ${SITE_NAME}`, robots: { index: false, follow: false } };
   }
   return {
     title: `${course.title} · ${SITE_NAME}`,
@@ -62,7 +64,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const { slug } = await params;
   const { course, notice } = await loadCourse(slug);
   if (!course) {
-    notFound();
+    // SIG-1654: archived courses are readable only with the student's
+    // session; resolve them in the browser so this route stays ISR.
+    return <ArchivedCourseFallback slug={slug} />;
   }
   return (
     <>
