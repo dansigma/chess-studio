@@ -1,3 +1,4 @@
+import { firstDueDate } from "./progress";
 import type { VariationProgress } from "./types";
 
 /** Chessable-style ladder: 4 h, 1 d, 3 d, 1 wk, 2 wk, 1 mo, 3 mo. */
@@ -5,7 +6,7 @@ export const REVIEW_LADDER_HOURS = [4, 24, 72, 168, 336, 720, 2160] as const;
 
 export const MAX_REVIEW_LEVEL = REVIEW_LADDER_HOURS.length;
 
-export type StudyStatus = "new" | "learned" | "review";
+export type StudyStatus = "new" | "inProgress" | "learned" | "review";
 
 const HOUR_MS = 3_600_000;
 
@@ -14,16 +15,16 @@ function dueAfterLevel(level: number, now: Date): string {
   return new Date(now.getTime() + hours * HOUR_MS).toISOString();
 }
 
-/** New = never completed; Review = completed and due now; Learned = completed and not due. */
+/** Due moves take precedence over partial or full line mastery. */
 export function studyStatus(progress: VariationProgress | undefined, now: Date): StudyStatus {
-  if (!progress?.learned) {
-    return "new";
-  }
-  const due = progress.reviewDueAt ? Date.parse(progress.reviewDueAt) : Number.NaN;
-  if (Number.isFinite(due) && due <= now.getTime()) {
+  const dueAt = firstDueDate(progress);
+  if (dueAt && Date.parse(dueAt) <= now.getTime()) {
     return "review";
   }
-  return "learned";
+  if (progress?.learned) {
+    return "learned";
+  }
+  return progress?.studentMoves?.some((move) => move.progress) ? "inProgress" : "new";
 }
 
 /** First completion of a line: level 1, due in 4 h. */

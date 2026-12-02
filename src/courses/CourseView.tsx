@@ -7,6 +7,7 @@ import { importPgn } from "@/src/chess/pgn";
 import { writeCourseStudyImport } from "@/src/chess/share-board";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { projectMoveProgress } from "./move-progress";
 import { lessonFrames } from "./lesson.ts";
 import { CourseChrome } from "./CourseChrome";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
@@ -23,6 +24,7 @@ import { checkCourseAccess, recordEnrollment } from "./enrollment";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import type { Course, VariationProgress } from "./types";
 import { useCourseContent } from "./use-course-content";
+import { useProjectedCourseProgress } from "./use-course-progress";
 import { useCourseData } from "./use-courses";
 import { useStudioStore } from "@/src/store/studio-store";
 
@@ -37,11 +39,23 @@ export function CourseView({
 }) {
   const router = useRouter();
   const locale = useStudioStore((state) => state.settings.locale);
-  const { progress, admin, isAdmin, ready, signedIn, userId, source } = useCourseData();
+  const { progress, moveProgress, admin, isAdmin, ready, signedIn, userId, source } = useCourseData();
   const isPreview = Boolean(previewBasePath || previewQueueHref);
   const courseHref = previewBasePath ?? `/courses/${course.slug}`;
-  const effectiveProgress = useMemo(() => (isPreview ? {} : progress), [isPreview, progress]);
   const effectiveReady = !isPreview && ready;
+  const outlinedProgress = useMemo(
+    () => projectMoveProgress(progress, moveProgress?.[course.id], course.id),
+    [course.id, moveProgress, progress],
+  );
+  const hasProgress = effectiveReady && hasCourseProgress(course, outlinedProgress);
+  const content = useCourseContent(course, 0, hasProgress);
+  const studyCourse = useMemo(
+    () => course.contentLoaded === false && content.status === "ready"
+      ? { ...course, chapters: content.chapters, contentLoaded: true }
+      : course,
+    [course, content],
+  );
+  const effectiveProgress = useProjectedCourseProgress(studyCourse, progress, moveProgress, effectiveReady);
 
   // SIG-1052: first open per signed-in user and course. Fires once per
   // session via the module guard inside recordEnrollment; anonymous visitors
@@ -129,7 +143,7 @@ export function CourseView({
           // useSearchParams inside opts this subtree out of the prerender; the
           // page itself keeps its ISR HTML and the URL keeps the open chapter.
           <Suspense fallback={null}>
-            <CourseChapters course={course} courseHref={courseHref} progress={effectiveProgress} locale={locale} />
+            <CourseChapters course={studyCourse} courseHref={courseHref} progress={effectiveProgress} locale={locale} />
           </Suspense>
         ) : (
           <CourseSyllabus
@@ -170,12 +184,7 @@ function CourseChapters({
   locale: SiteLocale;
 }) {
   const searchParams = useSearchParams();
-  const content = useCourseContent(course);
-  const chapters = useMemo(() => {
-    const source =
-      course.contentLoaded === false && content.status === "ready" ? content.chapters : course.chapters;
-    return source.filter((chapter) => chapter.variations.length > 0);
-  }, [course, content]);
+  const chapters = course.chapters.filter((chapter) => chapter.variations.length > 0);
   const index = chapterIndex(searchParams.get(CHAPTER_PARAM), chapters.length);
   if (index === null) {
     return <ChapterGrid course={course} courseHref={courseHref} chapters={chapters} progress={progress} locale={locale} />;

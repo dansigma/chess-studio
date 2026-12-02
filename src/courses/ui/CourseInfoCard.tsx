@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { hasStartedLine } from "../progress";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -55,7 +56,7 @@ export function CourseInfoCard({
 }) {
   const chapters = course.chapters.filter((chapter) => chapter.variations.length > 0);
   const ids = chapters.flatMap((chapter) => chapter.variations.map((variation) => variation.id));
-  const hasProgress = ready && ids.some((id) => progress[id]?.learned || (progress[id]?.step ?? 0) > 0);
+  const hasProgress = ready && ids.some((id) => hasStartedLine(progress[id]));
   const targetId = (hasProgress ? nextLineId(ids, progress) : null) ?? ids[0] ?? null;
   const base = courseHref ?? `/courses/${course.slug}`;
   const href = targetId ? `${base}/${targetId}` : base;

@@ -627,6 +627,12 @@ export type Database = {
         };
         Relationships: [];
       };
+      course_move_progress: {
+        Row: { user_id: string; course_key: string; data: Json; revision: number };
+        Insert: { user_id: string; course_key: string; data: Json; revision?: number };
+        Update: { data?: Json; revision?: number };
+        Relationships: [];
+      };
       puzzle_progress: {
         Row: {
           user_id: string;

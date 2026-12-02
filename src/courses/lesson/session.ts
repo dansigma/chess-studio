@@ -16,6 +16,7 @@ export type LessonSession = {
   /** Frame on the board. */
   viewStep: number;
   mistakes: number;
+  mistakesByStep?: Record<number, number>;
   hintsUsed: number;
   /** Current rung of the Treinar hint ladder. */
   hintLevel: LessonHintLevel;
@@ -129,7 +130,14 @@ export function lessonSessionReducer(
     }
     case "wrong":
       // The target move did not change, so the ladder (and its highlight) stays.
-      return { ...state, mistakes: state.mistakes + 1 };
+      return {
+        ...state,
+        mistakes: state.mistakes + 1,
+        mistakesByStep: {
+          ...state.mistakesByStep,
+          [state.reachedStep]: (state.mistakesByStep?.[state.reachedStep] ?? 0) + 1,
+        },
+      };
     case "hint": {
       if (
         state.mode !== "train" ||

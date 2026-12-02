@@ -44,7 +44,7 @@ mock.module("@/src/courses/use-courses.ts", {
       signedIn: true,
       userId: "admin-1",
       source: "account" as const,
-      setProgress: () => {},
+      refreshProgress: () => {},
     }),
   },
 });

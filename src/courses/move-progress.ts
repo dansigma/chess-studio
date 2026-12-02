@@ -1,0 +1,177 @@
+import { importPgn } from "@/src/chess/pgn";
+import { repertoireMoveKey } from "@/src/chess/repertoire";
+import { lessonFrames, type LessonFrame } from "./lesson.ts";
+import { afterFirstLearn, afterReview, afterTrain } from "./review";
+import type { Course, CourseColor, CourseVariation, VariationProgress } from "./types";
+
+export type CourseMoveProgress = {
+  reviewLevel: number;
+  reviewDueAt: string | null;
+  lastReviewedAt: string | null;
+  mistakeCount: number;
+};
+
+export type CourseMoveData = {
+  lines: Record<string, string[]>;
+  moves: Record<string, CourseMoveProgress>;
+};
+
+type LineProgress = Readonly<Record<string, VariationProgress | undefined>>;
+export type MoveAnswers = Record<string, number>;
+export type MoveResult = { mode: "learn" | "train" | "review"; answers: MoveAnswers; firstTrain?: ReadonlySet<string> };
+
+export function studentMoveKey(frame: LessonFrame): string | null {
+  return frame.move?.student ? repertoireMoveKey(frame.fen, frame.move.uci) : null;
+}
+
+export function lineAnswers(frames: LessonFrame[], mistakesByStep: Record<number, number> = {}): MoveAnswers {
+  const answers: MoveAnswers = {};
+  frames.forEach((frame, step) => {
+    const key = studentMoveKey(frame);
+    if (key) {
+      answers[key] = (answers[key] ?? 0) + (mistakesByStep[step] ?? 0);
+    }
+  });
+  return answers;
+}
+
+export function scheduleCourseMove(
+  current: CourseMoveProgress | undefined,
+  mode: MoveResult["mode"],
+  mistakes: number,
+  now: Date,
+  firstTrain = false,
+): CourseMoveProgress {
+  if (mode === "learn" && current && mistakes === 0) {
+    return current;
+  }
+  const line = { ...current, step: 0, learned: Boolean(current) };
+  const next = mode === "train"
+    ? afterTrain(line, { mistakes, learnedThisSession: firstTrain }, now)
+    : current
+      ? afterReview(line, { correct: mistakes === 0 }, now)
+      : afterFirstLearn(line, now);
+  return {
+    reviewLevel: next.reviewLevel ?? 0,
+    reviewDueAt: next.reviewDueAt ?? null,
+    lastReviewedAt: next.lastReviewedAt ?? null,
+    mistakeCount: (current?.mistakeCount ?? 0) + mistakes,
+  };
+}
+
+const lineKeyCache = new WeakMap<CourseVariation, { color: CourseColor; keys: string[] }>();
+
+function lineKeys(variation: CourseVariation, color: CourseColor): string[] {
+  const cached = lineKeyCache.get(variation);
+  if (cached?.color === color) {
+    return cached.keys;
+  }
+  const keys = Object.keys(lineAnswers(lessonFrames(importPgn(variation.pgn).tree, color)));
+  lineKeyCache.set(variation, { color, keys });
+  return keys;
+}
+
+/** Convert legacy schedules when the gated PGN is available. */
+export function prepareCourseMoves(course: Course, progress: LineProgress, saved?: CourseMoveData): CourseMoveData {
+  if (course.contentLoaded === false) {
+    return saved ?? { lines: {}, moves: {} };
+  }
+  const lines: CourseMoveData["lines"] = {};
+  const legacy: CourseMoveData["moves"] = {};
+  for (const chapter of course.chapters) {
+    for (const variation of chapter.variations) {
+      if (!variation.pgn.trim()) {
+        continue;
+      }
+      const keys = lineKeys(variation, course.color);
+      lines[variation.id] = keys;
+      const entry = progress[variation.id];
+      // A prior index marks a line already migrated. Newly edited moves
+      // start fresh even if the old version of the line was learned.
+      if (!entry?.learned || (entry.courseId && entry.courseId !== course.id) || saved?.lines[variation.id]) {
+        continue;
+      }
+      for (const key of keys) {
+        const candidate = {
+          reviewLevel: entry.reviewLevel ?? 0,
+          reviewDueAt: entry.reviewDueAt ?? null,
+          lastReviewedAt: entry.lastReviewedAt ?? null,
+          mistakeCount: 0,
+        };
+        legacy[key] = newerMove(legacy[key], candidate);
+      }
+    }
+  }
+  return { lines, moves: { ...legacy, ...saved?.moves } };
+}
+
+function dateTime(value: string | null): number {
+  const ms = value ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
+}
+
+function newerMove(current: CourseMoveProgress | undefined, candidate: CourseMoveProgress): CourseMoveProgress {
+  if (!current) {
+    return candidate;
+  }
+  const currentTime = dateTime(current.lastReviewedAt);
+  const candidateTime = dateTime(candidate.lastReviewedAt);
+  if (currentTime !== candidateTime) {
+    return candidateTime > currentTime ? candidate : current;
+  }
+  if (current.reviewLevel !== candidate.reviewLevel) {
+    return candidate.reviewLevel > current.reviewLevel ? candidate : current;
+  }
+  return dateTime(candidate.reviewDueAt) > dateTime(current.reviewDueAt) ? candidate : current;
+}
+
+export function mergeCourseMoves(
+  remote: CourseMoveData | undefined,
+  local: CourseMoveData,
+  preferLocalIndex = true,
+): CourseMoveData {
+  if (!remote) {
+    return local;
+  }
+  const moves = { ...remote.moves };
+  for (const [key, move] of Object.entries(local.moves)) {
+    const latest = newerMove(moves[key], move);
+    const mistakeCount = Math.max(latest.mistakeCount, moves[key]?.mistakeCount ?? 0, move.mistakeCount);
+    moves[key] = mistakeCount === latest.mistakeCount ? latest : { ...latest, mistakeCount };
+  }
+  const lines = preferLocalIndex ? { ...remote.lines, ...local.lines } : { ...local.lines, ...remote.lines };
+  return { lines, moves };
+}
+
+/** Adapt move records to the line-based screens, including catalog outlines. */
+export function projectMoveProgress<T extends VariationProgress | undefined>(
+  progress: Readonly<Record<string, T>>,
+  data: CourseMoveData | undefined,
+  courseId?: string,
+): Record<string, T | VariationProgress> {
+  const projected: Record<string, T | VariationProgress> = { ...progress };
+  if (courseId) {
+    for (const [id, line] of Object.entries(progress)) {
+      if (line?.courseId && line.courseId !== courseId) {
+        delete projected[id];
+      }
+    }
+  }
+  if (!data) {
+    return projected;
+  }
+  for (const [id, keys] of Object.entries(data.lines)) {
+    const saved = projected[id];
+    const studentMoves = keys.map((key) => ({ key, progress: data.moves[key] }));
+    const learned = keys.length ? studentMoves.every((move) => Boolean(move.progress)) : Boolean(saved?.learned);
+    const updatedAt = studentMoves.reduce(
+      (latest, move) => {
+        const reviewedAt = move.progress?.lastReviewedAt;
+        return reviewedAt && Date.parse(reviewedAt) > dateTime(latest) ? reviewedAt : latest;
+      },
+      saved?.updatedAt ?? null,
+    );
+    projected[id] = { step: saved?.step ?? 0, updatedAt, learned, studentMoves };
+  }
+  return projected;
+}

@@ -12,7 +12,8 @@ import { shareBoardUrl, writeCourseStudyImport } from "@/src/chess/share-board";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "@/src/studio/ui/Button";
 import { Skeleton } from "@/src/site/ui/Skeleton";
-import { afterFirstLearn, afterTrain } from "./review";
+import { lineAnswers, studentMoveKey, type MoveResult } from "./move-progress";
+import { useProjectedCourseProgress } from "./use-course-progress";
 import { nextLineHref } from "./next-line";
 import {
   lessonFrames,
@@ -91,13 +92,14 @@ export function LessonView({
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [lessonKey, setLessonKey] = useState<string | null>(null);
-  // SIG-1374: lines learned in Aprender during this page visit keep the
-  // first-completion review path even after the progress hook goes stale.
-  const learnedInSession = useRef<Set<string>>(new Set());
+  // Moves first learned here keep the first-pass Train scheduling rule.
+  const learnedInSession = useRef(new Map<string, Set<string>>());
   const locale = useStudioStore((state) => state.settings.locale);
   const moveSound = useStudioStore((state) => state.settings.moveSound);
   const {
     progress: savedProgress,
+    moveProgress,
+    refreshProgress,
     admin,
     isAdmin,
     ready: progressReady,
@@ -105,9 +107,9 @@ export function LessonView({
     userId,
   } = useCourseData();
 
-  const effectiveProgress = useMemo(
-    () => (isPreview ? {} : savedProgress),
-    [isPreview, savedProgress],
+  const contentReadable = course.contentLoaded !== false || content.status === "ready";
+  const effectiveProgress = useProjectedCourseProgress(
+    effectiveCourse, savedProgress, moveProgress, !isPreview && progressReady,
   );
   const effectiveReady = isPreview || progressReady;
 
@@ -137,7 +139,7 @@ export function LessonView({
 
   const lastStep = Math.max(frames.length - 1, 0);
   const currentLessonKey = `${course.slug}/${variationId}`;
-  if (lessonKey !== currentLessonKey && effectiveReady && loaded) {
+  if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded) {
     setLessonKey(currentLessonKey);
     const mode = lessonModeFromUrl();
     setSession(
@@ -169,8 +171,6 @@ export function LessonView({
   // content is actually readable. Seed/local courses ship full content
   // (contentLoaded undefined) and record normally; gated rows record once the
   // fetch resolves to ready. Locked/loading/error lessons record nothing.
-  const contentReadable =
-    course.contentLoaded !== false || content.status === "ready";
   useEffect(() => {
     if (isPreview || !signedIn || !userId || course.builtin || !contentReadable) {
       return;
@@ -194,31 +194,35 @@ export function LessonView({
     if (isPreview) {
       return;
     }
-    const current = loadProgress()[variationId];
-    let next = progressAfterStep(
-      current,
-      session.reachedStep,
-      nextStep,
-      frames.length,
-    );
-    if (next.learned && !current?.learned) {
-      next = afterFirstLearn(next, new Date());
-      learnedInSession.current.add(currentLessonKey);
+    const current = loadProgress(effectiveCourse)[variationId];
+    const next = progressAfterStep(current, session.reachedStep, nextStep, frames.length);
+    let result: MoveResult | undefined;
+    const key = frame && studentMoveKey(frame);
+    let firstTrain = learnedInSession.current.get(currentLessonKey);
+    if (!firstTrain) {
+      firstTrain = new Set();
+      learnedInSession.current.set(currentLessonKey, firstTrain);
     }
-    // SIG-1374: the last Treinar move also writes the review rung in the same
-    // upsert, so the schedule can never race the step save. A clean first pass
-    // enters at level 1; a mistake keeps it at level 0, due in 4 h.
-    if (session.mode === "train" && nextStep >= lastStep) {
-      next = afterTrain(
-        next,
-        {
-          mistakes: session.mistakes,
-          learnedThisSession: learnedInSession.current.has(currentLessonKey),
-        },
-        new Date(),
-      );
+    if (session.mode === "learn" && (key || nextStep >= lastStep)) {
+      // A legacy resume step may already be past student moves that have no
+      // schedule. Completing Learn credits those moves as part of this pass.
+      const answers = nextStep >= lastStep ? lineAnswers(frames) : {};
+      if (key) {
+        answers[key] = session.mistakesByStep?.[session.reachedStep] ?? 0;
+      }
+      const known = new Set(current?.studentMoves?.filter((move) => move.progress).map((move) => move.key));
+      for (const answered of Object.keys(answers)) {
+        if (!known.has(answered)) {
+          firstTrain.add(answered);
+        }
+      }
+      result = { mode: "learn", answers };
+    } else if (session.mode === "train" && nextStep >= lastStep) {
+      result = { mode: "train", answers: lineAnswers(frames, session.mistakesByStep), firstTrain };
+      learnedInSession.current.delete(currentLessonKey);
     }
-    void saveVariationProgress(variationId, next, effectiveCourse).then(
+    // A replay can change the schedule while the saved Learn frontier stays put.
+    void saveVariationProgress(variationId, { step: next.step, learned: next.learned }, effectiveCourse, result).then(
       (error) => {
         if (error === PROGRESS_BROWSER_ONLY) {
           setNotice(tCourse(locale, "course.lesson.browserOnlyFallback"));
@@ -227,6 +231,7 @@ export function LessonView({
         }
       },
     );
+    refreshProgress();
   }
 
   // Navigation only: never persists, never reveals frames past the reached one.
@@ -301,7 +306,7 @@ export function LessonView({
     mode: session.mode,
     nextHref,
     endStep,
-    ready: Boolean(frame),
+    ready: Boolean(frame) && effectiveReady && contentReadable,
     dialogOpen: false,
   });
   useEffect(() => {
@@ -315,7 +320,7 @@ export function LessonView({
       mode: session.mode,
       nextHref,
       endStep,
-      ready: Boolean(frame),
+      ready: Boolean(frame) && effectiveReady && contentReadable,
       dialogOpen: showShortcuts,
     };
   });
@@ -451,7 +456,7 @@ export function LessonView({
       </div>
     );
   }
-  if (!frame) {
+  if (!frame || !effectiveReady) {
     return (
       <div className="min-h-full bg-studio-bg">
         <CourseChrome admin={admin} isAdmin={isAdmin} />

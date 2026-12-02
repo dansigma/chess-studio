@@ -1,3 +1,5 @@
+import type { CourseMoveProgress } from "./move-progress";
+
 export type CourseColor = "white" | "black";
 
 export type CourseTheme = "openings" | "strategy" | "tactics" | "endgames";
@@ -84,6 +86,10 @@ export type Course = {
 export type VariationProgress = {
   step: number;
   learned: boolean;
+  /** Owner course when known on legacy line rows. */
+  courseId?: string;
+  /** Present on the view of a line built from course move progress. */
+  studentMoves?: ReadonlyArray<{ key: string; progress: CourseMoveProgress | undefined }>;
   /** Review ladder rung, 0 (never reviewed) to 7. Absent on legacy rows. */
   reviewLevel?: number;
   /** ISO time the line is next due for review. */

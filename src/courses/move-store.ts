@@ -1,0 +1,105 @@
+import { COURSE_MOVE_PROGRESS_KEY, readJsonCache, writeRawCache } from "../lib/local-cache";
+import type { createBrowserSupabase } from "../lib/supabase/client";
+import { mergeCourseMoves, type CourseMoveData } from "./move-progress";
+
+type Client = NonNullable<ReturnType<typeof createBrowserSupabase>>;
+export type CourseMoves = Record<string, CourseMoveData>;
+
+function jsonObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function decodeData(data: unknown): CourseMoveData {
+  const { lines, moves } = jsonObject(data);
+  const decoded: CourseMoveData = { lines: Object.create(null), moves: Object.create(null) };
+  for (const [id, keys] of Object.entries(jsonObject(lines))) {
+    if (Array.isArray(keys) && keys.every((key) => typeof key === "string")) {
+      decoded.lines[id] = keys;
+    }
+  }
+  for (const [key, record] of Object.entries(jsonObject(moves))) {
+    const { reviewLevel, reviewDueAt, lastReviewedAt, mistakeCount } = jsonObject(record);
+    if (typeof reviewLevel === "number" && Number.isInteger(reviewLevel) && reviewLevel >= 0 &&
+        typeof mistakeCount === "number" && Number.isInteger(mistakeCount) && mistakeCount >= 0 &&
+        (reviewDueAt === null || typeof reviewDueAt === "string") &&
+        (lastReviewedAt === null || typeof lastReviewedAt === "string")) {
+      decoded.moves[key] = { reviewLevel, reviewDueAt, lastReviewedAt, mistakeCount };
+    }
+  }
+  return decoded;
+}
+
+export function readLocalCourseMoves(): CourseMoves {
+  const raw = readJsonCache<unknown>(COURSE_MOVE_PROGRESS_KEY, {});
+  return Object.fromEntries(Object.entries(jsonObject(raw)).map(([id, data]) => [id, decodeData(data)]));
+}
+
+export function writeLocalCourseMoves(courses: CourseMoves): void {
+  writeRawCache(COURSE_MOVE_PROGRESS_KEY, JSON.stringify(courses));
+}
+
+/** Compare-and-swap allows separate tabs/devices to save different moves without
+ * replacing each other's schedules with a stale snapshot. */
+export async function uploadCourseMoves(
+  client: Client,
+  userId: string,
+  courseId: string,
+  local: CourseMoveData,
+  preferLocalIndex = true,
+): Promise<CourseMoveData | null> {
+  const table = () => client.from("course_move_progress");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data: row, error } = await table().select("data, revision")
+      .eq("user_id", userId).eq("course_key", courseId).maybeSingle();
+    if (error) {
+      return null;
+    }
+    if (!row) {
+      const { error: insertError } = await table().insert({ user_id: userId, course_key: courseId, data: local });
+      if (!insertError) {
+        return local;
+      }
+      if (insertError.code !== "23505") {
+        return null;
+      }
+      continue;
+    }
+    const remote = decodeData(row.data);
+    const merged = mergeCourseMoves(remote, local, preferLocalIndex);
+    const { data, error: updateError } = await table()
+      .update({ data: merged, revision: row.revision + 1 })
+      .eq("user_id", userId).eq("course_key", courseId).eq("revision", row.revision)
+      .select("revision").maybeSingle();
+    if (updateError) {
+      return null;
+    }
+    if (data) {
+      return merged;
+    }
+  }
+  return null;
+}
+
+export async function syncCourseMoves(client: Client, userId: string, local: CourseMoves) {
+  const { data, error } = await client.from("course_move_progress").select("course_key, data").eq("user_id", userId);
+  if (error) {
+    return { courses: local, synced: false };
+  }
+  const courses: CourseMoves = Object.fromEntries(data.map((row) => [row.course_key, decodeData(row.data)]));
+  const uploads = await Promise.all(Object.entries(local).map(async ([id, entry]) => {
+    const remote = courses[id];
+    const merged = mergeCourseMoves(remote, entry, false);
+    if (remote &&
+        Object.keys(merged.lines).length === Object.keys(remote.lines).length &&
+        Object.keys(merged.moves).length === Object.keys(remote.moves).length &&
+        Object.entries(merged.moves).every(([key, move]) => move === remote.moves[key])) {
+      return true;
+    }
+    const saved = await uploadCourseMoves(client, userId, id, entry, false);
+    courses[id] = saved ?? merged;
+    return Boolean(saved);
+  }));
+  return { courses, synced: uploads.every(Boolean) };
+}

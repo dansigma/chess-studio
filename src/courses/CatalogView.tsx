@@ -18,11 +18,12 @@ import { useStudioStore } from "@/src/store/studio-store";
 import type { CatalogCourse } from "./types";
 import { ContinueRail } from "./ui/ContinueRail";
 import { CourseCard } from "./ui/CourseCard";
+import { projectMoveProgress } from "./move-progress";
 import { useCourseData } from "./use-courses";
 
 export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
   const locale = useStudioStore((state) => state.settings.locale);
-  const { progress, admin, isAdmin, ready, signedIn, source } = useCourseData();
+  const { progress, moveProgress, admin, isAdmin, ready, signedIn, source } = useCourseData();
   const router = useRouter();
   const pathname = usePathname();
   // SIG-1356: the filters live in the address. They are read on mount (not
@@ -53,7 +54,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
             </p>
           </div>
         </div>
-        <ContinueRail courses={courses} progress={progress} locale={locale} ready={ready} signedIn={signedIn} />
+        <ContinueRail courses={courses} progress={progress} moveProgress={moveProgress} locale={locale} ready={ready} signedIn={signedIn} />
         <CatalogFilters locale={locale} query={query} onChange={updateQuery} />
         {ready && !signedIn ? (
           <p className="mt-3 text-caption text-studio-muted">
@@ -81,9 +82,10 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
               </button>
             </div>
           ) : null}
-          {visible.map((course) => (
-            <CourseCard key={course.id} course={course} locale={locale} progress={progress} ready={ready} />
-          ))}
+          {visible.map((course) => {
+            const current = projectMoveProgress(progress, moveProgress?.[course.id], course.id);
+            return <CourseCard key={course.id} course={course} locale={locale} progress={current} ready={ready} />;
+          })}
         </div>
       </main>
       <SiteFooter />

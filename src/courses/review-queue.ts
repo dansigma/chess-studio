@@ -1,11 +1,10 @@
-// SIG-1375: the queue behind a review session. A line is due when its saved
-// review_due_at has passed; the session walks every due line of the course
-// (or of one chapter), most overdue first.
+// SIG-1375: the session replays each line with a due move, most overdue first.
+// A session can cover the whole course or one chapter.
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { CHAPTER_PARAM, chapterParam } from "./chapter-param";
-import { studyStatus } from "./review";
+import { firstDueDate } from "./progress";
 import type { Course, CourseVariation, VariationProgress } from "./types";
 
 /**
@@ -55,15 +54,15 @@ export function dueQueue(
       continue;
     }
     for (const variation of chapter.variations) {
-      const saved = progress[variation.id];
-      if (studyStatus(saved, now) !== "review" || !saved?.reviewDueAt) {
+      const dueAt = firstDueDate(progress[variation.id]);
+      if (!dueAt || dueTime(dueAt) > now.getTime()) {
         continue;
       }
       queue.push({
         chapterId: chapter.id,
         chapterTitle: chapter.title,
         variation,
-        dueAt: saved.reviewDueAt,
+        dueAt,
       });
     }
   }
