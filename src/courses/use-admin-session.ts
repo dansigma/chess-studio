@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { tCourseAdmin, type CourseAdminMessage } from "@/src/i18n/course-admin-strings";
 import { useStudioStore } from "@/src/store/studio-store";
 import { findPublishedConflict, isCourseId, isCourseTheme } from "./catalog";
-import { currentUserCanAuthor, currentUserRole, saveCourseDraft } from "./publish";
+import { currentUserRole, listAdminCourses, saveCourseDraft } from "./publish";
 import {
   clearLocalCustomCourses,
   fetchAuthorCourses,
@@ -28,8 +28,13 @@ export function useAdminSession() {
   const locale = useStudioStore((state) => state.settings.locale);
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [role, setRole] = useState<Role | null>(null);
-  const [userId, setUserId] = useState<string | null>(null);
+  const [loadingCourses, setLoadingCourses] = useState(true);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [courseDetails, setCourseDetails] = useState<Record<string, {
+    updatedAt?: string;
+    students: number;
+    purchases: number;
+  } | undefined>>({});
   const [localDrafts, setLocalDrafts] = useState<Course[]>([]);
   const [error, setError] = useState<CourseAdminMessage | null>(null);
   const [importingId, setImportingId] = useState<string | null>(null);
@@ -43,7 +48,7 @@ export function useAdminSession() {
       ) {
         setAllowed(true);
         setRole("admin");
-        setUserId(null);
+        setLoadingCourses(false);
         setCourses([
           {
             id: "11111111-1111-4111-8111-111111111111",
@@ -93,11 +98,11 @@ export function useAdminSession() {
         return;
       }
       // SIG-1114: gate on authoring (admin + coach), not publishing.
-      const [allowedToAuthor, userRole] = await Promise.all([currentUserCanAuthor(), currentUserRole()]);
+      const userRole = await currentUserRole();
       if (cancel) {
         return;
       }
-      if (!allowedToAuthor || (userRole !== "admin" && userRole !== "coach")) {
+      if (userRole !== "admin" && userRole !== "coach") {
         setAllowed(false);
         return;
       }
@@ -110,7 +115,6 @@ export function useAdminSession() {
         const browser = createBrowserSupabase();
         const { data } = browser ? await browser.auth.getUser() : { data: { user: null } };
         const coachId = data.user?.id ?? null;
-        setUserId(coachId);
         if (cancel) {
           return;
         }
@@ -131,25 +135,32 @@ export function useAdminSession() {
         setLocalDrafts(readLocalCustomCourses());
         return;
       }
-      const published = await fetchAuthorCourses({ userId: null, role: userRole });
+      const result = await listAdminCourses();
       if (cancel) {
         return;
       }
-      if (published.error) {
+      setLoadingCourses(false);
+      if (!result.ok) {
         setError({ key: "course.admin.error.loadFailed" });
-        setCourses(published.courses);
         return;
       }
-      setCourses(published.courses);
+      setCourses(result.courses.map(({ course }) => course));
+      setCourseDetails(Object.fromEntries(result.courses.map(({ course, ...details }) => [course.id, details])));
       setLocalDrafts(readLocalCustomCourses());
-    })();
+    })().finally(() => {
+      // Every early return (not author, no coach id, fetch error) must end loading.
+      setLoadingCourses(false);
+    });
     return () => {
       cancel = true;
     };
   }, []);
 
-  function refresh(next: Course[]) {
-    setCourses(next);
+  function markCourseUpdated(id: string) {
+    setCourseDetails((current) => ({
+      ...current,
+      [id]: { students: 0, purchases: 0, ...current[id], updatedAt: new Date().toISOString() },
+    }));
   }
 
   /** Imports a browser-local draft; resolves to the saved course, or null when it was not imported. */
@@ -176,6 +187,7 @@ export function useAdminSession() {
         setError(result.error);
         return null;
       }
+      markCourseUpdated(result.course.id);
       setCourses((current) => [result.course, ...current.filter((item) => item.id !== result.course.id)]);
       setLocalDrafts((current) => current.filter((item) => item.id !== course.id));
       if (!removeLocalCustomDraft(course.id)) {
@@ -201,7 +213,6 @@ export function useAdminSession() {
   return {
     allowed,
     role,
-    userId,
     courses,
     setCourses,
     localDrafts,
@@ -210,6 +221,9 @@ export function useAdminSession() {
     importingId,
     importLocalDraft,
     discardLocalDrafts,
-    refresh,
+    loadingCourses,
+    courseDetails,
+    setCourseDetails,
+    markCourseUpdated,
   };
 }

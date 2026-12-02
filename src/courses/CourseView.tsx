@@ -10,6 +10,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { lessonFrames } from "./lesson.ts";
 import { CourseChrome } from "./CourseChrome";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
+import { CourseEditLink } from "./ui/CourseEditLink";
 import { CourseOverview } from "./ui/CourseOverview";
 import { CourseProgressHeader } from "./ui/CourseProgressHeader";
 import { CourseInfoCard } from "./ui/CourseInfoCard";
@@ -51,7 +52,7 @@ export function CourseView({
   // public.can_access_course gate (same source of truth as the lesson
   // content read); failures close the gate without throwing.
   useEffect(() => {
-    if (isPreview || !signedIn || !userId || course.builtin) {
+    if (isPreview || isAdmin || !signedIn || !userId || course.builtin || course.status !== "published") {
       return;
     }
     const supabase = createBrowserSupabase();
@@ -64,7 +65,7 @@ export function CourseView({
       }
       await recordEnrollment(supabase, userId, course.id);
     })();
-  }, [isPreview, signedIn, userId, course.builtin, course.id]);
+  }, [isPreview, isAdmin, signedIn, userId, course.builtin, course.id, course.status]);
 
   const frameCounts = useMemo(() => {
     const counts: Record<string, number | null> = {};
@@ -90,6 +91,7 @@ export function CourseView({
       <CourseChrome admin={admin} isAdmin={isAdmin} />
       {previewQueueHref ? <AdminPreviewBanner href={previewQueueHref} locale={locale} /> : null}
       <main className="mx-auto max-w-5xl px-6 py-8">
+        {isAdmin && !isPreview && !course.builtin ? <CourseEditLink id={course.id} locale={locale} /> : null}
         <CourseProgressHeader
           course={course}
           courseHref={courseHref}
