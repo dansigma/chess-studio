@@ -147,7 +147,10 @@ export function useAdminSession() {
       setCourses(result.courses.map(({ course }) => course));
       setCourseDetails(Object.fromEntries(result.courses.map(({ course, ...details }) => [course.id, details])));
       setLocalDrafts(readLocalCustomCourses());
-    })();
+    })().finally(() => {
+      // Every early return (not author, no coach id, fetch error) must end loading.
+      setLoadingCourses(false);
+    });
     return () => {
       cancel = true;
     };

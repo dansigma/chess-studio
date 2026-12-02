@@ -61,7 +61,11 @@ test("admin edits and archives a course while its enrolled student retains acces
     const student = await browser.newPage();
     try {
       const courseUrl = new URL(`/courses/${slug}`, page.url()).href;
-      expect((await student.goto(courseUrl))?.status()).toBe(404);
+      // The ISR route renders a client fallback for archived slugs: anonymous
+      // visitors get the not-found UI (noindex) instead of the course.
+      await student.goto(courseUrl);
+      await expect(student.getByRole("heading", { name: after, exact: true })).toHaveCount(0);
+      await expect(student.getByRole("link", { name: /Back to|Voltar/ })).toBeVisible();
       await signIn(student, email, password, courseUrl);
       await student.goto(courseUrl);
       await expect(student.getByRole("heading", { name: after, exact: true })).toBeVisible();

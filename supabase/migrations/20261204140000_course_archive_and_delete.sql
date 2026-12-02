@@ -85,6 +85,9 @@ grant update (completed_at) on public.course_enrollments to authenticated;
 
 create index if not exists course_purchases_course_id_idx on public.course_purchases (course_id);
 
+-- Only paid purchases count as usage: a paid buyer keeps access to an archived
+-- course. Refunded/chargeback purchases grant nothing (see can_access_course),
+-- so they must not block deletion.
 create function public.admin_course_usage(p_ids uuid[])
 returns table (course_id uuid, students bigint, purchases bigint)
 language sql
@@ -93,7 +96,7 @@ set search_path = ''
 as $$
   select c.id,
     (select count(*) from public.course_enrollments e where e.course_id = c.id),
-    (select count(*) from public.course_purchases p where p.course_id = c.id)
+    (select count(*) from public.course_purchases p where p.course_id = c.id and p.status = 'paid')
   from public.courses c
   where c.id = any(p_ids);
 $$;
@@ -124,6 +127,11 @@ begin
   elsif target.title is distinct from p_title then
     return query select 'title_mismatch'::text, target.slug, usage.students, usage.purchases;
   else
+    -- course_purchases.course_id is ON DELETE RESTRICT, so refunded/chargeback
+    -- rows (non-blocking, they grant no access) would still make the course
+    -- delete fail. We delete them first, in the same transaction, instead of
+    -- blocking: the course being removed was never accessible through them.
+    delete from public.course_purchases cp where cp.course_id = p_id and cp.status <> 'paid';
     delete from public.courses c where c.id = p_id;
     return query select 'deleted'::text, target.slug, usage.students, usage.purchases;
   end if;

@@ -446,6 +446,8 @@ export async function removePublishedCourse(
         revalidatePath("/courses");
       }
       return { ok: true };
+    case "missing":
+      return { ok: false, error: { key: "course.admin.error.courseMissing" } };
     default:
       return { ok: false, error: { key: "course.admin.error.loadFailed" } };
   }

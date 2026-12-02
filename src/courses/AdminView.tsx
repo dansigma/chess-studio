@@ -221,6 +221,7 @@ export function AdminView({
       }
       setCourses((current) => current.filter((course) => course.id !== id));
       loadDraft(emptyCourse());
+      // Same route without ?course=: the keyed page remounts a clean view.
       router.replace("/courses/admin");
     } finally {
       setSaving(false);
@@ -665,7 +666,7 @@ export function AdminView({
                 ) : null}
               </>
             )}
-            {actions.unpublish && removal === "delete" ? (
+            {actions.unpublish ? (
               <Button variant="ghost" disabled={saving} onClick={() => void changeVisibility("unpublish")}>
                 {tCourseAdmin(locale, "course.admin.unpublish")}
               </Button>
@@ -674,6 +675,14 @@ export function AdminView({
               <Button variant="ghost" disabled={saving} onClick={() => void changeVisibility("archive")}>
                 {tCourseAdmin(locale, "course.admin.archive")}
               </Button>
+            ) : null}
+            {isAdmin && draftListed && !usage ? (
+              <Button variant="ghost" disabled>
+                {tCourseAdmin(locale, "course.admin.removalLoading")}
+              </Button>
+            ) : null}
+            {isAdmin && draftListed && usage && removal === null ? (
+              <p className="text-caption text-studio-muted">{tCourseAdmin(locale, "course.admin.removalBlocked")}</p>
             ) : null}
             {isAdmin && draftListed && removal === "delete" ? (
               <Button variant="danger" disabled={saving} onClick={() => void removeCourse()}>

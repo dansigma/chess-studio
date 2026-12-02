@@ -14,7 +14,7 @@ export default async function CourseAdminPage({
   }
   const { course } = await searchParams;
   if (typeof course !== "string") {
-    return <AdminView />;
+    return <AdminView key="new" />;
   }
   const result = await getReviewCourseAction(course);
   const initialCourse = result.ok ? toPreviewCourse(result.data.row) : null;
