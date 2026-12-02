@@ -1,5 +1,6 @@
 "use client";
 
+import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { ListTree, Video } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -49,6 +50,7 @@ export function ChapterCard({
   progress,
   locale,
   now,
+  filter = "all",
 }: {
   course: Course;
   courseHref?: string;
@@ -58,6 +60,7 @@ export function ChapterCard({
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   locale: SiteLocale;
   now: Date;
+  filter?: StudyFilter;
 }) {
   const summary = chapterSummary(chapter, progress, now);
   const number = index + 1;
@@ -69,7 +72,7 @@ export function ChapterCard({
     <li className="min-w-0">
       <div className="flex h-full flex-col rounded-xl border border-studio-border bg-studio-chrome p-4 hover:border-studio-border-strong">
         <Link
-          href={`${base}?${CHAPTER_PARAM}=${chapterParam(index)}`}
+          href={withStudyFilter(`${base}?${CHAPTER_PARAM}=${chapterParam(index)}`, filter)}
           data-chapter-open
           className="flex flex-1 flex-col"
         >
@@ -91,7 +94,7 @@ export function ChapterCard({
               />
             ) : null}
           </div>
-          <div className="mt-3 flex items-center gap-2">
+          {summary.total > 0 ? <div className="mt-3 flex items-center gap-2">
             <ProgressBar
               className="h-1.5 flex-1 bg-studio-track"
               value={summary.learned}
@@ -104,12 +107,12 @@ export function ChapterCard({
                 total: formatInteger(locale, summary.total),
               })}
             </span>
-          </div>
+          </div> : null}
         </Link>
-        <div className="mt-3">
+        {summary.total > 0 ? <div className="mt-3">
           {summary.due > 0 && !isCustomBase ? (
             <Link
-              href={reviewHref(course.slug, index)}
+              href={withStudyFilter(reviewHref(course.slug, index), filter)}
               data-chapter-review
               className={`${STATUS_PILL} ${STATUS_CLASS.review} hover:bg-studio-hover-strong`}
             >
@@ -120,7 +123,7 @@ export function ChapterCard({
               {tCourse(locale, STATUS_KEY[summary.status], { count: dueCount })}
             </span>
           )}
-        </div>
+        </div> : null}
       </div>
     </li>
   );

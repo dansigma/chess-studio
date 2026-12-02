@@ -1,5 +1,6 @@
 "use client";
 
+import { matchesStudyFilter, withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, ListTree, Video } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -48,6 +49,7 @@ export function ChapterDetail({
   progress,
   locale,
   now = new Date(),
+  filter = "all",
 }: {
   course: Course;
   courseHref?: string;
@@ -57,14 +59,19 @@ export function ChapterDetail({
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   locale: SiteLocale;
   now?: Date;
+  filter?: StudyFilter;
 }) {
   const description = chapter.description?.trim() ?? "";
   const hasVideo = chapter.hasVideo === true || Boolean(chapter.videoUrl);
   const base = courseHref ?? `/courses/${course.slug}`;
+  // Line numbers follow the position in the full chapter, not the filtered list.
+  const variations = chapter.variations
+    .map((line, index) => ({ line, number: index + 1 }))
+    .filter(({ line }) => matchesStudyFilter(line, filter));
   return (
     <section className="mt-8" aria-labelledby="course-chapter-heading">
       <Link
-        href={base}
+        href={withStudyFilter(base, filter)}
         className="inline-flex items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline"
       >
         <ArrowLeft size={14} aria-hidden />
@@ -79,20 +86,23 @@ export function ChapterDetail({
       <VideoEmbed url={chapter.videoUrl} title={chapter.title} />
       {description ? <p className="mt-4 whitespace-pre-line text-body text-studio-muted">{description}</p> : null}
       <ChapterTrack hasVideo={hasVideo} locale={locale} />
-      <ul aria-label={tCourse(locale, "course.chapter.linesStep")} className="mt-3 space-y-2">
-        {chapter.variations.map((variation, index) => (
+      {variations.length === 0 ? (
+        <p className="mt-3 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>
+      ) : <ul aria-label={tCourse(locale, "course.chapter.linesStep")} className="mt-3 space-y-2">
+        {variations.map(({ line: variation, number: lineNumber }) => (
           <LineCard
             key={variation.id}
             courseSlug={course.slug}
             courseHref={base}
             variation={variation}
-            number={index + 1}
+            filter={filter}
+            number={lineNumber}
             progress={progress}
             locale={locale}
             now={now}
           />
         ))}
-      </ul>
+      </ul>}
     </section>
   );
 }

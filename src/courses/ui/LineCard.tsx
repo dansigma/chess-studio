@@ -1,5 +1,6 @@
 "use client";
 
+import { isTrainable, withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
@@ -35,6 +36,7 @@ export function LineCard({
   progress,
   locale,
   now,
+  filter = "all",
 }: {
   courseSlug: string;
   courseHref?: string;
@@ -44,13 +46,15 @@ export function LineCard({
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   locale: SiteLocale;
   now: Date;
+  filter?: StudyFilter;
 }) {
-  const status = studyStatus(progress[variation.id], now);
+  const trainable = isTrainable(variation);
+  const status = studyStatus(trainable ? progress[variation.id] : undefined, now);
   const base = courseHref ?? `/courses/${courseSlug}`;
   return (
     <li>
       <Link
-        href={`${base}/${variation.id}`}
+        href={withStudyFilter(`${base}/${variation.id}`, filter)}
         className="flex items-center gap-3 rounded-lg border border-studio-border bg-studio-chrome px-3 py-2.5 hover:border-studio-border-strong hover:bg-studio-hover"
       >
         <span
@@ -64,7 +68,7 @@ export function LineCard({
         <span
           className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-caption font-medium ${BADGE_CLASS[status]}`}
         >
-          {tCourse(locale, BADGE_KEY[status])}
+          {tCourse(locale, trainable ? BADGE_KEY[status] : "course.variation.informational")}
         </span>
       </Link>
     </li>

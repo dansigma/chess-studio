@@ -1,5 +1,6 @@
 "use client";
 
+import { isTrainable, withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { Check, ChevronDown, Circle, CircleDot, ListTree, Video } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -45,11 +46,13 @@ export function CourseSyllabus({
   progress,
   frameCounts,
   onOpenInStudio,
+  filter = "all",
 }: {
   course: Course;
   courseHref?: string;
   locale: SiteLocale;
   progress: Record<string, VariationProgress>;
+  filter?: StudyFilter;
   frameCounts: Record<string, number | null>;
   onOpenInStudio: (variation: CourseVariation) => void;
 }) {
@@ -121,14 +124,17 @@ export function CourseSyllabus({
               </div>
               <ul>
                 {chapter.variations.map((variation) => {
-                  const saved = progress[variation.id];
-                  const label = lineProgressLabel(saved, frameCounts[variation.id] ?? null, locale);
+                  const trainable = isTrainable(variation);
+                  const saved = trainable ? progress[variation.id] : undefined;
+                  const label = trainable
+                    ? lineProgressLabel(saved, frameCounts[variation.id] ?? null, locale)
+                    : tCourse(locale, "course.variation.informational");
                   const learned = Boolean(saved?.learned);
                   const started = !learned && (saved?.step ?? 0) > 0;
                   return (
                     <li key={variation.id} className="border-t border-studio-border">
                       <Link
-                        href={`${base}/${variation.id}`}
+                        href={withStudyFilter(`${base}/${variation.id}`, filter)}
                         className="flex items-center gap-3 px-4 py-3 hover:bg-studio-hover"
                       >
                         {learned ? (

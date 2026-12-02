@@ -1,5 +1,7 @@
 "use client";
 
+import { StudyFilterSelect } from "./ui/StudyFilterSelect";
+import { STUDY_FILTER_PARAM, studyFilter, studyScope, withStudyFilter, type StudyFilter } from "./variation-types";
 import { Suspense, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -38,7 +40,6 @@ export function CourseView({
   previewBasePath?: string;
   previewQueueHref?: string;
 }) {
-  const router = useRouter();
   const locale = useStudioStore((state) => state.settings.locale);
   const { progress, moveProgress, admin, isAdmin, ready, signedIn, userId, source } = useCourseData();
   const isPreview = Boolean(previewBasePath || previewQueueHref);
@@ -81,6 +82,60 @@ export function CourseView({
     })();
   }, [isPreview, isAdmin, signedIn, userId, course.builtin, course.id, course.status]);
 
+  const body = {
+    course, studyCourse, courseHref, progress: effectiveProgress, ready: effectiveReady,
+    locale, isPreview, source, signedIn, isAdmin,
+  };
+
+  return (
+    <div className="min-h-full bg-studio-bg">
+      <CourseChrome admin={admin} isAdmin={isAdmin} />
+      {previewQueueHref ? <AdminPreviewBanner href={previewQueueHref} locale={locale} /> : null}
+      <Suspense fallback={<CourseSkeleton />}>
+        <CourseBodyFromUrl {...body} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** Neutral first paint while the URL (filter, chapter) is not known yet. */
+function CourseSkeleton() {
+  return (
+    <main className="mx-auto max-w-5xl px-6 py-8" aria-busy="true">
+      <div className="h-8 w-2/3 animate-pulse rounded-lg bg-studio-hover-subtle" />
+      <div className="mt-4 h-24 animate-pulse rounded-xl bg-studio-hover-subtle" />
+      <div className="mt-6 h-40 animate-pulse rounded-xl bg-studio-hover-subtle" />
+    </main>
+  );
+}
+
+function CourseBodyFromUrl(props: CourseBodyProps) {
+  const params = useSearchParams();
+  return <CourseBody {...props} filter={studyFilter(params?.get(STUDY_FILTER_PARAM))} chapterParam={params?.get(CHAPTER_PARAM)} />;
+}
+
+type CourseBodyProps = {
+  course: Course;
+  /** The course with gated content filled in (== course until it loads). */
+  studyCourse: Course;
+  courseHref: string;
+  progress: Record<string, VariationProgress>;
+  ready: boolean;
+  locale: SiteLocale;
+  isPreview: boolean;
+  source: ReturnType<typeof useCourseData>["source"];
+  signedIn: boolean;
+  isAdmin: boolean;
+  filter?: StudyFilter;
+  chapterParam?: string | null;
+};
+
+function CourseBody({
+  course, studyCourse, courseHref, progress, ready, locale, isPreview, source, signedIn, isAdmin,
+  filter = "all", chapterParam,
+}: CourseBodyProps) {
+  const router = useRouter();
+  const scopedCourse = useMemo(() => studyScope(course, filter), [course, filter]);
   const frameCounts = useMemo(() => {
     const counts: Record<string, number | null> = {};
     for (const chapter of course.chapters) {
@@ -98,73 +153,79 @@ export function CourseView({
   // SIG-1362: students with progress study from the chapter grid; everyone
   // else keeps the syllabus. Progress is client-only, so the switch happens
   // once `ready` — never during the prerender. Preview stays on full syllabus.
-  const studentGrid = effectiveReady && hasCourseProgress(course, effectiveProgress);
+  const studentGrid = ready && hasCourseProgress(course, progress);
 
   return (
-    <div className="min-h-full bg-studio-bg">
-      <CourseChrome admin={admin} isAdmin={isAdmin} />
-      {previewQueueHref ? <AdminPreviewBanner href={previewQueueHref} locale={locale} /> : null}
-      <main className="mx-auto max-w-5xl px-6 py-8">
-        {isAdmin && !isPreview && !course.builtin ? <CourseEditLink id={course.id} locale={locale} /> : null}
-        <CourseProgressHeader
-          course={course}
-          courseHref={courseHref}
-          progress={effectiveProgress}
-          ready={effectiveReady}
-          locale={locale}
-        />
-        <CourseOverview
-          course={course}
-          locale={locale}
-          aside={
-            <CourseInfoCard
-              course={course}
-              courseHref={courseHref}
-              progress={effectiveProgress}
-              ready={effectiveReady}
-              locale={locale}
-            />
-          }
-        />
-        {variationIds.length > 0 && !isPreview ? <div className="mt-5">
-          {source === "account" ? (
-            <p className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.course.savedAccount")}</p>
-          ) : signedIn ? (
-            <p className="mt-2 text-caption text-studio-warning-fg">{tCourse(locale, "course.catalog.browserOnly")}</p>
-          ) : (
-            <p className="mt-2 text-caption text-studio-muted">
-              <Link href="/login" className="text-studio-accent-text">
-                {tCourse(locale, "course.common.signIn")}
-              </Link>{" "}
-              {tCourse(locale, "course.catalog.signinSuffix")}
-            </p>
-          )}
-        </div> : null}
-
-        {studentGrid ? (
-          // useSearchParams inside opts this subtree out of the prerender; the
-          // page itself keeps its ISR HTML and the URL keeps the open chapter.
-          <Suspense fallback={null}>
-            <CourseChapters course={studyCourse} courseHref={courseHref} progress={effectiveProgress} locale={locale} />
-          </Suspense>
-        ) : (
-          <CourseSyllabus
+    <main className="mx-auto max-w-5xl px-6 py-8">
+      {isAdmin && !isPreview && !course.builtin ? <CourseEditLink id={course.id} locale={locale} /> : null}
+      <CourseProgressHeader
+        course={course}
+        courseHref={courseHref}
+        progress={progress}
+        ready={ready}
+        filter={filter}
+        locale={locale}
+      />
+      <CourseOverview
+        course={course}
+        locale={locale}
+        aside={
+          <CourseInfoCard
             course={course}
             courseHref={courseHref}
+            progress={progress}
+            ready={ready}
+            filter={filter}
             locale={locale}
-            progress={effectiveProgress}
-            frameCounts={frameCounts}
-            onOpenInStudio={(variation) => {
-              const written = writeCourseStudyImport({
-                title: `${course.title} — ${variation.title}`,
-                pgn: variation.pgn,
-              });
-              router.push(written ? "/studio" : `${courseHref}/${variation.id}`);
-            }}
           />
+        }
+      />
+      {variationIds.length > 0 && !isPreview ? <div className="mt-5">
+        {source === "account" ? (
+          <p className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.course.savedAccount")}</p>
+        ) : signedIn ? (
+          <p className="mt-2 text-caption text-studio-warning-fg">{tCourse(locale, "course.catalog.browserOnly")}</p>
+        ) : (
+          <p className="mt-2 text-caption text-studio-muted">
+            <Link href="/login" className="text-studio-accent-text">
+              {tCourse(locale, "course.common.signIn")}
+            </Link>{" "}
+            {tCourse(locale, "course.catalog.signinSuffix")}
+          </p>
         )}
-      </main>
-    </div>
+      </div> : null}
+
+      {course.chapters.some((chapter) => chapter.variations.length > 0) ? (
+        <div className="mt-6">
+          <StudyFilterSelect
+            locale={locale}
+            href={chapterParam ? `${courseHref}?${CHAPTER_PARAM}=${encodeURIComponent(chapterParam)}` : courseHref}
+            filter={filter}
+          />
+        </div>
+      ) : null}
+      {studentGrid ? (
+        <CourseChapters course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
+      ) : filter === "all" || scopedCourse.chapters.some((chapter) => chapter.variations.length > 0) ? (
+        <CourseSyllabus
+          course={scopedCourse}
+          filter={filter}
+          courseHref={courseHref}
+          locale={locale}
+          progress={progress}
+          frameCounts={frameCounts}
+          onOpenInStudio={(variation) => {
+            const written = writeCourseStudyImport({
+              title: `${course.title} — ${variation.title}`,
+              pgn: variation.pgn,
+            });
+            router.push(written ? "/studio" : withStudyFilter(`${courseHref}/${variation.id}`, filter));
+          }}
+        />
+      ) : (
+        <p className="mt-4 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>
+      )}
+    </main>
   );
 }
 
@@ -179,17 +240,23 @@ function CourseChapters({
   courseHref,
   progress,
   locale,
+  filter,
+  chapterParam,
 }: {
   course: Course;
   courseHref: string;
   progress: Record<string, VariationProgress>;
   locale: SiteLocale;
+  filter: StudyFilter;
+  chapterParam?: string | null;
 }) {
-  const searchParams = useSearchParams();
-  const chapters = course.chapters.filter((chapter) => chapter.variations.length > 0);
-  const index = chapterIndex(searchParams.get(CHAPTER_PARAM), chapters.length);
+  const chapters = useMemo(
+    () => course.chapters.filter((chapter) => chapter.variations.length > 0),
+    [course],
+  );
+  const index = chapterIndex(chapterParam ?? null, chapters.length);
   if (index === null) {
-    return <ChapterGrid course={course} courseHref={courseHref} chapters={chapters} progress={progress} locale={locale} />;
+    return <ChapterGrid course={course} courseHref={courseHref} chapters={chapters} filter={filter} progress={progress} locale={locale} />;
   }
   return (
     <ChapterDetail
@@ -197,6 +264,7 @@ function CourseChapters({
       courseHref={courseHref}
       chapter={chapters[index]}
       number={index + 1}
+      filter={filter}
       progress={progress}
       locale={locale}
     />

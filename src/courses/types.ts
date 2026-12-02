@@ -23,6 +23,9 @@ export type CourseVariation = {
   id: string;
   title: string;
   pgn: string;
+  kind?: "trainable" | "informational";
+  priority?: boolean;
+  quickstart?: boolean;
 };
 
 export type CourseChapter = {

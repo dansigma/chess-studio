@@ -1,5 +1,6 @@
 "use client";
 
+import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
@@ -24,29 +25,33 @@ const SECONDARY_LINK =
 function ReviewNextActions({
   locale,
   courseSlug,
+  filter = "all",
   nextLine,
   onReviewAgain,
+  hasStudyLines = true,
 }: {
   locale: SiteLocale;
   courseSlug: string;
+  filter?: StudyFilter;
   nextLine: NextStudyLine | null;
   onReviewAgain?: () => void;
+  hasStudyLines?: boolean;
 }) {
   const courseHref = `/courses/${courseSlug}`;
   return (
     <div data-review-next className="mt-5">
-      <p className="text-body text-studio-muted">
+      {hasStudyLines ? <p className="text-body text-studio-muted">
         {nextLine
           ? tCourse(locale, "course.review.next.line", {
               chapter: nextLine.chapterTitle,
               line: nextLine.title,
             })
-          : tCourse(locale, "course.review.next.courseDone")}
-      </p>
+          : tCourse(locale, filter === "all" ? "course.review.next.courseDone" : "course.variation.finished")}
+      </p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
         {nextLine ? (
           <>
-            <Link href={`${courseHref}/${nextLine.id}`} className={PRIMARY_LINK}>
+            <Link href={withStudyFilter(`${courseHref}/${nextLine.id}`, filter)} className={PRIMARY_LINK}>
               {tCourse(locale, "course.review.next.continue")}
             </Link>
             {onReviewAgain ? (
@@ -54,13 +59,13 @@ function ReviewNextActions({
                 {tCourse(locale, "course.review.again")}
               </Button>
             ) : null}
-            <Link href={courseHref} className={SECONDARY_LINK}>
+            <Link href={withStudyFilter(courseHref, filter)} className={SECONDARY_LINK}>
               {tCourse(locale, "course.lesson.backToCourse")}
             </Link>
           </>
         ) : (
           <>
-            <Link href={courseHref} className={PRIMARY_LINK}>
+            <Link href={withStudyFilter(courseHref, filter)} className={PRIMARY_LINK}>
               {tCourse(locale, "course.lesson.backToCourse")}
             </Link>
             {onReviewAgain ? (
@@ -82,6 +87,7 @@ function ReviewNextActions({
 export function ReviewHeader({
   locale,
   courseSlug,
+  filter = "all",
   courseTitle,
   lineTitle,
   chapterTitle,
@@ -91,6 +97,7 @@ export function ReviewHeader({
 }: {
   locale: SiteLocale;
   courseSlug: string;
+  filter?: StudyFilter;
   courseTitle: string;
   /** Omitted on the summary, which has no line on the board. */
   lineTitle?: string;
@@ -104,7 +111,7 @@ export function ReviewHeader({
   return (
     <header className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-3">
       <p className="truncate text-caption text-studio-muted">
-        <Link href={`/courses/${courseSlug}`} className="hover:text-studio-fg">
+        <Link href={withStudyFilter(`/courses/${courseSlug}`, filter)} className="hover:text-studio-fg">
           {courseTitle}
         </Link>
       </p>
@@ -169,6 +176,7 @@ export function ReviewHeader({
 export function ReviewSummary({
   locale,
   courseSlug,
+  filter = "all",
   nextLine,
   results,
   onReviewAgain,
@@ -176,6 +184,7 @@ export function ReviewSummary({
 }: {
   locale: SiteLocale;
   courseSlug: string;
+  filter?: StudyFilter;
   /** SIG-1386: the line to study next; null once every line is learned. */
   nextLine: NextStudyLine | null;
   results: readonly ReviewLineResult[];
@@ -229,6 +238,7 @@ export function ReviewSummary({
         <ReviewNextActions
           locale={locale}
           courseSlug={courseSlug}
+          filter={filter}
           nextLine={nextLine}
           onReviewAgain={onReviewAgain}
         />
@@ -244,11 +254,15 @@ export function ReviewSummary({
 export function ReviewEmptyState({
   locale,
   courseSlug,
+  filter = "all",
   nextLine,
+  hasStudyLines = true,
 }: {
   locale: SiteLocale;
   courseSlug: string;
+  filter?: StudyFilter;
   nextLine: NextStudyLine | null;
+  hasStudyLines?: boolean;
 }) {
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-10">
@@ -261,7 +275,9 @@ export function ReviewEmptyState({
       <ReviewNextActions
         locale={locale}
         courseSlug={courseSlug}
+        filter={filter}
         nextLine={nextLine}
+        hasStudyLines={hasStudyLines}
       />
     </main>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { isTrainable, studyScope, type StudyFilter } from "../variation-types";
+import { StudyFilterSelect } from "../ui/StudyFilterSelect";
 import { useMemo, useState } from "react";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -13,7 +15,7 @@ import { nextStudyLine, type NextStudyLine } from "../next-line";
 import type { MoveAnswers } from "../move-progress";
 import { firstDueDate } from "../progress";
 import { useProjectedCourseProgress } from "../use-course-progress";
-import { playableDueQueue, type DueLine } from "../review-queue";
+import { playableDueQueue, reviewHref, type DueLine } from "../review-queue";
 import {
   PROGRESS_BROWSER_ONLY,
   loadProgress,
@@ -43,10 +45,12 @@ import {
 export function ReviewSession({
   course,
   chapterParam,
+  filter = "all",
 }: {
   course: Course;
   /** Raw `?capitulo=` value, read by the server page. */
   chapterParam?: string;
+  filter?: StudyFilter;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
   const [attempt, setAttempt] = useState(0);
@@ -58,6 +62,7 @@ export function ReviewSession({
         : course,
     [content, course],
   );
+  const scopedCourse = useMemo(() => studyScope(effectiveCourse, filter), [effectiveCourse, filter]);
   const { progress: savedProgress, moveProgress, admin, isAdmin, ready } = useCourseData();
   const progress = useProjectedCourseProgress(effectiveCourse, savedProgress, moveProgress, ready);
 
@@ -84,13 +89,13 @@ export function ReviewSession({
   const [nextLine, setNextLine] = useState<NextStudyLine | null>(null);
   const [review, setReview] = useState(INITIAL_REVIEW_SESSION);
   const [notice, setNotice] = useState("");
-  const queueKey = `${course.slug}#${chapterId ?? ""}`;
+  const queueKey = `${course.slug}#${chapterId ?? ""}#${filter}`;
   if (ready && contentReady && queuedFor !== queueKey) {
     setQueuedFor(queueKey);
     // A due line without PGN cannot be played (an outline whose content never
     // arrived); it must not turn into an empty result in the summary.
-    setQueue(playableDueQueue(effectiveCourse, progress, new Date(), chapterId));
-    setNextLine(nextStudyLine(effectiveCourse, progress, chapterId));
+    setQueue(playableDueQueue(scopedCourse, progress, new Date(), chapterId));
+    setNextLine(nextStudyLine(scopedCourse, progress, chapterId));
     setReview(INITIAL_REVIEW_SESSION);
     setNotice("");
   }
@@ -128,6 +133,12 @@ export function ReviewSession({
     );
   }
 
+  const filterControl = (
+    <div className="shrink-0 border-b border-studio-border px-4 py-2">
+      <StudyFilterSelect locale={locale} href={reviewHref(course.slug, chapterPosition ?? undefined)} filter={filter} />
+    </div>
+  );
+
   if (!queue) {
     return <ReviewSkeleton locale={locale} admin={admin} isAdmin={isAdmin} />;
   }
@@ -135,10 +146,13 @@ export function ReviewSession({
     return (
       <div className="min-h-full bg-studio-bg">
         <CourseChrome admin={admin} isAdmin={isAdmin} />
+        {filterControl}
         <ReviewEmptyState
           locale={locale}
           courseSlug={course.slug}
           nextLine={nextLine}
+          filter={filter}
+          hasStudyLines={scopedCourse.chapters.some((chapter) => chapter.variations.some(isTrainable))}
         />
       </div>
     );
@@ -154,7 +168,7 @@ export function ReviewSession({
   // is not offered yet).
   const summaryProgress = summary ? loadProgress(effectiveCourse) : null;
   const againDue = summaryProgress
-    ? playableDueQueue(effectiveCourse, summaryProgress, new Date(), chapterId)
+    ? playableDueQueue(scopedCourse, summaryProgress, new Date(), chapterId)
     : [];
 
   function finishLine(line: DueLine, mistakes: number, answers: MoveAnswers) {
@@ -205,8 +219,8 @@ export function ReviewSession({
   function restartSession() {
     const saved = loadProgress(effectiveCourse);
     const now = new Date();
-    setQueue(playableDueQueue(effectiveCourse, saved, now, chapterId));
-    setNextLine(nextStudyLine(effectiveCourse, saved, chapterId));
+    setQueue(playableDueQueue(scopedCourse, saved, now, chapterId));
+    setNextLine(nextStudyLine(scopedCourse, saved, chapterId));
     setReview(INITIAL_REVIEW_SESSION);
     setNotice("");
   }
@@ -214,10 +228,12 @@ export function ReviewSession({
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
+      {filterControl}
       <ReviewHeader
         locale={locale}
         courseSlug={course.slug}
         courseTitle={course.title}
+        filter={filter}
         lineTitle={summary ? undefined : current.variation.title}
         chapterTitle={summary ? undefined : current.chapterTitle}
         position={summary ? total : review.index + 1}
@@ -236,7 +252,8 @@ export function ReviewSession({
         <ReviewSummary
           locale={locale}
           courseSlug={course.slug}
-          nextLine={summaryProgress ? nextStudyLine(effectiveCourse, summaryProgress, chapterId) : nextLine}
+          nextLine={summaryProgress ? nextStudyLine(scopedCourse, summaryProgress, chapterId) : nextLine}
+          filter={filter}
           results={review.results}
           onReviewAgain={
             againDue.length > 0 ? restartSession : undefined
@@ -244,7 +261,7 @@ export function ReviewSession({
         />
       ) : (
         <ReviewLine
-          key={current.variation.id}
+          key={`${queueKey}:${current.variation.id}`}
           locale={locale}
           course={effectiveCourse}
           line={current}

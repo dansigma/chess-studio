@@ -9,6 +9,11 @@
 import { createT, type StringVars } from "./create-t.ts";
 
 export const COURSE_ADMIN_STRING_KEYS = [
+  "course.admin.line.kind",
+  "course.admin.line.trainable",
+  "course.admin.line.informational",
+  "course.admin.line.priority",
+  "course.admin.line.quickstart",
   "course.admin.gated.heading",
   "course.admin.gated.body",
   "course.admin.gated.signin",
@@ -239,6 +244,11 @@ export type CourseAdminErrorKey = Extract<CourseAdminStringKey, `course.admin.er
 export type CourseAdminMessage = { key: CourseAdminErrorKey; vars?: StringVars };
 
 const EN: Record<CourseAdminStringKey, string> = {
+  "course.admin.line.kind": "Variation type",
+  "course.admin.line.trainable": "Trainable",
+  "course.admin.line.informational": "Informational",
+  "course.admin.line.priority": "Priority",
+  "course.admin.line.quickstart": "Quickstart",
   "course.admin.gated.heading": "Administrators only",
   "course.admin.gated.body":
     "Sign in with an administrator account to create courses. Student accounts can study courses, and only an administrator can open this page.",
@@ -462,6 +472,11 @@ const EN: Record<CourseAdminStringKey, string> = {
 };
 
 const PT_BR: Record<CourseAdminStringKey, string> = {
+  "course.admin.line.kind": "Tipo de variante",
+  "course.admin.line.trainable": "Treinável",
+  "course.admin.line.informational": "Informativa",
+  "course.admin.line.priority": "Prioritária",
+  "course.admin.line.quickstart": "Início rápido",
   "course.admin.gated.heading": "Somente administradores",
   "course.admin.gated.body":
     "Entre com uma conta de administrador para criar cursos. Contas de estudante podem estudar cursos, e somente um administrador pode abrir esta página.",

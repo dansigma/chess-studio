@@ -1,3 +1,4 @@
+import { isTrainable, variationMetadata } from "./variation-types";
 import type { Json } from "@/src/lib/supabase/database.types";
 import type { SiteLocale } from "@/src/i18n/locale";
 import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
@@ -17,13 +18,13 @@ export function slugify(title: string): string {
 }
 
 /**
- * Chapters-free catalog card for one course. Empty chapters (no lines) are
+ * Chapters-free catalog card for one course. Chapters without trainable lines are
  * dropped, matching the catalog rendering. Access tier and price ride along
  * so cards render the TierBadge without re-reading the course.
  */
 export function toCatalogCourse(course: Course): CatalogCourse {
-  const chapters = course.chapters.filter((chapter) => chapter.variations.length > 0);
-  const variationIds = chapters.flatMap((chapter) => chapter.variations.map((variation) => variation.id));
+  const chapters = course.chapters.filter((chapter) => chapter.variations.some(isTrainable));
+  const variationIds = chapters.flatMap((chapter) => chapter.variations.filter(isTrainable).map((variation) => variation.id));
   return {
     id: course.id,
     slug: course.slug,
@@ -45,7 +46,7 @@ export function toCatalogCourse(course: Course): CatalogCourse {
     moveCount: variationIds.length,
     variationIds,
     variationTitles: Object.fromEntries(
-      chapters.flatMap((chapter) => chapter.variations.map((variation) => [variation.id, variation.title] as const)),
+      chapters.flatMap((chapter) => chapter.variations.filter(isTrainable).map((variation) => [variation.id, variation.title] as const)),
     ),
   };
 }
@@ -130,7 +131,7 @@ export function parseChapters(value: unknown): CourseChapter[] {
       ) {
         continue;
       }
-      variations.push({ id: variation.id, title: variation.title, pgn: variation.pgn });
+      variations.push({ id: variation.id, title: variation.title, ...variationMetadata(variation), pgn: variation.pgn });
     }
     const videoUrl = typeof chapter.videoUrl === "string" && chapter.videoUrl ? chapter.videoUrl : undefined;
     const description = typeof chapter.description === "string" && chapter.description ? chapter.description : undefined;
@@ -184,7 +185,7 @@ export type CourseRow = {
   video_url: string | null;
   theme: string;
   color: string;
-  /** SIG-1119: content-free outline; variations carry {id, title} (no PGN). */
+  /** SIG-1119: content-free outline; variations carry metadata (no PGN). */
   outline: Json;
   published_at: string | null;
   /** SIG-1050: absent on rows selected before the migration (legacy fallback). */
@@ -233,7 +234,7 @@ export function isPublishedCourse(
 }
 
 /** Outline chapters (no PGN) into playable chapters with empty PGN.
- * The outline carries variations as {id, title} (PGN stripped by
+ * The outline carries variation metadata (PGN stripped by
  * private.course_outline); missing pgn defaults to "" here. */
 export function outlineChapters(value: unknown): CourseChapter[] {
   if (!Array.isArray(value)) {
@@ -260,7 +261,7 @@ export function outlineChapters(value: unknown): CourseChapter[] {
       if (variation.pgn !== undefined && typeof variation.pgn !== "string") {
         continue;
       }
-      variations.push({ id: variation.id, title: variation.title, pgn: typeof variation.pgn === "string" ? variation.pgn : "" });
+      variations.push({ id: variation.id, title: variation.title, ...variationMetadata(variation), pgn: typeof variation.pgn === "string" ? variation.pgn : "" });
     }
     chapters.push({
       id: chapter.id,

@@ -1,3 +1,4 @@
+import { isTrainable, variationMetadata } from "./variation-types";
 import { importPgn } from "@/src/chess/pgn";
 import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
 import { courseVideo } from "./media";
@@ -93,10 +94,11 @@ export function normalizeChapters(
       if (pgn.length > 20000) {
         return { error: { key: "course.admin.error.lineTooLong", vars: { title: lineTitle || "untitled" } } };
       }
-      if (importPgn(pgn).tree.children.length === 0) {
+      const tree = importPgn(pgn).tree;
+      if (tree.children.length === 0 && (isTrainable(variation) || !tree.startComment?.trim())) {
         return { error: { key: "course.admin.error.lineNoMoves", vars: { title: lineTitle || "untitled" } } };
       }
-      variations.push({ id: variation.id, title: lineTitle, pgn });
+      variations.push({ id: variation.id, title: lineTitle, pgn, ...variationMetadata(variation) });
     }
     if (variations.length > MAX_CHAPTER_LINES) {
       return { error: { key: "course.admin.error.tooManyLines" } };

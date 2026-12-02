@@ -16,6 +16,7 @@ mock.module("next/navigation", {
       throw new Error(NOT_FOUND_SENTINEL);
     },
     useRouter: () => ({ push: () => {} }),
+    useSearchParams: () => new URLSearchParams(),
     usePathname: () => `/admin/courses/${COURSE_ID}/preview/v1`,
   },
 });

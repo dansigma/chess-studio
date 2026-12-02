@@ -1,3 +1,4 @@
+import { isTrainable } from "./variation-types";
 import { readCourseLanguage, readCourseLevel, readNullableInt } from "./catalog-fields";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import {
@@ -467,6 +468,8 @@ export function saveVariationProgress(
   course?: Course,
   result?: MoveResult,
 ): Promise<string | null> {
+  const variation = course && findVariation(course, variationId)?.variation;
+  if (variation && !isTrainable(variation)) return Promise.resolve(null);
   const now = new Date();
   const entry = progressCache[variationId];
   const previous = entry?.courseId && course && entry.courseId !== course.id ? undefined : entry;
@@ -539,7 +542,7 @@ export function findVariation(course: Course, variationId: string) {
 }
 
 export function courseVariationIds(course: Pick<Course, "chapters">): string[] {
-  return course.chapters.flatMap((chapter) => chapter.variations.map((variation) => variation.id));
+  return course.chapters.flatMap((chapter) => chapter.variations.filter(isTrainable).map((variation) => variation.id));
 }
 
 export function coursePercent(course: Course, progress = loadProgress(course)): number {

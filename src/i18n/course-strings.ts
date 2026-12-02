@@ -9,6 +9,17 @@
 import { createT } from "./create-t.ts";
 
 export const COURSE_STRING_KEYS = [
+  "course.variation.trainable",
+  "course.variation.informational",
+  "course.variation.priority",
+  "course.variation.quickstart",
+  "course.variation.reader",
+  "course.variation.filter",
+  "course.variation.all",
+  "course.variation.priorityOnly",
+  "course.variation.empty",
+  "course.variation.noneToStudy",
+  "course.variation.finished",
   "course.common.signIn",
   "course.catalog.heading",
   "course.catalog.intro",
@@ -208,6 +219,17 @@ export const COURSE_STRING_KEYS = [
 export type CourseStringKey = (typeof COURSE_STRING_KEYS)[number];
 
 const EN: Record<CourseStringKey, string> = {
+  "course.variation.trainable": "Trainable",
+  "course.variation.informational": "Informational",
+  "course.variation.priority": "Priority",
+  "course.variation.quickstart": "Quickstart",
+  "course.variation.reader": "Read",
+  "course.variation.filter": "Study lines",
+  "course.variation.all": "Everything",
+  "course.variation.priorityOnly": "Priority lines only",
+  "course.variation.empty": "No lines match this filter.",
+  "course.variation.noneToStudy": "No lines to study in this selection.",
+  "course.variation.finished": "No more lines to learn in this selection.",
   "course.common.signIn": "Sign in",
   "course.catalog.heading": "Courses",
   "course.catalog.intro": "Pick a theme, open a course, and study move by move with the explanation beside the board.",
@@ -406,6 +428,17 @@ const EN: Record<CourseStringKey, string> = {
 };
 
 const PT_BR: Record<CourseStringKey, string> = {
+  "course.variation.trainable": "Treináveis",
+  "course.variation.informational": "Informativas",
+  "course.variation.priority": "Prioritárias",
+  "course.variation.quickstart": "Início rápido",
+  "course.variation.reader": "Leitura",
+  "course.variation.filter": "Linhas de estudo",
+  "course.variation.all": "Todas as linhas",
+  "course.variation.priorityOnly": "Apenas linhas prioritárias",
+  "course.variation.empty": "Nenhuma linha corresponde a este filtro.",
+  "course.variation.noneToStudy": "Não há linhas para estudar nesta seleção.",
+  "course.variation.finished": "Não há mais linhas para aprender nesta seleção.",
   "course.common.signIn": "Entrar",
   "course.catalog.heading": "Cursos",
   "course.catalog.intro": "Escolha um tema, abra um curso e estude lance a lance com a explicação ao lado do tabuleiro.",

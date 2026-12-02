@@ -1,5 +1,6 @@
 "use client";
 
+import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -27,6 +28,7 @@ export function LessonHeader({
   segments,
   progress,
   actions,
+  filter = "all",
 }: {
   locale: SiteLocale;
   courseSlug: string;
@@ -38,6 +40,7 @@ export function LessonHeader({
   segments: ChapterSegment[];
   progress: Record<string, VariationProgress | undefined>;
   actions?: ReactNode;
+  filter?: StudyFilter;
 }) {
   const total = segments.length;
   const current = segments.find((segment) => segment.current);
@@ -47,11 +50,11 @@ export function LessonHeader({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-caption text-studio-muted">
-            <Link href={back} className="hover:text-studio-fg">
+            <Link href={withStudyFilter(back, filter)} className="hover:text-studio-fg">
               {courseTitle}
             </Link>
             <span aria-hidden> · </span>
-            <Link href={back} className="hover:text-studio-fg">
+            <Link href={withStudyFilter(back, filter)} className="hover:text-studio-fg">
               {chapterTitle}
             </Link>
           </p>
@@ -101,7 +104,7 @@ export function LessonHeader({
             return (
               <li key={segment.id} className="min-w-0 flex-1">
                 <Link
-                  href={`${back}/${segment.id}`}
+                  href={withStudyFilter(`${back}/${segment.id}`, filter)}
                   aria-label={label}
                   title={label}
                   aria-current={segment.current ? "step" : undefined}

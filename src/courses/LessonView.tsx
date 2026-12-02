@@ -1,8 +1,10 @@
 "use client";
 
+import { VariationReader } from "./lesson/VariationReader";
+import { isTrainable, matchesStudyFilter, STUDY_FILTER_PARAM, studyFilter, withStudyFilter } from "./variation-types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Chess, type Square } from "chess.js";
 import { ExternalLink } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
@@ -137,9 +139,12 @@ export function LessonView({
     );
   }, [loaded]);
 
+  const informational = loaded?.variation.kind === "informational";
+  const filterParam = useSearchParams()?.get(STUDY_FILTER_PARAM);
+  const filter = useMemo(() => studyFilter(filterParam), [filterParam]);
   const lastStep = Math.max(frames.length - 1, 0);
   const currentLessonKey = `${course.slug}/${variationId}`;
-  if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded) {
+  if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded && !informational) {
     setLessonKey(currentLessonKey);
     const mode = lessonModeFromUrl();
     setSession(
@@ -164,8 +169,9 @@ export function LessonView({
   // SIG-1374: Treinar continues along the course order; the course page is
   // both the after-the-last-line target and the "Curso concluído" label.
   const courseHref = previewBasePath ?? (loaded ? `/courses/${loaded.course.slug}` : "");
-  const nextHref = loaded ? nextLineHref(loaded.course, variationId, courseHref) : "";
-  const atCourseEnd = nextHref === courseHref;
+  const backHref = withStudyFilter(courseHref, filter);
+  const nextHref = loaded ? nextLineHref(loaded.course, variationId, courseHref, filter) : "";
+  const atCourseEnd = nextHref === backHref;
 
   // SIG-1052: first open per signed-in user and course, only when the lesson
   // content is actually readable. Seed/local courses ship full content
@@ -306,7 +312,7 @@ export function LessonView({
     mode: session.mode,
     nextHref,
     endStep,
-    ready: Boolean(frame) && effectiveReady && contentReadable,
+    ready: Boolean(frame) && effectiveReady && contentReadable && !informational,
     dialogOpen: false,
   });
   useEffect(() => {
@@ -320,7 +326,7 @@ export function LessonView({
       mode: session.mode,
       nextHref,
       endStep,
-      ready: Boolean(frame) && effectiveReady && contentReadable,
+      ready: Boolean(frame) && effectiveReady && contentReadable && !informational,
       dialogOpen: showShortcuts,
     };
   });
@@ -375,6 +381,7 @@ export function LessonView({
   const shouldAutoAdvance =
     lessonKey === currentLessonKey &&
     effectiveReady &&
+    !informational &&
     autoAdvance(session, frame);
   useEffect(() => {
     if (!shouldAutoAdvance) {
@@ -466,6 +473,27 @@ export function LessonView({
     );
   }
 
+  if (informational) {
+    return (
+      <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
+        <CourseChrome admin={admin} isAdmin={isAdmin} />
+        {previewBanner}
+        <VariationReader
+          key={variationId}
+          id={variationId}
+          title={loaded.variation.title}
+          courseTitle={loaded.course.title}
+          courseHref={backHref}
+          color={loaded.course.color}
+          frames={frames}
+          locale={locale}
+          videoUrl={loaded.chapter.videoUrl}
+          videoTitle={loaded.chapter.title}
+        />
+      </div>
+    );
+  }
+
   const previous =
     session.viewStep > 0 ? frames[session.viewStep - 1]?.move : null;
   const squareStyles: Record<
@@ -503,7 +531,9 @@ export function LessonView({
   const arrows = [...guideArrows(session, frame), ...hintArrows(session, frame)];
   const orientation =
     (loaded.course.color === "white") !== flipped ? "white" : "black";
-  const segments = chapterSegments(loaded.chapter, effectiveProgress, variationId);
+  const segments = chapterSegments({
+    variations: loaded.chapter.variations.filter((line) => isTrainable(line) && matchesStudyFilter(line, filter)),
+  }, effectiveProgress, variationId);
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
@@ -513,6 +543,7 @@ export function LessonView({
         locale={locale}
         courseSlug={loaded.course.slug}
         courseHref={courseHref}
+        filter={filter}
         courseTitle={loaded.course.title}
         chapterTitle={loaded.chapter.title}
         lineTitle={loaded.variation.title}
@@ -618,13 +649,13 @@ export function LessonView({
                 <Link
                   href={nextHref}
                   data-lesson-next
-                  data-course-end={atCourseEnd ? "true" : undefined}
+                  data-course-end={atCourseEnd && filter === "all" ? "true" : undefined}
                   className="inline-flex h-8 items-center justify-center rounded-lg bg-studio-accent px-3.5 text-body font-medium text-studio-accent-fg hover:bg-studio-accent-strong max-sm:h-11"
                 >
                   {tCourse(
                     locale,
                     atCourseEnd
-                      ? "course.lesson.summary.courseDone"
+                      ? (filter === "all" ? "course.lesson.summary.courseDone" : "course.lesson.backToCourse")
                       : "course.lesson.summary.next",
                   )}
                 </Link>
@@ -667,7 +698,7 @@ export function LessonView({
             )
           ) : finished ? (
             <Link
-              href={courseHref}
+              href={backHref}
               className="inline-flex items-center text-body font-medium text-studio-accent-text max-sm:min-h-11"
             >
               {tCourse(locale, "course.lesson.backToCourse")}

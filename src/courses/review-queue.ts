@@ -1,5 +1,6 @@
 // SIG-1375: the session replays each line with a due move, most overdue first.
 // A session can cover the whole course or one chapter.
+import { isTrainable } from "./variation-types";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -55,7 +56,7 @@ export function dueQueue(
     }
     for (const variation of chapter.variations) {
       const dueAt = firstDueDate(progress[variation.id]);
-      if (!dueAt || dueTime(dueAt) > now.getTime()) {
+      if (!isTrainable(variation) || !dueAt || dueTime(dueAt) > now.getTime()) {
         continue;
       }
       queue.push({
