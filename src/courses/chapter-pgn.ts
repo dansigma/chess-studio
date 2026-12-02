@@ -198,14 +198,18 @@ export function variationsFromChapterPgn(
   }
 
   const headerValues = (key: string) => headersByGame.flatMap((headers) => meaningful(headers[key]) ?? []);
-  const suggested = sharedHeader(headerValues("Chapter")) || sharedHeader(headerValues("Event"));
+  const suggested = sharedHeader(headerValues("Chapter"), headersByGame.length)
+    || sharedHeader(headerValues("Event"), headersByGame.length);
   return { lines, warnings, duplicates, suggested, truncated };
 }
 
-/** The header every game that sets it agrees on; games without it do not veto. */
-function sharedHeader(values: string[]): string {
+/**
+ * A header names the chapter only when every game carries the same value: a
+ * `Chapter` header on a single game names that line, not the whole file.
+ */
+function sharedHeader(values: string[], gameCount: number): string {
   const first = values[0];
-  if (!first || !values.every((value) => value === first)) {
+  if (!first || values.length !== gameCount || !values.every((value) => value === first)) {
     return "";
   }
   return first.slice(0, 120);
