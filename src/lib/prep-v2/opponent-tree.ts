@@ -558,8 +558,8 @@ function parsePgnDate(raw: string | undefined): {
   if (!Number.isFinite(year) || year <= 0) return { playedAt: null, year: null, month: null };
   const month = match[2] === "??" ? null : Number.parseInt(match[2], 10);
   const day = match[3] === "??" ? null : Number.parseInt(match[3], 10);
-  if (month && (month < 1 || month > 12)) return { playedAt: null, year, month: null };
-  if (day && (day < 1 || day > 31)) return { playedAt: Date.UTC(year, (month ?? 1) - 1, 1), year, month };
+  if (month !== null && (month < 1 || month > 12)) return { playedAt: null, year, month: null };
+  if (day !== null && (day < 1 || day > 31)) return { playedAt: Date.UTC(year, (month ?? 1) - 1, 1), year, month };
   const playedAt = Date.UTC(year, (month ?? 1) - 1, day ?? 1);
   return { playedAt, year, month };
 }
@@ -611,7 +611,9 @@ export function parsePgnToPlayerGames(pgnText: string, options: ParsePgnGamesOpt
 
     const winner = parseWinner(headers.Result);
     const playerResult = winner === null ? null : winner === "draw" ? "draw" : winner === color ? "win" : "loss";
-    const { playedAt, year, month } = parsePgnDate(headers.UTCDate ?? headers.Date);
+    // Online exports may carry an unknown UTCDate ("????.??.??") next to a valid Date.
+    const utcDate = parsePgnDate(headers.UTCDate);
+    const { playedAt, year, month } = utcDate.year !== null ? utcDate : parsePgnDate(headers.Date);
     const timeClass = timeClassFromHeaders({
       timeControl: headers.TimeControl ?? null,
       event: headers.Event ?? null,

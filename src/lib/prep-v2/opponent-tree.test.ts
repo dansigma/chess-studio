@@ -282,3 +282,11 @@ test("parsePgnToPlayerGames and text formatters work end-to-end", () => {
   );
   assert.match(repText, /Common positions/);
 });
+
+test("parsePgnToPlayerGames falls back to Date when UTCDate is unknown", () => {
+  const pgn = '[White "Him"]\n[Black "Other"]\n[UTCDate "????.??.??"]\n[Date "2024.05.10"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n';
+  const [game] = parsePgnToPlayerGames(pgn, { playerName: "Him" });
+  assert.equal(game.playedAt, Date.UTC(2024, 4, 10));
+  const [zeroMonth] = parsePgnToPlayerGames(pgn.replace("2024.05.10", "2024.00.10"), { playerName: "Him" });
+  assert.equal(zeroMonth.playedAt, null);
+});
