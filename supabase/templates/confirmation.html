@@ -1,0 +1,8 @@
+<!-- RedirectTo deve incluir uma query string (por exemplo, ?next=%2Fstudio). -->
+<html lang="pt-BR">
+  <body>
+    <h1>Confirme seu cadastro no Xadrez Digital</h1>
+    <p>Confirme seu endereço de e-mail para concluir o cadastro.</p>
+    <p><a href="{{ .RedirectTo }}&amp;token_hash={{ .TokenHash }}&amp;type=email">Confirmar meu e-mail</a></p>
+  </body>
+</html>

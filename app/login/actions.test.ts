@@ -75,7 +75,7 @@ test("reset success returns the generic message", async () => {
   assert.equal(emailArg, "player@example.com");
   assert.equal(
     optionsArg.redirectTo,
-    "http://app.test/auth/callback?next=%2Flogin%2Fupdate-password",
+    "http://app.test/auth/confirm?next=%2Flogin%2Fupdate-password",
   );
 });
 
@@ -112,7 +112,7 @@ test("signup calls signUp with emailRedirectTo containing the safe next", async 
   assert.equal(creds.email, "new@example.com");
   assert.equal(
     creds.options.emailRedirectTo,
-    "http://app.test/auth/callback?next=%2Fcourses",
+    "http://app.test/auth/confirm?next=%2Fcourses",
   );
 });
 
@@ -367,7 +367,7 @@ test("production: valid NEXT_PUBLIC_SITE_URL is used for reset and signup ignori
     await submitAuth({}, form({ mode: "reset", email: "player@example.com" }));
     assert.equal(
       resetRedirectTo,
-      "https://chess.example.com/auth/callback?next=%2Flogin%2Fupdate-password",
+      "https://chess.example.com/auth/confirm?next=%2Flogin%2Fupdate-password",
     );
 
     withRequest();
@@ -377,7 +377,7 @@ test("production: valid NEXT_PUBLIC_SITE_URL is used for reset and signup ignori
     );
     assert.equal(
       signupRedirectTo,
-      "https://chess.example.com/auth/callback?next=%2Fcourses",
+      "https://chess.example.com/auth/confirm?next=%2Fcourses",
     );
   } finally {
     (process.env as Record<string, string | undefined>).NODE_ENV = originalEnv;

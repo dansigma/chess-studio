@@ -244,7 +244,19 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Uncomment to customize email template
+[auth.email.template.confirmation]
+subject = "Confirme seu cadastro no Xadrez Digital"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Redefina sua senha do Xadrez Digital"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.email_change]
+subject = "Confirme a alteração de e-mail no Xadrez Digital"
+content_path = "./supabase/templates/email_change.html"
+
+# Uncomment to customize the invitation email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
