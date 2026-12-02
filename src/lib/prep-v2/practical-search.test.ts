@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Chess } from "chess.js";
+import { bookKey } from "@/src/chess/opening-book";
+import type { CountsBook, CountsPosition } from "@/src/chess/opening-book-counts-format";
 import type { PlayerGame } from "@/src/lib/player-types";
 import {
   computeOpponentPolicy,
@@ -395,11 +397,13 @@ test("deep_leaf is called for leaves when skipDeepLeaf is false, and text format
 
   assert.ok(res.stats.deepLeafBatchCalls >= 1, "should call deep_leaf batch");
   assert.ok(evaluator.calls.some((c) => c.budget === "deep_leaf"));
-  assert.equal(res.mainLine, null);
+  assert.ok(res.mainLine !== null, "mainLine should be populated");
+  assert.equal(res.mainLine.evalDepth, 30);
   assert.ok(Array.isArray(res.rejected));
 
   const text = formatPracticalPrepText(res);
   assert.ok(text.includes("Preparação v2"));
+  assert.ok(text.includes("Variante principal completa"));
   if (res.deviations.length > 0) {
     assert.ok(text.includes("Concession:"));
     assert.ok(text.includes("Branches to memorize:"));
@@ -721,5 +725,299 @@ test("findPathChance computes product of good-move probabilities along critical 
   assert.ok(
     Math.abs(bc4.metrics.findPathChance - 0.7) < 1e-6,
     `Expected findPathChance ≈ 0.70, got ${bc4.metrics.findPathChance}`,
+  );
+});
+
+function makeCountsBook(entries: Array<{ fen: string; pos: CountsPosition }>): CountsBook {
+  const map = new Map<bigint, CountsPosition>();
+  for (const { fen, pos } of entries) {
+    map.set(bookKey(fen), {
+      total: pos.total,
+      moves: [...pos.moves].sort((a, b) => b.games - a.games),
+    });
+  }
+  return {
+    maxPly: 40,
+    keyCount: map.size,
+    entryCount: entries.reduce((acc, e) => acc + e.pos.moves.length, 0),
+    positionFor(key: bigint) {
+      return map.get(key) ?? null;
+    },
+  };
+}
+
+test("mainLine follows his trunk, most-faced at our nodes, XD book continuation, out-of-theory stop, and d30 eval", async () => {
+  // Start after 1.e4 c5 2.Nf3 (Black to move = HIS turn)
+  // In his games:
+  // - 2...d6 (4 games) vs 2...Nc6 (1 game) -> >= 3, trunk picks 2...d6
+  // - At 3. (OUR turn): 3 games faced 3.d4, 1 game faced 3.Bb5+ -> >= 3, picks 3.d4
+  // - At 3... (HIS turn): 2 games played 3...cxd4 (< minHisGames=3!) -> stops his games and switches to XD book!
+  const games = [
+    makeGame("1", "black", ["1.", "e4", "c5", "2.", "Nf3", "d6", "3.", "d4", "cxd4"]),
+    makeGame("2", "black", ["1.", "e4", "c5", "2.", "Nf3", "d6", "3.", "d4", "cxd4"]),
+    makeGame("3", "black", ["1.", "e4", "c5", "2.", "Nf3", "d6", "3.", "d4"]),
+    makeGame("4", "black", ["1.", "e4", "c5", "2.", "Nf3", "d6", "3.", "Bb5+"]),
+    makeGame("5", "black", ["1.", "e4", "c5", "2.", "Nf3", "Nc6", "3.", "d4"]),
+  ];
+
+  // Book continues from 3.d4 (since 3...cxd4 only had 2 < 3 his games):
+  // - 3...cxd4 (150 games, total 160 >= 20)
+  // - 4.Nxd4 (100 games, total 120 >= 20)
+  // - 4...Nf6 (80 games, total 100 >= 20)
+  // - 5.Nc3 has only 15 games total (< 20 default) -> stops out_of_theory!
+  const b = new Chess();
+  b.move("e4"); b.move("c5"); b.move("Nf3"); b.move("d6"); b.move("d4");
+  const fenAfterD4 = b.fen();
+  b.move("cxd4");
+  const fenAfterCxd4 = b.fen();
+  b.move("Nxd4");
+  const fenAfterNxd4 = b.fen();
+  b.move("Nf6");
+  const fenAfterNf6 = b.fen();
+
+  const countsBook = makeCountsBook([
+    {
+      fen: fenAfterD4,
+      pos: { total: 160, moves: [{ uci: "c5d4", games: 150 }, { uci: "g8f6", games: 10 }] },
+    },
+    {
+      fen: fenAfterCxd4,
+      pos: { total: 120, moves: [{ uci: "f3d4", games: 100 }, { uci: "d1d4", games: 20 }] },
+    },
+    {
+      fen: fenAfterNxd4,
+      pos: { total: 100, moves: [{ uci: "g8f6", games: 80 }, { uci: "a7a6", games: 20 }] },
+    },
+    {
+      fen: fenAfterNf6,
+      pos: { total: 15, moves: [{ uci: "b1c3", games: 15 }] },
+    },
+  ]);
+
+  // Configure deep_leaf eval for fenAfterNf6 with rawChances so combinedChances is used
+  const evaluator = new FakeEvaluator({
+    [fenAfterNf6]: (req) => ({
+      fen: fenAfterNf6,
+      budget: req.budget,
+      stockfish: {
+        depth: req.budget === "deep_leaf" ? 30 : 20,
+        nodes: 5000,
+        bestMove: "b1c3",
+        lines: [makeLine("b1c3", 45, [250, 550, 200], req.budget === "deep_leaf" ? 30 : 20)],
+      },
+      maia: {
+        elo: req.elo,
+        oppoElo: req.oppoElo,
+        moves: [{ uci: "b1c3", prob: 0.9 }],
+        rawChances: { white: 0.35, draw: 0.45, black: 0.20 },
+        expectedScoreWhite: 0.575,
+        expectedScoreStm: 0.575,
+      },
+    }),
+  });
+
+  // High minPracticalGain so no deviation passes -> triggers fallback formatting too
+  const res = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2500,
+      start: "1.e4 c5 2.Nf3",
+      profile: "pratica",
+      countsBook,
+      minPracticalGain: 0.9,
+      skipDeepLeaf: false,
+    },
+    evaluator,
+  );
+
+  assert.equal(res.deviations.length, 0);
+  assert.ok(res.mainLine !== null);
+  const ml = res.mainLine;
+
+  assert.equal(ml.moves.length, 5);
+  assert.deepEqual(
+    ml.moves.map((m) => [m.san, m.playedBy, m.source, m.games]),
+    [
+      ["d6", "his", "his games", 4],
+      ["d4", "our", "his games", 3],
+      ["cxd4", "his", "xd book", 150],
+      ["Nxd4", "our", "xd book", 100],
+      ["Nf6", "his", "xd book", 80],
+    ],
+  );
+  assert.equal(ml.endFen, fenAfterNf6);
+  assert.equal(ml.stopReason, "out_of_theory");
+  assert.equal(ml.evalDepth, 30);
+  assert.equal(ml.sfCp, 45);
+  // combinedChances differs from raw SF WDL (0.25 + 0.275 = 0.525)
+  assert.ok(ml.expectedScore !== null && ml.expectedScore > 0.5 && ml.expectedScore < 0.7);
+  assert.ok(
+    evaluator.calls.some((c) => c.budget === "deep_leaf" && c.fen === fenAfterNf6),
+    "should evaluate mainLine endFen with deep_leaf",
+  );
+
+  // Verify configurable minBookGames = 10 continues one more ply
+  const resMin10 = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2500,
+      start: "1.e4 c5 2.Nf3",
+      profile: "pratica",
+      countsBook,
+      minBookGames: 10,
+      minPracticalGain: 0.9,
+      skipDeepLeaf: true,
+    },
+    evaluator,
+  );
+  assert.equal(resMin10.mainLine?.moves.length, 6);
+  assert.equal(resMin10.mainLine?.moves[5].san, "Nc3");
+  assert.equal(resMin10.mainLine?.moves[5].source, "xd book");
+  assert.equal(resMin10.mainLine?.stopReason, "out_of_theory");
+
+  // Verify ply cap stop
+  const resPlyCap = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2500,
+      start: "1.e4 c5 2.Nf3",
+      maxPly: 2,
+      countsBook,
+      minPracticalGain: 0.9,
+      skipDeepLeaf: true,
+    },
+    evaluator,
+  );
+  assert.equal(resPlyCap.mainLine?.moves.length, 2);
+  assert.equal(resPlyCap.mainLine?.stopReason, "ply_cap");
+});
+
+test("mainLine runs on early return (no OUR nodes) and text formatter outputs pt-BR discard reasons + grouped stage1_cutoff", async () => {
+  // Opponent never reaches an OUR node (only 1 half-move in game)
+  const games = [
+    makeGame("1", "black", ["1.", "e4", "c5"]),
+    makeGame("2", "black", ["1.", "e4", "c5"]),
+    makeGame("3", "black", ["1.", "e4", "c5"]),
+  ];
+  const evaluator = new FakeEvaluator();
+  const earlyRes = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2500,
+      start: "1.e4",
+      skipDeepLeaf: false,
+    },
+    evaluator,
+  );
+  assert.equal(earlyRes.deviations.length, 0);
+  assert.ok(earlyRes.mainLine !== null);
+  assert.equal(earlyRes.mainLine.moves.length, 1);
+  assert.equal(earlyRes.mainLine.moves[0].san, "c5");
+  assert.equal(earlyRes.mainLine.evalDepth, 30);
+
+  // Test pt-BR discard reasons formatting including grouped stage1_cutoff
+  const syntheticResult = {
+    ...earlyRes,
+    concessionLimitCp: 60,
+    rejected: [
+      {
+        nodeKey: "k1",
+        nodeFen: earlyRes.startFen,
+        pathSans: ["e4", "c5"],
+        facedCount: 0,
+        moveUci: "b2b4",
+        moveSan: "b4",
+        origins: ["unfaced" as const],
+        concessionCp: 120,
+        concessionExpectedScore: 0.08,
+        reason: "concession_limit" as const,
+      },
+      {
+        nodeKey: "k1",
+        nodeFen: earlyRes.startFen,
+        pathSans: ["e4", "c5"],
+        facedCount: 6,
+        moveUci: "f1b5",
+        moveSan: "Bb5+",
+        origins: ["stockfish" as const],
+        concessionCp: 10,
+        concessionExpectedScore: 0.01,
+        reason: "known_to_him" as const,
+      },
+      {
+        nodeKey: "k1",
+        nodeFen: earlyRes.startFen,
+        pathSans: ["e4", "c5"],
+        facedCount: 0,
+        moveUci: "c2c3",
+        moveSan: "c3",
+        origins: ["book" as const, "unfaced" as const],
+        concessionCp: 15,
+        concessionExpectedScore: 0.01,
+        practicalGain: -0.04,
+        reason: "no_gain" as const,
+      },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        nodeKey: "k1",
+        nodeFen: earlyRes.startFen,
+        pathSans: ["e4", "c5"],
+        facedCount: 0,
+        moveUci: `a2a${i < 2 ? 3 : 4}`,
+        moveSan: `cand${i}`,
+        origins: ["unfaced" as const],
+        concessionCp: 20,
+        concessionExpectedScore: 0.02,
+        stage1ExpectedOpponentError: 0.01 * (7 - i),
+        reason: "stage1_cutoff" as const,
+      })),
+    ],
+  };
+
+  const txt = formatPracticalPrepText(syntheticResult);
+  assert.ok(txt.includes("Nenhum desvio passou no perfil pratica"));
+  assert.ok(txt.includes("concessão de 1,20 acima do limite"));
+  assert.ok(txt.includes("ele já jogou isto 6×"));
+  assert.ok(txt.includes("ganho prático negativo (−0,040)"));
+  assert.ok(txt.includes("7 candidato(s) cortado(s) na triagem"));
+  assert.ok(txt.includes("e mais 2 candidato(s) cortado(s) na triagem"));
+  assert.ok(txt.includes("Variante principal completa:"));
+  assert.ok(txt.includes("Avaliação (d30):"));
+  assert.ok(txt.includes("fim das partidas dele e da teoria da Base XD"));
+});
+
+test("mainLine d30 evaluation runs even when maxEvalCalls budget is exhausted", async () => {
+  const games = [
+    makeGame("1", "black", ["1.", "e4", "c5", "2.", "Nf3", "d6", "3.", "d4", "cxd4"]),
+    makeGame("2", "black", ["1.", "e4", "c5", "2.", "Nf3", "d6", "3.", "d4", "cxd4"]),
+    makeGame("3", "black", ["1.", "e4", "c5", "2.", "Nf3", "d6", "3.", "d4", "cxd4"]),
+  ];
+  const evaluator = new FakeEvaluator();
+  const res = await searchPracticalDeviations(
+    {
+      games,
+      ourColor: "white",
+      ourRating: 2300,
+      opponentRating: 2500,
+      start: "1.e4 c5 2.Nf3 d6",
+      maxEvalCalls: 2,
+      skipDeepLeaf: false,
+    },
+    evaluator,
+  );
+
+  assert.ok(res.mainLine !== null);
+  assert.equal(res.mainLine.evalDepth, 30);
+  assert.ok(res.mainLine.sfCp !== null);
+  assert.ok(
+    evaluator.calls.some((c) => c.budget === "deep_leaf" && c.fen === res.mainLine?.endFen),
+    "mainLine deep_leaf must run even after maxEvalCalls is exhausted",
   );
 });

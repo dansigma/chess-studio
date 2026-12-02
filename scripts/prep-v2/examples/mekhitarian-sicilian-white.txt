@@ -1,5 +1,53 @@
 Preparação v2 — Our colour: white (2300) vs 2550 | profile: pratica (limit: 60 cp)
 Start FEN: rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2
-Service calls: 92 search batches, 23 deep_leaf batches (1054 positions, 6699.9s)
+Service calls: 92 search batches, 24 deep_leaf batches (1055 positions, 115.0s)
 
-No deviations passed the profile criteria.
+Nenhum desvio passou no perfil pratica (limite: 60 cp).
+Candidatos testados e descartados:
+  - Nc3 (b1c3) após Nc6 [stockfish, book] — ele já jogou isto 4×
+  - d4 (d2d4) após Nc6 [stockfish, book] — ele já jogou isto 7×
+  - Nd5 (c3d5) após Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 [stockfish, book] — ele já jogou isto 3×
+  - d3 (d2d3) após Nc6 Bb5 Nf6 [stockfish, book] — concessão de 0,68 acima do limite (68 cp > 60 cp)
+  - c3 (c2c3) após Nc6 d4 cxd4 [stockfish, unfaced] — concessão de 0,63 acima do limite (63 cp > 60 cp)
+  - Bd3 (f1d3) após Nc6 d4 cxd4 [stockfish, unfaced] — concessão de 0,87 acima do limite (87 cp > 60 cp)
+  - Bc4 (f1c4) após Nc6 d4 cxd4 [stockfish, unfaced] — concessão de 0,95 acima do limite (95 cp > 60 cp)
+  - Be2 (f1e2) após Nc6 d4 cxd4 [stockfish, unfaced] — concessão de 1,11 acima do limite (111 cp > 60 cp)
+  - g3 (g2g3) após Nc6 d4 cxd4 Nxd4 Nf6 [stockfish, unfaced] — concessão de 0,94 acima do limite (94 cp > 60 cp)
+  - h3 (h2h3) após d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 [book] — ele já jogou isto 3×
+  - e5 (e4e5) após Nc6 d4 cxd4 [unfaced] — concessão de 1,57 acima do limite (157 cp > 60 cp)
+  - Be2 (f1e2) após Nc6 d4 cxd4 Nxd4 Nf6 [unfaced] — concessão de 1,08 acima do limite (108 cp > 60 cp)
+  - f3 (f2f3) após Nc6 d4 cxd4 Nxd4 Nf6 [stockfish, unfaced] — ganho prático negativo (−0,012)
+  - d3 (d2d3) após Nc6 Bb5 Nf6 Nc3 Qc7 [stockfish, book, unfaced] — ganho prático negativo (−0,028)
+  - a4 (a2a4) após Nc6 Bb5 Nf6 Nc3 Qc7 [stockfish, unfaced] — ganho prático negativo (−0,086)
+  - Qe2 (d1e2) após Nc6 Bb5 Nf6 Nc3 Qc7 [stockfish, unfaced] — ganho prático negativo (−0,068)
+  - 44 candidato(s) cortado(s) na triagem (Stage 1); principais:
+    • Na3 (b5a3) após Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 [unfaced] — cortado na triagem (erro esperado 0,020 E)
+    • Bc4 (f1c4) após d6 d4 cxd4 Nxd4 Nf6 [stockfish, unfaced] — cortado na triagem (erro esperado 0,019 E)
+    • h3 (h2h3) após Nc6 Bb5 Nf6 Nc3 Qc7 O-O Nd4 [stockfish, unfaced] — cortado na triagem (erro esperado 0,019 E)
+    • Qd3 (d1d3) após Nc6 d4 cxd4 Nxd4 Nf6 [stockfish, unfaced] — cortado na triagem (erro esperado 0,017 E)
+    • Qe2 (d1e2) após Nc6 Bb5 Nf6 [stockfish, book, unfaced] — cortado na triagem (erro esperado 0,014 E)
+    • ... e mais 39 candidato(s) cortado(s) na triagem.
+
+Variante principal completa:
+  Avaliação (d30): +36 cp | 0.454 E (brancas) | Parada: fim das partidas dele e da teoria da Base XD (18 lances)
+  Linha: 2... Nc6 3. Bb5 Nf6 4. Nc3 Qc7 5. O-O Nd4 6. Re1 a6 7. Bf1 Ng4 8. g3 Nxf3+ 9. Qxf3 Ne5 10. Qe2 e6 11. b3
+  FEN final: r1b1kb1r/1pqp1ppp/p3p3/2p1n3/4P3/1PN3P1/P1PPQP1P/R1B1RBK1 b kq - 0 11
+  Lances:
+    2... Nc6 (b8c6) [HIS] 19/36 jogos (his games)
+    3. Bb5 (f1b5) [OUR] 7/19 jogos (his games)
+    3... Nf6 (g8f6) [HIS] 7/7 jogos (his games)
+    4. Nc3 (b1c3) [OUR] 4/7 jogos (his games)
+    4... Qc7 (d8c7) [HIS] 5/5 jogos (his games)
+    5. O-O (e1g1) [OUR] 5/5 jogos (his games)
+    5... Nd4 (c6d4) [HIS] 5/5 jogos (his games)
+    6. Re1 (f1e1) [OUR] 3/5 jogos (his games)
+    6... a6 (a7a6) [HIS] 3/3 jogos (his games)
+    7. Bf1 (b5f1) [OUR] 495/748 jogos (xd book)
+    7... Ng4 (f6g4) [HIS] 280/495 jogos (xd book)
+    8. g3 (g2g3) [OUR] 231/280 jogos (xd book)
+    8... Nxf3+ (d4f3) [HIS] 231/231 jogos (xd book)
+    9. Qxf3 (d1f3) [OUR] 231/231 jogos (xd book)
+    9... Ne5 (g4e5) [HIS] 229/231 jogos (xd book)
+    10. Qe2 (f3e2) [OUR] 130/229 jogos (xd book)
+    10... e6 (e7e6) [HIS] 117/130 jogos (xd book)
+    11. b3 (b2b3) [OUR] 67/117 jogos (xd book)

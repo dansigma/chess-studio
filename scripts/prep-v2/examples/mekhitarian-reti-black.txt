@@ -1,5 +1,43 @@
 Preparação v2 — Our colour: black (2300) vs 2550 | profile: pratica (limit: 60 cp)
 Start FEN: rnbqkb1r/pppppppp/5n2/8/2P5/5N2/PP1PPPPP/RNBQKB1R b KQkq - 0 2
-Service calls: 56 search batches, 16 deep_leaf batches (831 positions, 2917.1s)
+Service calls: 56 search batches, 17 deep_leaf batches (832 positions, 139.9s)
 
-No deviations passed the profile criteria.
+Nenhum desvio passou no perfil pratica (limite: 60 cp).
+Candidatos testados e descartados:
+  - c5 (c7c5) na posição inicial [stockfish, book] — ele já jogou isto 3×
+  - g6 (g7g6) na posição inicial [stockfish, book] — ele já jogou isto 7×
+  - Bb4 (f8b4) após e6 Nc3 [stockfish, book] — ele já jogou isto 4×
+  - c5 (c7c5) após e6 Nc3 d5 d4 Be7 cxd5 [stockfish, unfaced] — concessão de 1,54 acima do limite (154 cp > 60 cp)
+  - O-O (e8g8) após e6 Nc3 d5 d4 Be7 cxd5 [stockfish, unfaced] — concessão de 2,10 acima do limite (210 cp > 60 cp)
+  - b5 (b7b5) após e6 Nc3 d5 d4 Be7 cxd5 [stockfish, unfaced] — concessão de 2,57 acima do limite (257 cp > 60 cp)
+  - c6 (c7c6) após e6 Nc3 d5 d4 Be7 cxd5 [unfaced] — concessão de 3,05 acima do limite (305 cp > 60 cp)
+  - a5 (a7a5) após g6 Nc3 Bg7 e4 [stockfish, unfaced] — ganho prático negativo (−0,045)
+  - Bg4 (c8g4) após g6 Nc3 Bg7 e4 d6 d4 [stockfish, book, unfaced] — ganho prático negativo (−0,056)
+  - e5 (e7e5) após g6 Nc3 Bg7 e4 [book, unfaced] — ganho prático negativo (−0,010)
+  - O-O (e8g8) após e6 Nc3 Bb4 g3 b6 Bg2 [stockfish, unfaced] — ganho prático negativo (−0,004)
+  - 50 candidato(s) cortado(s) na triagem (Stage 1); principais:
+    • c6 (c7c6) após e6 Nc3 Bb4 g3 b6 Bg2 [stockfish, unfaced] — cortado na triagem (erro esperado 0,020 E)
+    • a5 (a7a5) após g6 Nc3 Bg7 e4 d6 d4 O-O h3 [stockfish, unfaced] — cortado na triagem (erro esperado 0,020 E)
+    • b6 (b7b6) após e6 Nc3 [stockfish, book] — cortado na triagem (erro esperado 0,019 E)
+    • a6 (a7a6) após g6 Nc3 Bg7 e4 d6 d4 O-O h3 [book, unfaced] — cortado na triagem (erro esperado 0,018 E)
+    • Na6 (b8a6) após g6 Nc3 Bg7 e4 d6 d4 O-O h3 [stockfish, book] — cortado na triagem (erro esperado 0,017 E)
+    • ... e mais 45 candidato(s) cortado(s) na triagem.
+
+Variante principal completa:
+  Avaliação (d30): +0 cp | 0.452 E (pretas) | Parada: fim das partidas dele e da teoria da Base XD (13 lances)
+  Linha: 2... e6 3. Nc3 d5 4. d4 Be7 5. cxd5 exd5 6. Bf4 c6 7. e3 Bf5 8. Bd3 Bxd3
+  FEN final: rn1qk2r/pp2bppp/2p2n2/3p4/3P1B2/2NbPN2/PP3PPP/R2QK2R w KQkq - 0 9
+  Lances:
+    2... e6 (e7e6) [OUR] 19/30 jogos (his games)
+    3. Nc3 (b1c3) [HIS] 19/19 jogos (his games)
+    3... d5 (d7d5) [OUR] 14/19 jogos (his games)
+    4. d4 (d2d4) [HIS] 11/14 jogos (his games)
+    4... Be7 (f8e7) [OUR] 4/11 jogos (his games)
+    5. cxd5 (c4d5) [HIS] 4/4 jogos (his games)
+    5... exd5 (e6d5) [OUR] 4/4 jogos (his games)
+    6. Bf4 (c1f4) [HIS] 4/4 jogos (his games)
+    6... c6 (c7c6) [OUR] 514/752 jogos (xd book)
+    7. e3 (e2e3) [HIS] 328/592 jogos (xd book)
+    7... Bf5 (c8f5) [OUR] 206/334 jogos (xd book)
+    8. Bd3 (f1d3) [HIS] 103/294 jogos (xd book)
+    8... Bxd3 (f5d3) [OUR] 98/103 jogos (xd book)

@@ -21,7 +21,7 @@ const USAGE = `Usage:
     --games <file.pgn> --color <white|black> --start "<fen|moves>" \\
     [--our-rating 2300] [--opponent-rating 2550] [--player "<name>"] \\
     [--profile pratica|solida|armadilha] [--concession-limit <cp>] \\
-    [--counts-book <file.bin.gz>] [--no-counts-book] \\
+    [--counts-book <file.bin.gz>] [--no-counts-book] [--min-his-games 3] [--min-book-games 20] \\
     [--eval-url http://127.0.0.1:8765] [--max-deviations 3] [--max-our-moves 10] \\
     [--max-shortlist 6] [--max-eval-calls 500] [--now YYYY-MM-DD] \\
     [--json] [--out-json <file.json>] [--out-txt <file.txt>]`;
@@ -38,6 +38,8 @@ const { values: args } = parseArgs({
     "concession-limit": { type: "string" },
     "counts-book": { type: "string" },
     "no-counts-book": { type: "boolean", default: false },
+    "min-his-games": { type: "string" },
+    "min-book-games": { type: "string" },
     "eval-url": { type: "string", default: "http://127.0.0.1:8765" },
     "max-deviations": { type: "string" },
     "max-our-moves": { type: "string" },
@@ -86,6 +88,11 @@ const maxDeviations = intOpt("max-deviations", 3);
 const maxOurMoves = intOpt("max-our-moves", 10);
 const maxShortlist = intOpt("max-shortlist", 6);
 const maxEvalCalls = intOpt("max-eval-calls", 1500);
+const minHisGames = intOpt("min-his-games", 3);
+const minBookGames = intOpt("min-book-games", 20);
+if (minHisGames < 1 || minBookGames < 1) {
+  throw new Error("--min-his-games and --min-book-games must be at least 1");
+}
 let minPracticalGain;
 if (args["min-gain"] !== undefined) {
   minPracticalGain = Number(args["min-gain"]);
@@ -236,6 +243,8 @@ const result = await searchPracticalDeviations(
     maxShortlist,
     maxEvalCalls,
     minPracticalGain,
+    minHisGames,
+    minBookGames,
   },
   httpEvaluator,
 );

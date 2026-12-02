@@ -39,6 +39,8 @@ export const DEFAULT_MAX_FACED_COUNT = 2;
 export const DEFAULT_MAX_OUR_MOVES = 10;
 export const DEFAULT_MIN_REACH_PROB = 0.01;
 export const DEFAULT_MAX_DEVIATIONS = 3;
+export const DEFAULT_MIN_HIS_GAMES = 3;
+export const DEFAULT_MIN_BOOK_GAMES = 20;
 export const PRIOR_STRENGTH = 1;
 
 export type EvalBudget = "search" | "deep_leaf";
@@ -208,7 +210,41 @@ export type PracticalPrepInput = {
   maxShortlist?: number;
   maxEvalCalls?: number;
   minNodeGames?: number;
+  minHisGames?: number;
+  minBookGames?: number;
   skipDeepLeaf?: boolean;
+};
+
+export type MainLineMoveSource = "his games" | "xd book";
+
+export type MainLineStopReason = "out_of_theory" | "ply_cap" | "terminal";
+
+export type MainLineMove = {
+  ply: number;
+  san: string;
+  uci: string;
+  playedBy: "our" | "his";
+  turn: "w" | "b";
+  source: MainLineMoveSource;
+  /** Number of games this move was played (his games, faced against him, or XD book games). */
+  games: number;
+  /** Total games at this position (his games at node or XD book total). */
+  nodeGames: number;
+};
+
+export type MainLine = {
+  startFen: string;
+  moves: MainLineMove[];
+  endFen: string;
+  stopReason: MainLineStopReason;
+  /** Stockfish depth-30 evaluation from OUR POV in centipawns (null if mate or unavailable). */
+  sfCp: number | null;
+  /** Stockfish mate in N from OUR POV (null if not mate). */
+  sfMate: number | null;
+  /** Band-calibrated expected score (combinedChances) from OUR POV; null when the service gave no eval. */
+  expectedScore: number | null;
+  /** Evaluation depth (30 for deep_leaf, or search depth when skipDeepLeaf is true). */
+  evalDepth: number | null;
 };
 
 export type PracticalPrepStats = {
@@ -228,8 +264,8 @@ export type PracticalPrepResult = {
   rootKey: string;
   deviations: RankedDeviation[];
   rejected: RejectedCandidate[];
-  /** Reserved for SIG-1626 full main line fallback when no deviation passes. */
-  mainLine: RepertoireNode | null;
+  /** Full main line from start position (his games -> XD book) with d30 evaluation. */
+  mainLine: MainLine | null;
   stats: PracticalPrepStats;
 };
 
@@ -679,6 +715,7 @@ class CachedEvaluator {
     items: Array<{ fen: string; historyFens?: readonly string[]; previousUci?: string }>,
     budget: EvalBudget,
     depth?: number,
+    ignoreBudget = false,
   ): Promise<Map<string, PositionEval>> {
     const cache = budget === "deep_leaf" ? this.deepCache : this.searchCache;
     const missing: Array<{
@@ -690,7 +727,7 @@ class CachedEvaluator {
     for (const item of items) {
       const cKey = this.cacheKey(item.fen, budget, depth);
       if (cache.has(cKey) || seenKeys.has(cKey)) continue;
-      if (this.stats.totalPositionsEvaluated + missing.length >= this.maxEvalCalls) break;
+      if (!ignoreBudget && this.stats.totalPositionsEvaluated + missing.length >= this.maxEvalCalls) break;
       seenKeys.add(cKey);
       const turn = turnFromFen(item.fen);
       const isOurTurn = turn === (this.ourColor === "white" ? "w" : "b");
@@ -1349,6 +1386,138 @@ async function screenCandidatesStage1(
 }
 
 /**
+ * Walk the full main line from the start position:
+ * 1. Follow his games (most-played at HIS turn, most-faced at OUR turn).
+ * 2. When his games run out, continue with the Base XD counts book (most-played move)
+ *    until the position has fewer than `minBookGames` games or `opponentTree.maxPly` is reached.
+ * 3. Evaluate the end position with `deep_leaf` (Stockfish depth 30) and band-calibrated `combinedChances`.
+ */
+async function computeMainLine(
+  opponentTree: OpponentTree,
+  ourColor: OpponentColor,
+  countsBook: CountsBook | null,
+  minHisGames: number,
+  minBookGames: number,
+  skipDeepLeaf: boolean,
+  cachedEval: CachedEvaluator,
+): Promise<MainLine> {
+  const ourTurn = ourColor === "white" ? "w" : "b";
+  let currentFen = opponentTree.startFen;
+  let currentKey = opponentTree.rootKey;
+  let ply = 0;
+  let stopReason: MainLineStopReason = "out_of_theory";
+  let historyFens: string[] = [currentFen];
+  let previousUci: string | undefined;
+  const moves: MainLineMove[] = [];
+
+  while (true) {
+    if (ply >= opponentTree.maxPly) {
+      stopReason = "ply_cap";
+      break;
+    }
+
+    const board = new Chess(currentFen);
+    const legal = board.moves({ verbose: true });
+    if (board.isGameOver() || legal.length === 0) {
+      stopReason = "terminal";
+      break;
+    }
+
+    const sanByUci = new Map(legal.map((m) => [m.lan, m.san]));
+    const turn = turnFromFen(currentFen);
+    const playedBy: "our" | "his" = turn === ourTurn ? "our" : "his";
+    const treeNode = opponentTree.nodes[currentKey];
+
+    let uci: string | null = null;
+    let san: string | null = null;
+    let source: MainLineMoveSource = "his games";
+    let games = 0;
+    let nodeGames = 0;
+
+    if (
+      treeNode &&
+      treeNode.moves.length > 0 &&
+      treeNode.moves[0].count >= minHisGames &&
+      sanByUci.has(treeNode.moves[0].uci)
+    ) {
+      const top = treeNode.moves[0];
+      uci = top.uci;
+      san = sanByUci.get(uci)!;
+      source = "his games";
+      games = top.count;
+      nodeGames = treeNode.games;
+    } else if (countsBook) {
+      const bookPos = countsBook.positionFor(bookKey(currentFen));
+      if (!bookPos || bookPos.total < minBookGames || bookPos.moves.length === 0) {
+        stopReason = "out_of_theory";
+        break;
+      }
+      const topBook = bookPos.moves.find((m) => sanByUci.has(m.uci));
+      if (!topBook) {
+        stopReason = "out_of_theory";
+        break;
+      }
+      uci = topBook.uci;
+      san = sanByUci.get(uci)!;
+      source = "xd book";
+      games = topBook.games;
+      nodeGames = bookPos.total;
+    } else {
+      stopReason = "out_of_theory";
+      break;
+    }
+
+    const next = makeMove(currentFen, uci);
+    ply += 1;
+    moves.push({
+      ply,
+      san,
+      uci,
+      playedBy,
+      turn,
+      source,
+      games,
+      nodeGames,
+    });
+    currentFen = next.fen;
+    currentKey = next.key;
+    previousUci = uci;
+    historyFens = [...historyFens.slice(-7), currentFen];
+  }
+
+  const budget: EvalBudget = skipDeepLeaf ? "search" : "deep_leaf";
+  if (!cachedEval.getCached(currentFen, budget)) {
+    await cachedEval.ensureBatch([{ fen: currentFen, historyFens, previousUci }], budget, undefined, true);
+  }
+  const evalRes =
+    cachedEval.getCached(currentFen, budget) ?? cachedEval.getCached(currentFen, "search");
+
+  let sfCp: number | null = null;
+  let sfMate: number | null = null;
+  let expectedScoreVal: number | null = null;
+  let evalDepth: number | null = null;
+
+  if (evalRes) {
+    const score = nodeSfScoreOurPov(evalRes, ourColor, cachedEval.band);
+    sfCp = score.cp;
+    sfMate = score.mate;
+    expectedScoreVal = score.es;
+    evalDepth = evalRes.stockfish.depth;
+  }
+
+  return {
+    startFen: opponentTree.startFen,
+    moves,
+    endFen: currentFen,
+    stopReason,
+    sfCp,
+    sfMate,
+    expectedScore: expectedScoreVal,
+    evalDepth,
+  };
+}
+
+/**
  * Search for practical deviations across an opponent's real game tree,
  * develop each into a mini-repertoire, evaluate leaves at Stockfish depth 30,
  * and return the top 2–3 ranked deviations with separate metrics.
@@ -1373,6 +1542,8 @@ export async function searchPracticalDeviations(
   const maxShortlist = input.maxShortlist ?? 6;
   const maxEvalCalls = input.maxEvalCalls ?? 1500;
   const minNodeGames = input.minNodeGames ?? 1;
+  const minHisGames = input.minHisGames ?? DEFAULT_MIN_HIS_GAMES;
+  const minBookGames = input.minBookGames ?? DEFAULT_MIN_BOOK_GAMES;
   const skipDeepLeaf = input.skipDeepLeaf ?? false;
 
   const opponentColor: OpponentColor = input.ourColor === "white" ? "black" : "white";
@@ -1393,6 +1564,15 @@ export async function searchPracticalDeviations(
 
   const ourNodes = collectOurNodes(opponentTree, maxDeviationNodes, minNodeGames);
   if (ourNodes.length === 0) {
+    const mainLine = await computeMainLine(
+      opponentTree,
+      input.ourColor,
+      input.countsBook ?? null,
+      minHisGames,
+      minBookGames,
+      skipDeepLeaf,
+      cachedEval,
+    );
     return {
       ourColor: input.ourColor,
       ourRating: input.ourRating,
@@ -1403,7 +1583,7 @@ export async function searchPracticalDeviations(
       rootKey: opponentTree.rootKey,
       deviations: [],
       rejected: [],
-      mainLine: null,
+      mainLine,
       stats: { ...cachedEval.stats, elapsedMs: Date.now() - tStart },
     };
   }
@@ -1740,6 +1920,16 @@ export async function searchPracticalDeviations(
     .slice(0, maxDeviations)
     .map((d, idx) => ({ rank: idx + 1, ...d }));
 
+  const mainLine = await computeMainLine(
+    opponentTree,
+    input.ourColor,
+    input.countsBook ?? null,
+    minHisGames,
+    minBookGames,
+    skipDeepLeaf,
+    cachedEval,
+  );
+
   return {
     ourColor: input.ourColor,
     ourRating: input.ourRating,
@@ -1750,12 +1940,105 @@ export async function searchPracticalDeviations(
     rootKey: opponentTree.rootKey,
     deviations,
     rejected,
-    mainLine: null,
+    mainLine,
     stats: {
       ...cachedEval.stats,
       elapsedMs: Date.now() - tStart,
     },
   };
+}
+
+function formatPtDecimal(value: number, digits: number): string {
+  return value.toFixed(digits).replace(".", ",");
+}
+
+function formatRejectionReasonPtBr(c: RejectedCandidate, concessionLimitCp: number): string {
+  switch (c.reason) {
+    case "concession_limit": {
+      const pawns = formatPtDecimal(c.concessionCp / 100, 2);
+      const limitStr = Number.isFinite(concessionLimitCp) ? ` (${c.concessionCp} cp > ${concessionLimitCp} cp)` : "";
+      return `concessão de ${pawns} acima do limite${limitStr}`;
+    }
+    case "known_to_him":
+      return `ele já jogou isto ${c.facedCount}×`;
+    case "no_gain": {
+      const gain = c.practicalGain ?? 0;
+      if (gain < 0) {
+        return `ganho prático negativo (−${formatPtDecimal(Math.abs(gain), 3)})`;
+      }
+      return `ganho prático insuficiente (+${formatPtDecimal(gain, 3)})`;
+    }
+    case "stage1_cutoff": {
+      const err = c.stage1ExpectedOpponentError ?? 0;
+      return `cortado na triagem (erro esperado ${formatPtDecimal(err, 3)} E)`;
+    }
+  }
+}
+
+function formatMainLineMovesCompact(mainLine: MainLine): string {
+  if (mainLine.moves.length === 0) return "(sem lances)";
+  const fenParts = mainLine.startFen.split(" ");
+  let fullmove = Number(fenParts[5] ?? "1") || 1;
+  const tokens: string[] = [];
+  for (let i = 0; i < mainLine.moves.length; i += 1) {
+    const m = mainLine.moves[i];
+    if (m.turn === "w") {
+      tokens.push(`${fullmove}. ${m.san}`);
+    } else {
+      if (i === 0) tokens.push(`${fullmove}... ${m.san}`);
+      else tokens.push(m.san);
+      fullmove += 1;
+    }
+  }
+  return tokens.join(" ");
+}
+
+function formatMainLineBlock(
+  mainLine: MainLine,
+  ourColor: OpponentColor,
+  isReference: boolean,
+): string[] {
+  const out: string[] = [];
+  out.push(
+    isReference
+      ? "Variante principal completa (referência):"
+      : "Variante principal completa:",
+  );
+  const depthTag = mainLine.evalDepth !== null ? `d${mainLine.evalDepth}` : "sem eval";
+  let cpStr = "?";
+  if (mainLine.sfCp !== null) {
+    cpStr = `${mainLine.sfCp >= 0 ? "+" : ""}${mainLine.sfCp} cp`;
+  } else if (mainLine.sfMate !== null) {
+    cpStr = `#${mainLine.sfMate}`;
+  }
+  const colorLabel = ourColor === "white" ? "brancas" : "pretas";
+  const stopLabels: Record<MainLineStopReason, string> = {
+    out_of_theory: "fim das partidas dele e da teoria da Base XD",
+    ply_cap: "limite de lances",
+    terminal: "fim de jogo",
+  };
+  const stopLabel = stopLabels[mainLine.stopReason];
+  const esStr = mainLine.expectedScore === null ? "? E" : `${mainLine.expectedScore.toFixed(3)} E`;
+  out.push(
+    `  Avaliação (${depthTag}): ${cpStr} | ${esStr} (${colorLabel}) | Parada: ${stopLabel} (${mainLine.moves.length} lances)`,
+  );
+  out.push(`  Linha: ${formatMainLineMovesCompact(mainLine)}`);
+  out.push(`  FEN final: ${mainLine.endFen}`);
+
+  if (mainLine.moves.length > 0) {
+    const fenParts = mainLine.startFen.split(" ");
+    let fullmove = Number(fenParts[5] ?? "1") || 1;
+    out.push("  Lances:");
+    for (const m of mainLine.moves) {
+      const moveLabel = m.turn === "w" ? `${fullmove}. ${m.san}` : `${fullmove}... ${m.san}`;
+      if (m.turn === "b") fullmove += 1;
+      const actor = m.playedBy === "his" ? "HIS" : "OUR";
+      out.push(
+        `    ${moveLabel} (${m.uci}) [${actor}] ${m.games}/${m.nodeGames} jogos (${m.source})`,
+      );
+    }
+  }
+  return out;
 }
 
 /** Format the practical preparation result as an indented human-readable text report. */
@@ -1774,8 +2057,60 @@ export function formatPracticalPrepText(result: PracticalPrepResult): string {
   lines.push("");
 
   if (result.deviations.length === 0) {
-    lines.push("No deviations passed the profile criteria.");
+    lines.push(
+      `Nenhum desvio passou no perfil ${result.profile} (limite: ${limitLabel}).`,
+    );
+    if (result.rejected.length > 0) {
+      lines.push("Candidatos testados e descartados:");
+      const primary = result.rejected.filter((r) => r.reason !== "stage1_cutoff");
+      const stage1 = result.rejected
+        .filter((r) => r.reason === "stage1_cutoff")
+        .sort(
+          (a, b) =>
+            (b.stage1ExpectedOpponentError ?? 0) - (a.stage1ExpectedOpponentError ?? 0),
+        );
+
+      for (const c of primary) {
+        const where =
+          c.pathSans.length > 0 ? `após ${c.pathSans.join(" ")}` : "na posição inicial";
+        const origins = c.origins.length > 0 ? c.origins.join(", ") : "desconhecida";
+        lines.push(
+          `  - ${c.moveSan} (${c.moveUci}) ${where} [${origins}] — ${formatRejectionReasonPtBr(c, result.concessionLimitCp)}`,
+        );
+      }
+      if (stage1.length > 0) {
+        const STAGE1_PREVIEW_LIMIT = 5;
+        const shown = stage1.slice(0, STAGE1_PREVIEW_LIMIT);
+        lines.push(
+          `  - ${stage1.length} candidato(s) cortado(s) na triagem (Stage 1); principais:`,
+        );
+        for (const c of shown) {
+          const where =
+            c.pathSans.length > 0 ? `após ${c.pathSans.join(" ")}` : "na posição inicial";
+          const origins = c.origins.length > 0 ? c.origins.join(", ") : "desconhecida";
+          lines.push(
+            `    • ${c.moveSan} (${c.moveUci}) ${where} [${origins}] — ${formatRejectionReasonPtBr(c, result.concessionLimitCp)}`,
+          );
+        }
+        if (stage1.length > STAGE1_PREVIEW_LIMIT) {
+          lines.push(
+            `    • ... e mais ${stage1.length - STAGE1_PREVIEW_LIMIT} candidato(s) cortado(s) na triagem.`,
+          );
+        }
+      }
+    } else {
+      lines.push("Nenhum candidato encontrado nas posições do oponente.");
+    }
+    if (result.mainLine) {
+      lines.push("");
+      lines.push(...formatMainLineBlock(result.mainLine, result.ourColor, false));
+    }
     return lines.join("\n");
+  }
+
+  if (result.mainLine) {
+    lines.push(...formatMainLineBlock(result.mainLine, result.ourColor, true));
+    lines.push("");
   }
 
   for (const dev of result.deviations) {
