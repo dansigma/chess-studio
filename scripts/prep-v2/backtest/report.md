@@ -2,11 +2,16 @@
 
 ## Plain-Language Summary
 
-- **Does practical value help?** **Yes, modestly overall, and most clearly at lower ratings.** Across 762 real classical opening concessions (plies 8–30, 15–150 cp), `practicalValue` (expected score over the mini-repertoire tree) improves over plain band-calibrated Stockfish expected score (`sfExpectedScore`, `combinedChances`) by **-0.0012 log loss** (95% CI `[-0.0043, +0.0018]`) and **-0.0006 Brier score** (`[-0.0020, +0.0007]`).
-- **At which ratings?** The gain is largest in **2000–2200** (`Δ log loss = -0.0023`, `Δ Brier = -0.0010`), smaller in **2200–2400** (`Δ log loss = -0.0008`, `Δ Brier = -0.0005`), and near zero at **2400+** (`Δ log loss = -0.0003`, `Δ Brier = 0.0000`). This matches the design hypothesis that opponent human-error trees add the most signal at lower ratings, though 95% CIs cross zero at N = 762.
-- **Do "chance he keeps the advantage" metrics add further predictive power?** Out-of-fold logistic models adding `findPathChance` (`Δ LL = +0.0027`) or `expectedOpponentError` (`Δ LL = +0.0003`) to `logit(sfExpectedScore)` do **not** beat `practicalValue` or `sfExpectedScore` alone; `practicalValue` already captures the tree's opponent-error signal without out-of-fold variance.
-- **How do the baselines compare?** Both baselines perform worse than `sfExpectedScore` and `practicalValue`: "always engine main line" has `+0.0045` worse log loss (`obs - main = -0.0438`), and the legacy Surpresas 1-ply `weapon-search` scoring (`expectedScore(wdl) + 0.5 * lambda`) has `+0.0567` worse log loss (`95% CI [+0.0320, +0.0881]`) due to uncalibrated Stockfish WDL tails.
-- **Recommended Prática concession cap:** **Keep 60 cp** (within the 50–70 cp design range). Concessions of 50–60 cp still show positive practical resilience (`obs - sf = +0.097`, `obs - main = +0.040`), whereas immediately above 60 cp (`60–70 cp` and `70–100 cp`), `obs - main` drops to `-0.064` and `-0.096` and zero `60–70 cp` events cleared the `0.015 E` practical-gain gate.
+- **Practical value is as good as Stockfish, not clearly better.** Across 762 real classical opening concessions (plies 8–30, 15–150 cp), practical value beats band-calibrated Stockfish expected score by only −0.0012 log loss (95% CI [−0.0043, +0.0018]). The direction is right, and the gain is largest at 2000–2200 (−0.0023) and near zero at 2400+ (−0.0003), but every CI crosses zero. This sample cannot prove that the tree adds predictive power.
+- **Robust finding: big concessions cost real points.** Against the engine main line, conceding sides scored −0.085 at 60–100 cp (95% CI [−0.159, −0.012]) and −0.132 at 100–150 cp ([−0.233, −0.022]). Below 60 cp the loss is small and not significant (−0.037 and −0.018). This is the evidence for keeping the Prática cap at **60 cp**. The +0.097 seen in the 50–60 cp bin (n = 59) is most likely noise.
+- **The "chance he finds the path" metrics add nothing on top.** Neither `findPathChance` nor `expectedOpponentError` improves an out-of-fold logistic model over Stockfish alone. They stay useful as explanations shown to the user, not as predictors.
+- **The old Surpresas scoring is clearly worse:** +0.057 log loss (CI [+0.032, +0.088]), driven by uncalibrated Stockfish WDL tails. This confirms replacing it.
+- **Limits:**
+  - Only 18 of 762 events (2.4%) would have passed the recommendation gate (gain ≥ +0.015 E), so this backtest says little about the recommended deviations themselves.
+  - The concessions are moves humans chose over the board, not engine-selected surprises, so selection bias is possible.
+  - The trees used a reduced budget: 3 of our moves, no depth-30 leaves.
+  - The games are from 2024 onward (`--min-year 2024`), not 2000.
+  - The human review of full preps (second half of SIG-1628) is the real test of whether the trees are useful.
 
 ---
 
