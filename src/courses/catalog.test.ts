@@ -1,34 +1,8 @@
-import { DEFAULT_CATALOG_FIELDS } from "./catalog-fields.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { courseOwnershipError, courseSlugError, courseThemeLabel, findPublishedConflict, isCourseAccessTier, isCourseStatus, isCourseTheme, isPublishedCourse, mergeCourseLists, outlineChapters, parseChapters, toCourse, toPreviewCourse } from "./catalog.ts";
-import { SEED_COURSES } from "./seed-data.ts";
-import type { Course } from "./types.ts";
+import { courseOwnershipError, courseSlugError, courseThemeLabel, findPublishedConflict, isCourseAccessTier, isCourseStatus, isCourseTheme, isPublishedCourse, outlineChapters, parseChapters, toCourse, toPreviewCourse } from "./catalog.ts";
 
 describe("course catalog", () => {
-  it("keeps the built-in course when nothing is published with its address", () => {
-    const published: Course[] = [
-      {
-        id: "11111111-1111-1111-1111-111111111111",
-        slug: "french",
-        title: "French",
-        summary: "",
-        theme: "openings",
-        color: "black",
-        chapters: [],
-        status: "published",
-        accessTier: "free",
-        priceCents: null,
-        ...DEFAULT_CATALOG_FIELDS,
-      },
-    ];
-    const merged = mergeCourseLists(published, SEED_COURSES);
-    assert.deepEqual(
-      merged.map((course) => course.slug),
-      ["french", "caro-kann"],
-    );
-  });
-
   it("accepts the four course themes", () => {
     assert.equal(isCourseTheme("tactics"), true);
     assert.equal(isCourseTheme("opening"), false);
@@ -37,11 +11,12 @@ describe("course catalog", () => {
   });
 
   it("rejects an address that belongs to another course", () => {
-    assert.deepEqual(courseSlugError("caro-kann", SEED_COURSES, "other"), {
+    const existing = [{ id: "caro-kann", slug: "caro-kann" }];
+    assert.deepEqual(courseSlugError("caro-kann", existing, "other"), {
       key: "course.admin.error.addressInUse",
     });
-    assert.equal(courseSlugError("caro-kann", SEED_COURSES, "caro-kann"), null);
-    assert.deepEqual(courseSlugError("", SEED_COURSES), { key: "course.admin.error.needsAddress" });
+    assert.equal(courseSlugError("caro-kann", existing, "caro-kann"), null);
+    assert.deepEqual(courseSlugError("", existing), { key: "course.admin.error.needsAddress" });
   });
 
   it("drops malformed chapters from a published course", () => {

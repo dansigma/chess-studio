@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LessonView } from "@/src/courses/LessonView";
-import { COURSE_SELECT_FIELDS, isPublishedCourse, mergeCourseLists, toCourse } from "@/src/courses/catalog";
+import { COURSE_SELECT_FIELDS, isPublishedCourse, toCourse } from "@/src/courses/catalog";
 import { loadCourse } from "@/src/courses/load-course";
-import { SEED_COURSES } from "@/src/courses/seed";
 import { SITE_NAME } from "@/src/site/sections";
 import { findVariation } from "@/src/courses/store";
 import type { Course } from "@/src/courses/types";
@@ -29,7 +28,7 @@ async function loadAllLines(): Promise<{ slug: string; variationId: string }[]> 
       }
     }
   }
-  return mergeCourseLists(published, SEED_COURSES).flatMap((course) =>
+  return published.flatMap((course) =>
     course.chapters.flatMap((chapter) =>
       chapter.variations.map((variation) => ({ slug: course.slug, variationId: variation.id })),
     ),
