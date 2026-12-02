@@ -86,9 +86,9 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
               </button>
             </div>
           ) : null}
-          {visible.map((course) => {
-            return <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} />;
-          })}
+          {visible.map((course) => (
+            <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} isAdmin={isAdmin} />
+          ))}
         </div>
       </main>
       <SiteFooter />

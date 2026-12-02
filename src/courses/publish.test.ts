@@ -100,9 +100,9 @@ test("coach saves onto rejected (resubmit flow) without clearing the note", asyn
   const { service } = withCourseRow({ status: "rejected" });
   const result = await saveCourseDraft(course());
   assert.deepEqual(result.ok, true);
-  const upsert = service.calls.upsert.find((call) => call.table === "courses");
-  assert.equal((upsert!.row as { status: string }).status, "draft");
-  assert.ok(!("review_note" in (upsert!.row as Record<string, unknown>)), "save must clear nothing else");
+  const updated = service.calls.update.find((call) => call.table === "courses");
+  assert.equal((updated!.row as { status: string }).status, "draft");
+  assert.ok(!("review_note" in (updated!.row as Record<string, unknown>)), "save must clear nothing else");
   assert.equal(revalidateCalls.length, 0);
 });
 
@@ -272,13 +272,23 @@ test("admin unpublishes published back to draft with revalidation", async () => 
   );
 });
 
-test("admin removes a published course and revalidates its pages", async () => {
-  const { service } = withCourseRow({ status: "published" }, ADMIN, "admin");
-  assert.deepEqual(await removePublishedCourse(COURSE_ID), { ok: true });
-  assert.ok(
-    service.calls.deleted.some((call) => call.table === "courses"),
-    "expected a courses delete",
-  );
+function mockDeleteRpc(outcome: string, slug: string | null, students = 0, purchases = 0) {
+  const { service } = withCourseRow({}, ADMIN, "admin");
+  const rpc = mock.fn(async (name: string, args: { p_id: string; p_title: string }) => {
+    assert.equal(name, "admin_delete_unused_course");
+    assert.equal(args.p_id, COURSE_ID);
+    return { data: [{ outcome, slug, students, purchases }], error: null };
+  });
+  serviceState.service = { ...service, rpc };
+  return rpc;
+}
+
+test("admin deletion passes the typed title to the atomic RPC and revalidates the course", async () => {
+  const rpc = mockDeleteRpc("deleted", "london-system");
+  assert.deepEqual(await removePublishedCourse(COURSE_ID, "London System"), { ok: true });
+  assert.deepEqual(rpc.mock.calls[0]?.arguments, [
+    "admin_delete_unused_course", { p_id: COURSE_ID, p_title: "London System" },
+  ]);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
     ["/courses", "/courses/london-system"],
@@ -286,12 +296,29 @@ test("admin removes a published course and revalidates its pages", async () => {
 });
 
 test("admin removes a row without a slug and still revalidates the list", async () => {
-  withCourseRow({ status: "draft", slug: null }, ADMIN, "admin");
-  assert.deepEqual(await removePublishedCourse(COURSE_ID), { ok: true });
-  assert.deepEqual(
-    revalidateCalls.map((call) => call.path),
-    ["/courses"],
-  );
+  mockDeleteRpc("deleted", null);
+  assert.deepEqual(await removePublishedCourse(COURSE_ID, "London System"), { ok: true });
+  assert.deepEqual(revalidateCalls.map((call) => call.path), ["/courses"]);
+});
+
+test("admin deletion returns retention counts without invalidating the course", async () => {
+  mockDeleteRpc("retained", "london-system", 2, 1);
+  const usage = { students: 2, purchases: 1 };
+  assert.deepEqual(await removePublishedCourse(COURSE_ID, "London System"), {
+    ok: false,
+    error: { key: "course.admin.error.deleteRetained", vars: usage },
+    usage,
+  });
+  assert.equal(revalidateCalls.length, 0);
+});
+
+test("admin deletion rejects a mismatched persisted title", async () => {
+  mockDeleteRpc("title_mismatch", "london-system");
+  assert.deepEqual(await removePublishedCourse(COURSE_ID, "Wrong title"), {
+    ok: false,
+    error: { key: "course.admin.error.deleteTitleMismatch" },
+  });
+  assert.equal(revalidateCalls.length, 0);
 });
 
 test("admin republish of edited published content revalidates, including slug changes", async () => {
@@ -361,8 +388,8 @@ test("admin draft save keeps the current status and never publishes (SIG-1369)",
     const { service } = withCourseRow({ status }, ADMIN, "admin");
     const result = await saveCourseDraft(course({ status: "published" }));
     assert.equal(result.ok, true, `${status}: ${JSON.stringify(result)}`);
-    const upsert = service.calls.upsert.find((call) => call.table === "courses");
-    assert.equal((upsert!.row as { status: string }).status, status);
+    const updated = service.calls.update.find((call) => call.table === "courses");
+    assert.equal((updated!.row as { status: string }).status, status);
     assert.equal(result.ok && result.course.status, status);
     assert.equal(revalidateCalls.length, 0, status);
   }
@@ -372,7 +399,7 @@ test("admin save of a published course keeps it published, keeps published_at an
   const { service } = withCourseRow({ status: "published" }, ADMIN, "admin");
   const result = await saveCourseDraft(course());
   assert.equal(result.ok, true);
-  const row = service.calls.upsert.find((call) => call.table === "courses")!.row as Record<string, unknown>;
+  const row = service.calls.update.find((call) => call.table === "courses")!.row as Record<string, unknown>;
   assert.equal(row.status, "published");
   assert.ok(!("published_at" in row), "published_at must not be overwritten");
   assert.ok(revalidateCalls.length > 0);
@@ -395,4 +422,24 @@ test("coach cannot save over a published, archived or in_review course", async (
     });
     assert.equal(service.calls.upsert.length, 0, status);
   }
+});
+
+test("editing an existing course never recreates it after a concurrent delete", async () => {
+  const { service } = withCourseRow(null, ADMIN, "admin");
+  assert.deepEqual(await saveCourseDraft(course(), true), {
+    ok: false,
+    error: { key: "course.admin.error.loadFailed" },
+  });
+  assert.equal(service.calls.upsert.length, 0);
+});
+
+test("a save reports a status change that happened before the write", async () => {
+  const { service } = wire(ADMIN, "admin", {
+    courses: { maybeSingle: { id: COURSE_ID, status: "published", slug: "london-system" }, updatedRows: [] },
+  });
+  assert.deepEqual(await saveCourseDraft(course(), true), {
+    ok: false,
+    error: { key: "course.admin.error.invalid_status_change" },
+  });
+  assert.equal(service.calls.upsert.length, 0);
 });

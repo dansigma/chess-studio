@@ -14,8 +14,8 @@ import type { VariationProgress } from "./types";
  * this hook hydrates per-user progress (browser + account) and the publisher
  * flag once on mount. Freshness is split: `AdminView` calls `router.refresh()`
  * after publish/import so the server-rendered catalog re-hydrates for the
- * publisher, while visitors rely on ISR (`revalidate = 60` on the course
- * routes) — not on this hook.
+ * publisher, while catalog visitors rely on ISR. Course detail routes
+ * read through the session so archived courses remain accessible.
  */
 export function useCourseData() {
   const [progress, setProgress] = useState<Record<string, VariationProgress>>({});

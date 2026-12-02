@@ -222,9 +222,9 @@ export async function fetchPublishedCourses(): Promise<{ courses: Course[]; erro
 }
 
 /**
- * SIG-1114: author-scoped list for the coach authoring screen. Admin runs
- * the same unfiltered query as before; a coach adds an explicit
- * `created_by` filter on top of the RLS own-drafts policy (defense in depth).
+ * SIG-1114: author-scoped list for the coach authoring screen. The explicit
+ * `created_by` filter keeps coaches on their own courses even when RLS also
+ * allows them to read other authors’ published courses.
  * Everyone else gets an empty list (the page gate already blocks them).
  *
  * SIG-1119: editable chapters come from course_content (the gated table),
@@ -241,33 +241,10 @@ export async function fetchAuthorCourses(input: {
   if (!supabase) {
     return { courses: [], error: null };
   }
-  if (input.role !== "admin" && input.role !== "coach") {
+  if (input.role !== "coach" || !input.userId) {
     return { courses: [], error: null };
   }
   const query = supabase.from("courses").select(COURSE_SELECT_FIELDS).order("updated_at", { ascending: false });
-  if (input.role === "admin") {
-    const { data, error } = await query;
-    if (error) {
-      const missing = isMissingSchemaError(error);
-      return {
-        courses: [],
-        error: missing ? MISSING_SCHEMA_NOTICE : "Published courses could not be loaded.",
-      };
-    }
-    const courses: Course[] = [];
-    for (const row of data ?? []) {
-      const course = withEditableChapters(await attachEditableChapters(supabase, toCourse(row)));
-      if (course) {
-        courses.push(course);
-      }
-    }
-    return { courses, error: null };
-  }
-  // Coach: own courses only. RLS already scopes to own drafts + published,
-  // the explicit created_by filter is defense in depth.
-  if (!input.userId) {
-    return { courses: [], error: null };
-  }
   const { data, error } = await query.eq("created_by", input.userId);
   if (error) {
     const missing = isMissingSchemaError(error);

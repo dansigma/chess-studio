@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
 import { LessonView } from "@/src/courses/LessonView";
 import { COURSE_SELECT_FIELDS, isPublishedCourse, toCourse } from "@/src/courses/catalog";
 import { loadCourse } from "@/src/courses/load-course";
@@ -60,7 +61,7 @@ export async function generateMetadata({
   }
   const found = course ? findVariation(course, variationId) : null;
   if (!course || !found) {
-    return { title: `Line not found · ${SITE_NAME}` };
+    return { title: `Line not found · ${SITE_NAME}`, robots: { index: false, follow: false } };
   }
   return {
     title: `${found.variation.title} · ${course.title} · ${SITE_NAME}`,
@@ -75,7 +76,11 @@ export default async function LessonPage({
   const { slug, variationId } = await params;
   const { course, notice } = await loadCourse(slug);
   const found = course ? findVariation(course, variationId) : null;
-  if (!course || !found) {
+  if (!course) {
+    // SIG-1654: archived courses resolve in the browser (see course page).
+    return <ArchivedCourseFallback slug={slug} variationId={variationId} />;
+  }
+  if (!found) {
     notFound();
   }
   return (

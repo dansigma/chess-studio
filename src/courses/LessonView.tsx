@@ -172,7 +172,7 @@ export function LessonView({
   // (contentLoaded undefined) and record normally; gated rows record once the
   // fetch resolves to ready. Locked/loading/error lessons record nothing.
   useEffect(() => {
-    if (isPreview || !signedIn || !userId || course.builtin || !contentReadable) {
+    if (isPreview || isAdmin || !signedIn || !userId || course.builtin || course.status !== "published" || !contentReadable) {
       return;
     }
     const supabase = createBrowserSupabase();
@@ -180,7 +180,7 @@ export function LessonView({
       return;
     }
     void recordEnrollment(supabase, userId, course.id);
-  }, [isPreview, signedIn, userId, course.builtin, course.id, contentReadable]);
+  }, [isPreview, isAdmin, signedIn, userId, course.builtin, course.id, course.status, contentReadable]);
 
   function persist(nextStep: number) {
     setSession((state) =>
