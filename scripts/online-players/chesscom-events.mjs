@@ -130,6 +130,15 @@ export function findMatchingTournamentUrls(playerTournamentsPayload, roomDate) {
 /**
  * Extracts the trailing numeric game id from a PubAPI game URL.
  */
+const END_TIME_TOLERANCE_SEC = 60;
+
+/** Piece placement + side to move + castling + en passant; ignores move counters. */
+export function fenKey(fen) {
+  if (typeof fen !== "string") return null;
+  const parts = fen.trim().split(/\s+/);
+  return parts.length >= 4 ? parts.slice(0, 4).join(" ") : null;
+}
+
 export function extractPubapiGameId(url) {
   if (typeof url !== "string") {
     return null;
@@ -180,8 +189,11 @@ export function playersFromRoom(room) {
     const white = normalizeRoomSide(rawGame.white, rawGame.metadata?.sourceWhiteName);
     const black = normalizeRoomSide(rawGame.black, rawGame.metadata?.sourceBlackName);
 
+    const endAtMs = Date.parse(rawGame.endAt ?? "");
     games.push({
       chesscomGameId,
+      finalFenKey: fenKey(rawGame.currentFEN),
+      endAtSec: Number.isFinite(endAtMs) ? Math.round(endAtMs / 1000) : null,
       roomDate,
       white,
       black,
@@ -229,20 +241,39 @@ export function playersFromRoom(room) {
  */
 export function resolveCurrentUsernames(roomGames, pubapiGames) {
   const pubapiByGameId = new Map();
+  // Rooms before 2026-01-13 have no metadata.chesscomGameId; fall back to the
+  // final position plus end time, which is unique within a tournament.
+  const pubapiByFen = new Map();
   for (const game of pubapiGames ?? []) {
-    const gameId = extractPubapiGameId(game?.url);
-    if (!gameId) continue;
-    pubapiByGameId.set(gameId, {
+    const entry = {
       whiteUsername: trimToNull(game?.white?.username),
       blackUsername: trimToNull(game?.black?.username),
-    });
+      endTime: Number.isFinite(game?.end_time) ? game.end_time : null,
+    };
+    const gameId = extractPubapiGameId(game?.url);
+    if (gameId) pubapiByGameId.set(gameId, entry);
+    const key = fenKey(game?.fen);
+    if (key) {
+      if (!pubapiByFen.has(key)) pubapiByFen.set(key, []);
+      pubapiByFen.get(key).push(entry);
+    }
   }
+
+  const findByFinalPosition = (game) => {
+    if (!game?.finalFenKey || game.endAtSec == null) return null;
+    const candidates = (pubapiByFen.get(game.finalFenKey) ?? []).filter(
+      (entry) => entry.endTime != null && Math.abs(entry.endTime - game.endAtSec) <= END_TIME_TOLERANCE_SEC,
+    );
+    return candidates.length === 1 ? candidates[0] : null;
+  };
 
   const observations = [];
   let unresolvedGames = 0;
 
   for (const game of roomGames ?? []) {
-    const pub = game?.chesscomGameId ? pubapiByGameId.get(String(game.chesscomGameId)) : null;
+    const pub = game?.chesscomGameId
+      ? pubapiByGameId.get(String(game.chesscomGameId)) ?? null
+      : findByFinalPosition(game);
     if (!pub) {
       unresolvedGames += 1;
       continue;

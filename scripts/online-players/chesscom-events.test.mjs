@@ -160,6 +160,50 @@ test("resolveCurrentUsernames maps old and invalid names via game id", () => {
   assert.equal(pelev.sourceUsername, null);
 });
 
+test("resolveCurrentUsernames falls back to final position and end time without a game id", () => {
+  const fen = "r1b1kb1r/2p2Qpp/p1p1p3/3qN3/P2P4/R7/2P2PPP/2B2RK1 b kq - 0 14";
+  const side = (id, fideId, name) => ({ id, fideId, name, fed: "BRA", title: "FM" });
+  const room = {
+    room: { id: 1, slug: "2026-titled-tuesday-blitz-january-06", startAt: "2026-01-06T13:55:00.000Z" },
+    rounds: [],
+    groups: [],
+    games: [
+      {
+        id: 1,
+        endAt: "2026-01-06T16:01:39.477Z",
+        currentFEN: fen,
+        metadata: { sourceWhiteName: "slowdgehammer", sourceBlackName: "Rival" },
+        white: side(101, 2106990, "Marra, Eduardo"),
+        black: side(102, 2900002, "Rival, Some"),
+      },
+      {
+        id: 2,
+        endAt: "2026-01-06T17:30:00.000Z",
+        currentFEN: fen,
+        metadata: { sourceWhiteName: "a", sourceBlackName: "b" },
+        white: side(103, 2900003, "A"),
+        black: side(104, 2900004, "B"),
+      },
+    ],
+  };
+  const pubapi = [
+    {
+      url: "https://www.chess.com/game/live/1",
+      fen: "r1b1kb1r/2p2Qpp/p1p1p3/3qN3/P2P4/R7/2P2PPP/2B2RK1 b kq - 0 14",
+      end_time: Math.round(Date.parse("2026-01-06T16:01:40Z") / 1000),
+      white: { username: "E_Marra" },
+      black: { username: "Rival" },
+    },
+  ];
+  const { games } = playersFromRoom(room);
+  const { observations, unresolvedGames } = resolveCurrentUsernames(games, pubapi);
+  // Second game has the same final position but ends 90 minutes later: unresolved.
+  assert.equal(unresolvedGames, 1);
+  const marra = observations.find((o) => o.fideId === 2106990);
+  assert.equal(marra.currentUsername, "e_marra");
+  assert.equal(marra.sourceUsername, "slowdgehammer");
+});
+
 test("planEventLinks handles renames collapsing, two live accounts, missing FIDE, and precedence", () => {
   const { games } = playersFromRoom(ROOM_FIXTURE);
   const { observations } = resolveCurrentUsernames(games, PUBAPI_GAMES_FIXTURE);
