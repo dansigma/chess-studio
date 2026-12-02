@@ -102,6 +102,8 @@ export function createMatchDb(supabase) {
           .from("online_player_fide_links")
           .select("source, username")
           .eq("method", "confirmed")
+          .order("source", { ascending: true })
+          .order("username", { ascending: true })
           .range(offset, offset + PAGE_SIZE - 1);
 
         if (error) {
@@ -120,15 +122,19 @@ export function createMatchDb(supabase) {
     },
 
     async fetchFideByFederation(federation) {
+      // Keyset pagination on fide_id, served by fide_players_federation_idx.
       const rows = [];
-      let offset = 0;
+      let lastId = null;
 
       while (true) {
-        const { data, error } = await supabase
+        let query = supabase
           .from("fide_players")
           .select("fide_id, name, federation, title")
-          .eq("federation", federation)
-          .range(offset, offset + PAGE_SIZE - 1);
+          .eq("federation", federation);
+        if (lastId !== null) query = query.gt("fide_id", lastId);
+        const { data, error } = await query
+          .order("fide_id", { ascending: true })
+          .limit(PAGE_SIZE);
 
         if (error) {
           throw new Error(`fetchFideByFederation(${federation}): ${error.message}`);
@@ -137,7 +143,7 @@ export function createMatchDb(supabase) {
 
         rows.push(...data);
         if (data.length < PAGE_SIZE) break;
-        offset += PAGE_SIZE;
+        lastId = data[data.length - 1].fide_id;
       }
 
       return rows;
