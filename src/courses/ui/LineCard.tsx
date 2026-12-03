@@ -6,6 +6,8 @@ import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { lineStatus } from "../line-status";
+import { dueMoves } from "../progress";
+import { reviewHref } from "../review-queue";
 import type { CourseVariation, VariationProgress } from "../types";
 
 export function LineCard({
@@ -33,11 +35,13 @@ export function LineCard({
   const trainable = isTrainable(variation);
   const status = lineStatus(progress[variation.id], now);
   const base = courseHref ?? `/courses/${courseSlug}`;
+  // SIG-1640: the moves of this line due now; the link opens a session limited to it.
+  const dueCount = trainable && base === `/courses/${courseSlug}` ? dueMoves([variation.id], progress, now).size : 0;
   return (
-    <li>
+    <li className="flex items-center gap-2">
       <Link
         href={withStudyFilter(`${base}/${variation.id}`, filter)}
-        className="flex items-center gap-3 rounded-lg border border-studio-border bg-studio-chrome px-3 py-2.5 hover:border-studio-border-strong hover:bg-studio-hover"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-studio-border bg-studio-chrome px-3 py-2.5 hover:border-studio-border-strong hover:bg-studio-hover"
       >
         <span
           aria-hidden
@@ -55,6 +59,20 @@ export function LineCard({
             : tCourse(locale, trainable ? `course.status.${status}` : "course.variation.informational")}
         </span>
       </Link>
+      {dueCount > 0 ? (
+        // A sibling of the line link, never nested inside it.
+        <Link
+          href={withStudyFilter(reviewHref(courseSlug, undefined, variation.id), filter)}
+          data-line-review
+          aria-label={tCourse(locale, "course.line.reviewAria", {
+            count: formatInteger(locale, dueCount),
+            title: variation.title,
+          })}
+          className="inline-flex h-8 shrink-0 items-center rounded-lg bg-studio-hover-strong px-3 text-caption font-medium text-studio-warning-fg hover:bg-studio-selected"
+        >
+          {tCourse(locale, "course.line.review", { count: formatInteger(locale, dueCount) })}
+        </Link>
+      ) : null}
     </li>
   );
 }

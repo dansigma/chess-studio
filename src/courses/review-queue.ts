@@ -1,12 +1,15 @@
 // SIG-1375: the session replays each line with a due move, most overdue first.
 // A session can cover the whole course or one chapter.
+import { importPgn } from "@/src/chess/pgn";
 import { isTrainable } from "./variation-types";
+import { lessonFrames, type LessonFrame } from "./lesson.ts";
+import { studentMoveKey } from "./move-progress.ts";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { CHAPTER_PARAM, chapterParam } from "./chapter-param";
-import { firstDueDate } from "./progress";
-import type { Course, CourseVariation, VariationProgress } from "./types";
+import { dueMoves, firstDueDate } from "./progress";
+import type { Course, CourseColor, CourseVariation, VariationProgress } from "./types";
 
 /**
  * Static segment of the review session route. It wins over `[variationId]`,
@@ -14,16 +17,24 @@ import type { Course, CourseVariation, VariationProgress } from "./types";
  */
 export const REVIEW_SEGMENT = "revisar";
 
+/** `?linha=<id>` limits a review session to the moves of one line. */
+export const LINE_PARAM = "linha";
+
 /**
- * Address of the review session, optionally limited to one chapter.
- * `chapterIndex` is the zero-based position among the chapters shown; the
- * URL keeps the 1-based `?capitulo=N` used by the chapter grid.
+ * Address of the review session, optionally limited to one chapter or (SIG-1640)
+ * one line. `chapterIndex` is the zero-based position among the chapters
+ * shown; the URL keeps the 1-based `?capitulo=N` used by the chapter grid.
  */
-export function reviewHref(courseSlug: string, chapterIndex?: number): string {
+export function reviewHref(courseSlug: string, chapterIndex?: number, lineId?: string): string {
   const base = `/courses/${courseSlug}/${REVIEW_SEGMENT}`;
-  return chapterIndex === undefined
-    ? base
-    : `${base}?${CHAPTER_PARAM}=${chapterParam(chapterIndex)}`;
+  const query: string[] = [];
+  if (chapterIndex !== undefined) {
+    query.push(`${CHAPTER_PARAM}=${chapterParam(chapterIndex)}`);
+  }
+  if (lineId !== undefined) {
+    query.push(`${LINE_PARAM}=${encodeURIComponent(lineId)}`);
+  }
+  return query.length === 0 ? base : `${base}?${query.join("&")}`;
 }
 
 export type DueLine = {
@@ -71,23 +82,6 @@ export function dueQueue(
   return queue.sort((a, b) => dueTime(a.dueAt) - dueTime(b.dueAt));
 }
 
-/**
- * SIG-1389: the lines a session can actually play — due now and with a PGN to
- * put on the board. An outline whose content never arrived must not turn into
- * an empty result in the summary. Shared by the queue frozen when the session
- * opens and the end-of-session check with the saved progress.
- */
-export function playableDueQueue(
-  course: Pick<Course, "chapters">,
-  progress: Readonly<Record<string, VariationProgress | undefined>>,
-  now: Date,
-  chapterId?: string,
-): DueLine[] {
-  return dueQueue(course, progress, now, chapterId).filter(
-    (line) => line.variation.pgn.trim() !== "",
-  );
-}
-
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -119,4 +113,111 @@ export function reviewDueLabel(
     days === 1 ? "course.review.due.days.one" : "course.review.due.days.other",
     { count: formatInteger(locale, days) },
   );
+}
+
+/** SIG-1640: one student move that is due, with the line position it is asked from. */
+export type DueMove = {
+  key: string;
+  variationId: string;
+  variationTitle: string;
+  chapterId: string;
+  chapterTitle: string;
+  /** The line's frames; `frames[step]` is the position before the student's move. */
+  frames: LessonFrame[];
+  step: number;
+  /** ISO time the move became due. */
+  dueAt: string;
+  /** Position in the course (learned order), used by the order toggle. */
+  order: number;
+};
+
+const frameCache = new WeakMap<CourseVariation, { color: CourseColor; pgn: string; frames: LessonFrame[] }>();
+
+function variationFrames(variation: CourseVariation, color: CourseColor): LessonFrame[] {
+  const cached = frameCache.get(variation);
+  if (cached?.color === color && cached.pgn === variation.pgn) {
+    return cached.frames;
+  }
+  const frames = lessonFrames(importPgn(variation.pgn).tree, color);
+  frameCache.set(variation, { color, pgn: variation.pgn, frames });
+  return frames;
+}
+
+/**
+ * Every student move due now, in the order they are learned (course order:
+ * chapter, line, position in the line). A move shared by several lines
+ * (transposition) is asked once, from the first line that has it, and counts
+ * once, like `dueMoves`. Paused lines contribute nothing. `chapterId` or
+ * `variationId` narrow the session; `variationId` keeps every move of that
+ * line, even one the course also reaches from an earlier line.
+ */
+export function dueMoveQueue(
+  course: Pick<Course, "chapters" | "color">,
+  progress: Readonly<Record<string, VariationProgress | undefined>>,
+  now: Date,
+  scope: { chapterId?: string; variationId?: string } = {},
+): DueMove[] {
+  const queue: DueMove[] = [];
+  const asked = new Set<string>();
+  let order = 0;
+  for (const chapter of course.chapters) {
+    if (scope.chapterId !== undefined && chapter.id !== scope.chapterId) {
+      continue;
+    }
+    for (const variation of chapter.variations) {
+      if (
+        (scope.variationId !== undefined && variation.id !== scope.variationId) ||
+        !isTrainable(variation) ||
+        variation.pgn.trim() === ""
+      ) {
+        continue;
+      }
+      const due = dueMoves([variation.id], progress, now);
+      if (due.size === 0) {
+        continue;
+      }
+      const frames = variationFrames(variation, course.color);
+      frames.forEach((frame, step) => {
+        const key = studentMoveKey(frame);
+        const dueAt = key ? due.get(key) : undefined;
+        if (!key || !dueAt || asked.has(key)) {
+          return;
+        }
+        asked.add(key);
+        queue.push({
+          key,
+          variationId: variation.id,
+          variationTitle: variation.title,
+          chapterId: chapter.id,
+          chapterTitle: chapter.title,
+          frames,
+          step,
+          dueAt,
+          order: order++,
+        });
+      });
+    }
+  }
+  return queue;
+}
+
+export type ReviewOrder = "learned" | "random";
+
+/** Fisher-Yates on a copy; `random` is injectable for tests. */
+export function shuffled<T>(items: readonly T[], random: () => number = Math.random): T[] {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index--) {
+    const other = Math.floor(random() * (index + 1));
+    [result[index], result[other]] = [result[other], result[index]];
+  }
+  return result;
+}
+
+/** Learned order is the queue's own order (`order`); random shuffles it. */
+export function orderDueMoves(
+  moves: readonly DueMove[],
+  order: ReviewOrder,
+  random: () => number = Math.random,
+): DueMove[] {
+  return order === "random" ? shuffled(moves, random) : [...moves].sort((a, b) => a.order - b.order);
 }
