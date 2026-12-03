@@ -1168,6 +1168,30 @@ export type Database = {
           created_at: string;
         }>;
       };
+      // SIG-1656: admin courses overview, one row per course (service role only).
+      admin_courses_overview: {
+        Args: { p_days: number | null };
+        Returns: Array<{
+          course_id: string;
+          title: string;
+          status: string;
+          access_tier: string;
+          price_cents: number | null;
+          currency: string;
+          author_name: string | null;
+          updated_at: string;
+          students: number;
+          active: number;
+          completed: number;
+          progress_sum: number;
+          paid_purchases: number;
+          refunded_purchases: number;
+          purchases_total: number;
+          money: Array<{ currency: string; gross_cents: number; refunded_cents: number }>;
+          rating_average: number | null;
+          rating_count: number;
+        }>;
+      };
       // SIG-1062: single-use coach invite acceptance (service role only).
       accept_coach_invite: {
         Args: { p_token_hash: string; p_email: string; p_user_id: string };
