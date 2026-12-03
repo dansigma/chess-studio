@@ -367,6 +367,7 @@ export type Database = {
           color: "white" | "black";
           theme: "openings" | "strategy" | "tactics" | "endgames";
           chapters: Json;
+          trash: Json;
           cover_url: string | null;
           video_url: string | null;
           created_by: string | null;
@@ -409,6 +410,7 @@ export type Database = {
           color: "white" | "black";
           theme?: "openings" | "strategy" | "tactics" | "endgames";
           chapters?: Json;
+          trash?: Json;
           outline?: Json;
           cover_url?: string | null;
           video_url?: string | null;
@@ -439,6 +441,7 @@ export type Database = {
           color?: "white" | "black";
           theme?: "openings" | "strategy" | "tactics" | "endgames";
           chapters?: Json;
+          trash?: Json;
           outline?: Json;
           cover_url?: string | null;
           video_url?: string | null;

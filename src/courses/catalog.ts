@@ -353,6 +353,8 @@ export function toCourse(row: CourseRow): Course | null {
  * never see non-published rows (RLS `status = 'published'`). */
 export type PreviewCourseRow = Omit<CourseRow, "outline"> & {
   chapters: Json;
+  /** SIG-1652: author-only trash column (never granted to anon/authenticated). */
+  trash?: Json;
 };
 
 /**

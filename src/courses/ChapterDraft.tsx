@@ -8,6 +8,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { useStudioStore } from "@/src/store/studio-store";
 import { IconButton, Button } from "@/src/studio/ui/Button";
 import { ChapterPgnImport } from "./ChapterPgnImport";
+import type { LineSort } from "./bulk-lines";
 import type { ChapterPgnUpdate } from "./admin-draft";
 import { MAX_CHAPTER_DESCRIPTION_LENGTH } from "./draft";
 import { linePgnCheck, linePgnWarningText, type LinePgnWarning } from "./line-check";
@@ -64,6 +65,109 @@ function reorderWithArrow(
   onMove(index, event.key === "ArrowUp" ? -1 : 1);
 }
 
+/** SIG-1652: bulk actions on the chosen lines of one chapter. */
+export type ChapterBulk = {
+  /** The other chapters a line can move to. */
+  targets: readonly { id: string; title: string }[];
+  onMoveLines: (ids: string[], target: { chapterId: string } | { newChapterTitle: string }) => void;
+  onDuplicateLines: (ids: string[]) => void;
+  onDeleteLines: (ids: string[]) => void;
+  onSort: (by: LineSort) => void;
+  onExport: () => void;
+};
+
+const NEW_CHAPTER = "__new__";
+
+function BulkToolbar({
+  bulk,
+  locale,
+  lines,
+  selected,
+  onSelectAll,
+  onDone,
+}: {
+  bulk: ChapterBulk;
+  locale: SiteLocale;
+  lines: readonly CourseVariation[];
+  selected: string[];
+  onSelectAll: (checked: boolean) => void;
+  onDone: () => void;
+}) {
+  const [target, setTarget] = useState("");
+  const count = selected.length;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-studio-border bg-studio-chrome px-3 py-2 text-caption text-studio-fg">
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={count > 0 && count === lines.length}
+          onChange={(event) => onSelectAll(event.target.checked)}
+        />
+        {tCourseAdmin(locale, "course.admin.bulk.selectAll")}
+      </label>
+      {count > 0 ? (
+        <>
+          <span role="status" className="text-studio-muted">
+            {tCourseAdmin(locale, "course.admin.bulk.selected", { count: formatInteger(locale, count) })}
+          </span>
+          <select
+            aria-label={tCourseAdmin(locale, "course.admin.bulk.moveTo")}
+            value={target}
+            onChange={(event) => setTarget(event.target.value)}
+            className="rounded-lg border border-studio-border bg-studio-bg px-2 py-1"
+          >
+            <option value="">{tCourseAdmin(locale, "course.admin.bulk.moveTo")}</option>
+            {bulk.targets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title.trim() || tCourseAdmin(locale, "course.admin.chapter.titlePlaceholder")}
+              </option>
+            ))}
+            <option value={NEW_CHAPTER}>{tCourseAdmin(locale, "course.admin.bulk.moveNew")}</option>
+          </select>
+          <Button
+            size="sm"
+            disabled={!target}
+            onClick={() => {
+              bulk.onMoveLines(
+                selected,
+                target === NEW_CHAPTER
+                  ? { newChapterTitle: tCourseAdmin(locale, "course.admin.bulk.newChapterTitle") }
+                  : { chapterId: target },
+              );
+              setTarget("");
+              onDone();
+            }}
+          >
+            {tCourseAdmin(locale, "course.admin.bulk.moveButton")}
+          </Button>
+          <Button size="sm" onClick={() => { bulk.onDuplicateLines(selected); onDone(); }}>
+            <Copy size={14} />
+            {tCourseAdmin(locale, "course.admin.bulk.duplicate")}
+          </Button>
+          <Button size="sm" onClick={() => { bulk.onDeleteLines(selected); onDone(); }}>
+            <Trash2 size={14} />
+            {tCourseAdmin(locale, "course.admin.bulk.delete")}
+          </Button>
+        </>
+      ) : null}
+      <select
+        aria-label={tCourseAdmin(locale, "course.admin.bulk.sort")}
+        value=""
+        onChange={(event) => event.target.value && bulk.onSort(event.target.value as LineSort)}
+        className="ml-auto rounded-lg border border-studio-border bg-studio-bg px-2 py-1"
+      >
+        <option value="">{tCourseAdmin(locale, "course.admin.bulk.sort")}</option>
+        <option value="name">{tCourseAdmin(locale, "course.admin.bulk.sort.name")}</option>
+        <option value="length">{tCourseAdmin(locale, "course.admin.bulk.sort.length")}</option>
+        <option value="firstMove">{tCourseAdmin(locale, "course.admin.bulk.sort.firstMove")}</option>
+      </select>
+      <Button size="sm" variant="ghost" onClick={bulk.onExport}>
+        {tCourseAdmin(locale, "course.admin.bulk.exportChapter")}
+      </Button>
+    </div>
+  );
+}
+
 function LineWarning({ locale, warning }: { locale: SiteLocale; warning?: LinePgnWarning }) {
   if (!warning) {
     return null;
@@ -101,8 +205,10 @@ export function ChapterDraft({
   onReorderVariation,
   onDuplicateVariation,
   onRemoveVariation,
+  bulk,
 }: {
   chapter: CourseChapter;
+  bulk?: ChapterBulk;
   chapters: readonly CourseChapter[];
   editingLine: string | null;
   onEditLine: (id: string | null) => void;
@@ -133,6 +239,9 @@ export function ChapterDraft({
   const locale = useStudioStore((state) => state.settings.locale);
   const [collapsed, setCollapsed] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  // Lines that left the chapter (moved, deleted) drop out of the selection.
+  const selected = chapter.variations.filter((line) => picked.has(line.id)).map((line) => line.id);
   const description = chapter.description ?? "";
   const title = chapter.title.trim();
   const alignTop = collapsed ? "" : "mt-5";
@@ -275,6 +384,16 @@ export function ChapterDraft({
               })}
             </p>
           </div>
+          {bulk && chapter.variations.length > 0 ? (
+            <BulkToolbar
+              bulk={bulk}
+              locale={locale}
+              lines={chapter.variations}
+              selected={selected}
+              onSelectAll={(checked) => setPicked(new Set(checked ? chapter.variations.map((line) => line.id) : []))}
+              onDone={() => setPicked(new Set())}
+            />
+          ) : null}
           <div className="mt-3 space-y-3">
             {chapter.variations.map((variation, variationIndex) => (
               <LineDraft
@@ -282,6 +401,16 @@ export function ChapterDraft({
                 variation={variation}
                 chapters={chapters}
                 color={color}
+                selectable={bulk !== undefined}
+                selected={picked.has(variation.id)}
+                onSelect={(checked) =>
+                  setPicked((current) => {
+                    const next = new Set(current);
+                    if (checked) next.add(variation.id);
+                    else next.delete(variation.id);
+                    return next;
+                  })
+                }
                 editing={editingLine === variation.id}
                 onOpenStudio={onOpenStudio}
                 onEdit={() => onEditLine(editingLine === variation.id ? null : variation.id)}
@@ -329,10 +458,16 @@ function LineDraft({
   onReorder,
   onDuplicate,
   onRemove,
+  selectable,
+  selected,
+  onSelect,
 }: {
   variation: CourseVariation;
   chapters: readonly CourseChapter[];
   color: CourseColor;
+  selectable: boolean;
+  selected: boolean;
+  onSelect: (checked: boolean) => void;
   editing: boolean;
   onEdit: () => void;
   onOpenStudio?: (edit: CourseLineStudioEdit) => void;
@@ -400,6 +535,15 @@ function LineDraft({
       }}
     >
       <div className="flex flex-wrap items-start gap-2">
+        {selectable ? (
+          <input
+            type="checkbox"
+            className="mt-3"
+            aria-label={tCourseAdmin(locale, "course.admin.bulk.selectLine")}
+            checked={selected}
+            onChange={(event) => onSelect(event.target.checked)}
+          />
+        ) : null}
         <div className="flex shrink-0 gap-0.5">
           <IconButton
             label={tCourseAdmin(locale, "course.admin.line.reorder")}
