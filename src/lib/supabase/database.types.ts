@@ -500,6 +500,29 @@ export type Database = {
         Update: { body?: string; updated_at?: string };
         Relationships: [];
       };
+      // SIG-1648: comments per line, reports and the opt-in leaderboard. Moderation
+      // (hidden) goes through moderate_course_comment, never a client update.
+      course_comments: {
+        Row: {
+          id: string; course_id: string; variation_id: string; user_id: string; body: string;
+          is_private: boolean; hidden: boolean; hidden_at: string | null; created_at: string;
+        };
+        Insert: { course_id: string; variation_id: string; body: string; is_private?: boolean };
+        Update: { body?: string };
+        Relationships: [];
+      };
+      course_comment_reports: {
+        Row: { comment_id: string; reporter_id: string; created_at: string };
+        Insert: { comment_id: string };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      course_leaderboard_members: {
+        Row: { user_id: string; nickname: string; joined_at: string };
+        Insert: { nickname: string };
+        Update: { nickname?: string };
+        Relationships: [];
+      };
       course_content: {
         Row: {
           course_id: string;
@@ -1034,6 +1057,23 @@ export type Database = {
     Views: Record<string, never>;
     Functions: {
       can_rate_course: { Args: { p_course_id: string }; Returns: boolean };
+      course_comments_list: {
+        Args: { p_course_id: string; p_variation_id: string };
+        Returns: {
+          id: string; body: string; is_private: boolean; hidden: boolean; created_at: string;
+          mine: boolean; is_author: boolean; reported: boolean; report_count: number;
+        }[];
+      };
+      report_course_comment: { Args: { p_comment_id: string }; Returns: undefined };
+      moderate_course_comment: { Args: { p_comment_id: string; p_hidden: boolean }; Returns: undefined };
+      course_missed_moves: {
+        Args: { p_course_id: string; p_variation_id: string };
+        Returns: { move_key: string; students: number; mistakes: number }[];
+      };
+      course_leaderboard: {
+        Args: { p_course_id: string; p_chapter_id: string | null; p_period: string };
+        Returns: { place: number; nickname: string; points: number; mine: boolean }[];
+      };
       save_course_rating: { Args: { p_course_id: string; p_stars: number; p_review: string }; Returns: undefined };
       courses_with_position: { Args: { fen_key: string }; Returns: string[] };
       course_enrollment_counts: {

@@ -16,6 +16,7 @@ import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isCourseAccessTier, isCour
 import { recordCompletion, shouldRecordCompletion } from "./enrollment";
 import { mergeProgress } from "./progress";
 import { mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
+import { addActivityDay } from "./community/streak.ts";
 import { notifyCourseProgress, readLocalCourseMoves, syncCourseMoves, uploadCourseMoves, writeLocalCourseMoves, type CourseMoves } from "./move-store";
 import { watchedPatch } from "./video-progress";
 import type { Course, CourseChapter } from "./types";
@@ -535,6 +536,7 @@ export function saveVariationProgress(
     for (const [key, mistakes] of Object.entries(result.answers)) {
       moveData.moves[key] = scheduleCourseMove(moveData.moves[key], result.mode, mistakes, now, result.firstTrain?.has(key));
     }
+    moveData.activityDays = addActivityDay(moveData.activityDays, now);
     courseMoves = { ...courseMoves, [course.id]: moveData };
   }
   progressCache = { ...progressCache, [variationId]: next };

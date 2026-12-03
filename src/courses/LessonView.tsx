@@ -39,6 +39,7 @@ import { formatInteger } from "@/src/i18n/format";
 import { useCourseData } from "./use-courses";
 import { useCourseContent } from "./use-course-content";
 import { LockedLesson } from "./LockedLesson";
+import { LineCommunity } from "./community/LineCommunity";
 import { CourseChrome } from "./CourseChrome";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { StudyBoard } from "./ui/StudyBoard";
@@ -853,6 +854,7 @@ export function LessonView({
             </p>
           ) : null}
         </div>
+        <LineCommunity course={loaded.course} chapter={loaded.chapter} variation={loaded.variation} locale={locale} userId={isPreview ? null : userId} isAdmin={isAdmin} moveData={moveProgress?.[loaded.course.id]} />
       </StudyLayout>
       {showShortcuts ? (
         <ShortcutsDialog

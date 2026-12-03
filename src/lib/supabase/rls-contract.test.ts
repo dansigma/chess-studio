@@ -1031,3 +1031,68 @@ describe("sig-1655 admin course dashboard migration", () => {
     assert.ok(!/create policy|alter table|grant select/i.test(sql));
   });
 });
+
+describe("SIG-1648 course community migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204270000_course_community.sql"),
+    "utf8",
+  );
+
+  it("enables RLS on every community table and opens no anon grants beyond probe columns", () => {
+    for (const table of ["course_comments", "course_comment_reports", "course_leaderboard_members"]) {
+      assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security`));
+    }
+    assert.match(sql, /revoke all on public\.course_comments, public\.course_comment_reports from public, anon, authenticated/);
+    assert.match(sql, /revoke all on public\.course_leaderboard_members from public, anon, authenticated/);
+    const anon = sql.split("\n").filter((line) => /grant .* to anon;/.test(line));
+    assert.deepEqual(anon.map((line) => line.trim()), [
+      "grant select (id) on public.course_comments to anon;",
+      "grant select (comment_id) on public.course_comment_reports to anon;",
+      "grant select (user_id) on public.course_leaderboard_members to anon;",
+    ]);
+  });
+
+  it("keeps hidden and is_private out of client write grants", () => {
+    assert.match(sql, /grant insert \(course_id, variation_id, body, is_private\) on public\.course_comments to authenticated;/);
+    assert.match(sql, /grant update \(body\) on public\.course_comments to authenticated;/);
+    assert.doesNotMatch(sql, /grant update \([^)]*hidden/);
+  });
+
+  it("hides private notes from everyone but the writer, and hidden comments from non-admins", () => {
+    const policy = sql.match(/create policy course_comments_select[\s\S]*?\n  \);/)?.[0] ?? "";
+    assert.match(policy, /not hidden and user_id = \(select auth\.uid\(\)\)/);
+    assert.match(policy, /not hidden and not is_private and public\.can_access_course\(course_id\)/);
+    assert.match(policy, /not is_private\s+and exists \(\s+select 1 from public\.profiles p/);
+  });
+
+  it("gates inserts on access and a real line, and reports on visible public comments", () => {
+    assert.match(sql, /public\.can_access_course\(course_id\)\s+and public\.course_has_line\(course_id, variation_id\)/);
+    assert.match(sql, /not c\.is_private and c\.user_id <> \(select auth\.uid\(\)\)/);
+  });
+
+  it("applies the 3-student threshold and caps per-student mistakes in the missed-moves aggregate", () => {
+    const fn = sql.match(/create function public\.course_missed_moves[\s\S]*?\$\$;/)?.[0] ?? "";
+    assert.match(fn, /having count\(\*\) >= 3/);
+    assert.match(fn, /json_int\(p\.data -> 'moves' -> mk -> 'mistakeCount', 50\)/);
+    assert.match(fn, /public\.can_access_course\(p_course_id\)/);
+    assert.match(fn, /returns table \(move_key text, students integer, mistakes bigint\)/);
+    assert.doesNotMatch(fn, /returns table[^)]*user/);
+  });
+
+  it("makes the leaderboard opt-in and pseudonymous", () => {
+    const fn = sql.match(/create function public\.course_leaderboard[\s\S]*?\$\$;/)?.[0] ?? "";
+    assert.match(fn, /join public\.course_leaderboard_members lm on lm\.user_id = p\.user_id/);
+    assert.match(fn, /returns table \(place bigint, nickname text, points bigint, mine boolean\)/);
+    assert.match(sql, /grant insert \(nickname\) on public\.course_leaderboard_members to authenticated;/);
+    assert.doesNotMatch(sql, /insert into public\.course_leaderboard_members/);
+  });
+
+  it("pins every definer function, wraps auth.uid(), and locks functions to authenticated", () => {
+    const definers = sql.match(/security definer\s+set search_path = ''/g) ?? [];
+    assert.equal(definers.length, (sql.match(/security definer/g) ?? []).length);
+    const bare = sql.replaceAll("default auth.uid()", "").match(/(?<![\w(])auth\.uid\(\)(?!\))/g) ?? [];
+    assert.equal(bare.length, 0, "unwrapped auth.uid()");
+    assert.doesNotMatch(sql, /grant execute on function [^;]* to (public|anon)/);
+    assert.match(sql, /notify pgrst, 'reload schema'/);
+  });
+});
