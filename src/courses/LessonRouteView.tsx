@@ -83,7 +83,7 @@ function DrillBoard({ frame, correctFen, orientation, locale }: {
   return (
     <>
       <p role="status" className="mb-2 mt-4 text-body text-studio-fg">
-        {tCourse(locale, result === "correct" ? "course.difficult.success" : result === "incorrect" ? "course.lesson.tryAgain" : "course.difficult.drill")}
+        {tCourse(locale, result === "correct" ? "course.difficult.success" : result === "incorrect" ? "course.difficult.tryAgain" : "course.difficult.drill")}
       </p>
       <StudyBoard
         id="difficult-move"
@@ -113,7 +113,7 @@ function DrillBoard({ frame, correctFen, orientation, locale }: {
         </div>
       ) : null}
       {result === "correct" ? <button type="button" className="mt-2 rounded border border-studio-border px-2 py-1" onClick={() => setResult(null)}>
-        {tCourse(locale, "course.lesson.tryAgain")}
+        {tCourse(locale, "course.difficult.tryAgain")}
       </button> : null}
     </>
   );
