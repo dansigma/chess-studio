@@ -1,5 +1,5 @@
 import { addCoursePositionKeys } from "./catalog-position";
-import { isTrainable, variationMetadata } from "./variation-types";
+import { isTrainable, lineVideoFields, variationMetadata } from "./variation-types";
 import { importPgn } from "@/src/chess/pgn";
 import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
 import { courseVideo } from "./media";
@@ -101,7 +101,13 @@ export function normalizeChapters(
         return { error: { key: "course.admin.error.lineNoMoves", vars: { title: lineTitle || "untitled" } } };
       }
       if (positionKeys) addCoursePositionKeys(positionKeys, tree);
-      variations.push({ id: variation.id, title: lineTitle, pgn, ...variationMetadata(variation) });
+      const lineVideo = variation.videoUrl?.trim() ?? "";
+      if (lineVideo && !courseVideo(lineVideo)) {
+        return {
+          error: { key: "course.admin.error.lineVideoLink", vars: { chapterId: chapter.id, lineId: variation.id } },
+        };
+      }
+      variations.push({ id: variation.id, title: lineTitle, pgn, ...variationMetadata(variation), ...lineVideoFields(lineVideo) });
     }
     if (variations.length > MAX_CHAPTER_LINES) {
       return { error: { key: "course.admin.error.tooManyLines" } };

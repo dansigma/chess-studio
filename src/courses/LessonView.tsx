@@ -44,6 +44,7 @@ import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { StudyBoard } from "./ui/StudyBoard";
 import { LessonHeader } from "./lesson/LessonHeader";
 import { StudyLayout } from "./lesson/StudyLayout";
+import { useLessonVideos } from "./lesson/use-lesson-videos";
 import { StudyTransport } from "./lesson/StudyTransport";
 import { ShortcutsDialog } from "./lesson/ShortcutsDialog";
 import { LessonMoveList, LessonMoveStrip } from "./lesson/LessonMoveList";
@@ -135,6 +136,7 @@ export function LessonView({
         }
       : null;
   }, [effectiveCourse, variationId]);
+  const lessonVideos = useLessonVideos(course.id, loaded?.chapter, loaded?.variation, signedIn && !isPreview);
   const frames = useMemo(() => {
     if (!loaded) {
       return [];
@@ -517,6 +519,9 @@ export function LessonView({
           locale={locale}
           videoUrl={loaded.chapter.videoUrl}
           videoTitle={loaded.chapter.title}
+          videos={lessonVideos.videos}
+          watched={lessonVideos.watched}
+          onWatched={lessonVideos.onWatched}
         />
       </div>
     );
@@ -643,6 +648,9 @@ export function LessonView({
         locale={locale}
         videoUrl={loaded.chapter.videoUrl}
         videoTitle={loaded.chapter.title}
+        videos={lessonVideos.videos}
+        watched={lessonVideos.watched}
+        onWatched={lessonVideos.onWatched}
         board={
           <StudyBoard
             id={`lesson-${variationId}`}

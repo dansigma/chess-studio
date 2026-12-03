@@ -32,6 +32,11 @@ export function withStudyFilter(href: string, filter: StudyFilter): string {
   return `${href}${separator}${STUDY_FILTER_PARAM}=${filter}`;
 }
 
+/** SIG-1642: the line video link plus its public flag (gated content only). */
+export function lineVideoFields(videoUrl: unknown): { videoUrl?: string; hasVideo?: true } {
+  return typeof videoUrl === "string" && videoUrl.trim() ? { videoUrl: videoUrl.trim(), hasVideo: true } : {};
+}
+
 export function variationMetadata(value: { kind?: unknown; priority?: unknown; quickstart?: unknown }) {
   const metadata: Pick<CourseVariation, "kind" | "priority" | "quickstart"> = {};
   if (value.kind === "trainable" || value.kind === "informational") metadata.kind = value.kind;

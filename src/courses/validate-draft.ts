@@ -34,7 +34,9 @@ export type CourseField =
   | "videoUrl"
   | "chapters"
   /** SIG-1365: the video link input of one chapter. */
-  | `chapterVideo:${string}`;
+  | `chapterVideo:${string}`
+  /** SIG-1642: the video link input of one line. */
+  | `lineVideo:${string}`;
 
 export type FieldLocation = { tab: CourseAdminTab; field: CourseField };
 
@@ -63,6 +65,7 @@ const LOCATIONS: Partial<Record<CourseAdminErrorKey, FieldLocation>> = {
   "course.admin.error.tooManyChapters": { tab: "chapters", field: "chapters" },
   "course.admin.error.tooManyLines": { tab: "chapters", field: "chapters" },
   "course.admin.error.chapterVideoLink": { tab: "chapters", field: "chapters" },
+  "course.admin.error.lineVideoLink": { tab: "chapters", field: "chapters" },
   "course.admin.error.chapterDescriptionTooLong": { tab: "chapters", field: "chapters" },
   "course.admin.error.lineNeedsPgn": { tab: "chapters", field: "chapters" },
   "course.admin.error.lineTooLong": { tab: "chapters", field: "chapters" },
@@ -81,6 +84,10 @@ function locationOf(error: CourseAdminMessage): FieldLocation | undefined {
   const chapterId = error.vars?.chapterId;
   if (error.key === "course.admin.error.chapterVideoLink" && typeof chapterId === "string" && chapterId) {
     return { tab: "chapters", field: `chapterVideo:${chapterId}` };
+  }
+  const lineId = error.vars?.lineId;
+  if (error.key === "course.admin.error.lineVideoLink" && typeof lineId === "string" && lineId) {
+    return { tab: "chapters", field: `lineVideo:${lineId}` };
   }
   return LOCATIONS[error.key];
 }

@@ -2,6 +2,7 @@ import { importPgn } from "@/src/chess/pgn";
 import { repertoireMoveKey } from "@/src/chess/repertoire";
 import { lessonFrames, type LessonFrame } from "./lesson.ts";
 import { afterFirstLearn, afterReview, afterTrain } from "./review";
+import { mergeVideoWatched, type VideoWatched } from "./video-progress";
 import type { Course, CourseColor, CourseVariation, VariationProgress } from "./types";
 
 export type CourseMoveProgress = {
@@ -16,6 +17,8 @@ export type LinePause = { paused: boolean; changedAt: string };
 export type CourseMoveData = {
   lines: Record<string, string[]>;
   linePauses?: Record<string, LinePause>;
+  /** SIG-1642: watched % per chapter/line video; merged by max. */
+  videoWatched?: VideoWatched;
   moves: Record<string, CourseMoveProgress>;
 };
 
@@ -178,7 +181,13 @@ export function mergeCourseMoves(
       linePauses[id] = change;
     }
   }
-  return { lines, moves, ...(Object.keys(linePauses).length ? { linePauses } : {}) };
+  const videoWatched = mergeVideoWatched(remote.videoWatched, local.videoWatched);
+  return {
+    lines,
+    moves,
+    ...(Object.keys(linePauses).length ? { linePauses } : {}),
+    ...(Object.keys(videoWatched).length ? { videoWatched } : {}),
+  };
 }
 
 /** Adapt move records to the line-based screens, including catalog outlines. */

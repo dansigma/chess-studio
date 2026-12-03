@@ -17,6 +17,7 @@ import { recordCompletion, shouldRecordCompletion } from "./enrollment";
 import { mergeProgress } from "./progress";
 import { mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
 import { notifyCourseProgress, readLocalCourseMoves, syncCourseMoves, uploadCourseMoves, writeLocalCourseMoves, type CourseMoves } from "./move-store";
+import { watchedPatch } from "./video-progress";
 import type { Course, CourseChapter } from "./types";
 import type { VariationProgress } from "./types";
 import type { Role } from "@/src/lib/auth/roles";
@@ -476,6 +477,16 @@ export function setCourseLinePaused(course: Course, variationId: string, paused:
   const changedAt = new Date(Math.max(Date.now(), lastChange ? Date.parse(lastChange) + 1 : 0)).toISOString();
   const patch: CourseMoveData = { lines: {}, moves: {}, linePauses: { [variationId]: { paused, changedAt } } };
   return persistMoveData(course.id, mergeCourseMoves(previous, patch), patch);
+}
+
+/** SIG-1642: remember how much of a video a signed-in student watched (highest percent wins). */
+export function saveVideoWatched(course: Pick<Course, "id">, videoId: string, percent: number): Promise<string | null> {
+  if (!accountUserId) return Promise.resolve(null);
+  const previous = courseMoves[course.id];
+  const videoWatched = watchedPatch(previous?.videoWatched, videoId, percent, new Date());
+  if (!videoWatched) return Promise.resolve(null);
+  const patch: CourseMoveData = { lines: {}, moves: {}, videoWatched };
+  return persistMoveData(course.id, mergeCourseMoves(previous ?? { lines: {}, moves: {} }, patch), patch);
 }
 
 function persistMoveData(courseId: string, data: CourseMoveData, upload: CourseMoveData): Promise<string | null> {
