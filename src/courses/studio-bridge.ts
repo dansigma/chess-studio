@@ -6,6 +6,7 @@
 import { importPgn } from "@/src/chess/pgn";
 import { cloneTree, createEmptyTree, START_FEN, type GameTree, type TreeNode } from "@/src/chess/tree";
 import type { CourseStudyImport } from "@/src/chess/share-board";
+import { hasCustomStart, lineStudentColor } from "./student-side";
 import type { CourseColor, CourseVariation } from "./types";
 
 function union(target: TreeNode[], incoming: TreeNode[]): void {
@@ -38,6 +39,24 @@ export function bookFromPgns(pgns: readonly string[]): GameTree {
   return book;
 }
 
+/** The student's side in a PGN line (side to move for an exercise, else the course color). */
+export function pgnStudentColor(course: CourseColor, pgn: string): CourseColor {
+  try {
+    return lineStudentColor(course, importPgn(pgn).tree);
+  } catch {
+    return course;
+  }
+}
+
+/** A line that starts from a set-up position instead of the standard one. */
+export function isExercisePgn(pgn: string): boolean {
+  try {
+    return hasCustomStart(importPgn(pgn).tree.startFen);
+  } catch {
+    return false;
+  }
+}
+
 export function lineAnalysisImport(
   courseTitle: string,
   variation: CourseVariation,
@@ -55,7 +74,8 @@ export function repertoireImport(
   color: CourseColor,
   variations: readonly CourseVariation[],
 ): CourseStudyImport | null {
-  const pgns = variations.map((line) => line.pgn).filter((pgn) => pgn.trim().length > 0);
+  // SIG-1647: exercises start from a set-up position; they never join a repertoire.
+  const pgns = variations.map((line) => line.pgn).filter((pgn) => pgn.trim().length > 0 && !isExercisePgn(pgn));
   if (pgns.length === 0) return null;
   return { title, pgn: pgns[0], pgns, orientation: color, intent: "repertoire" };
 }

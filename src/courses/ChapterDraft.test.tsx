@@ -26,6 +26,7 @@ type Calls = {
   lineReorders: Array<[number, number]>;
   lineDuplicates: string[];
   lineRemoves: string[];
+  exercises: string[];
 };
 
 function makeCalls(): Calls {
@@ -38,6 +39,7 @@ function makeCalls(): Calls {
     lineReorders: [],
     lineDuplicates: [],
     lineRemoves: [],
+    exercises: [],
   };
 }
 
@@ -66,6 +68,8 @@ function Harness({ calls }: { calls: Calls }) {
       onTitle={(title) => setCurrent((value) => ({ ...value, title }))}
       onDescription={(description) => setCurrent((value) => ({ ...value, description }))}
       onVideo={(videoUrl) => setCurrent((value) => ({ ...value, videoUrl }))}
+      onKind={(kind) => setCurrent((value) => ({ ...value, kind }))}
+      onAddExercise={(fen) => calls.exercises.push(fen)}
       onMove={(direction) => calls.moves.push(direction)}
       onReorder={(from, to) => calls.reorders.push([from, to])}
       onDuplicate={() => calls.duplicates.push("chapter")}
@@ -202,4 +206,22 @@ test("a PGN preview skips existing lines and only adds the selected candidates",
   fireEvent.click(view.getByRole("button", { name: "Add selected lines" }));
   assert.ok(view.getByDisplayValue("1...c5"));
   assert.equal(view.queryByDisplayValue("1...c6"), null);
+});
+
+test("a chapter can be marked as a Test chapter", () => {
+  const { view } = setup();
+  const box = view.getByRole("checkbox", { name: "Test chapter" }) as HTMLInputElement;
+  assert.equal(box.checked, false);
+  fireEvent.click(box);
+  assert.equal((view.getByRole("checkbox", { name: "Test chapter" }) as HTMLInputElement).checked, true);
+});
+
+test("an exercise starts from a position set up on a board", () => {
+  const { calls, view } = setup();
+  fireEvent.click(view.getByRole("button", { name: "Add exercise from a position" }));
+  assert.ok(view.getByText("Set up the exercise position"));
+  fireEvent.click(view.getByRole("button", { name: "Create exercise" }));
+  assert.equal(calls.exercises.length, 1);
+  assert.match(calls.exercises[0], /^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w /);
+  assert.equal(view.queryByText("Set up the exercise position"), null);
 });

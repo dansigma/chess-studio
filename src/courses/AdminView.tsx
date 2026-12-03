@@ -42,6 +42,8 @@ import {
 import { useAdminDraft } from "./use-admin-draft";
 import { useAdminSession } from "./use-admin-session";
 import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
+import { exercisePgn } from "./exercise";
+import { pgnStudentColor } from "./studio-bridge";
 import type { Course, CourseStatus } from "./types";
 
 const TAB_LABEL_KEY = {
@@ -128,7 +130,7 @@ export function AdminView({
   function openStudioLine({ lineId, title, sourcePgn, exportedPgn, fen }: CourseLineStudioEdit) {
     const token = crypto.randomUUID();
     setStudioMessage(null);
-    if (!writeCourseStudyImport({ title, pgn: exportedPgn, atFen: fen, editToken: token, orientation: draft.color })) {
+    if (!writeCourseStudyImport({ title, pgn: exportedPgn, atFen: fen, editToken: token, orientation: pgnStudentColor(draft.color, exportedPgn) })) {
       setStudioMessage("failed");
       return;
     }
@@ -624,6 +626,14 @@ export function AdminView({
                     onTitle={(title) => updateChapter(chapter.id, { title })}
                     onDescription={(description) => updateChapter(chapter.id, { description })}
                     onVideo={(videoUrl) => updateChapter(chapter.id, { videoUrl })}
+                    onKind={(kind) => updateChapter(chapter.id, { kind })}
+                    onAddExercise={(fen) => {
+                      const id = crypto.randomUUID();
+                      updateChapter(chapter.id, {
+                        variations: [...chapter.variations, { id, title: "", pgn: exercisePgn(fen) }],
+                      });
+                      setEditingLine(id);
+                    }}
                     onMove={(direction) => moveChapter(chapterIndex, direction)}
                     onReorder={(from, to) => moveChapterTo(from, to)}
                     onDuplicate={() => duplicateChapter(chapter.id)}

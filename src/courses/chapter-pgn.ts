@@ -3,6 +3,7 @@ import { exportPgn, importPgn } from "@/src/chess/pgn";
 import { splitPgnGames } from "@/src/chess/pgn-games";
 import { fenKey, flattenMainLine, moveNumberForPath, plyColor, type GameTree, type TreeNode } from "@/src/chess/tree";
 import { isAcceptedAlternativeAt } from "./accepted-alternative";
+import { lineStudentColor } from "./student-side";
 import { linePgnWarnings, type LinePgnWarning } from "./line-check";
 import type { CourseColor, CourseVariation } from "./types";
 
@@ -142,7 +143,7 @@ export function variationsFromChapterPgn(
     headersByGame.push(headers);
     const warning = linePgnWarnings(problems)[0];
     const main = flattenMainLine(tree);
-    const paths = options.split ? trainingPaths(tree.children, tree.startFen, options.color) : [undefined];
+    const paths = options.split ? trainingPaths(tree.children, tree.startFen, lineStudentColor(options.color, tree)) : [undefined];
     const gameLines: PreviewLine[] = [];
     let mainLine: PreviewLine | undefined;
 

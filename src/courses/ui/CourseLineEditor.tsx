@@ -14,6 +14,7 @@ import { ExplorerPanel } from "@/src/studio/ExplorerPanel";
 import { NotationPanel } from "@/src/studio/NotationPanel";
 import { VariationChoiceDialog } from "@/src/studio/VariationChoiceDialog";
 import { Button } from "@/src/studio/ui/Button";
+import { lineStudentColor } from "../student-side";
 import { findPositionInCourse, isAcceptedAlternative, type CourseLineStudioEdit } from "../line-editor";
 import type { CourseChapter, CourseColor, CourseVariation } from "../types";
 
@@ -49,7 +50,7 @@ export function CourseLineEditor({ line, chapters, color, locale, onPgn, onOpenS
       tree,
       headers,
       path: goEnd(tree, []),
-      orientation: color,
+      orientation: lineStudentColor(color, tree),
       preview: true,
     };
     syncedPgn.current = pgn;

@@ -3,6 +3,7 @@ import type { AnalyzeOptions, PositionEval } from "@/src/chess/review-engine";
 import { newNodeId } from "@/src/chess/tree";
 import { createSearchEngine, type SearchEngine } from "@/src/engine/search-engine";
 import { MAX_LINES, REVIEW_WORKER_URL, StockfishEngine } from "@/src/engine/stockfish-client";
+import { lineStudentColor } from "./student-side";
 import type { CourseChapter, CourseColor } from "./types";
 import {
   canRewriteQualityLine, finishQualityChange, mainPositions, parseQualityLines,
@@ -30,7 +31,7 @@ export async function previewEngineAlternatives(
       changes.push(qualityChange(line, { skipped: true }));
       return [];
     }
-    const positions = mainPositions(line.game.tree).filter(({ fen, move }) => studentTurn(fen, color) && move.from && move.to);
+    const positions = mainPositions(line.game.tree).filter(({ fen, move }) => studentTurn(fen, lineStudentColor(color, line.game.tree)) && move.from && move.to);
     return [{ line, positions }];
   });
   const total = work.reduce((count, item) => count + item.positions.length, 0);

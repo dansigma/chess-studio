@@ -126,6 +126,7 @@ export function normalizeChapters(
       variations,
       ...(videoUrl ? { videoUrl, hasVideo: true } : {}),
       ...(description ? { description } : {}),
+      ...(chapter.kind === "test" ? { kind: "test" as const } : {}),
     });
   }
   return { chapters: next };
