@@ -21,7 +21,7 @@ import {
   lessonFrames,
   planMarks,
   progressAfterStep,
-  studentMoveMatches,
+  classifyStudentMove,
 } from "./lesson.ts";
 import {
   PROGRESS_BROWSER_ONLY,
@@ -287,7 +287,13 @@ export function LessonView({
     if (!waiting || !frame?.move?.student || from === to) {
       return false;
     }
-    if (!studentMoveMatches(frame, from, to)) {
+    const result = classifyStudentMove(frame, from, to);
+    if (result === "alternative") {
+      setNotice(tCourse(locale, "course.lesson.alternativeMove"));
+      setSelected(null);
+      return false;
+    }
+    if (result === "wrong") {
       setSession((state) =>
         lessonSessionReducer(state, { type: "wrong" }),
       );
@@ -761,6 +767,13 @@ export function LessonView({
           showComments={session.mode === "learn"}
         />
         <div className="space-y-3 p-4 text-body leading-relaxed text-studio-fg">
+          {frame.alternatives?.length ? (
+            <p className="text-caption text-studio-muted">
+              {tCourse(locale, "course.lesson.alsoAccepted", {
+                moves: frame.alternatives.map(({ san }) => san).join(", "),
+              })}
+            </p>
+          ) : null}
           {waiting && session.mode === "learn" ? (
             <p data-lesson-guide className="text-studio-comment">
               {guideComment(frames, session.viewStep) ||
