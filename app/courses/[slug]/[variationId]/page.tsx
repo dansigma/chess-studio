@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
-import { LessonView } from "@/src/courses/LessonView";
+import { LessonRouteView } from "@/src/courses/LessonRouteView";
 import { COURSE_SELECT_FIELDS, isPublishedCourse, toCourse } from "@/src/courses/catalog";
 import { loadCourse } from "@/src/courses/load-course";
 import { SITE_NAME } from "@/src/site/sections";
@@ -90,7 +90,7 @@ export default async function LessonPage({
           {notice}
         </p>
       ) : null}
-      <LessonView course={course} variationId={variationId} />
+      <LessonRouteView course={course} variationId={variationId} />
     </>
   );
 }

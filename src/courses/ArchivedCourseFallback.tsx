@@ -5,7 +5,7 @@ import CoursesNotFound from "@/app/courses/not-found";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { COURSE_SELECT_FIELDS, toCourse } from "./catalog";
 import { CourseView } from "./CourseView";
-import { LessonView } from "./LessonView";
+import { LessonRouteView } from "./LessonRouteView";
 import { findVariation } from "./store";
 import type { Course } from "./types";
 
@@ -53,7 +53,7 @@ export function ArchivedCourseFallback({ slug, variationId }: { slug: string; va
     if (!findVariation(state.course, variationId)) {
       return <CoursesNotFound />;
     }
-    return <LessonView course={state.course} variationId={variationId} />;
+    return <LessonRouteView course={state.course} variationId={variationId} />;
   }
   return <CourseView course={state.course} />;
 }

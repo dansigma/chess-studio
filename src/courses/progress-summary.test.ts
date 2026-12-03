@@ -80,58 +80,31 @@ const forecastCourse: Pick<Course, "chapters"> = {
 };
 
 test("reviewForecast: excludes unlearned, invalid, already-due, and >7d lines", () => {
-  assert.deepEqual(
-    reviewForecast(
-      forecastCourse,
-      {
-        a: { step: 2, learned: false, reviewDueAt: offsetIso(HOUR_MS) },
-        b: { step: 4, learned: true, reviewDueAt: "not-a-date" },
-        c: learned(NOW.toISOString()),
-        d: learned(PAST),
-        e: learned(offsetIso(7 * DAY_MS + 1)),
-      },
-      NOW,
-    ),
-    { in4h: 0, in1d: 0, in7d: 0 },
-  );
+  assert.deepEqual(reviewForecast(forecastCourse, {
+    a: { step: 2, learned: false, reviewDueAt: offsetIso(HOUR_MS) },
+    b: learned("not-a-date"),
+    c: learned(NOW.toISOString()),
+    d: learned(PAST),
+    e: learned(offsetIso(7 * DAY_MS + 1)),
+  }, NOW), { in4h: 0, in1d: 0, in3d: 0, in7d: 0 });
 });
 
-test("reviewForecast: disjoint boundaries at 4h, 24h, and 7d", () => {
-  assert.deepEqual(reviewForecast(forecastCourse, { a: learned(offsetIso(1)) }, NOW), {
-    in4h: 1,
-    in1d: 0,
-    in7d: 0,
-  });
-  assert.deepEqual(reviewForecast(forecastCourse, { a: learned(offsetIso(4 * HOUR_MS)) }, NOW), {
-    in4h: 1,
-    in1d: 0,
-    in7d: 0,
-  });
-  assert.deepEqual(reviewForecast(forecastCourse, { a: learned(offsetIso(4 * HOUR_MS + 1)) }, NOW), {
-    in4h: 0,
-    in1d: 1,
-    in7d: 0,
-  });
-  assert.deepEqual(reviewForecast(forecastCourse, { a: learned(offsetIso(DAY_MS)) }, NOW), {
-    in4h: 0,
-    in1d: 1,
-    in7d: 0,
-  });
-  assert.deepEqual(reviewForecast(forecastCourse, { a: learned(offsetIso(DAY_MS + 1)) }, NOW), {
-    in4h: 0,
-    in1d: 0,
-    in7d: 1,
-  });
-  assert.deepEqual(reviewForecast(forecastCourse, { a: learned(offsetIso(7 * DAY_MS)) }, NOW), {
-    in4h: 0,
-    in1d: 0,
-    in7d: 1,
-  });
-  assert.deepEqual(reviewForecast(forecastCourse, { a: learned(offsetIso(7 * DAY_MS + 1)) }, NOW), {
-    in4h: 0,
-    in1d: 0,
-    in7d: 0,
-  });
+test("reviewForecast: disjoint boundaries at 4h, 24h, 3d and 7d", () => {
+  const cases = [
+    [1, [1, 0, 0, 0]],
+    [4 * HOUR_MS, [1, 0, 0, 0]],
+    [4 * HOUR_MS + 1, [0, 1, 0, 0]],
+    [DAY_MS, [0, 1, 0, 0]],
+    [DAY_MS + 1, [0, 0, 1, 0]],
+    [3 * DAY_MS, [0, 0, 1, 0]],
+    [3 * DAY_MS + 1, [0, 0, 0, 1]],
+    [7 * DAY_MS, [0, 0, 0, 1]],
+    [7 * DAY_MS + 1, [0, 0, 0, 0]],
+  ] as const;
+  for (const [offset, expected] of cases) {
+    const { in4h, in1d, in3d, in7d } = reviewForecast(forecastCourse, { a: learned(offsetIso(offset)) }, NOW);
+    assert.deepEqual([in4h, in1d, in3d, in7d], expected);
+  }
 });
 
 test("reviewForecast and courseProgressSummary: counts multiple buckets together", () => {
@@ -141,9 +114,9 @@ test("reviewForecast and courseProgressSummary: counts multiple buckets together
     c: learned(offsetIso(12 * HOUR_MS)),
     d: learned(offsetIso(24 * HOUR_MS)),
     e: learned(offsetIso(3 * DAY_MS)),
-    f: learned(offsetIso(10 * DAY_MS)),
+    f: learned(offsetIso(6 * DAY_MS)),
   };
-  assert.deepEqual(reviewForecast(forecastCourse, progress, NOW), { in4h: 1, in1d: 2, in7d: 1 });
+  assert.deepEqual(reviewForecast(forecastCourse, progress, NOW), { in4h: 1, in1d: 2, in3d: 1, in7d: 1 });
   const summary = courseProgressSummary(forecastCourse as Course, progress, NOW);
-  assert.deepEqual([summary.due, summary.in4h, summary.in1d, summary.in7d], [1, 1, 2, 1]);
+  assert.deepEqual([summary.due, summary.in4h, summary.in1d, summary.in3d, summary.in7d], [1, 1, 2, 1, 1]);
 });
