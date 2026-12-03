@@ -18,6 +18,7 @@ import { TrashPanel } from "./TrashPanel";
 import { chapterPgnText, coursePgnText, pgnFileName } from "./export-pgn";
 import { downloadTextFile } from "@/src/lib/download-file";
 import { QualityPanel } from "./QualityPanel";
+import { CourseTeamPanel } from "./CourseTeamPanel";
 import { qualityChecklist } from "./quality";
 import { CourseDescriptionField, CourseInfoFields, CourseMediaFields } from "./CourseFields";
 import { CourseView } from "./CourseView";
@@ -28,7 +29,7 @@ import { COURSE_ADMIN_TABS, locateError, validateCourseDraft, type CourseAdminTa
 import { LocalDraftsSection } from "./LocalDraftsSection";
 import { emptyCourse, type CourseDraft } from "./admin-draft";
 import { visibleActions } from "./author-actions";
-import { isCourseTheme, slugify } from "./catalog";
+import { isCourseId, isCourseTheme, slugify } from "./catalog";
 import { normalizeChapters } from "./draft";
 import {
   archiveCourse,
@@ -50,6 +51,7 @@ const TAB_LABEL_KEY = {
   chapters: "course.admin.tab.chapters",
   quality: "course.admin.tab.quality",
   preview: "course.admin.tab.preview",
+  team: "course.admin.tab.team",
 } as const satisfies Record<CourseAdminTab, Parameters<typeof tCourseAdmin>[1]>;
 
 const STATUS_NOTICE_KEY = {
@@ -679,6 +681,13 @@ export function AdminView({
             ) : null}
             {tab === "quality" ? (
               <QualityPanel key={draft.id} draft={draft} locale={locale} disabled={readOnly || saving || submitting} onApply={applyQualityChanges} />
+            ) : null}
+            {tab === "team" ? (
+              editingExisting && isCourseId(draft.id) ? (
+                <CourseTeamPanel key={draft.id} courseId={draft.id} locale={locale} />
+              ) : (
+                <p className="text-body text-studio-muted">{tCourseAdmin(locale, "course.admin.team.saveFirst")}</p>
+              )
             ) : null}
             {tab === "preview" ? (
               previewCourse ? (

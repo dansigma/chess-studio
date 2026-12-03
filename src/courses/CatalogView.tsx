@@ -16,6 +16,7 @@ import { SiteFooter } from "@/src/site/SiteFooter";
 import { CourseChrome } from "./CourseChrome";
 import { useStudioStore } from "@/src/store/studio-store";
 import type { CatalogCourse } from "./types";
+import { BetaRail } from "./ui/BetaRail";
 import { ContinueRail } from "./ui/ContinueRail";
 import { DifficultMoves } from "./ui/DifficultMoves";
 import { CourseCard } from "./ui/CourseCard";
@@ -81,6 +82,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
           </div>
         </div>
         <ContinueRail courses={courses} progress={progress} moveProgress={moveProgress} locale={locale} ready={ready} signedIn={signedIn} />
+        <BetaRail locale={locale} ready={ready} signedIn={signedIn} />
         {ready && moveProgress ? <DifficultMoves courses={courses} progress={moveProgress} locale={locale} /> : null}
         <CatalogFilters locale={locale} query={query} onChange={updateQuery} />
         {ready && !signedIn ? (

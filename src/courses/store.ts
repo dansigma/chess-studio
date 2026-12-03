@@ -252,7 +252,17 @@ export async function fetchAuthorCourses(input: {
     return { courses: [], error: null };
   }
   const query = supabase.from("courses").select(COURSE_SELECT_FIELDS).order("updated_at", { ascending: false });
-  const { data, error } = await query.eq("created_by", input.userId);
+  // SIG-1653: courses the coach was added to as a co-author (own membership
+  // rows are readable under RLS) are listed next to the ones they own.
+  const { data: memberships } = await supabase
+    .from("course_members")
+    .select("course_id")
+    .eq("user_id", input.userId)
+    .eq("role", "coauthor");
+  const coauthored = (memberships ?? []).map((row) => row.course_id).filter((id) => isCourseId(id));
+  const { data, error } = await (coauthored.length
+    ? query.or(`created_by.eq.${input.userId},id.in.(${coauthored.join(",")})`)
+    : query.eq("created_by", input.userId));
   if (error) {
     const missing = isMissingSchemaError(error);
     return {

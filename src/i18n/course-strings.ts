@@ -284,6 +284,16 @@ export const COURSE_STRING_KEYS = [
   "course.theme.label.strategy",
   "course.theme.label.tactics",
   "course.theme.label.endgames",
+  "course.beta.badge",
+  "course.beta.banner",
+  "course.beta.rail",
+  "course.beta.railHint",
+  "course.beta.feedback.heading",
+  "course.beta.feedback.hint",
+  "course.beta.feedback.label",
+  "course.beta.feedback.save",
+  "course.beta.feedback.saved",
+  "course.beta.feedback.error",
 ] as const;
 
 export type CourseStringKey = (typeof COURSE_STRING_KEYS)[number];
@@ -565,6 +575,16 @@ const EN: Record<CourseStringKey, string> = {
   "course.theme.label.strategy": "Strategy",
   "course.theme.label.tactics": "Tactics",
   "course.theme.label.endgames": "Endgames",
+  "course.beta.badge": "Beta",
+  "course.beta.banner": "Closed beta — only you and the course team can see this course.",
+  "course.beta.rail": "Courses in beta",
+  "course.beta.railHint": "Courses you were invited to test before they are published.",
+  "course.beta.feedback.heading": "Beta feedback",
+  "course.beta.feedback.hint": "Tell the author what worked and what did not. You can edit this note any time.",
+  "course.beta.feedback.label": "Your feedback",
+  "course.beta.feedback.save": "Send feedback",
+  "course.beta.feedback.saved": "Feedback saved. Thank you!",
+  "course.beta.feedback.error": "Could not save your feedback. Try again.",
 };
 
 const PT_BR: Record<CourseStringKey, string> = {
@@ -844,6 +864,16 @@ const PT_BR: Record<CourseStringKey, string> = {
   "course.theme.label.strategy": "Estratégia",
   "course.theme.label.tactics": "Tática",
   "course.theme.label.endgames": "Finais",
+  "course.beta.badge": "Beta",
+  "course.beta.banner": "Beta fechado — só você e a equipe do curso veem este curso.",
+  "course.beta.rail": "Cursos em beta",
+  "course.beta.railHint": "Cursos para os quais você foi convidado a testar antes da publicação.",
+  "course.beta.feedback.heading": "Comentários do beta",
+  "course.beta.feedback.hint": "Conte ao autor o que funcionou e o que não funcionou. Você pode editar esta nota quando quiser.",
+  "course.beta.feedback.label": "Seu comentário",
+  "course.beta.feedback.save": "Enviar comentário",
+  "course.beta.feedback.saved": "Comentário salvo. Obrigado!",
+  "course.beta.feedback.error": "Não foi possível salvar o comentário. Tente novamente.",
 };
 
 export const TABLES = { en: EN, "pt-br": PT_BR } as const;
