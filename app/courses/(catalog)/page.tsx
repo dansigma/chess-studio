@@ -1,3 +1,4 @@
+import { loadCourseRatings } from "@/src/courses/ratings";
 import type { Metadata } from "next";
 import { CatalogView } from "@/src/courses/CatalogView";
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isMissingSchemaError, isPublishedCourse, toCatalogCourses, toCourse } from "@/src/courses/catalog";
@@ -53,7 +54,8 @@ async function loadCatalog(): Promise<{ courses: Course[]; notice: string | null
       published.push(course);
     }
   }
-  return { courses: published, notice: null };
+  const ratings = await loadCourseRatings(supabase, published.map(({ id }) => id));
+  return { courses: published.map((course) => ({ ...course, rating: ratings.get(course.id) })), notice: null };
 }
 
 export default async function CoursesPage() {

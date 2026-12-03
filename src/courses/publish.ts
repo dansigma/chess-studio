@@ -331,6 +331,11 @@ export async function publishCourse(input: Course, mustExist = false): Promise<{
     level: checked.course.level,
     elo_min: checked.course.eloMin ?? null,
     elo_max: checked.course.eloMax ?? null,
+    elo_best_min: checked.course.eloBestMin ?? null,
+    elo_best_max: checked.course.eloBestMax ?? null,
+    author_title: checked.course.authorTitle?.trim() || null,
+    author_rating: checked.course.authorRating ?? null,
+    author_photo_url: checked.course.authorPhotoUrl?.trim() || null,
     language: checked.course.language,
     duration_minutes: checked.course.durationMinutes ?? null,
   }, existingRow);
@@ -534,6 +539,11 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
     level: checked.course.level,
     elo_min: checked.course.eloMin ?? null,
     elo_max: checked.course.eloMax ?? null,
+    elo_best_min: checked.course.eloBestMin ?? null,
+    elo_best_max: checked.course.eloBestMax ?? null,
+    author_title: checked.course.authorTitle?.trim() || null,
+    author_rating: checked.course.authorRating ?? null,
+    author_photo_url: checked.course.authorPhotoUrl?.trim() || null,
     language: checked.course.language,
     duration_minutes: checked.course.durationMinutes ?? null,
   }, existingRow);

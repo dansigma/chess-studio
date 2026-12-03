@@ -121,6 +121,26 @@ export function CourseInfoFields({ draft, setDraft, readOnly = false, error }: F
         />
         <FieldError field="authorName" error={error} locale={locale} />
       </label>
+      <fieldset className="space-y-2" disabled={readOnly}>
+        <legend className="text-caption text-studio-muted">{tCourseAdmin(locale, "course.admin.field.authorDetails")}</legend>
+        {(["authorTitle", "authorRating", "authorPhotoUrl"] as const).map((field) => (
+          <label key={field} className="block text-caption text-studio-muted">
+            {tCourseAdmin(locale, `course.admin.field.${field}`)}
+            <input
+              {...(field === "authorTitle" ? fieldControlProps("authorDetails", error) : {})}
+              inputMode={field === "authorRating" ? "numeric" : field === "authorPhotoUrl" ? "url" : undefined}
+              maxLength={field === "authorTitle" ? 80 : field === "authorRating" ? 4 : 2000}
+              value={draft[field] ?? ""}
+              onChange={(event) => {
+                const value = event.target.value;
+                setDraft({ ...draft, [field]: field === "authorRating" ? parseEloInput(value) : value });
+              }}
+              className="mt-1 w-full rounded-lg border border-studio-border bg-studio-chrome px-3 py-2 text-body text-studio-fg"
+            />
+          </label>
+        ))}
+        <FieldError field="authorDetails" error={error} locale={locale} />
+      </fieldset>
       <CatalogFields draft={draft} setDraft={setDraft} readOnly={readOnly} error={error} />
     </>
   );
@@ -190,32 +210,35 @@ function CatalogFields({ draft, setDraft, readOnly, error }: FieldsProps) {
         </div>
         <FieldError field="level" error={error} locale={locale} />
       </fieldset>
-      <fieldset className="block text-caption text-studio-muted" disabled={readOnly}>
-        <legend>{tCourseAdmin(locale, "course.admin.field.elo")}</legend>
-        <div className="flex items-center gap-2" onBlur={leaveEloGroup}>
-          <input
-            {...fieldControlProps("elo", eloError)}
-            inputMode="numeric"
-            aria-label={tCourseAdmin(locale, "course.admin.field.eloMin")}
-            placeholder="min"
-            value={eloInputText(draft.eloMin)}
-            onChange={(event) => setDraft({ ...draft, eloMin: parseEloInput(event.target.value) })}
-            className={NUMBER_INPUT_CLASS}
-          />
-          <span aria-hidden="true">–</span>
-          <input
-            inputMode="numeric"
-            aria-label={tCourseAdmin(locale, "course.admin.field.eloMax")}
-            aria-invalid={eloError ? true : undefined}
-            aria-describedby={eloError ? "course-field-elo-error" : undefined}
-            placeholder="max"
-            value={eloInputText(draft.eloMax)}
-            onChange={(event) => setDraft({ ...draft, eloMax: parseEloInput(event.target.value) })}
-            className={NUMBER_INPUT_CLASS}
-          />
-        </div>
+      <div className="space-y-2" onBlur={leaveEloGroup}>
+        {(["suitable", "best"] as const).map((range) => {
+          const best = range === "best";
+          const min = best ? "eloBestMin" : "eloMin";
+          const max = best ? "eloBestMax" : "eloMax";
+          return (
+            <fieldset key={range} className="block text-caption text-studio-muted" disabled={readOnly}>
+              <legend>{tCourseAdmin(locale, best ? "course.admin.field.eloBest" : "course.admin.field.elo")}</legend>
+              <div className="flex items-center gap-2">
+                {([min, max] as const).map((field, index) => (
+                  <input
+                    key={field}
+                    {...(!best && index === 0 ? fieldControlProps("elo", eloError) : {})}
+                    inputMode="numeric"
+                    aria-label={tCourseAdmin(locale, `course.admin.field.${field}`)}
+                    aria-invalid={eloError ? true : undefined}
+                    aria-describedby={eloError ? "course-field-elo-error" : undefined}
+                    placeholder={index === 0 ? "min" : "max"}
+                    value={eloInputText(draft[field] ?? null)}
+                    onChange={(event) => setDraft({ ...draft, [field]: parseEloInput(event.target.value) })}
+                    className={NUMBER_INPUT_CLASS}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          );
+        })}
         <FieldError field="elo" error={eloError} locale={locale} />
-      </fieldset>
+      </div>
       <label className="block text-caption text-studio-muted">
         {tCourseAdmin(locale, "course.admin.field.language")}
         <select
