@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { formatInteger } from "@/src/i18n/format";
 import type { ReactNode } from "react";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -17,6 +19,7 @@ import { VideoEmbed } from "./VideoEmbed";
  */
 export function CourseOverview({ course, locale, aside }: { course: Course; locale: SiteLocale; aside: ReactNode }) {
   const cover = courseImageUrl(course.coverUrl);
+  const photo = courseImageUrl(course.authorPhotoUrl);
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
       <div className="min-w-0 lg:col-start-1 lg:row-start-1">
@@ -33,16 +36,46 @@ export function CourseOverview({ course, locale, aside }: { course: Course; loca
               {tCourse(locale, course.color === "black" ? "course.course.pieces.black" : "course.course.pieces.white")}
             </p>
             <h1 className="mt-1 text-2xl font-semibold text-studio-fg">{course.title}</h1>
-            {course.authorName ? <p className="mt-1 text-body text-studio-muted">{course.authorName}</p> : null}
           </div>
         </div>
         <VideoEmbed url={course.videoUrl} title={course.title} />
       </div>
       <div className="mt-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0">{aside}</div>
-      <CourseSummary
-        html={course.summary}
-        className="mt-5 min-w-0 lg:col-start-1 lg:row-start-2 space-y-3 text-body leading-relaxed text-studio-muted [&_a]:text-studio-accent [&_a]:underline [&_em]:italic [&_h2]:text-title [&_h2]:font-semibold [&_h2]:text-studio-fg [&_h3]:font-semibold [&_h3]:text-studio-fg [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-semibold [&_strong]:text-studio-fg [&_u]:underline [&_ul]:list-disc [&_ul]:pl-5"
-      />
+      <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+        <CourseSummary
+          html={course.summary}
+          className="mt-5 min-w-0 space-y-3 text-body leading-relaxed text-studio-muted [&_a]:text-studio-accent [&_a]:underline [&_em]:italic [&_h2]:text-title [&_h2]:font-semibold [&_h2]:text-studio-fg [&_h3]:font-semibold [&_h3]:text-studio-fg [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-semibold [&_strong]:text-studio-fg [&_u]:underline [&_ul]:list-disc [&_ul]:pl-5"
+        />
+        {course.authorName ? (
+          <section className="mt-5 border-t border-studio-border pt-4 text-body text-studio-muted">
+            <h2 className="font-semibold text-studio-fg">{tCourse(locale, "course.author.heading")}</h2>
+            <div className="mt-2 flex items-center gap-3">
+              {photo ? (
+                // eslint-disable-next-line @next/next/no-img-element -- author photos are supplied as HTTPS URLs
+                <img src={photo} alt="" className="size-10 rounded-full object-cover" />
+              ) : null}
+              <div>
+                <p className="font-medium text-studio-fg">{course.authorName}</p>
+                {course.authorTitle || course.authorRating != null ? <p className="text-caption">
+                  {[course.authorTitle, course.authorRating != null ? tCourse(locale, "course.author.rating", {
+                    rating: formatInteger(locale, course.authorRating),
+                  }) : null].filter(Boolean).join(" · ")}
+                </p> : null}
+              </div>
+            </div>
+            {course.authorCourses?.length ? (
+              <div className="mt-3">
+                <h3 className="text-caption font-medium text-studio-fg">{tCourse(locale, "course.author.courses")}</h3>
+                <ul className="mt-1 space-y-1">
+                  {course.authorCourses.map(({ slug, title }) => (
+                    <li key={slug}><Link className="text-studio-accent-text hover:underline" href={`/courses/${slug}`}>{title}</Link></li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+      </div>
     </div>
   );
 }

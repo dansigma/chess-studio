@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { hasStartedLine } from "../progress";
+import { CourseElo, courseFactRows, courseLinesLabel, RatingSummary } from "./CourseFacts";
 import { CourseEditLink } from "./CourseEditLink";
 import { catalogCoursePercent, courseThemeLabel } from "../catalog";
 import { courseSummaryText } from "../description";
@@ -39,7 +40,8 @@ export function CourseCard({
   const next = ready ? nextLineId(course.variationIds, progress) : null;
   const href = next ? `/courses/${course.slug}/${next}` : `/courses/${course.slug}`;
   const courseHref = `/courses/${course.slug}`;
-  const hasElo = course.eloMin !== null && course.eloMax !== null;
+  const chapters = course.chapterIndex?.length ?? course.chapterCount;
+  const lines = course.stats ? course.stats.trainable + course.stats.informational : course.moveCount;
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome hover:border-studio-border-strong">
       <div className="aspect-video bg-studio-hover">
@@ -51,14 +53,6 @@ export function CourseCard({
       <div className="flex flex-1 flex-col p-5">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone="accent">{tCourse(locale, `course.catalog.level.${course.level}`)}</Badge>
-          {hasElo ? (
-            <Badge>
-              {tCourse(locale, "course.catalog.elo", {
-                min: formatInteger(locale, course.eloMin as number),
-                max: formatInteger(locale, course.eloMax as number),
-              })}
-            </Badge>
-          ) : null}
           <span className="text-caption uppercase tracking-wide text-studio-accent-text">
             {tCourse(locale, "course.catalog.cardThemeColor", {
               theme: courseThemeLabel(course.theme, locale),
@@ -79,24 +73,41 @@ export function CourseCard({
             {tCourse(locale, "course.catalog.by", { author: course.authorName })}
           </p>
         ) : null}
+        <CourseElo course={course} locale={locale} />
+        {course.rating ? <div className="mt-2"><RatingSummary rating={course.rating} locale={locale} /></div> : null}
         <p className="mt-2 line-clamp-3 text-body text-studio-muted">{courseSummaryText(course.summary)}</p>
         <div className="mt-4 text-caption text-studio-faint">
           {tCourse(locale, "course.catalog.counts", {
-            chapters:
-              course.chapterCount === 1
-                ? tCourse(locale, "course.catalog.chapters.one")
-                : tCourse(locale, "course.catalog.chapters.other", {
-                    count: formatInteger(locale, course.chapterCount),
-                  }),
-            lines:
-              course.moveCount === 1
-                ? tCourse(locale, "course.catalog.lines.one")
-                : tCourse(locale, "course.catalog.lines.other", {
-                    count: formatInteger(locale, course.moveCount),
-                  }),
+            chapters: chapters === 1
+              ? tCourse(locale, "course.catalog.chapters.one")
+              : tCourse(locale, "course.catalog.chapters.other", { count: formatInteger(locale, chapters) }),
+            lines: courseLinesLabel(locale, lines),
           })}
           {course.durationMinutes ? ` · ${formatCourseDuration(locale, course.durationMinutes)}` : null}
         </div>
+        {course.stats ? (
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 text-caption text-studio-muted">
+            {courseFactRows(course.stats, locale).map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-2">
+                <dt>{label}</dt>
+                <dd className="tabular-nums text-studio-fg">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {course.chapterIndex?.length ? (
+          <details className="mt-3 border-t border-studio-border pt-2 text-caption text-studio-muted">
+            <summary className="cursor-pointer">{tCourse(locale, "course.index.heading")}</summary>
+            <ul className="mt-2 space-y-1">
+              {course.chapterIndex.map(({ id, title, lineCount }) => (
+                <li key={id} className="flex justify-between gap-3">
+                  <span>{title}</span>
+                  <span className="shrink-0">{courseLinesLabel(locale, lineCount)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
         {isAdmin ? <div className="mt-3"><CourseEditLink id={course.id} locale={locale} /></div> : null}
         <div className="mt-auto pt-4">
           {!ready ? (

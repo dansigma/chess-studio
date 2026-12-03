@@ -1,3 +1,4 @@
+import { LINE_KINDS, outlineStats } from "./course-stats";
 import { isTrainable, variationMetadata } from "./variation-types";
 import type { Json } from "@/src/lib/supabase/database.types";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -40,6 +41,12 @@ export function toCatalogCourse(course: Course): CatalogCourse {
     level: course.level,
     eloMin: course.eloMin,
     eloMax: course.eloMax,
+    eloBestMin: course.eloBestMin,
+    eloBestMax: course.eloBestMax,
+    stats: course.stats ?? outlineStats(course.chapters),
+    rating: course.rating,
+    chapterIndex: course.chapters.filter(({ variations }) => variations.length > 0)
+      .map(({ id, title, variations }) => ({ id, title, lineCount: variations.length })),
     language: course.language,
     durationMinutes: course.durationMinutes,
     chapterCount: chapters.length,
@@ -174,7 +181,7 @@ export function courseThemeLabel(theme: CourseTheme, locale: SiteLocale): string
  * SIG-1119: the outline (chapter/variation titles, no PGN) is the public
  * read; lesson content comes from course_content via useCourseContent. */
 export const COURSE_SELECT_FIELDS =
-  "id, slug, title, summary, color, theme, outline, cover_url, video_url, published_at, status, access_tier, price_cents, currency, author_display_name, review_note, level, elo_min, elo_max, language, duration_minutes" as const;
+  "id, slug, title, summary, color, theme, outline, cover_url, video_url, published_at, status, access_tier, price_cents, currency, author_display_name, review_note, level, elo_min, elo_max, language, duration_minutes, elo_best_min, elo_best_max, stats, author_title, author_rating, author_photo_url" as const;
 
 export type CourseRow = {
   id: string;
@@ -201,11 +208,17 @@ export type CourseRow = {
   elo_max?: number | null;
   language?: string | null;
   duration_minutes?: number | null;
+  elo_best_min?: number | null;
+  elo_best_max?: number | null;
+  author_title?: string | null;
+  author_rating?: number | null;
+  author_photo_url?: string | null;
+  stats?: Json;
 };
 
 /** Fail-open catalog fields shared by toCourse and toPreviewCourse. An
  * incomplete Elo pair reads as empty. */
-function catalogFieldsFromRow(row: Pick<CourseRow, "level" | "elo_min" | "elo_max" | "language" | "duration_minutes">) {
+function catalogFieldsFromRow(row: CourseRow | PreviewCourseRow) {
   const eloMin = readNullableInt(row.elo_min);
   const eloMax = readNullableInt(row.elo_max);
   const hasElo = eloMin !== null && eloMax !== null;
@@ -213,6 +226,11 @@ function catalogFieldsFromRow(row: Pick<CourseRow, "level" | "elo_min" | "elo_ma
     level: readCourseLevel(row.level),
     eloMin: hasElo ? eloMin : null,
     eloMax: hasElo ? eloMax : null,
+    eloBestMin: readNullableInt(row.elo_best_min),
+    eloBestMax: readNullableInt(row.elo_best_max),
+    authorTitle: row.author_title ?? undefined,
+    authorRating: readNullableInt(row.author_rating),
+    authorPhotoUrl: courseImageUrl(row.author_photo_url) ?? undefined,
     language: readCourseLanguage(row.language),
     durationMinutes: readNullableInt(row.duration_minutes),
   };
@@ -273,6 +291,20 @@ export function outlineChapters(value: unknown): CourseChapter[] {
   return chapters;
 }
 
+function courseStatsFromRow(chapters: CourseChapter[], value: Json | undefined) {
+  const stats = outlineStats(chapters);
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const kind of LINE_KINDS) {
+      const count = value[kind];
+      if (typeof count === "number") stats[kind] = count;
+    }
+    const { averageDepth, instructionWords } = value;
+    if (typeof averageDepth === "number") stats.averageDepth = averageDepth;
+    if (typeof instructionWords === "number") stats.instructionWords = instructionWords;
+  }
+  return stats;
+}
+
 /** Canonical DB-row → Course mapping for the course server components.
  * SIG-1119: builds the chapters from the public outline (variations get
  * pgn: "") and marks the course contentLoaded: false. */
@@ -291,6 +323,7 @@ export function toCourse(row: CourseRow): Course | null {
     return null;
   }
   const accessTier: CourseAccessTier = rawTier;
+  const chapters = outlineChapters(row.outline);
   return {
     id: row.id,
     slug: row.slug,
@@ -300,7 +333,8 @@ export function toCourse(row: CourseRow): Course | null {
     videoUrl: row.video_url ?? undefined,
     theme: row.theme,
     color: row.color,
-    chapters: outlineChapters(row.outline),
+    chapters,
+    stats: courseStatsFromRow(chapters, row.stats),
     builtin: false,
     contentLoaded: false,
     status,
@@ -341,6 +375,7 @@ export function toPreviewCourse(row: PreviewCourseRow): Course | null {
     return null;
   }
   const accessTier: CourseAccessTier = rawTier;
+  const chapters = parseChapters(row.chapters);
   return {
     id: row.id,
     slug: row.slug,
@@ -350,7 +385,8 @@ export function toPreviewCourse(row: PreviewCourseRow): Course | null {
     videoUrl: row.video_url ?? undefined,
     theme: row.theme,
     color: row.color,
-    chapters: parseChapters(row.chapters),
+    chapters,
+    stats: courseStatsFromRow(chapters, row.stats),
     builtin: false,
     contentLoaded: true,
     status,

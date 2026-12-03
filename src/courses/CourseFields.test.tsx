@@ -75,3 +75,11 @@ test("leaving the Elo pair with one end or a wrong order shows an error", () => 
   fireEvent.change(input("Maximum Elo"), { target: { value: "1800" } });
   assert.equal(view.queryByRole("alert"), null);
 });
+
+test("author can set a best-fit Elo range inside the suitable range", () => {
+  const { input } = setup({ eloMin: 1000, eloMax: 2000 });
+  fireEvent.change(input("Minimum ideal Elo"), { target: { value: "1400" } });
+  fireEvent.change(input("Maximum ideal Elo"), { target: { value: "1800" } });
+  assert.equal(latest.eloBestMin, 1400);
+  assert.equal(latest.eloBestMax, 1800);
+});

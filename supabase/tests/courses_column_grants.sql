@@ -42,7 +42,8 @@ declare
     'price_cents', 'currency', 'author_display_name', 'outline',
     'created_by', 'updated_at',
     -- SIG-1349: catalog fit columns.
-    'level', 'elo_min', 'elo_max', 'language', 'duration_minutes'
+    'level', 'elo_min', 'elo_max', 'language', 'duration_minutes',
+    'elo_best_min', 'elo_best_max', 'author_title', 'author_rating', 'author_photo_url', 'stats'
   ];
   col text;
   row_count integer;

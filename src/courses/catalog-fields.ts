@@ -35,8 +35,29 @@ export type CatalogFieldsInput = {
   language: unknown;
   eloMin: unknown;
   eloMax: unknown;
+  eloBestMin?: unknown;
+  eloBestMax?: unknown;
   durationMinutes: unknown;
 };
+
+export function isElo(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= COURSE_ELO_MAX;
+}
+
+function validateEloPair(min: unknown, max: unknown): CourseAdminMessage | null {
+  if ((min === null) !== (max === null)) {
+    return { key: "course.admin.error.eloIncomplete" };
+  }
+  if (min !== null && max !== null) {
+    if (!isElo(min) || !isElo(max)) {
+      return { key: "course.admin.error.eloOutOfRange" };
+    }
+    if (min > max) {
+      return { key: "course.admin.error.eloOrder" };
+    }
+  }
+  return null;
+}
 
 /** Strict write-side check, mirroring the database constraints. */
 export function validateCatalogFields(input: CatalogFieldsInput): CourseAdminMessage | null {
@@ -48,17 +69,12 @@ export function validateCatalogFields(input: CatalogFieldsInput): CourseAdminMes
   }
   const min = input.eloMin ?? null;
   const max = input.eloMax ?? null;
-  if ((min === null) !== (max === null)) {
-    return { key: "course.admin.error.eloIncomplete" };
-  }
-  if (min !== null && max !== null) {
-    const valid = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= COURSE_ELO_MAX;
-    if (!valid(min) || !valid(max)) {
-      return { key: "course.admin.error.eloOutOfRange" };
-    }
-    if (min > max) {
-      return { key: "course.admin.error.eloOrder" };
-    }
+  const bestMin = input.eloBestMin ?? null;
+  const bestMax = input.eloBestMax ?? null;
+  const rangeError = validateEloPair(min, max) ?? validateEloPair(bestMin, bestMax);
+  if (rangeError) return rangeError;
+  if (isElo(bestMin) && isElo(bestMax) && (!isElo(min) || !isElo(max) || bestMin < min || bestMax > max)) {
+    return { key: "course.admin.error.eloBestOutside" };
   }
   const duration = input.durationMinutes ?? null;
   if (duration !== null && !(typeof duration === "number" && Number.isInteger(duration) && duration >= 1 && duration <= COURSE_DURATION_MAX)) {

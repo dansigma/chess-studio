@@ -147,6 +147,12 @@ export function toLocalDraftCourse(value: unknown): Course | null {
   if (typeof row.reviewNote === "string" || row.reviewNote === null) {
     course.reviewNote = row.reviewNote;
   }
+  for (const field of ["eloBestMin", "eloBestMax", "authorRating"] as const) {
+    const value = readNullableInt(row[field]);
+    if (value !== null || row[field] === null) course[field] = value;
+  }
+  if (typeof row.authorTitle === "string") course.authorTitle = row.authorTitle;
+  if (typeof row.authorPhotoUrl === "string") course.authorPhotoUrl = row.authorPhotoUrl;
   return course;
 }
 
