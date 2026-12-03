@@ -219,7 +219,7 @@ function CatalogFields({ draft, setDraft, readOnly, error }: FieldsProps) {
             <fieldset key={range} className="block text-caption text-studio-muted" disabled={readOnly}>
               <legend>{tCourseAdmin(locale, best ? "course.admin.field.eloBest" : "course.admin.field.elo")}</legend>
               <div className="flex items-center gap-2">
-                {[min, max].map((field, index) => (
+                {([min, max] as const).map((field, index) => (
                   <input
                     key={field}
                     {...(!best && index === 0 ? fieldControlProps("elo", eloError) : {})}

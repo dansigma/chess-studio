@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Course, VariationProgress } from "./types.ts";
 
 let query = "";
 let recordEnrollmentCalls = 0;
 let checkCourseAccessCalls = 0;
+let canRate = false;
+let savedRating: { stars: number; review: string } | null = null;
 let fakeCourseData = {
   progress: {} as Record<string, VariationProgress>,
   admin: true,
@@ -29,6 +31,18 @@ mock.module("next/navigation", {
 mock.module("@/src/lib/supabase/client.ts", {
   namedExports: {
     createBrowserSupabase: () => ({
+      rpc: async (name: string, args: { p_stars?: number; p_review?: string }) => {
+        if (name === "can_rate_course") return { data: canRate };
+        if (name === "save_course_rating") {
+          savedRating = { stars: args.p_stars ?? 0, review: args.p_review ?? "" };
+          return { error: null };
+        }
+        if (name === "course_reviews") return { data: savedRating ? [savedRating] : [] };
+        return { data: [{ course_id: COURSE.id, average: savedRating?.stars ?? null, count: savedRating ? 1 : 0 }] };
+      },
+      from: () => ({
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: savedRating, error: null }) }) }),
+      }),
       auth: { getUser: async () => ({ data: { user: null }, error: null }) },
     }),
   },
@@ -113,6 +127,8 @@ beforeEach(() => {
   query = "";
   recordEnrollmentCalls = 0;
   checkCourseAccessCalls = 0;
+  canRate = false;
+  savedRating = null;
   fakeCourseData = {
     progress: {
       v1: {
@@ -181,6 +197,7 @@ test("CourseView without preview props records enrollment and uses public /cours
   assert.equal(screen.getByRole("link", { name: "Start course" }).getAttribute("href"), "/courses/london-review/v1");
   assert.equal(checkCourseAccessCalls, 1);
   assert.equal(recordEnrollmentCalls, 1);
+  assert.equal(screen.queryByRole("button", { name: "Save rating" }), null);
 });
 
 test("the course page keeps full counts while scoping Learn and Review links to the URL filter", () => {
@@ -211,4 +228,21 @@ test("CourseView links admins to the course editor without creating an enrollmen
   await Promise.resolve();
   assert.equal(screen.getByRole("link", { name: "Edit" }).getAttribute("href"), `/courses/admin?course=${COURSE.id}`);
   assert.equal(recordEnrollmentCalls, 0);
+});
+
+
+test("an eligible student can edit a rating and see the refreshed public review", async () => {
+  canRate = true;
+  savedRating = { stars: 4, review: "Earlier review" };
+  render(<CourseView course={{ ...COURSE, status: "published" }} />);
+  const stars = await screen.findByRole("combobox", { name: "Your rating (1–5)" }) as HTMLSelectElement;
+  assert.equal(stars.value, "4");
+  const review = screen.getByRole("textbox", { name: "Review (optional, public)" }) as HTMLTextAreaElement;
+  assert.equal(review.value, "Earlier review");
+  fireEvent.change(stars, { target: { value: "5" } });
+  fireEvent.change(review, { target: { value: "Updated review" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save rating" }));
+  await waitFor(() => assert.deepEqual(savedRating, { stars: 5, review: "Updated review" }));
+  assert.ok(await screen.findByText("Rating saved."));
+  assert.ok(await screen.findByText("Updated review", { selector: "p" }));
 });
