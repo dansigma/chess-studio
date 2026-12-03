@@ -134,6 +134,7 @@ export async function syncCourseMoves(client: Client, userId: string, local: Cou
           return pause.paused === saved?.paused && pause.changedAt === saved.changedAt;
         }) &&
         Object.keys(merged.resets ?? {}).length === Object.keys(remote.resets ?? {}).length &&
+        Object.entries(merged.resets ?? {}).every(([key, at]) => at === remote.resets?.[key]) &&
         sameVideoWatched(merged.videoWatched, remote.videoWatched)) {
       return true;
     }
