@@ -28,7 +28,6 @@ export function CourseProgressHeader({
   locale,
   now = new Date(),
   filter = "all",
-  onPause,
 }: {
   course: Course;
   courseHref?: string;
@@ -37,7 +36,6 @@ export function CourseProgressHeader({
   locale: SiteLocale;
   now?: Date;
   filter?: StudyFilter;
-  onPause?: (id: string, paused: boolean) => Promise<string | null>;
 }) {
   if (!ready) {
     return null;
@@ -104,7 +102,7 @@ export function CourseProgressHeader({
         </>
       ) : null}
       <div className={`grid gap-4 text-caption text-studio-muted sm:grid-cols-2 ${summary.hasProgress ? "mt-4 border-t border-studio-border pt-3" : ""}`}>
-        <CourseLearningStatus course={course} summary={summary} progress={progress} locale={locale} onPause={onPause} />
+        <CourseLearningStatus summary={summary} locale={locale} />
         <div className="min-w-0">
           <h3 className="font-medium text-studio-fg">{tCourse(locale, "course.planner.heading")}</h3>
           <p className="mt-1">{tCourse(locale, `course.planner.${workload}`)}</p>

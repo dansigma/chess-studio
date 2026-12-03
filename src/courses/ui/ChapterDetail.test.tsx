@@ -58,7 +58,7 @@ test("Todos os capítulos returns to the grid", () => {
 
 test("one line card per line, in chapter order, opening the lesson", () => {
   const c = view();
-  const lineLinks = [...c.querySelectorAll("ul[aria-label='Linhas práticas'] li a")];
+  const lineLinks = [...c.querySelectorAll("ul[aria-label='Linhas práticas'] li a[data-line-open]")];
   assert.deepEqual(
     lineLinks.map((link) => link.getAttribute("href")),
     ["/courses/caro/a", "/courses/caro/b"],
@@ -110,4 +110,52 @@ test("a line with due moves links to a review session limited to it, with the du
     links.map((link) => [link.textContent, link.getAttribute("href")]),
     [["Revisar 2", "/courses/caro/revisar?linha=a"]],
   );
+});
+
+test("previous and next chapter navigation keeps the filter and stops at the ends", () => {
+  const nav = (number: number, filter?: "priority") => render(
+    <ChapterDetail course={course} chapter={chapter} number={number} chapterCount={3} progress={{}} locale="en" now={NOW} filter={filter} />,
+  ).container;
+  let c = nav(2);
+  assert.equal(c.querySelector("a[data-chapter-prev]")?.getAttribute("href"), "/courses/caro?capitulo=1");
+  assert.equal(c.querySelector("a[data-chapter-next]")?.getAttribute("href"), "/courses/caro?capitulo=3");
+  cleanup();
+  c = nav(1);
+  assert.equal(c.querySelector("a[data-chapter-prev]"), null);
+  assert.ok(c.querySelector("a[data-chapter-next]"));
+  cleanup();
+  c = nav(3, "priority");
+  assert.equal(c.querySelector("a[data-chapter-next]"), null);
+  assert.equal(c.querySelector("a[data-chapter-prev]")?.getAttribute("href"), "/courses/caro?capitulo=2&linhas=priority");
+});
+
+test("chapter Learn goes to the first line with new moves and Review to the chapter session", () => {
+  const due = { reviewLevel: 2, reviewDueAt: "2026-01-01T00:00:00Z", lastReviewedAt: null, mistakeCount: 0 };
+  const progress = { b: { step: 0, learned: true, studentMoves: [{ key: "k", progress: due }] } };
+  const c = render(
+    <ChapterDetail course={course} chapter={chapter} number={2} progress={progress} newMoveCounts={{ a: 0, b: 4 }} locale="en" now={NOW} />,
+  ).container;
+  const learn = c.querySelector("a[data-chapter-learn]");
+  assert.equal(learn?.getAttribute("href"), "/courses/caro/b");
+  assert.equal(learn?.textContent, "Learn 4 new moves");
+  const review = c.querySelector("a[data-chapter-review-all]");
+  assert.equal(review?.getAttribute("href"), "/courses/caro/revisar?capitulo=2");
+  assert.equal(review?.textContent, "Review 1 due moves");
+});
+
+test("chapter menu pauses every line and asks before resetting", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  const calls: string[] = [];
+  const c = render(
+    <ChapterDetail
+      course={course} chapter={chapter} number={2} progress={{}} locale="en" now={NOW}
+      onPauseLines={async (ids, paused) => { calls.push(`pause ${ids.join(",")} ${paused}`); return null; }}
+      onResetLines={async (ids) => { calls.push(`reset ${ids.join(",")}`); return null; }}
+    />,
+  ).container;
+  fireEvent.click(c.querySelector("[data-chapter-pause]")!);
+  fireEvent.click(c.querySelector("[data-chapter-reset]")!);
+  assert.deepEqual(calls, ["pause a,b true"]);
+  fireEvent.click(c.querySelector("[data-chapter-reset-confirm]")!);
+  assert.deepEqual(calls, ["pause a,b true", "reset a,b"]);
 });
