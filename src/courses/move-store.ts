@@ -1,5 +1,6 @@
 import { COURSE_MOVE_PROGRESS_KEY, readJsonCache, writeRawCache } from "../lib/local-cache";
 import type { createBrowserSupabase } from "../lib/supabase/client";
+import { decodeVideoWatched, sameVideoWatched } from "./video-progress";
 import { mergeCourseMoves, type CourseMoveData } from "./move-progress";
 
 type Client = NonNullable<ReturnType<typeof createBrowserSupabase>>;
@@ -26,7 +27,7 @@ function jsonObject(value: unknown): Record<string, unknown> {
 }
 
 function decodeData(data: unknown): CourseMoveData {
-  const { lines, moves, linePauses } = jsonObject(data);
+  const { lines, moves, linePauses, videoWatched } = jsonObject(data);
   const decoded: CourseMoveData = { lines: Object.create(null), moves: Object.create(null) };
   for (const [id, keys] of Object.entries(jsonObject(lines))) {
     if (Array.isArray(keys) && keys.every((key) => typeof key === "string")) {
@@ -48,6 +49,10 @@ function decodeData(data: unknown): CourseMoveData {
       decoded.linePauses ??= Object.create(null) as NonNullable<CourseMoveData["linePauses"]>;
       decoded.linePauses[id] = { paused, changedAt: new Date(changedAt).toISOString() };
     }
+  }
+  const watched = decodeVideoWatched(videoWatched);
+  if (watched) {
+    decoded.videoWatched = watched;
   }
   return decoded;
 }
@@ -121,7 +126,8 @@ export async function syncCourseMoves(client: Client, userId: string, local: Cou
         Object.entries(merged.linePauses ?? {}).every(([id, pause]) => {
           const saved = remote.linePauses?.[id];
           return pause.paused === saved?.paused && pause.changedAt === saved.changedAt;
-        })) {
+        }) &&
+        sameVideoWatched(merged.videoWatched, remote.videoWatched)) {
       return true;
     }
     const saved = await uploadCourseMoves(client, userId, id, entry, false);
