@@ -14,6 +14,9 @@ import type { CourseLineStudioEdit } from "./line-editor";
 import { ChapterDraft } from "./ChapterDraft";
 import { CourseChrome } from "./CourseChrome";
 import { AdminTabPanel, AdminTabs } from "./AdminTabs";
+import { TrashPanel } from "./TrashPanel";
+import { chapterPgnText, coursePgnText, pgnFileName } from "./export-pgn";
+import { downloadTextFile } from "@/src/lib/download-file";
 import { QualityPanel } from "./QualityPanel";
 import { qualityChecklist } from "./quality";
 import { CourseDescriptionField, CourseInfoFields, CourseMediaFields } from "./CourseFields";
@@ -97,6 +100,12 @@ export function AdminView({
     importWarnings,
     clearImportWarnings,
     addChapterPgn,
+    moveLines,
+    duplicateLines,
+    sortChapterLines,
+    deleteLines,
+    deleteChapter,
+    restoreFromTrash,
   } = useAdminDraft(setError, initialCourse);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -616,18 +625,7 @@ export function AdminView({
                     onMove={(direction) => moveChapter(chapterIndex, direction)}
                     onReorder={(from, to) => moveChapterTo(from, to)}
                     onDuplicate={() => duplicateChapter(chapter.id)}
-                    onRemove={() => {
-                      const hasLines = chapter.variations.some(
-                        (variation) => variation.pgn.trim() || variation.title.trim(),
-                      );
-                      if (hasLines && !window.confirm(tCourseAdmin(locale, "course.admin.confirm.removeChapter"))) {
-                        return;
-                      }
-                      setDraft((current) => ({
-                        ...current,
-                        chapters: current.chapters.filter((item) => item.id !== chapter.id),
-                      }));
-                    }}
+                    onRemove={() => deleteChapter(chapter.id)}
                     color={draft.color}
                     onImport={(update) => addChapterPgn(chapter.id, update)}
                     onAddLine={() =>
@@ -641,13 +639,15 @@ export function AdminView({
                     onMoveVariation={(variationIndex, direction) => moveVariation(chapter.id, variationIndex, direction)}
                     onReorderVariation={(from, to) => moveVariationTo(chapter.id, from, to)}
                     onDuplicateVariation={(variationId) => duplicateVariation(chapter.id, variationId)}
-                    onRemoveVariation={(variationId) => {
-                      if (!window.confirm(tCourseAdmin(locale, "course.admin.confirm.removeLine"))) {
-                        return;
-                      }
-                      updateChapter(chapter.id, {
-                        variations: chapter.variations.filter((variation) => variation.id !== variationId),
-                      });
+                    onRemoveVariation={(variationId) => deleteLines(chapter.id, [variationId])}
+                    bulk={{
+                      targets: draft.chapters.filter((item) => item.id !== chapter.id).map(({ id, title }) => ({ id, title })),
+                      onMoveLines: (ids, target) => moveLines(chapter.id, ids, target),
+                      onDuplicateLines: (ids) => duplicateLines(chapter.id, ids),
+                      onDeleteLines: (ids) => deleteLines(chapter.id, ids),
+                      onSort: (by) => sortChapterLines(chapter.id, by),
+                      onExport: () =>
+                        downloadTextFile(pgnFileName(draft.slug || draft.title, chapter.title), chapterPgnText(chapter)),
                     }}
                   />
                 ))}
@@ -665,6 +665,15 @@ export function AdminView({
                   {tCourseAdmin(locale, "course.admin.addChapter")}
                 </Button>
               ) : null}
+              {draft.chapters.some((chapter) => chapter.variations.length > 0) ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => downloadTextFile(pgnFileName(draft.slug || draft.title), coursePgnText(draft))}
+                >
+                  {tCourseAdmin(locale, "course.admin.bulk.exportCourse")}
+                </Button>
+              ) : null}
+              <TrashPanel trash={draft.trash ?? []} locale={locale} disabled={readOnly} onRestore={restoreFromTrash} />
 
               </>
             ) : null}

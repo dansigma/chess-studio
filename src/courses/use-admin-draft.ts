@@ -4,7 +4,9 @@ import { useState } from "react";
 import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
 import { appendChapterPgn, emptyCourse, type ChapterPgnUpdate, type CourseDraft } from "./admin-draft";
 import type { ChapterPgnWarning } from "./chapter-pgn";
+import { duplicateLines, moveLinesToChapter, sortLines, type LineSort } from "./bulk-lines";
 import { duplicateChapter, duplicateVariation, moveListItem, moveListItemTo } from "./draft";
+import { purgeTrash, restoreTrashItem, trashChapter, trashLines } from "./trash";
 import type { QualityChange } from "./quality";
 import type { CourseChapter, CourseVariation } from "./types";
 
@@ -113,6 +115,62 @@ export function useAdminDraft(setError: (message: CourseAdminMessage | null) => 
     }));
   }
 
+  /** SIG-1652: one action moves the chosen lines to another chapter, or to a new one. */
+  function moveLines(fromChapterId: string, lineIds: readonly string[], target: { chapterId: string } | { newChapterTitle: string }) {
+    setDraft((current) => ({
+      ...current,
+      chapters: moveLinesToChapter(
+        current.chapters,
+        fromChapterId,
+        lineIds,
+        "chapterId" in target ? target : { ...target, newChapterId: crypto.randomUUID() },
+      ),
+    }));
+  }
+
+  function duplicateLinesInChapter(chapterId: string, lineIds: readonly string[]) {
+    setDraft((current) => ({
+      ...current,
+      chapters: current.chapters.map((chapter) =>
+        chapter.id === chapterId ? duplicateLines(chapter, lineIds) : chapter,
+      ),
+    }));
+  }
+
+  function sortChapterLines(chapterId: string, by: LineSort) {
+    setDraft((current) => ({
+      ...current,
+      chapters: current.chapters.map((chapter) =>
+        chapter.id === chapterId ? { ...chapter, variations: sortLines(chapter.variations, by) } : chapter,
+      ),
+    }));
+  }
+
+  function deleteLines(chapterId: string, lineIds: readonly string[]) {
+    setDraft((current) => {
+      const next = trashLines(current.chapters, current.trash ?? [], chapterId, lineIds, new Date());
+      return { ...current, ...next };
+    });
+  }
+
+  function deleteChapter(chapterId: string) {
+    setDraft((current) => {
+      const next = trashChapter(current.chapters, current.trash ?? [], chapterId, new Date());
+      return { ...current, ...next };
+    });
+  }
+
+  function restoreFromTrash(id: string) {
+    setDraft((current) => {
+      const next = restoreTrashItem(current.chapters, current.trash ?? [], id);
+      return { ...current, ...next };
+    });
+  }
+
+  function purgeDraftTrash() {
+    setDraft((current) => ({ ...current, trash: purgeTrash(current.trash ?? [], new Date()) }));
+  }
+
   function clearImportWarnings() {
     setImportWarnings([]);
   }
@@ -138,6 +196,13 @@ export function useAdminDraft(setError: (message: CourseAdminMessage | null) => 
     moveVariationTo,
     duplicateChapter: duplicateChapterInDraft,
     duplicateVariation: duplicateVariationInChapter,
+    moveLines,
+    duplicateLines: duplicateLinesInChapter,
+    sortChapterLines,
+    deleteLines,
+    deleteChapter,
+    restoreFromTrash,
+    purgeDraftTrash,
     importWarnings,
     clearImportWarnings,
     addChapterPgn,

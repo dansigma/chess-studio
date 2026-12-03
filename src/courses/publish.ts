@@ -10,6 +10,7 @@ import type { CourseAdminErrorKey, CourseAdminMessage } from "@/src/i18n/course-
 import { COURSE_SELECT_FIELDS, toCourse, courseOwnershipError, isCourseId, parseChapters, slugify } from "./catalog";
 import { sanitizeCourseHtml } from "./description";
 import { normalizeChapters } from "./draft";
+import { parseTrash, purgeTrash } from "./trash";
 import { courseCoverUrl } from "./media";
 import { canTransition, type TransitionReason } from "./status";
 import { COURSES_FREE_LAUNCH } from "./free-launch";
@@ -213,6 +214,8 @@ function checkedCourse(input: Course): { course: Course; chapters: CourseChapter
       coverUrl: coverUrl ?? undefined,
       videoUrl: videoInput || undefined,
       chapters,
+      // SIG-1652: items older than 30 days are purged on every save.
+      ...(input.trash ? { trash: purgeTrash(parseTrash(input.trash), new Date()) } : {}),
       builtin: false,
       accessTier: tier,
       priceCents: rawPrice,
@@ -324,6 +327,7 @@ export async function publishCourse(input: Course, mustExist = false): Promise<{
     color: checked.course.color,
     theme: checked.course.theme,
     chapters: chaptersJson,
+    ...(checked.course.trash ? { trash: checked.course.trash as unknown as Json } : {}),
     position_keys: checked.positionKeys,
     updated_at: publishedAt,
     published_at: publishedAt,
@@ -531,6 +535,7 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
     color: checked.course.color,
     theme: checked.course.theme,
     chapters: chaptersJson,
+    ...(checked.course.trash ? { trash: checked.course.trash as unknown as Json } : {}),
     position_keys: checked.positionKeys,
     updated_at: now,
     // Omitted for a kept status: a published row keeps its published_at (the
