@@ -112,3 +112,35 @@ test("a course study import without storage does not throw", () => {
     restore();
   }
 });
+
+test("SIG-1646: the play and repertoire intents round-trip with their fields", () => {
+  const store = new Map<string, string>();
+  const restore = stubSessionStorage(store);
+  try {
+    const play = { title: "T", pgn: "*", atFen: E4, orientation: "black" as const, intent: "play" as const };
+    assert.ok(writeCourseStudyImport(play));
+    assert.deepEqual(readCourseStudyImport(), play);
+    const repertoire = {
+      title: "R", pgn: "1. e4 *", pgns: ["1. e4 *", "1. d4 *"], orientation: "white" as const, intent: "repertoire" as const,
+    };
+    assert.ok(writeCourseStudyImport(repertoire));
+    assert.deepEqual(readCourseStudyImport(), repertoire);
+  } finally {
+    restore();
+  }
+});
+
+test("SIG-1646: an incomplete play or repertoire handoff is rejected", () => {
+  const store = new Map<string, string>();
+  const restore = stubSessionStorage(store);
+  try {
+    writeCourseStudyImport({ title: "T", pgn: "*", intent: "play", orientation: "white" });
+    assert.equal(readCourseStudyImport(), null, "play needs a position");
+    writeCourseStudyImport({ title: "T", pgn: "1. e4 *", intent: "repertoire" });
+    assert.equal(readCourseStudyImport(), null, "repertoire needs a side");
+    writeCourseStudyImport({ title: "T", pgn: "1. e4 *", intent: "analyze", atFen: E4 });
+    assert.equal(readCourseStudyImport()?.intent, "analyze");
+  } finally {
+    restore();
+  }
+});

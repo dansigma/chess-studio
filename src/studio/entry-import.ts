@@ -4,11 +4,12 @@
 // `boards` wholesale from the local snapshot and the Supabase rows, so a board
 // opened earlier is silently dropped (signed in, the user then saw only the
 // "Posição inicial" placeholder).
-import { clearCourseStudyImport, fenFromShareSearch, readCourseStudyImport } from "@/src/chess/share-board";
+import { clearCourseStudyImport, type CourseStudyImport, fenFromShareSearch, readCourseStudyImport } from "@/src/chess/share-board";
 import { findPathForFen } from "@/src/chess/tree";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import { useStudioStore } from "@/src/store/studio-store";
-import { boardTitle, openBoardPanel } from "./dock-api";
+import { bookFromPgns } from "@/src/courses/studio-bridge";
+import { boardTitle, openBoardPanel, openStudioPanel } from "./dock-api";
 import { parseLiveStudioLink, withoutLiveStudioLink } from "./live/live-studio-link";
 import { openLiveStudioLink } from "./live/open-live-studio-link";
 
@@ -23,6 +24,27 @@ export function entryImportReady(state: {
   restoreSettled: boolean;
 }): boolean {
   return state.authResolved && (!state.hasUser || state.restoreSettled);
+}
+
+/**
+ * SIG-1646: merge course lines into the student's repertoire for the course
+ * color. Lines already there are merged (never duplicated); a differing move
+ * of the student's own side opens the existing merge-conflict dialog.
+ */
+function applyRepertoireImport(courseImport: CourseStudyImport): void {
+  const color = courseImport.orientation;
+  const book = bookFromPgns(courseImport.pgns ?? [courseImport.pgn]);
+  if (!color || book.children.length === 0) {
+    useStudioStore.setState({
+      statusMessage: tStudioChrome(useStudioStore.getState().settings.locale, "chrome.shell.courseLineFailed"),
+    });
+    return;
+  }
+  const store = useStudioStore.getState();
+  const board = store.addVariationToRepertoire(book, color, courseImport.title);
+  if (board) {
+    openBoardPanel(board.id, boardTitle(store.settings.locale, board.title));
+  }
 }
 
 /**
@@ -43,6 +65,10 @@ export function applyStudioEntryImport(
   const courseImport = readCourseStudyImport();
   if (courseImport) {
     clearCourseStudyImport();
+    if (courseImport.intent === "repertoire") {
+      applyRepertoireImport(courseImport);
+      return Promise.resolve();
+    }
     try {
       useStudioStore.getState().openListedGame({
         title: courseImport.title,
@@ -71,6 +97,12 @@ export function applyStudioEntryImport(
         onCourseEdit({ boardId: active.id, token: courseImport.editToken });
       }
       openBoardPanel(active.id, boardTitle(next.settings.locale, active.title));
+      if (courseImport.intent === "play") {
+        // SIG-1646: the Studio has no engine-game mode yet (SIG-1598): open the
+        // position with the student's side at the bottom and the engine in view.
+        openStudioPanel("engine");
+        useStudioStore.setState({ statusMessage: tStudioChrome(next.settings.locale, "chrome.shell.playFromCourse") });
+      }
     } catch {
       const failedKey = courseImport.kind === "shared"
         ? "chrome.shared.openFailed"

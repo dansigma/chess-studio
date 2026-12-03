@@ -12,10 +12,13 @@ export function ChapterStudioMenu({
   variations,
   locale,
   onOpen,
+  onAddToRepertoire,
 }: {
   variations: readonly CourseVariation[];
   locale: SiteLocale;
   onOpen: (variation: CourseVariation) => void;
+  /** SIG-1646: adds the whole chapter to the student's repertoire (after a confirmation). */
+  onAddToRepertoire?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -58,6 +61,15 @@ export function ChapterStudioMenu({
       {open ? (
         <div className="absolute right-0 z-20 mt-1">
           <MenuSurface label={tCourse(locale, "course.course.openInStudio")} onClose={() => setOpen(false)}>
+            {onAddToRepertoire ? (
+              <MenuItem
+                label={tCourse(locale, "course.studio.addChapterToRepertoire")}
+                onClick={() => {
+                  setOpen(false);
+                  onAddToRepertoire();
+                }}
+              />
+            ) : null}
             {variations.map((variation) => (
               <MenuItem
                 key={variation.id}

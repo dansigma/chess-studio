@@ -111,3 +111,13 @@ test("a black student's move is asked after the opponent's first move", async ()
   click("e5");
   await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
 });
+
+test("SIG-1646: Play from here appears only after the move is answered", async () => {
+  const { answers, click } = setup(courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"), 1);
+  await wait(650);
+  assert.equal(screen.queryByRole("button", { name: /play from this position/i }), null);
+  click("g1");
+  click("f3");
+  assert.ok(screen.getByRole("button", { name: /play from this position/i }));
+  await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
+});
