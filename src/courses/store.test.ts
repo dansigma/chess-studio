@@ -11,6 +11,7 @@ import {
   removeLocalCustomDraft,
   resetCourseProgressState,
   saveVariationProgress,
+  setCourseLinePaused,
   toLocalDraftCourse,
 } from "./store.ts";
 import type { Course } from "./types.ts";
@@ -362,4 +363,23 @@ it("shows the new move schedule right after a save, before the account write end
   const moves = loadProgress(course).line.studentMoves;
   assert.ok(moves?.every((move) => move.progress?.reviewDueAt));
   resetCourseProgressState();
+});
+
+
+it("restores a pause and resume from browser progress after reloading", async () => {
+  resetStorage();
+  resetCourseProgressState();
+  const course: Course = {
+    ...makeDraft(DRAFT_A),
+    chapters: [{ id: "chapter", title: "Chapter", variations: [{ id: "line", title: "Line", pgn: "1. e4 *" }] }],
+  };
+  await hydrateProgress(null);
+  await setCourseLinePaused(course, "line", true);
+  resetCourseProgressState();
+  await hydrateProgress(null);
+  assert.equal(loadProgress(course).line.paused, true);
+  await setCourseLinePaused(course, "line", false);
+  resetCourseProgressState();
+  await hydrateProgress(null);
+  assert.equal(loadProgress(course).line.paused, undefined);
 });

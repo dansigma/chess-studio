@@ -133,6 +133,33 @@ test("due and firstDueLineId always agree", () => {
   assert.equal(summary.firstDueLineId, null);
 });
 
+test("pausing removes only that line's reviews and resuming survives a stale device merge", () => {
+  const progress: Record<string, VariationProgress> = { a: { step: 3, learned: true, reviewLevel: 5, reviewDueAt: now.toISOString() } };
+  const data = prepareCourseMoves(course, progress);
+  const pause = { lines: {}, moves: {}, linePauses: { a: { paused: true, changedAt: now.toISOString() } } };
+  const paused = mergeCourseMoves(data, pause);
+  const view = projectMoveProgress(progress, prepareCourseMoves(course, progress, paused));
+  assert.equal(view.a.paused, true);
+  assert.deepEqual(dueQueue(course, view, now).map((line) => line.variation.id), ["b"]);
+  assert.equal(courseProgressSummary(course, view, now).due, 1);
+  assert.equal(chapterSummary(course.chapters[0], view, now).due, 0);
+  assert.equal(courseProgressSummary(course, view, new Date(now.getTime() - 1)).in4h, 1);
+
+  const resume = { lines: {}, moves: {}, linePauses: { a: { paused: false, changedAt: new Date(now.getTime() + 1).toISOString() } } };
+  const resumed = mergeCourseMoves(mergeCourseMoves(paused, resume), pause);
+  const resumedView = projectMoveProgress(progress, resumed);
+  assert.deepEqual(dueQueue(course, resumedView, now).map((line) => line.variation.id), ["a", "b"]);
+  assert.equal(courseProgressSummary(course, resumedView, now).due, 2);
+});
+
+test("a paused legacy line with no move index is kept out of the review queue", () => {
+  const progress: Record<string, VariationProgress> = { a: { step: 3, learned: true, reviewLevel: 5, reviewDueAt: now.toISOString() } };
+  const data = { lines: {}, moves: {}, linePauses: { a: { paused: true, changedAt: now.toISOString() } } };
+  const projected = projectMoveProgress(progress, data);
+  assert.equal(dueQueue(course, projected, now).length, 0);
+  assert.equal(courseProgressSummary(course, projected, now).statuses.paused, 1);
+});
+
 test("a learned trunk leaves the first new move after the split", () => {
   const learned = { a: { step: 3, learned: true, reviewLevel: 0 }, b: undefined };
   const progress = projectMoveProgress<VariationProgress | undefined>(learned, prepareCourseMoves(course, learned));

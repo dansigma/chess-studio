@@ -17,6 +17,7 @@ import { CourseChrome } from "./CourseChrome";
 import { useStudioStore } from "@/src/store/studio-store";
 import type { CatalogCourse } from "./types";
 import { ContinueRail } from "./ui/ContinueRail";
+import { DifficultMoves } from "./ui/DifficultMoves";
 import { CourseCard } from "./ui/CourseCard";
 import { projectMoveProgress } from "./move-progress";
 import { useCourseData } from "./use-courses";
@@ -59,6 +60,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
           </div>
         </div>
         <ContinueRail courses={courses} progress={progress} moveProgress={moveProgress} locale={locale} ready={ready} signedIn={signedIn} />
+        {ready && moveProgress ? <DifficultMoves courses={courses} progress={moveProgress} locale={locale} /> : null}
         <CatalogFilters locale={locale} query={query} onChange={updateQuery} />
         {ready && !signedIn ? (
           <p className="mt-3 text-caption text-studio-muted">
