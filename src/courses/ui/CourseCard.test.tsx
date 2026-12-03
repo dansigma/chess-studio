@@ -131,3 +131,24 @@ test("missing optional fields: no author, Elo or duration", () => {
     cleanup();
   }
 });
+
+test("shows best and suitable Elo, ratings, course stats and public chapter counts", () => {
+  try {
+    render(<CourseCard course={course({
+      eloBestMin: 1400,
+      eloBestMax: 1600,
+      rating: { average: 4.5, count: 2 },
+      stats: { trainable: 3, informational: 2, priority: 1, quickstart: 1, averageDepth: 6.5, instructionWords: 1200 },
+      chapterIndex: [{ id: "notes", title: "Opening ideas", lineCount: 2 }],
+    })} locale="en" progress={{}} ready />);
+    assert.ok(screen.getByText("Best for Elo 1,400–1,600"));
+    assert.ok(screen.getByText("Suitable for Elo 1,200–1,800"));
+    assert.ok(screen.getByText(/4.5 out of 5 \(2\)/));
+    assert.ok(screen.getByText("6.5"));
+    assert.ok(screen.getByText("1,200"));
+    const index = screen.getByText("Chapter index").closest("details");
+    assert.match(index?.textContent ?? "", /Opening ideas2 lines/);
+  } finally {
+    cleanup();
+  }
+});

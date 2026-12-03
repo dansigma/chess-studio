@@ -389,11 +389,17 @@ export type Database = {
           level: "beginner" | "intermediate" | "advanced";
           elo_min: number | null;
           elo_max: number | null;
+          elo_best_min: number | null;
+          elo_best_max: number | null;
+          author_title: string | null;
+          author_rating: number | null;
+          author_photo_url: string | null;
           language: "pt-br" | "en";
           duration_minutes: number | null;
           // SIG-1052: content-free outline (chapter/variation titles, no
           // PGN). Full lesson content requires course_content access.
           outline: Json;
+          stats: Json;
         };
         Insert: {
           id: string;
@@ -418,6 +424,11 @@ export type Database = {
           level?: "beginner" | "intermediate" | "advanced";
           elo_min?: number | null;
           elo_max?: number | null;
+          elo_best_min?: number | null;
+          elo_best_max?: number | null;
+          author_title?: string | null;
+          author_rating?: number | null;
+          author_photo_url?: string | null;
           language?: "pt-br" | "en";
           duration_minutes?: number | null;
         };
@@ -442,6 +453,11 @@ export type Database = {
           level?: "beginner" | "intermediate" | "advanced";
           elo_min?: number | null;
           elo_max?: number | null;
+          elo_best_min?: number | null;
+          elo_best_max?: number | null;
+          author_title?: string | null;
+          author_rating?: number | null;
+          author_photo_url?: string | null;
           language?: "pt-br" | "en";
           duration_minutes?: number | null;
         };
@@ -449,6 +465,12 @@ export type Database = {
       };
       // SIG-1052: gated lesson content (full chapters with PGN). Read
       // access is decided by public.can_access_course.
+      course_ratings: {
+        Row: { course_id: string; user_id: string; stars: number; review: string | null; updated_at: string };
+        Insert: { course_id: string; user_id?: string; stars: number; review?: string | null; updated_at?: string };
+        Update: { stars?: number; review?: string | null; updated_at?: string };
+        Relationships: [];
+      };
       course_content: {
         Row: {
           course_id: string;
@@ -982,6 +1004,13 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      can_rate_course: { Args: { p_course_id: string }; Returns: boolean };
+      save_course_rating: { Args: { p_course_id: string; p_stars: number; p_review: string }; Returns: undefined };
+      course_rating_summaries: {
+        Args: { p_course_ids: string[] };
+        Returns: { course_id: string; average: number | null; count: number }[];
+      };
+      course_reviews: { Args: { p_course_id: string }; Returns: { stars: number; review: string }[] };
       admin_course_usage: {
         Args: { p_ids: string[] };
         Returns: Array<{ course_id: string; students: number; purchases: number }>;

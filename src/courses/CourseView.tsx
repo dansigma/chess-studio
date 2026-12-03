@@ -14,6 +14,7 @@ import { lessonFrames } from "./lesson.ts";
 import { CourseChrome } from "./CourseChrome";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { CourseEditLink } from "./ui/CourseEditLink";
+import { CourseRatings } from "./ui/CourseRatings";
 import { CourseOverview } from "./ui/CourseOverview";
 import { CourseProgressHeader } from "./ui/CourseProgressHeader";
 import { CourseInfoCard } from "./ui/CourseInfoCard";
@@ -84,7 +85,7 @@ export function CourseView({
 
   const body = {
     course, studyCourse, courseHref, progress: effectiveProgress, ready: effectiveReady,
-    locale, isPreview, source, signedIn, isAdmin,
+    locale, isPreview, source, signedIn, isAdmin, userId,
     onPause: async (id: string, paused: boolean) => {
       const result = setCourseLinePaused(studyCourse, id, paused);
       refreshProgress();
@@ -133,13 +134,14 @@ type CourseBodyProps = {
   isPreview: boolean;
   source: ReturnType<typeof useCourseData>["source"];
   signedIn: boolean;
+  userId: string | null;
   isAdmin: boolean;
   filter?: StudyFilter;
   chapterParam?: string | null;
 };
 
 function CourseBody({
-  course, studyCourse, courseHref, progress, ready, locale, isPreview, source, signedIn, isAdmin,
+  course, studyCourse, courseHref, progress, ready, locale, isPreview, source, signedIn, isAdmin, userId,
   filter = "all", chapterParam, onPause,
 }: CourseBodyProps) {
   const router = useRouter();
@@ -241,6 +243,18 @@ function CourseBody({
       ) : (
         <p className="mt-4 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>
       )}
+      {!isPreview && course.status === "published" && !course.builtin ? (
+        <CourseRatings
+          key={course.id}
+          id={course.id}
+          userId={userId}
+          ready={ready}
+          hasProgress={studentGrid}
+          initialRating={course.rating}
+          initialReviews={course.reviews}
+          locale={locale}
+        />
+      ) : null}
     </main>
   );
 }

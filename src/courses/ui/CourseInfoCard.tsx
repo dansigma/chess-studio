@@ -1,12 +1,14 @@
 "use client";
 
-import { isTrainable, withStudyFilter, type StudyFilter } from "../variation-types";
+import { withStudyFilter, type StudyFilter } from "../variation-types";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { courseThemeLabel } from "../catalog";
+import { outlineStats } from "../course-stats";
+import { courseFactRows, CourseElo } from "./CourseFacts";
 import { studyCta } from "../study-cta";
 import type { Course, CourseLevel, VariationProgress } from "../types";
 
@@ -56,25 +58,19 @@ export function CourseInfoCard({
   locale: SiteLocale;
   filter?: StudyFilter;
 }) {
-  const chapters = course.chapters.filter((chapter) => chapter.variations.some(isTrainable));
-  const variations = chapters.flatMap((chapter) => chapter.variations);
-  const trainable = variations.filter(isTrainable);
-  const counts = {
-    trainable: trainable.length,
-    informational: variations.length - trainable.length,
-    priority: trainable.filter((line) => line.priority).length,
-    quickstart: trainable.filter((line) => line.quickstart).length,
-  };
+  const chapters = course.chapters.filter((chapter) => chapter.variations.length > 0);
+  const stats = course.stats ?? outlineStats(course.chapters);
   const cta = studyCta(course, progress, ready, filter);
   const hasProgress = cta.kind === "line" && cta.hasProgress;
   const base = courseHref ?? `/courses/${course.slug}`;
   const href = cta.kind === "line" ? withStudyFilter(`${base}/${cta.lineId}`, filter) : null;
   const levelLabel = tCourse(locale, `course.info.level.${course.level}`);
   const levelIndex = LEVELS.indexOf(course.level);
+  const totalLines = stats.trainable + stats.informational;
   const lineCount =
-    trainable.length === 1
+    totalLines === 1
       ? tCourse(locale, "course.catalog.lines.one")
-      : tCourse(locale, "course.catalog.lines.other", { count: formatInteger(locale, trainable.length) });
+      : tCourse(locale, "course.catalog.lines.other", { count: formatInteger(locale, totalLines) });
   const chapterCount =
     chapters.length === 1
       ? tCourse(locale, "course.catalog.chapters.one")
@@ -98,23 +94,12 @@ export function CourseInfoCard({
           ))}
         </ol>
       </div>
-      {course.eloMin !== null && course.eloMax !== null ? (
-        <p className="mt-2 text-center text-caption text-studio-muted">
-          {tCourse(locale, "course.info.elo", {
-            min: formatInteger(locale, course.eloMin),
-            max: formatInteger(locale, course.eloMax),
-          })}
-        </p>
-      ) : null}
+      <CourseElo course={course} locale={locale} />
       <dl className="mt-3 divide-y divide-studio-border border-y border-studio-border">
         <Row label={tCourse(locale, "course.info.content")}>
           {lineCount} · {chapterCount}
         </Row>
-        {(["trainable", "informational", "priority", "quickstart"] as const).map((kind) => (
-          <Row key={kind} label={tCourse(locale, `course.variation.${kind}`)}>
-            {formatInteger(locale, counts[kind])}
-          </Row>
-        ))}
+        {courseFactRows(stats, locale).map(([label, value]) => <Row key={label} label={label}>{value}</Row>)}
         {course.durationMinutes !== null ? (
           <Row label={tCourse(locale, "course.info.duration")}>{durationLabel(locale, course.durationMinutes)}</Row>
         ) : null}

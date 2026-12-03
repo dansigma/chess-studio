@@ -9,6 +9,7 @@ const ALL_FIELDS: Record<CourseField, true> = {
   theme: true,
   color: true,
   authorName: true,
+  authorDetails: true,
   level: true,
   language: true,
   elo: true,
