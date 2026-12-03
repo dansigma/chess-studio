@@ -128,7 +128,12 @@ export function CourseLineEditor({ line, chapters, color, locale, onPgn, onOpenS
             </Button>
             <span className="text-caption text-studio-muted">{label("course.admin.editor.marks")}</span>
           </div>
-          {finalPosition && <p className="text-caption text-studio-muted">{label("course.admin.line.board.planHint")}</p>}
+          {finalPosition && (
+            <div className="text-caption text-studio-muted">
+              <p className="font-semibold">{label("course.admin.line.board.plan")}</p>
+              <p>{label("course.admin.line.board.planHint")}</p>
+            </div>
+          )}
         </div>
         <div className="min-w-0 space-y-3">
           <div className="h-72 overflow-hidden rounded-lg border border-studio-border">

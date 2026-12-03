@@ -35,7 +35,7 @@ test("authors play a move on Studio's board, annotate it and reopen the saved PG
   fireEvent.click(square("e4"));
   const editor = within(view.getByRole("region", { name: "Line board" }));
   fireEvent.click(editor.getByRole("checkbox", { name: "Key move" }));
-  fireEvent.click(editor.getByRole("button", { name: "!!", exact: true }));
+  fireEvent.click(editor.getByRole("button", { name: "!!" }));
   fireEvent.click(editor.getByRole("button", { name: "Comment before the move" }));
   const comment = editor.getByRole("textbox");
   fireEvent.change(comment, { target: { value: "Fight for the center" } });
