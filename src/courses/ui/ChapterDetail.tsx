@@ -11,6 +11,7 @@ import { CHAPTER_PARAM, chapterParam } from "../chapter-param";
 import { dueMoves } from "../progress";
 import { reviewHref } from "../review-queue";
 import type { Course, CourseChapter, VariationProgress } from "../types";
+import { TestScoreLabel } from "./TestScoreLabel";
 import { LineCard } from "./LineCard";
 import { VideoEmbed } from "./VideoEmbed";
 
@@ -114,6 +115,7 @@ export function ChapterDetail({
       <h2 id="course-chapter-heading" className="mt-1 text-title font-semibold text-studio-fg">
         {chapter.title}
       </h2>
+      {chapter.kind === "test" ? <div className="mt-2"><TestScoreLabel chapter={chapter} progress={progress} locale={locale} /></div> : null}
       <VideoEmbed url={chapter.videoUrl} title={chapter.title} />
       {description ? <p className="mt-4 whitespace-pre-line text-body text-studio-muted">{description}</p> : null}
       {trainable.length > 0 ? (
