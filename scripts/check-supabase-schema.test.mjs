@@ -19,6 +19,8 @@ test("probes cover the required schema objects", () => {
       "puzzles",
       "courses ratings and stats fields",
       "course_rating_summaries",
+      "courses_with_position",
+      "course_enrollment_counts",
       "course_reviews",
       "course_enrollments",
       "user_settings.layouts",

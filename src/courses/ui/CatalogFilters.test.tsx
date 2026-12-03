@@ -34,6 +34,6 @@ test("language, My courses, sorting and a pasted position combine and reset", ()
   assert.equal(params.get("mine"), "1");
   assert.equal(params.get("sort"), "rated");
   assert.equal(params.get("position"), "4k3/8/8/8/8/8/8/4K3 b - -");
-  fireEvent.click(view.getByRole("button", { name: "All courses", exact: true }));
+  fireEvent.click(view.getByRole("button", { name: "All" }));
   assert.equal(view.getByLabelText("Query").textContent, "");
 });
