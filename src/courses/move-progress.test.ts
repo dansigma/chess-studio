@@ -9,7 +9,7 @@ import { dueMoves, firstDueDate } from "./progress.ts";
 import { chapterSummary, courseProgressSummary } from "./progress-summary.ts";
 import { dueQueue } from "./review-queue.ts";
 import { studyStatus } from "./review.ts";
-import type { Course } from "./types.ts";
+import type { Course, VariationProgress } from "./types.ts";
 
 const now = new Date("2026-12-01T10:00:00Z");
 const course: Course = {
@@ -134,7 +134,7 @@ test("due and firstDueLineId always agree", () => {
 });
 
 test("pausing removes only that line's reviews and resuming survives a stale device merge", () => {
-  const progress = { a: { step: 3, learned: true, reviewLevel: 5, reviewDueAt: now.toISOString() } };
+  const progress: Record<string, VariationProgress> = { a: { step: 3, learned: true, reviewLevel: 5, reviewDueAt: now.toISOString() } };
   const data = prepareCourseMoves(course, progress);
   const pause = { lines: {}, moves: {}, linePauses: { a: { paused: true, changedAt: now.toISOString() } } };
   const paused = mergeCourseMoves(data, pause);
@@ -153,7 +153,7 @@ test("pausing removes only that line's reviews and resuming survives a stale dev
 });
 
 test("a paused legacy line with no move index is kept out of the review queue", () => {
-  const progress = { a: { step: 3, learned: true, reviewLevel: 5, reviewDueAt: now.toISOString() } };
+  const progress: Record<string, VariationProgress> = { a: { step: 3, learned: true, reviewLevel: 5, reviewDueAt: now.toISOString() } };
   const data = { lines: {}, moves: {}, linePauses: { a: { paused: true, changedAt: now.toISOString() } } };
   const projected = projectMoveProgress(progress, data);
   assert.equal(dueQueue(course, projected, now).length, 0);

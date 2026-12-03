@@ -84,5 +84,5 @@ test("chapter view labels render in English too", () => {
   assert.match(text, /All chapters/);
   assert.match(text, /Video lesson/);
   assert.match(text, /Practice lines/);
-  assert.match(text, /New/);
+  assert.match(text, /Not learned/);
 });
