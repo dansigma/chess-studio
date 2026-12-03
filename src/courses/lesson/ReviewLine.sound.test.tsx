@@ -139,7 +139,7 @@ test("ReviewLine keeps an accepted alternative out of mistakes and the retry que
 
   assert.equal(screen.getByRole("alert").textContent, "Good move, but this course recommends another one. Try again.");
   assert.ok(screen.getByText("Find the move on the board."));
-  assert.deepEqual(results, []);
+  assert.equal(results.length, 0);
 
   clickSquare("e2");
   clickSquare("e4");
