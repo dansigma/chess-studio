@@ -61,11 +61,11 @@ test("line card shows the order, the title and the status badge", () => {
 test("line card opens the lesson and exposes the order to screen readers", () => {
   const cards = [...view().querySelectorAll("li")];
   assert.deepEqual(
-    cards.map((card) => card.querySelector("a")?.getAttribute("href")),
+    cards.map((card) => card.querySelector("a[data-line-open]")?.getAttribute("href")),
     ["/courses/caro/a", "/courses/caro/b", "/courses/caro/c"],
   );
   assert.match(cards[0].textContent ?? "", /Linha 1/);
-  assert.equal(cards[0].querySelector("a [aria-hidden]")?.textContent, "1");
+  assert.equal(cards[0].querySelector("[aria-hidden]")?.textContent, "1");
 });
 
 test("line badges render in English too", () => {
@@ -73,4 +73,57 @@ test("line badges render in English too", () => {
   assert.match(texts[0], /Not learned/);
   assert.match(texts[1], /Learning/);
   assert.match(texts[2], /Learning/);
+});
+
+function one(props: Partial<Parameters<typeof LineCard>[0]> = {}, value: CourseVariation = variations[0]) {
+  return render(
+    <ul>
+      <LineCard courseSlug="caro" variation={value} number={1} progress={progress} locale="en" now={NOW} {...props} />
+    </ul>,
+  ).container;
+}
+
+test("one contextual button: Learn N, Review N or View", () => {
+  const learn = one({ newMoveCount: 3 });
+  assert.equal(learn.querySelector("a[data-line-learn]")?.textContent, "Learn 3");
+  assert.equal(learn.querySelectorAll("a[data-line-learn], a[data-line-review], a[data-line-view]").length, 1);
+  const review = one({}, variations[2]);
+  assert.equal(review.querySelector("a[data-line-review]")?.getAttribute("href"), "/courses/caro/revisar?linha=c");
+  assert.equal(review.querySelectorAll("a[data-line-learn], a[data-line-review], a[data-line-view]").length, 1);
+  cleanup();
+  assert.equal(one({}, variations[1]).querySelector("a[data-line-view]")?.textContent, "View");
+});
+
+test("shows the notation and the tags; informational lines only offer View", () => {
+  const c = one({ notation: "1. e4 c6 2. d4 d5" }, { id: "i", title: "Plano", pgn: "", kind: "informational", priority: true, quickstart: true });
+  assert.equal(c.querySelector("[data-line-notation]")?.textContent, "1. e4 c6 2. d4 d5");
+  assert.deepEqual([...c.querySelectorAll("[data-line-tag]")].map((tag) => tag.textContent), ["Priority", "Quickstart", "Informational"]);
+  assert.ok(c.querySelector("a[data-line-view]"));
+  assert.equal(c.querySelector("[data-line-pause]"), null);
+});
+
+test("menu pauses and resets (with confirmation)", async () => {
+  const calls: string[] = [];
+  const c = one({
+    onPause: async (id, paused) => { calls.push(`pause ${id} ${paused}`); return null; },
+    onReset: async (id) => { calls.push(`reset ${id}`); return null; },
+  });
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.click(c.querySelector("[data-line-pause]")!);
+  fireEvent.click(c.querySelector("[data-line-reset]")!);
+  assert.deepEqual(calls, ["pause a true"]);
+  fireEvent.click(c.querySelector("[data-line-reset-confirm]")!);
+  assert.deepEqual(calls, ["pause a true", "reset a"]);
+});
+
+test("a paused line offers Resume and no Learn/Review", () => {
+  const c = one({ newMoveCount: 2, onPause: async () => null }, { ...variations[0], id: "p" });
+  assert.ok(c.querySelector("a[data-line-learn]"));
+  cleanup();
+  const paused = render(
+    <ul><LineCard courseSlug="caro" variation={variations[0]} number={1} progress={{ a: { step: 1, learned: false, paused: true } }} newMoveCount={2} locale="en" now={NOW} onPause={async () => null} /></ul>,
+  ).container;
+  assert.equal(paused.querySelector("[data-line-pause]")?.textContent, "Resume line");
+  assert.equal(paused.querySelector("a[data-line-learn]"), null);
+  assert.ok(paused.querySelector("a[data-line-view]"));
 });

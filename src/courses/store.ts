@@ -15,7 +15,7 @@ import {
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isCourseAccessTier, isCourseColor, isCourseId, isCourseStatus, isCourseTheme, isMissingSchemaError, parseChapters, toCourse } from "./catalog";
 import { recordCompletion, shouldRecordCompletion } from "./enrollment";
 import { mergeProgress } from "./progress";
-import { mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
+import { exclusiveMoveKeys, mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
 import { addActivityDay } from "./community/streak.ts";
 import { notifyCourseProgress, readLocalCourseMoves, syncCourseMoves, uploadCourseMoves, writeLocalCourseMoves, type CourseMoves } from "./move-store";
 import { watchedPatch } from "./video-progress";
@@ -478,6 +478,70 @@ export function setCourseLinePaused(course: Course, variationId: string, paused:
   const changedAt = new Date(Math.max(Date.now(), lastChange ? Date.parse(lastChange) + 1 : 0)).toISOString();
   const patch: CourseMoveData = { lines: {}, moves: {}, linePauses: { [variationId]: { paused, changedAt } } };
   return persistMoveData(course.id, mergeCourseMoves(previous, patch), patch);
+}
+
+/** SIG-1641: pause or resume several lines (a whole chapter) in one write. */
+export function setCourseLinesPaused(course: Course, variationIds: readonly string[], paused: boolean): Promise<string | null> {
+  const ids = variationIds.filter((id) => {
+    const variation = findVariation(course, id)?.variation;
+    return variation && isTrainable(variation);
+  });
+  if (ids.length === 0) return Promise.resolve(null);
+  const previous = courseMoves[course.id];
+  const linePauses: NonNullable<CourseMoveData["linePauses"]> = {};
+  for (const id of ids) {
+    const lastChange = previous?.linePauses?.[id]?.changedAt;
+    const changedAt = new Date(Math.max(Date.now(), lastChange ? Date.parse(lastChange) + 1 : 0)).toISOString();
+    linePauses[id] = { paused, changedAt };
+  }
+  const patch: CourseMoveData = { lines: {}, moves: {}, linePauses };
+  return persistMoveData(course.id, mergeCourseMoves(previous, patch), patch);
+}
+
+/**
+ * SIG-1641: reset the progress of some lines. Line entries go back to "not
+ * started"; move schedules are cleared only for moves no other line of the
+ * course uses (`exclusiveMoveKeys`), recorded as reset marks so a sync cannot
+ * bring them back. Pause state and video progress are untouched.
+ */
+export function resetCourseLines(course: Course, variationIds: readonly string[]): Promise<string | null> {
+  const ids = variationIds.filter((id) => {
+    const variation = findVariation(course, id)?.variation;
+    return variation && isTrainable(variation);
+  });
+  if (ids.length === 0) return Promise.resolve(null);
+  const now = new Date();
+  const stamp = now.toISOString();
+  const previous = courseMoves[course.id];
+  const index = prepareCourseMoves(course, progressCache, previous).lines;
+  const keys = exclusiveMoveKeys(index, ids);
+  const resets: Record<string, string> = {};
+  for (const key of keys) {
+    const last = previous?.resets?.[key];
+    resets[key] = last && Date.parse(last) >= now.getTime() ? new Date(Date.parse(last) + 1).toISOString() : stamp;
+  }
+  const patch: CourseMoveData = { lines: {}, moves: {}, resets };
+  const cleared = { ...progressCache };
+  for (const id of ids) {
+    const entry = cleared[id];
+    if (entry && entry.courseId && entry.courseId !== course.id) continue;
+    cleared[id] = { step: 0, learned: false, ...(course.builtin ? {} : { courseId: course.id }), reviewLevel: 0, reviewDueAt: null, lastReviewedAt: null, updatedAt: stamp };
+  }
+  progressCache = cleared;
+  const merged = mergeCourseMoves(previous ?? { lines: index, moves: {} }, patch);
+  const result = persistMoveData(course.id, { ...merged, lines: { ...index, ...merged.lines } }, patch);
+  const userId = accountUserId;
+  const supabase = userId ? createBrowserSupabase() : null;
+  if (!userId || !supabase) return result;
+  const saveGeneration = generation;
+  const rows = ids.map((id) => progressRow(userId, id, cleared[id], course));
+  const write = progressWrites.then(async () => {
+    if (generation !== saveGeneration) return PROGRESS_BROWSER_ONLY;
+    const { error } = await supabase.from("course_progress").upsert(rows);
+    return error ? PROGRESS_BROWSER_ONLY : null;
+  }).catch(() => PROGRESS_BROWSER_ONLY);
+  progressWrites = write.then(() => {});
+  return Promise.all([result, write]).then(([a, b]) => a ?? b);
 }
 
 /** SIG-1642: remember how much of a video a signed-in student watched (highest percent wins). */

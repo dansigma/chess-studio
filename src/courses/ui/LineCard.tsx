@@ -1,15 +1,27 @@
 "use client";
 
+import { useState } from "react";
+import { MoreHorizontal } from "lucide-react";
 import { isTrainable, withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { lineAction, lineTags } from "../line-list";
 import { lineStatus } from "../line-status";
 import { dueMoves } from "../progress";
 import { reviewHref } from "../review-queue";
 import type { CourseVariation, VariationProgress } from "../types";
 
+const TAG = "inline-flex shrink-0 items-center rounded-full border border-studio-border bg-studio-hover-subtle px-2 py-0.5 text-caption font-medium";
+const ACTION = "inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-caption font-medium";
+const MENU_ITEM = "block w-full rounded px-2 py-1.5 text-left text-caption text-studio-fg hover:bg-studio-hover";
+
+/**
+ * SIG-1641: one line of a chapter. Name, the whole line in notation (clipped
+ * with an ellipsis on phones), tags, ONE contextual button (Learn N / Review N
+ * / View) and a small menu with pause/resume and reset.
+ */
 export function LineCard({
   courseSlug,
   courseHref,
@@ -17,9 +29,12 @@ export function LineCard({
   number,
   progress,
   newMoveCount,
+  notation,
   locale,
   now,
   filter = "all",
+  onPause,
+  onReset,
 }: {
   courseSlug: string;
   courseHref?: string;
@@ -29,50 +44,124 @@ export function LineCard({
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   locale: SiteLocale;
   newMoveCount?: number;
+  /** The line in SAN with move numbers; absent until the gated content loads. */
+  notation?: string;
   now: Date;
   filter?: StudyFilter;
+  onPause?: (id: string, paused: boolean) => Promise<string | null>;
+  onReset?: (id: string) => Promise<string | null>;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const trainable = isTrainable(variation);
   const status = lineStatus(progress[variation.id], now);
+  const paused = status === "paused";
   const base = courseHref ?? `/courses/${courseSlug}`;
   // SIG-1640: the moves of this line due now; the link opens a session limited to it.
   const dueCount = trainable && base === `/courses/${courseSlug}` ? dueMoves([variation.id], progress, now).size : 0;
+  const newMoves = trainable && !paused ? newMoveCount ?? 0 : 0;
+  const action = lineAction({ trainable, paused, newMoves, dueMoves: dueCount });
+  const lineHref = withStudyFilter(`${base}/${variation.id}`, filter);
+  const tags = lineTags(variation, status);
+  const showStatus = trainable && !tags.includes("difficult");
+  const count = (value: number) => formatInteger(locale, value);
+  const menu = trainable && (onPause || onReset);
   return (
-    <li className="flex items-center gap-2">
-      <Link
-        href={withStudyFilter(`${base}/${variation.id}`, filter)}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-studio-border bg-studio-chrome px-3 py-2.5 hover:border-studio-border-strong hover:bg-studio-hover"
-      >
+    <li className="min-w-0 rounded-lg border border-studio-border bg-studio-chrome px-3 py-2.5 hover:border-studio-border-strong">
+      <div className="flex items-center gap-2">
         <span
           aria-hidden
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-studio-hover text-caption font-medium tabular-nums text-studio-muted"
         >
-          {formatInteger(locale, number)}
+          {count(number)}
         </span>
-        <span className="sr-only">{tCourse(locale, "course.line.order", { n: formatInteger(locale, number) })}</span>
-        <span className="min-w-0 flex-1 truncate text-body text-studio-fg">{variation.title}</span>
-        <span
-          className={`inline-flex shrink-0 items-center rounded-full border border-studio-border bg-studio-hover-subtle px-2 py-0.5 text-caption font-medium ${status === "difficult" ? "text-studio-warning-fg" : status === "mature" ? "text-studio-success" : "text-studio-muted"}`}
-        >
-          {trainable && newMoveCount && (status === "notLearned" || status === "learning")
-            ? tCourse(locale, "course.line.learnCount", { count: formatInteger(locale, newMoveCount) })
-            : tCourse(locale, trainable ? `course.status.${status}` : "course.variation.informational")}
-        </span>
-      </Link>
-      {dueCount > 0 ? (
-        // A sibling of the line link, never nested inside it.
-        <Link
-          href={withStudyFilter(reviewHref(courseSlug, undefined, variation.id), filter)}
-          data-line-review
-          aria-label={tCourse(locale, "course.line.reviewAria", {
-            count: formatInteger(locale, dueCount),
-            title: variation.title,
-          })}
-          className="inline-flex h-8 shrink-0 items-center rounded-lg bg-studio-hover-strong px-3 text-caption font-medium text-studio-warning-fg hover:bg-studio-selected"
-        >
-          {tCourse(locale, "course.line.review", { count: formatInteger(locale, dueCount) })}
+        <Link href={lineHref} data-line-open className="min-w-0 flex-1 text-body text-studio-fg hover:underline">
+          <span className="sr-only">{tCourse(locale, "course.line.order", { n: count(number) })}</span>
+          <span className="block truncate">{variation.title}</span>
         </Link>
+        {action === "learn" ? (
+          <Link
+            href={lineHref}
+            data-line-learn
+            className={`${ACTION} bg-studio-accent-soft text-studio-accent-text hover:bg-studio-hover-strong`}
+          >
+            {tCourse(locale, "course.line.learnCount", { count: count(newMoves) })}
+          </Link>
+        ) : action === "review" ? (
+          <Link
+            href={withStudyFilter(reviewHref(courseSlug, undefined, variation.id), filter)}
+            data-line-review
+            aria-label={tCourse(locale, "course.line.reviewAria", { count: count(dueCount), title: variation.title })}
+            className={`${ACTION} bg-studio-hover-strong text-studio-warning-fg hover:bg-studio-selected`}
+          >
+            {tCourse(locale, "course.line.review", { count: count(dueCount) })}
+          </Link>
+        ) : (
+          <Link
+            href={lineHref}
+            data-line-view
+            className={`${ACTION} border border-studio-border text-studio-fg hover:bg-studio-hover`}
+          >
+            {tCourse(locale, "course.line.view")}
+          </Link>
+        )}
+        {menu ? (
+          <details className="relative shrink-0" onToggle={(event) => { if (!event.currentTarget.open) setConfirming(false); }}>
+            <summary
+              aria-label={tCourse(locale, "course.line.menu", { title: variation.title })}
+              className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg text-studio-muted hover:bg-studio-hover [&::-webkit-details-marker]:hidden"
+            >
+              <MoreHorizontal size={16} aria-hidden />
+            </summary>
+            <div className="absolute right-0 z-10 mt-1 w-56 rounded-lg border border-studio-border bg-studio-chrome p-1 shadow-lg">
+              {onPause ? (
+                <button type="button" data-line-pause className={MENU_ITEM} onClick={() => void onPause(variation.id, !paused)}>
+                  {tCourse(locale, paused ? "course.line.resume" : "course.line.pause")}
+                </button>
+              ) : null}
+              {onReset && !confirming ? (
+                <button type="button" data-line-reset className={MENU_ITEM} onClick={() => setConfirming(true)}>
+                  {tCourse(locale, "course.line.reset")}
+                </button>
+              ) : null}
+              {onReset && confirming ? (
+                <div role="alertdialog" aria-label={tCourse(locale, "course.line.reset")} className="p-1">
+                  <p className="text-caption text-studio-muted">{tCourse(locale, "course.line.resetConfirm")}</p>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      data-line-reset-confirm
+                      className="rounded border border-studio-border px-2 py-1 text-caption text-studio-warning-fg hover:bg-studio-hover"
+                      onClick={() => { setConfirming(false); void onReset(variation.id); }}
+                    >
+                      {tCourse(locale, "course.line.confirmReset")}
+                    </button>
+                    <button type="button" className="rounded px-2 py-1 text-caption text-studio-muted hover:bg-studio-hover" onClick={() => setConfirming(false)}>
+                      {tCourse(locale, "course.line.cancel")}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </details>
+        ) : null}
+      </div>
+      {notation ? (
+        <p data-line-notation className="mt-1.5 truncate pl-8 text-caption text-studio-muted sm:whitespace-normal sm:break-words">
+          {notation}
+        </p>
       ) : null}
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-8">
+        {showStatus ? (
+          <span className={`${TAG} ${status === "mature" ? "text-studio-success" : "text-studio-muted"}`}>
+            {tCourse(locale, `course.status.${status}`)}
+          </span>
+        ) : null}
+        {tags.map((tag) => (
+          <span key={tag} data-line-tag={tag} className={`${TAG} ${tag === "difficult" ? "text-studio-warning-fg" : "text-studio-muted"}`}>
+            {tCourse(locale, `course.line.tag.${tag}`)}
+          </span>
+        ))}
+      </div>
     </li>
   );
 }

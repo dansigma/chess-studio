@@ -22,6 +22,8 @@ export type CourseMoveData = {
   videoWatched?: VideoWatched;
   /** SIG-1648: local days (YYYY-MM-DD) with study activity, for the streak. */
   activityDays?: string[];
+  /** SIG-1641: move key → ISO time of a reset. Moves last reviewed at or before it are dropped on merge. */
+  resets?: Record<string, string>;
   moves: Record<string, CourseMoveProgress>;
 };
 
@@ -169,8 +171,15 @@ export function mergeCourseMoves(
   if (!remote) {
     return local;
   }
-  const moves = { ...remote.moves };
+  const resets = { ...remote.resets };
+  for (const [key, at] of Object.entries(local.resets ?? {})) {
+    if (!resets[key] || dateTime(at) > dateTime(resets[key])) resets[key] = at;
+  }
+  const survives = (key: string, move: CourseMoveProgress) =>
+    !resets[key] || dateTime(move.lastReviewedAt) > dateTime(resets[key]);
+  const moves = Object.fromEntries(Object.entries(remote.moves).filter(([key, move]) => survives(key, move)));
   for (const [key, move] of Object.entries(local.moves)) {
+    if (!survives(key, move)) continue;
     const latest = newerMove(moves[key], move);
     const mistakeCount = Math.max(latest.mistakeCount, moves[key]?.mistakeCount ?? 0, move.mistakeCount);
     moves[key] = mistakeCount === latest.mistakeCount ? latest : { ...latest, mistakeCount };
@@ -192,7 +201,25 @@ export function mergeCourseMoves(
     ...(Object.keys(linePauses).length ? { linePauses } : {}),
     ...(Object.keys(videoWatched).length ? { videoWatched } : {}),
     ...(activityDays.length ? { activityDays } : {}),
+    ...(Object.keys(resets).length ? { resets } : {}),
   };
+}
+
+/**
+ * SIG-1641 reset rule: a reset of some lines clears the move entries that no
+ * other line of the course uses. A move shared with a line outside the reset
+ * (same position + move, even in another chapter) keeps its schedule, so
+ * resetting one line never erases progress the student still needs elsewhere.
+ */
+export function exclusiveMoveKeys(index: Readonly<Record<string, readonly string[]>>, lineIds: readonly string[]): string[] {
+  const reset = new Set(lineIds);
+  const others = new Set<string>();
+  for (const [id, keys] of Object.entries(index)) {
+    if (!reset.has(id)) for (const key of keys) others.add(key);
+  }
+  const exclusive = new Set<string>();
+  for (const id of reset) for (const key of index[id] ?? []) if (!others.has(key)) exclusive.add(key);
+  return [...exclusive];
 }
 
 /** Adapt move records to the line-based screens, including catalog outlines. */

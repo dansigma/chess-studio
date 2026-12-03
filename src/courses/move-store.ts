@@ -28,7 +28,7 @@ function jsonObject(value: unknown): Record<string, unknown> {
 }
 
 function decodeData(data: unknown): CourseMoveData {
-  const { lines, moves, linePauses, videoWatched, activityDays } = jsonObject(data);
+  const { lines, moves, linePauses, videoWatched, activityDays, resets } = jsonObject(data);
   const decoded: CourseMoveData = { lines: Object.create(null), moves: Object.create(null) };
   for (const [id, keys] of Object.entries(jsonObject(lines))) {
     if (Array.isArray(keys) && keys.every((key) => typeof key === "string")) {
@@ -49,6 +49,12 @@ function decodeData(data: unknown): CourseMoveData {
     if (typeof paused === "boolean" && typeof changedAt === "string" && Number.isFinite(Date.parse(changedAt))) {
       decoded.linePauses ??= Object.create(null) as NonNullable<CourseMoveData["linePauses"]>;
       decoded.linePauses[id] = { paused, changedAt: new Date(changedAt).toISOString() };
+    }
+  }
+  for (const [key, at] of Object.entries(jsonObject(resets))) {
+    if (typeof at === "string" && Number.isFinite(Date.parse(at))) {
+      decoded.resets ??= Object.create(null) as NonNullable<CourseMoveData["resets"]>;
+      decoded.resets[key] = new Date(at).toISOString();
     }
   }
   const watched = decodeVideoWatched(videoWatched);
@@ -132,6 +138,8 @@ export async function syncCourseMoves(client: Client, userId: string, local: Cou
           const saved = remote.linePauses?.[id];
           return pause.paused === saved?.paused && pause.changedAt === saved.changedAt;
         }) &&
+        Object.keys(merged.resets ?? {}).length === Object.keys(remote.resets ?? {}).length &&
+        Object.entries(merged.resets ?? {}).every(([key, at]) => at === remote.resets?.[key]) &&
         sameVideoWatched(merged.videoWatched, remote.videoWatched) &&
         sameActivityDays(merged.activityDays, remote.activityDays)) {
       return true;

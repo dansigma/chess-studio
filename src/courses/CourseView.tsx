@@ -26,7 +26,8 @@ import { ChapterDetail } from "./ui/ChapterDetail";
 import { ChapterGrid } from "./ui/ChapterGrid";
 import { CHAPTER_PARAM, chapterIndex } from "./chapter-param";
 import { hasCourseProgress } from "./progress-summary";
-import { courseVariationIds, setCourseLinePaused } from "./store";
+import { courseVariationIds, resetCourseLines, setCourseLinePaused, setCourseLinesPaused } from "./store";
+import { lineNotation } from "./line-list";
 import { checkCourseAccess, recordEnrollment } from "./enrollment";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import type { Course, CourseVariation, VariationProgress } from "./types";
@@ -96,6 +97,20 @@ export function CourseView({
       refreshProgress();
       return warning;
     },
+    onPauseLines: async (ids: string[], paused: boolean) => {
+      const result = setCourseLinesPaused(studyCourse, ids, paused);
+      refreshProgress();
+      const warning = await result;
+      refreshProgress();
+      return warning;
+    },
+    onResetLines: async (ids: string[]) => {
+      const result = resetCourseLines(studyCourse, ids);
+      refreshProgress();
+      const warning = await result;
+      refreshProgress();
+      return warning;
+    },
   };
 
   return (
@@ -133,6 +148,8 @@ type CourseBodyProps = {
   progress: Record<string, VariationProgress>;
   ready: boolean;
   onPause?: (id: string, paused: boolean) => Promise<string | null>;
+  onPauseLines?: (ids: string[], paused: boolean) => Promise<string | null>;
+  onResetLines?: (ids: string[]) => Promise<string | null>;
   locale: SiteLocale;
   isPreview: boolean;
   source: ReturnType<typeof useCourseData>["source"];
@@ -145,7 +162,7 @@ type CourseBodyProps = {
 
 function CourseBody({
   course, studyCourse, courseHref, progress, ready, locale, isPreview, source, signedIn, isAdmin, userId,
-  filter = "all", chapterParam, onPause,
+  filter = "all", chapterParam, onPause, onPauseLines, onResetLines,
 }: CourseBodyProps) {
   const router = useRouter();
   // SIG-1646: what the student is about to add to the repertoire (course or chapter).
@@ -171,6 +188,9 @@ function CourseBody({
   const frameCounts = useMemo(() => Object.fromEntries(
     Object.entries(lineFrames).map(([id, frames]) => [id, frames.length]),
   ), [lineFrames]);
+  const notations = useMemo(() => Object.fromEntries(
+    Object.entries(lineFrames).map(([id, frames]) => [id, lineNotation(frames)]),
+  ), [lineFrames]);
   const newMoveCounts = useMemo(() => Object.fromEntries(
     Object.entries(lineFrames).map(([id, frames]) => [id, newMoveCount(frames, progress[id]?.studentMoves)]),
   ), [lineFrames, progress]);
@@ -189,7 +209,6 @@ function CourseBody({
         courseHref={courseHref}
         progress={progress}
         ready={ready}
-        onPause={onPause}
         filter={filter}
         locale={locale}
       />
@@ -260,7 +279,7 @@ function CourseBody({
         />
       ) : null}
       {studentGrid ? (
-        <CourseChapters newMoveCounts={newMoveCounts} course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
+        <CourseChapters newMoveCounts={newMoveCounts} notations={notations} onPause={isPreview ? undefined : onPause} onPauseLines={isPreview ? undefined : onPauseLines} onResetLines={isPreview ? undefined : onResetLines} course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
       ) : filter === "all" || scopedCourse.chapters.some((chapter) => chapter.variations.length > 0) ? (
         <CourseSyllabus
           course={scopedCourse}
@@ -309,6 +328,10 @@ function CourseBody({
  */
 function CourseChapters({
   newMoveCounts,
+  notations,
+  onPause,
+  onPauseLines,
+  onResetLines,
   course,
   courseHref,
   progress,
@@ -319,6 +342,10 @@ function CourseChapters({
   course: Course;
   courseHref: string;
   newMoveCounts: Record<string, number | undefined>;
+  notations: Record<string, string | undefined>;
+  onPause?: (id: string, paused: boolean) => Promise<string | null>;
+  onPauseLines?: (ids: string[], paused: boolean) => Promise<string | null>;
+  onResetLines?: (ids: string[]) => Promise<string | null>;
   progress: Record<string, VariationProgress>;
   locale: SiteLocale;
   filter: StudyFilter;
@@ -335,6 +362,12 @@ function CourseChapters({
   return (
     <ChapterDetail
       newMoveCounts={newMoveCounts}
+      notations={notations}
+      chapterCount={chapters.length}
+      onPauseLine={onPause}
+      onPauseLines={onPauseLines}
+      onResetLines={onResetLines}
+      onResetLine={onResetLines ? (id) => onResetLines([id]) : undefined}
       course={course}
       courseHref={courseHref}
       chapter={chapters[index]}

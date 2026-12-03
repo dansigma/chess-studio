@@ -1,11 +1,15 @@
 "use client";
 
-import { matchesStudyFilter, withStudyFilter, type StudyFilter } from "../variation-types";
+import { useState } from "react";
+import { isTrainable, matchesStudyFilter, withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, ListTree, Video } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MoreHorizontal, Video } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { CHAPTER_PARAM, chapterParam } from "../chapter-param";
+import { dueMoves } from "../progress";
+import { reviewHref } from "../review-queue";
 import type { Course, CourseChapter, VariationProgress } from "../types";
 import { TestScoreLabel } from "./TestScoreLabel";
 import { LineCard } from "./LineCard";
@@ -49,6 +53,12 @@ export function ChapterDetail({
   number,
   progress,
   newMoveCounts,
+  notations,
+  chapterCount,
+  onPauseLines,
+  onResetLines,
+  onPauseLine,
+  onResetLine,
   locale,
   now = new Date(),
   filter = "all",
@@ -61,6 +71,14 @@ export function ChapterDetail({
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   locale: SiteLocale;
   newMoveCounts?: Record<string, number | undefined>;
+  /** Line id → notation; filled once the gated content is loaded. */
+  notations?: Record<string, string | undefined>;
+  /** How many chapters the course shows; enables previous/next navigation. */
+  chapterCount?: number;
+  onPauseLines?: (ids: string[], paused: boolean) => Promise<string | null>;
+  onResetLines?: (ids: string[]) => Promise<string | null>;
+  onPauseLine?: (id: string, paused: boolean) => Promise<string | null>;
+  onResetLine?: (id: string) => Promise<string | null>;
   now?: Date;
   filter?: StudyFilter;
 }) {
@@ -71,6 +89,17 @@ export function ChapterDetail({
   const variations = chapter.variations
     .map((line, index) => ({ line, number: index + 1 }))
     .filter(({ line }) => matchesStudyFilter(line, filter));
+  const [confirming, setConfirming] = useState(false);
+  const isCustomBase = base !== `/courses/${course.slug}`;
+  const trainable = chapter.variations.filter(isTrainable);
+  const trainableIds = trainable.map((line) => line.id);
+  const dueCount = isCustomBase ? 0 : dueMoves(trainableIds, progress, now).size;
+  const firstNew = trainable.find((line) => !progress[line.id]?.paused && (newMoveCounts?.[line.id] ?? 0) > 0);
+  const newTotal = trainable.reduce((sum, line) => sum + (progress[line.id]?.paused ? 0 : newMoveCounts?.[line.id] ?? 0), 0);
+  const chapterPaused = trainable.length > 0 && trainable.every((line) => progress[line.id]?.paused);
+  const chapterHref = (index: number) => withStudyFilter(`${base}?${CHAPTER_PARAM}=${chapterParam(index)}`, filter);
+  const BIG = "inline-flex h-11 items-center justify-center rounded-lg px-5 text-body font-medium";
+  const MENU_ITEM = "block w-full rounded px-2 py-1.5 text-left text-caption text-studio-fg hover:bg-studio-hover";
   return (
     <section className="mt-8" aria-labelledby="course-chapter-heading">
       <Link
@@ -89,6 +118,69 @@ export function ChapterDetail({
       {chapter.kind === "test" ? <div className="mt-2"><TestScoreLabel chapter={chapter} progress={progress} locale={locale} /></div> : null}
       <VideoEmbed url={chapter.videoUrl} title={chapter.title} />
       {description ? <p className="mt-4 whitespace-pre-line text-body text-studio-muted">{description}</p> : null}
+      {trainable.length > 0 ? (
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          {firstNew ? (
+            <Link
+              href={withStudyFilter(`${base}/${firstNew.id}`, filter)}
+              data-chapter-learn
+              className={`${BIG} bg-studio-accent-soft text-studio-accent-text hover:bg-studio-hover-strong`}
+            >
+              {tCourse(locale, "course.chapter.learnCount", { count: formatInteger(locale, newTotal) })}
+            </Link>
+          ) : null}
+          {dueCount > 0 ? (
+            <Link
+              href={withStudyFilter(reviewHref(course.slug, number - 1), filter)}
+              data-chapter-review-all
+              className={`${BIG} bg-studio-hover-strong text-studio-warning-fg hover:bg-studio-selected`}
+            >
+              {tCourse(locale, "course.chapter.reviewCount", { count: formatInteger(locale, dueCount) })}
+            </Link>
+          ) : null}
+          {onPauseLines || onResetLines ? (
+            <details className="relative" onToggle={(event) => { if (!event.currentTarget.open) setConfirming(false); }}>
+              <summary
+                aria-label={tCourse(locale, "course.chapter.menu")}
+                className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-lg border border-studio-border text-studio-muted hover:bg-studio-hover [&::-webkit-details-marker]:hidden"
+              >
+                <MoreHorizontal size={18} aria-hidden />
+              </summary>
+              <div className="absolute left-0 z-10 mt-1 w-64 max-w-[calc(100vw-3rem)] rounded-lg border border-studio-border bg-studio-chrome p-1 shadow-lg">
+                {onPauseLines ? (
+                  <button type="button" data-chapter-pause className={MENU_ITEM} onClick={() => void onPauseLines(trainableIds, !chapterPaused)}>
+                    {tCourse(locale, chapterPaused ? "course.chapter.resume" : "course.chapter.pause")}
+                  </button>
+                ) : null}
+                {onResetLines && !confirming ? (
+                  <button type="button" data-chapter-reset className={MENU_ITEM} onClick={() => setConfirming(true)}>
+                    {tCourse(locale, "course.chapter.reset")}
+                  </button>
+                ) : null}
+                {onResetLines && confirming ? (
+                  <div role="alertdialog" aria-label={tCourse(locale, "course.chapter.reset")} className="p-1">
+                    <p className="text-caption text-studio-muted">{tCourse(locale, "course.chapter.resetConfirm")}</p>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        data-chapter-reset-confirm
+                        className="rounded border border-studio-border px-2 py-1 text-caption text-studio-warning-fg hover:bg-studio-hover"
+                        onClick={() => { setConfirming(false); void onResetLines(trainableIds); }}
+                      >
+                        {tCourse(locale, "course.line.confirmReset")}
+                      </button>
+                      <button type="button" className="rounded px-2 py-1 text-caption text-studio-muted hover:bg-studio-hover" onClick={() => setConfirming(false)}>
+                        {tCourse(locale, "course.line.cancel")}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </details>
+          ) : null}
+        </div>
+      ) : null}
+      {chapterPaused ? <p role="status" className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.chapter.pausedNote")}</p> : null}
       <ChapterTrack hasVideo={hasVideo} locale={locale} />
       {variations.length === 0 ? (
         <p className="mt-3 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>
@@ -103,11 +195,30 @@ export function ChapterDetail({
             number={lineNumber}
             progress={progress}
             newMoveCount={newMoveCounts?.[variation.id]}
+            notation={notations?.[variation.id]}
+            onPause={onPauseLine}
+            onReset={onResetLine}
             locale={locale}
             now={now}
           />
         ))}
       </ul>}
+      {chapterCount && chapterCount > 1 ? (
+        <nav aria-label={tCourse(locale, "course.chapter.nav")} className="mt-8 flex items-center justify-between gap-3 border-t border-studio-border pt-4">
+          {number > 1 ? (
+            <Link href={chapterHref(number - 2)} data-chapter-prev rel="prev" className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
+              <ArrowLeft size={14} aria-hidden />
+              {tCourse(locale, "course.chapter.prev")}
+            </Link>
+          ) : <span />}
+          {number < chapterCount ? (
+            <Link href={chapterHref(number)} data-chapter-next rel="next" className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
+              {tCourse(locale, "course.chapter.next")}
+              <ArrowRight size={14} aria-hidden />
+            </Link>
+          ) : <span />}
+        </nav>
+      ) : null}
     </section>
   );
 }
