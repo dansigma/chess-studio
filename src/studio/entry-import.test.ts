@@ -222,3 +222,36 @@ test("a course edit opens its own temporary board on a sideline and keeps the re
   useStudioStore.getState().openListedGame({ title: "Explorer game", pgn: "1. c4" });
   assert.equal(useStudioStore.getState().boards.find(({ id }) => id === board.id)?.title, "Course edit");
 });
+
+test("SIG-1646: a repertoire handoff merges the course lines into the color's repertoire, once", () => {
+  reset();
+  const payload = {
+    title: "Curso", pgn: "1. e4 e5 *", pgns: ["1. e4 e5 2. Nf3 *", "1. e4 c5 *"], orientation: "white" as const,
+    intent: "repertoire" as const,
+  };
+  assert.ok(writeCourseStudyImport(payload));
+  applyStudioEntryImport("");
+  const board = useStudioStore.getState().boards.find((b) => b.repertoireColor === "white");
+  assert.ok(board);
+  assert.deepEqual(board.tree.children[0].children.map((n) => n.san), ["e5", "c5"]);
+  const boardCount = useStudioStore.getState().boards.length;
+  assert.ok(writeCourseStudyImport(payload));
+  applyStudioEntryImport("");
+  const after = useStudioStore.getState();
+  assert.equal(after.boards.length, boardCount, "the same repertoire board is reused");
+  assert.deepEqual(after.boards.find((b) => b.repertoireColor === "white")?.tree.children[0].children.map((n) => n.san), ["e5", "c5"]);
+});
+
+test("SIG-1646: a play handoff opens a new board at the position with the student's side", () => {
+  reset();
+  const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+  assert.ok(writeCourseStudyImport({
+    title: "Curso — Linha", pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n*`, atFen: fen, orientation: "black", intent: "play",
+  }));
+  applyStudioEntryImport("");
+  const board = openedBoard();
+  assert.ok(board);
+  assert.equal(board.orientation, "black");
+  assert.equal(board.tree.startFen, fen);
+  assert.equal(readCourseStudyImport(), null);
+});
