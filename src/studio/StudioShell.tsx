@@ -60,6 +60,7 @@ import { saveActiveBoard, saveActiveBoardAs } from "./save-board";
 import { Dialog } from "./ui/Dialog";
 import { LayoutDialogs } from "./LayoutDialogs";
 import { Button } from "./ui/Button";
+import { CourseStudioReturn } from "./CourseStudioReturn";
 import { BrandLockup } from "./ui/BrandLockup";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import { pasteMovesFromClipboard } from "./paste-moves";
@@ -96,6 +97,7 @@ export function StudioShell() {
   // by ExplorerPanel-as-bare + GamesPanel) in sync.
   const legacyExplorer = useExplorerData(source, explorerRetry, true);
   const status = useStudioStore((state) => state.statusMessage);
+  const [courseEdit, setCourseEdit] = useState<{ boardId: string; token: string } | null>(null);
   const locale = useStudioStore((state) => state.settings.locale);
   const dirtyRevision = useStudioStore((state) =>
     state.boards.map((board) => `${board.id}:${board.dirty ? "1" : "0"}`).join("|"),
@@ -539,12 +541,13 @@ export function StudioShell() {
       return;
     }
     sharedFenApplied.current = true;
-    void applyStudioEntryImport(window.location.search);
+    void applyStudioEntryImport(window.location.search, setCourseEdit);
   }, [filesHydrated, importReady]);
 
   return (
     <>
     <div className="studio-screen flex h-dvh flex-col overflow-hidden bg-studio-bg text-studio-fg">
+      {courseEdit && <CourseStudioReturn {...courseEdit} />}
       {isMobile ? null : <MenuBar onOpenPgn={() => fileRef.current?.click()} />}
       {isMobile ? (
         <MobileStudio

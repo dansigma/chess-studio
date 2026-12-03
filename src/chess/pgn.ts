@@ -100,6 +100,15 @@ function uciFromMove(move: Move): string {
   return `${move.from}${move.to}${move.promotion ?? ""}`;
 }
 
+function decodeBeforeComment(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
+}
+
 function walkLine(chess: Chess, parent: TreeNode[], moves: PgnMove[], warnings: string[]): void {
   if (moves.length === 0) {
     return;
@@ -146,6 +155,7 @@ function walkLine(chess: Chess, parent: TreeNode[], moves: PgnMove[], warnings: 
     from = played.from;
     to = played.to;
   }
+  const commands = first.commentDiag as { before?: string; key?: string } | undefined;
   const playedComment = parseMarksFromComment(first.commentAfter);
   const modelGames = parseModelGameCommand((first.commentDiag as { xdgames?: string } | undefined)?.xdgames);
   const summary = modelGames && modelGamePgnSummary(modelGames);
@@ -160,7 +170,8 @@ function walkLine(chess: Chess, parent: TreeNode[], moves: PgnMove[], warnings: 
     from,
     to,
     comment: playedComment.text,
-    commentBefore: first.commentMove,
+    commentBefore: decodeBeforeComment(commands?.before) ?? first.commentMove,
+    ...(commands?.key === "1" ? { keyMove: true as const } : {}),
     nags: parseNags(first.nag),
     marks: mergeMarks(
       playedComment.marks,
@@ -312,6 +323,7 @@ function absorbTree(dest: GameTree, source: GameTree): void {
           to: node.to,
           comment: node.comment,
           commentBefore: node.commentBefore,
+          keyMove: node.keyMove,
           nags: node.nags ? [...node.nags] : undefined,
           marks: node.marks ? structuredClone(node.marks) : undefined,
           clockMs: node.clockMs,
@@ -333,6 +345,7 @@ function absorbTree(dest: GameTree, source: GameTree): void {
         if (marksAreEmpty(existing.marks) && !marksAreEmpty(node.marks)) {
           existing.marks = structuredClone(node.marks);
         }
+        existing.keyMove ??= node.keyMove;
         existing.probability ??= node.probability;
         existing.modelGames ??= node.modelGames?.map(game => ({ ...game }));
         if (existing.clockMs === undefined && node.clockMs !== undefined) {
@@ -505,9 +518,6 @@ function emitFrom(nodes: TreeNode[], startFen: string, plyFromStart: number): st
       (side === "w" && ply % 2 === 1) || (side === "b" && ply % 2 === 0);
     const moveNumber =
       startFull + Math.floor((ply - 1 + (side === "b" ? 1 : 0)) / 2);
-    if (node.commentBefore) {
-      parts.push(`{${escapeComment(node.commentBefore)}}`);
-    }
     // NAGs are emitted as `$N` tokens only; the `!!`/`?` glyphs stay UI-only
     // (see formatMoveSuffix consumers in print-sheet/NotationPanel).
     if (isWhite) {
@@ -524,6 +534,12 @@ function emitFrom(nodes: TreeNode[], startFen: string, plyFromStart: number): st
     // SIG-1218: write the clock back; nodes without one emit nothing.
     const comment = [
       clockToken(node.clockMs),
+      node.evalMate !== undefined ? `[%eval #${node.evalMate}]`
+        : node.evalPawns !== undefined ? `[%eval ${node.evalPawns}]` : undefined,
+      // Plain braces before a main-line move are parsed as the previous move's
+      // comment (or the root comment). Attach the text unambiguously to this move.
+      node.commentBefore && `[%before ${encodeURIComponent(node.commentBefore.toWellFormed())}]`,
+      node.keyMove && "[%key 1]",
       node.probability === undefined ? undefined : `[%prob ${node.probability}]`,
       node.modelGames && modelGameCommand(node.modelGames),
       node.modelGames && modelGamePgnSummary(node.modelGames),

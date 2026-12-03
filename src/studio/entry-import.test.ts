@@ -203,3 +203,22 @@ test("SIG-1571: shared snapshots become independent boards for guests and signed
   }
   useStudioStore.setState({ user: null });
 });
+
+test("a course edit opens its own temporary board on a sideline and keeps the return token", async () => {
+  reset();
+  assert.ok(writeCourseStudyImport({
+    title: "Course edit",
+    pgn: "1. e4 (1. d4 {[%key 1]})",
+    atFen: "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1",
+    editToken: "return-token",
+  }));
+  const sessions: Array<{ boardId: string; token: string }> = [];
+  await applyStudioEntryImport("", (session) => sessions.push(session));
+  const board = openedBoard();
+  assert.deepEqual(sessions, [{ boardId: board.id, token: "return-token" }]);
+  assert.equal(board.preview, true);
+  assert.deepEqual(board.path, [1]);
+  assert.equal(board.tree.children[1]?.keyMove, true);
+  useStudioStore.getState().openListedGame({ title: "Explorer game", pgn: "1. c4" });
+  assert.equal(useStudioStore.getState().boards.find(({ id }) => id === board.id)?.title, "Course edit");
+});

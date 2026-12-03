@@ -17,7 +17,10 @@ export function fenFromShareSearch(search: string): string | null {
 
 export const COURSE_STUDY_IMPORT_KEY = "chess-studio:course-import";
 
+export const COURSE_EDIT_MESSAGE = "chess-studio:course-edit";
+
 export type CourseStudyImport = {
+  editToken?: string;
   title: string;
   pgn: string;
   atFen?: string;
@@ -81,6 +84,7 @@ export function readCourseStudyImport(): CourseStudyImport | null {
       ...(atFen === undefined ? {} : { atFen }),
       ...(orientation ? { orientation } : {}),
     };
+    if (typeof record.editToken === "string") base.editToken = record.editToken;
     const { kind } = record;
     return kind === "puzzle" || kind === "shared" ? { ...base, kind } : base;
   } catch {

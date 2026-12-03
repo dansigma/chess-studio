@@ -13,6 +13,8 @@ export type TreeNode = {
   to: string;
   comment?: string;
   commentBefore?: string;
+  /** Course trainer marker from the PGN command `[%key 1]`. */
+  keyMove?: true;
   nags?: number[];
   marks?: BoardMarks;
   /** SIG-1218: time left (ms) for the mover after this move, from `[%clk]`. */
