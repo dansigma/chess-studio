@@ -1,96 +1,98 @@
-// SIG-1375: the review session advances line by line and keeps every result.
+// SIG-1640: the review session asks due moves, grades the first attempt and
+// brings missed moves back at the end.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { DueMove } from "../review-queue.ts";
 import {
-  INITIAL_REVIEW_SESSION,
+  lineResults,
   reviewResultText,
   reviewSessionReducer,
-  type ReviewLineResult,
+  startReviewSession,
   type ReviewSessionAction,
   type ReviewSessionState,
 } from "./review-session.ts";
 
-function result(id: string, mistakes: number): ReviewLineResult {
+function move(key: string, order: number, variationId = "a"): DueMove {
   return {
-    variationId: id,
-    title: id.toUpperCase(),
+    key,
+    variationId,
+    variationTitle: variationId.toUpperCase(),
+    chapterId: "ch",
     chapterTitle: "Chapter",
-    mistakes,
-    dueAt: "2026-01-13T12:00:00Z",
+    frames: [],
+    step: order,
+    dueAt: "2026-01-01T00:00:00Z",
+    order,
   };
 }
 
-function run(actions: ReviewSessionAction[]): ReviewSessionState {
-  return actions.reduce(reviewSessionReducer, INITIAL_REVIEW_SESSION);
+const MOVES = [move("m1", 0), move("m2", 1), move("m3", 2, "b")];
+
+function run(actions: ReviewSessionAction[], from = startReviewSession(MOVES)): ReviewSessionState {
+  return actions.reduce(reviewSessionReducer, from);
 }
+const keys = (state: ReviewSessionState) => state.queue.map((item) => `${item.move.key}${item.retry ? "*" : ""}`);
 
 describe("review session", () => {
-  it("shows a result after each line and advances only on Continuar", () => {
-    let state = run([{ type: "finish", result: result("a", 0), total: 2 }]);
-    assert.equal(state.phase, "result");
-    assert.equal(state.index, 0);
-    assert.deepEqual(state.results.map((entry) => entry.variationId), ["a"]);
-
-    state = reviewSessionReducer(state, { type: "next", total: 2 });
-    assert.equal(state.phase, "line");
+  it("walks the queue and ends in the summary after the last right answer", () => {
+    let state = run([{ type: "answer", correct: true }]);
     assert.equal(state.index, 1);
-
-    state = reviewSessionReducer(state, {
-      type: "finish",
-      result: result("b", 2),
-      total: 2,
-    });
-    assert.equal(state.phase, "result");
-    assert.deepEqual(
-      state.results.map((entry) => [entry.variationId, entry.mistakes]),
-      [
-        ["a", 0],
-        ["b", 2],
-      ],
-    );
-
-    state = reviewSessionReducer(state, { type: "next", total: 2 });
+    assert.equal(state.phase, "playing");
+    state = run([{ type: "answer", correct: true }, { type: "answer", correct: true }], state);
     assert.equal(state.phase, "summary");
-    assert.equal(state.index, 1);
+    assert.equal(state.resolved, 3);
+    assert.deepEqual(state.outcomes.map((outcome) => outcome.mistakes), [0, 0, 0]);
   });
 
-  it("keeps the summary data of every reviewed line", () => {
+  it("brings a missed move back at the end and grades only the first attempt", () => {
+    let state = run([{ type: "answer", correct: false }]);
+    assert.deepEqual(keys(state), ["m1", "m2", "m3", "m1*"]);
+    assert.equal(state.resolved, 0);
+    state = run([{ type: "answer", correct: true }, { type: "answer", correct: true }], state);
+    assert.equal(state.phase, "playing");
+    assert.equal(state.queue[state.index].move.key, "m1");
+    // Missed again on the retry: it goes to the end once more, still one mistake in the outcomes.
+    state = run([{ type: "answer", correct: false }], state);
+    assert.deepEqual(keys(state).slice(-2), ["m1*", "m1*"]);
+    state = run([{ type: "answer", correct: true }], state);
+    assert.equal(state.phase, "summary");
+    assert.deepEqual(state.outcomes.map((outcome) => [outcome.move.key, outcome.mistakes]), [["m1", 1], ["m2", 0], ["m3", 0]]);
+    assert.equal(state.resolved, 3);
+    assert.equal(state.total, 3);
+  });
+
+  it("reorders only the moves not asked yet and keeps retries last", () => {
+    let state = run([{ type: "answer", correct: false }]);
+    state = run([{ type: "reorder", order: "random", random: () => 0 }], state);
+    assert.equal(state.queue[0].move.key, "m1");
+    assert.equal(state.queue.at(-1)?.move.key, "m1");
+    assert.equal(state.queue.at(-1)?.retry, true);
+    assert.deepEqual(keys(state).slice(1, 3).sort(), ["m2", "m3"]);
+    state = run([{ type: "reorder", order: "learned" }], state);
+    assert.deepEqual(keys(state), ["m1", "m2", "m3", "m1*"]);
+  });
+
+  it("an empty queue starts in the summary and ignores answers", () => {
+    const state = startReviewSession([]);
+    assert.equal(state.phase, "summary");
+    assert.equal(reviewSessionReducer(state, { type: "answer", correct: true }), state);
+  });
+
+  it("summarises the outcomes per line", () => {
     const state = run([
-      { type: "finish", result: result("a", 1), total: 2 },
-      { type: "next", total: 2 },
-      { type: "finish", result: result("b", 0), total: 2 },
+      { type: "answer", correct: false },
+      { type: "answer", correct: true },
+      { type: "answer", correct: false },
     ]);
-    assert.deepEqual(state.results, [
-      {
-        variationId: "a",
-        title: "A",
-        chapterTitle: "Chapter",
-        mistakes: 1,
-        dueAt: "2026-01-13T12:00:00Z",
-      },
-      {
-        variationId: "b",
-        title: "B",
-        chapterTitle: "Chapter",
-        mistakes: 0,
-        dueAt: "2026-01-13T12:00:00Z",
-      },
-    ]);
+    assert.deepEqual(
+      lineResults(state.outcomes, (id) => `due-${id}`).map((row) => [row.variationId, row.moves, row.mistakes, row.dueAt]),
+      [["a", 2, 1, "due-a"], ["b", 1, 1, "due-b"]],
+    );
   });
 
-  it("ignores next outside a result", () => {
-    const state = run([{ type: "next", total: 2 }]);
-    assert.deepEqual(state, INITIAL_REVIEW_SESSION);
-  });
-});
-
-describe("reviewResultText", () => {
-  it("writes Sem erros / N erros and their English counterparts", () => {
-    assert.equal(reviewResultText("pt-br", 0), "Sem erros");
-    assert.equal(reviewResultText("pt-br", 1), "1 erro");
-    assert.equal(reviewResultText("pt-br", 3), "3 erros");
+  it("words the result", () => {
     assert.equal(reviewResultText("en", 0), "No mistakes");
     assert.equal(reviewResultText("en", 1), "1 mistake");
-    assert.equal(reviewResultText("en", 3), "3 mistakes");
+    assert.equal(reviewResultText("pt-br", 2), "2 erros");
   });
 });

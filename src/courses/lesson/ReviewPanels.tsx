@@ -7,7 +7,7 @@ import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { Button } from "@/src/studio/ui/Button";
 import type { NextStudyLine } from "../next-line";
-import { reviewDueLabel } from "../review-queue";
+import { reviewDueLabel, type ReviewOrder } from "../review-queue";
 import { reviewResultText, type ReviewLineResult } from "./review-session";
 
 const PRIMARY_LINK =
@@ -76,6 +76,43 @@ function ReviewNextActions({
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** SIG-1640: small toggle for the order of the moves not asked yet. */
+export function ReviewOrderToggle({
+  locale,
+  order,
+  onChange,
+}: {
+  locale: SiteLocale;
+  order: ReviewOrder;
+  onChange: (order: ReviewOrder) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={tCourse(locale, "course.review.order.label")}
+      className="inline-flex items-center gap-1 text-caption"
+    >
+      <span className="text-studio-muted">{tCourse(locale, "course.review.order.label")}</span>
+      {(["learned", "random"] as const).map((value) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={order === value}
+          data-review-order={value}
+          onClick={() => onChange(value)}
+          className={`rounded-md px-2 py-1 font-medium ${
+            order === value
+              ? "bg-studio-selected text-studio-fg"
+              : "text-studio-muted hover:bg-studio-hover hover:text-studio-fg"
+          }`}
+        >
+          {tCourse(locale, `course.review.order.${value}`)}
+        </button>
+      ))}
     </div>
   );
 }
@@ -213,7 +250,14 @@ export function ReviewSummary({
                   {result.title}
                 </p>
                 <p className="truncate text-caption text-studio-muted">
-                  {result.chapterTitle}
+                  {result.chapterTitle} ·{" "}
+                  {tCourse(
+                    locale,
+                    result.moves === 1
+                      ? "course.review.summary.moves.one"
+                      : "course.review.summary.moves.other",
+                    { count: formatInteger(locale, result.moves) },
+                  )}
                 </p>
               </div>
               <div className="text-right">

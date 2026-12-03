@@ -1,0 +1,51 @@
+// SIG-1640: the header badge counts due moves across courses from saved progress.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { totalDueMoves } from "./due-total.ts";
+import type { CourseMoveData } from "./move-progress.ts";
+
+const NOW = new Date("2026-12-03T10:00:00Z");
+const move = (reviewDueAt: string | null) => ({ reviewLevel: 1, reviewDueAt, lastReviewedAt: null, mistakeCount: 0 });
+
+test("counts each due move once per course and ignores future ones", () => {
+  const data: CourseMoveData = {
+    lines: { a: ["k1", "k2"], b: ["k1", "k3"] },
+    moves: {
+      k1: move("2026-12-02T10:00:00Z"),
+      k2: move("2026-12-03T10:00:00Z"),
+      k3: move("2026-12-04T10:00:00Z"),
+    },
+  };
+  const other: CourseMoveData = { lines: { c: ["k1"] }, moves: { k1: move("2026-12-01T00:00:00Z") } };
+  // k1 and k2 are due in the first course (k1 shared by two lines); k1 again in the second course.
+  assert.equal(totalDueMoves({}, { one: data, two: other }, NOW), 3);
+});
+
+test("paused lines count nothing, but a shared move still counts through an active line", () => {
+  const data: CourseMoveData = {
+    lines: { a: ["k1", "k2"], b: ["k1"] },
+    moves: { k1: move("2026-12-01T00:00:00Z"), k2: move("2026-12-01T00:00:00Z") },
+    linePauses: { a: { paused: true, changedAt: "2026-12-02T00:00:00Z" } },
+  };
+  assert.equal(totalDueMoves({}, { one: data }, NOW), 1);
+});
+
+test("a learned line not yet split into moves counts as one; migrated and paused ones do not", () => {
+  const progress = {
+    legacy: { step: 0, learned: true, reviewDueAt: "2026-12-01T00:00:00Z" },
+    later: { step: 0, learned: true, reviewDueAt: "2026-12-30T00:00:00Z" },
+    unlearned: { step: 0, learned: false, reviewDueAt: "2026-12-01T00:00:00Z" },
+    migrated: { step: 0, learned: true, reviewDueAt: "2026-12-01T00:00:00Z" },
+    paused: { step: 0, learned: true, reviewDueAt: "2026-12-01T00:00:00Z" },
+  };
+  const data: CourseMoveData = {
+    lines: { migrated: ["k1"] },
+    moves: { k1: move("2099-01-01T00:00:00Z") },
+    linePauses: { paused: { paused: true, changedAt: "2026-12-02T00:00:00Z" } },
+  };
+  assert.equal(totalDueMoves(progress, { one: data }, NOW), 1);
+});
+
+test("no progress means nothing due", () => {
+  assert.equal(totalDueMoves({}, {}, NOW), 0);
+});
