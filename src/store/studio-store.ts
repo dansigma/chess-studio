@@ -204,7 +204,18 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setPlayerColorFilter: (playerColorFilter) => set({ playerColorFilter }),
   setPlayerResultFilter: (playerResultFilter) => set({ playerResultFilter }),
   setUser: (user) => {
-    const previousId = get().user?.id ?? null;
+    const previous = get().user;
+    const unchanged =
+      previous === user ||
+      (previous !== null &&
+        user !== null &&
+        previous.id === user.id &&
+        previous.email === user.email &&
+        (previous.displayName ?? null) === (user.displayName ?? null));
+    if (unchanged) {
+      return user === null ? sessionFilesClear : undefined;
+    }
+    const previousId = previous?.id ?? null;
     const nextId = user?.id ?? null;
     set({ user });
     if (nextId !== null && nextId !== previousId) {

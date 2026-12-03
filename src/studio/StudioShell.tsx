@@ -257,13 +257,13 @@ export function StudioShell() {
     // repertoire mark (and position) survive a browser reload. Corrupt or
     // missing payloads fall back to the in-memory placeholder. Runs even
     // when Supabase is unconfigured (no remote to load either way).
-    if (!user) {
+    if (!userId) {
       const guest = loadGuestBoards();
       if (guest) {
         useStudioStore.setState({ boards: guest.boards, activeBoardId: guest.activeBoardId });
       }
     }
-    if (!supabase || !user) {
+    if (!supabase || !userId) {
       // SIG-907: guests have nothing remote to load — mark hydrated immediately so
       // the dock may prune orphan `board:*` panels without waiting.
       setBoardsHydrated();
@@ -272,7 +272,7 @@ export function StudioShell() {
     let cancelled = false;
     // SIG-1186: hydrate the per-user local snapshot immediately so pending
     // changes and the last active board render before Supabase settles.
-    const snapshot = loadSessionBoards(user.id);
+    const snapshot = loadSessionBoards(userId);
     if (snapshot) {
       useStudioStore.setState({ boards: snapshot.boards, activeBoardId: snapshot.activeBoardId });
     }
@@ -301,7 +301,7 @@ export function StudioShell() {
       if (cancelled) {
         return;
       }
-      const local = loadSessionBoards(user.id);
+      const local = loadSessionBoards(userId);
       if (boardsError && local) {
         // SIG-1186: the remote query failed — keep the local snapshot and
         // surface it instead of the empty placeholder. Never wipe local
@@ -344,10 +344,10 @@ export function StudioShell() {
     return () => {
       cancelled = true;
     };
-  }, [hydrateSettings, setBoardsHydrated, user]);
+  }, [hydrateSettings, setBoardsHydrated, userId]);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       forgetRemoteDockSync();
       forgetRemoteLayoutsSync();
       return;
@@ -356,15 +356,15 @@ export function StudioShell() {
     // session hydrates from Supabase, so drop the guest local snapshot to
     // avoid re-hydrating it on the next sign-out.
     clearGuestBoards();
-    void syncRemoteDockLayout(user.id);
-    void syncRemoteSavedLayouts(user.id).catch(() => undefined);
-  }, [user]);
+    void syncRemoteDockLayout(userId);
+    void syncRemoteSavedLayouts(userId).catch(() => undefined);
+  }, [userId]);
 
   // SIG-1092: persist the guest session list locally (debounced) so the
   // repertoire mark survives a browser reload. Guests never hit the remote
   // auto-save below; accounts never touch the guest snapshot.
   useEffect(() => {
-    if (user || guestBoardsSignature === null) {
+    if (userId || guestBoardsSignature === null) {
       return;
     }
     const handle = window.setTimeout(() => {
@@ -375,17 +375,16 @@ export function StudioShell() {
       saveGuestBoards(state.boards, state.activeBoardId);
     }, 400);
     return () => window.clearTimeout(handle);
-  }, [guestBoardsSignature, user]);
+  }, [guestBoardsSignature, userId]);
 
   // SIG-1186: persist the signed-in session snapshot locally (debounced)
   // so pending moves and the active board survive a fast reload. Writes never
   // touch the network. Guests use the guest snapshot above; accounts never
   // touch the guest key.
   useEffect(() => {
-    if (!user || sessionBoardsSignature === null) {
+    if (!userId || sessionBoardsSignature === null) {
       return;
     }
-    const userId = user.id;
     const flush = () => {
       const state = useStudioStore.getState();
       if (state.user?.id !== userId) {
@@ -407,7 +406,7 @@ export function StudioShell() {
       window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [sessionBoardsSignature, user]);
+  }, [sessionBoardsSignature, userId]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -417,7 +416,7 @@ export function StudioShell() {
   }, [settingsSignature]);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       return;
     }
     let retryHandle: number | undefined;
@@ -467,7 +466,7 @@ export function StudioShell() {
       window.clearTimeout(handle);
       window.clearTimeout(retryHandle);
     };
-  }, [dirtyRevision, user]);
+  }, [dirtyRevision, userId]);
 
   useEffect(() => {
     if (status === null) {
