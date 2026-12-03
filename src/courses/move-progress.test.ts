@@ -4,12 +4,12 @@ import { importPgn } from "../chess/pgn.ts";
 import { continueRail } from "./continue-rail.ts";
 import { toCatalogCourse } from "./catalog.ts";
 import { lessonFrames } from "./lesson.ts";
-import { lineAnswers, mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove } from "./move-progress.ts";
+import { lineAnswers, mergeCourseMoves, newMoveCount, newMoveSteps, prepareCourseMoves, projectMoveProgress, scheduleCourseMove } from "./move-progress.ts";
 import { dueMoves, firstDueDate } from "./progress.ts";
 import { chapterSummary, courseProgressSummary } from "./progress-summary.ts";
 import { dueQueue } from "./review-queue.ts";
 import { studyStatus } from "./review.ts";
-import type { Course } from "./types.ts";
+import type { Course, VariationProgress } from "./types.ts";
 
 const now = new Date("2026-12-01T10:00:00Z");
 const course: Course = {
@@ -131,4 +131,29 @@ test("due and firstDueLineId always agree", () => {
   const summary = courseProgressSummary(course, {}, now);
   assert.equal(summary.due, 0);
   assert.equal(summary.firstDueLineId, null);
+});
+
+test("a learned trunk leaves the first new move after the split", () => {
+  const learned = { a: { step: 3, learned: true, reviewLevel: 0 }, b: undefined };
+  const progress = projectMoveProgress<VariationProgress | undefined>(learned, prepareCourseMoves(course, learned));
+  const split = lessonFrames(importPgn(course.chapters[1].variations[0].pgn).tree, "white");
+  assert.equal(newMoveSteps(split, progress.b?.studentMoves).values().next().value, 2);
+  assert.equal(newMoveCount(split, progress.b?.studentMoves), 1);
+  assert.equal(newMoveSteps(split, undefined).values().next().value, 0);
+
+  const first = lessonFrames(importPgn(course.chapters[0].variations[0].pgn).tree, "white");
+  assert.equal(newMoveSteps(first, progress.a?.studentMoves).values().next().value, undefined);
+});
+
+test("a move reached by transposition is known even after a new move", () => {
+  const transpositions: Course = { ...course, chapters: [{
+    id: "one", title: "One", variations: [
+      { id: "a", title: "A", pgn: "1. Nf3 Nf6 2. g3 g6 3. Bg2" },
+      { id: "b", title: "B", pgn: "1. g3 g6 2. Nf3 Nf6 3. Bg2" },
+    ],
+  }] };
+  const learned = { a: { step: 5, learned: true }, b: undefined };
+  const progress = projectMoveProgress<VariationProgress | undefined>(learned, prepareCourseMoves(transpositions, learned));
+  const frames = lessonFrames(importPgn(transpositions.chapters[0].variations[1].pgn).tree, "white");
+  assert.deepEqual([...newMoveSteps(frames, progress.b?.studentMoves)], [0, 2]);
 });

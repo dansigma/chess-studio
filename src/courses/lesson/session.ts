@@ -10,6 +10,8 @@ export type LessonHintLevel = 0 | 1 | 2;
 
 export type LessonSession = {
   mode: LessonMode;
+  /** Questions fixed at line open and carried from Learn into Train. */
+  newSteps?: ReadonlySet<number>;
   /** Furthest frame reached in this pass; navigation never goes past it. */
   reachedStep: number;
   /** Frame on the board. */
@@ -39,9 +41,9 @@ export const INITIAL_LESSON_SESSION: LessonSession = {
 
 export type LessonSessionAction =
   /** Load a line: mode from the address, frontier from saved progress. */
-  | { type: "open"; mode: LessonMode; step: number; lastStep: number }
+  | { type: "open"; mode: LessonMode; step: number; lastStep: number; newSteps?: ReadonlySet<number> }
   /** Start a mode from the first move (Refazer, Continuar para Revisão). */
-  | { type: "start"; mode: LessonMode; lastStep: number }
+  | { type: "start"; mode: LessonMode; lastStep: number; wholeLine?: boolean }
   /** Browse without touching progress or mistakes. */
   | { type: "view"; step: number; lastStep: number }
   /** One frame forward: a correct student move or an auto-played opponent move. */
@@ -69,6 +71,7 @@ export function lessonOpenStep(
   mode: LessonMode,
   saved: { step: number; learned: boolean } | undefined,
   lastStep: number,
+  firstNewStep = 0,
 ): number {
   if (mode === "train") {
     return 0;
@@ -76,7 +79,7 @@ export function lessonOpenStep(
   if (saved?.learned) {
     return Math.max(lastStep, 0);
   }
-  return clampStep(saved?.step ?? 0, lastStep);
+  return clampStep(Math.max(saved?.step ?? 0, firstNewStep), lastStep);
 }
 
 export function lessonSessionReducer(
@@ -89,6 +92,7 @@ export function lessonSessionReducer(
       const step = clampStep(action.step, last);
       return {
         mode: action.mode,
+        newSteps: action.newSteps,
         reachedStep: step,
         viewStep: step,
         mistakes: 0,
@@ -101,6 +105,7 @@ export function lessonSessionReducer(
       const last = Math.max(action.lastStep, 0);
       return {
         mode: action.mode,
+        newSteps: action.wholeLine ? undefined : state.newSteps,
         reachedStep: 0,
         viewStep: 0,
         mistakes: 0,
@@ -192,11 +197,12 @@ export function lessonWaiting(
     state.phase === "playing" &&
     !state.revealing &&
     Boolean(frame?.move?.student) &&
+    (state.newSteps?.has(state.reachedStep) ?? true) &&
     state.viewStep === state.reachedStep
   );
 }
 
-/** Resume after showing the answer or autoplay an opponent move at the frontier. */
+/** Resume after showing the answer or autoplay a reply or known move. */
 export function autoAdvance(
   state: LessonSession,
   frame: LessonFrame | undefined,
@@ -204,7 +210,7 @@ export function autoAdvance(
   return (
     state.phase === "playing" &&
     state.viewStep === state.reachedStep &&
-    (state.revealing || (Boolean(frame?.move) && !frame?.move?.student))
+    (state.revealing || (Boolean(frame?.move) && !lessonWaiting(state, frame)))
   );
 }
 
@@ -306,7 +312,9 @@ export function lessonSummary(
 
 /** Number the original student questions. A retry keeps its original number. */
 export function quizCounter(state: LessonSession, frames: LessonFrame[]) {
-  const questions = frames.flatMap((frame, step) => frame.move?.student ? [step] : []);
+  const questions = state.newSteps
+    ? [...state.newSteps]
+    : frames.flatMap((frame, step) => frame.move?.student ? [step] : []);
   return {
     current: Math.min(questions.filter((step) => step < state.reachedStep).length + 1, questions.length),
     total: questions.length,

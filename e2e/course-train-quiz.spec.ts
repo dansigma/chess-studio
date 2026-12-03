@@ -17,7 +17,7 @@ test("Learn starts the quiz and a missed move comes back before results", async 
     access_tier: "free", summary: "Course quiz Playwright fixture.",
     chapters: [{ id: "chapter-1", title: "Main chapter", variations: [
       { id: "line-1", title: "Main line", pgn: "1. e4 e5 2. Nf3" },
-      { id: "line-2", title: "Second line", pgn: "1. d4 d5" },
+      { id: "line-2", title: "Second line", pgn: "1. e4 c5 2. Nc3" },
     ] }],
   });
   expect(error).toBeNull();
@@ -25,13 +25,14 @@ test("Learn starts the quiz and a missed move comes back before results", async 
   try {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`${coursePath}/line-1`);
-    const board = page.locator("#lesson-line-1-board");
+    const board = page.locator('[id^="lesson-line-"][id$="-board"]');
     const mode = page.locator("[data-lesson-mode]");
     const play = async (from: string, to: string) => {
       await board.locator(`[data-square="${from}"]`).click();
       await board.locator(`[data-square="${to}"]`).click();
     };
 
+    await expect(page.getByText("2 new moves in this line")).toBeVisible();
     await expect(page.locator("[data-lesson-guide]")).toBeVisible();
     await play("e2", "e4");
     await expect(page.locator("[data-lesson-guide]")).toBeVisible();
@@ -60,6 +61,17 @@ test("Learn starts the quiz and a missed move comes back before results", async 
       return lines["line-1"].map((key: string) => [moves[key].reviewLevel, moves[key].mistakeCount]);
     }, id);
     expect(moves).toEqual([[0, 1], [1, 0]]);
+
+    await page.getByRole("link", { name: "Next line" }).click();
+    await expect(page.getByText("1 new move in this line")).toBeVisible();
+    await expect(page.locator("[data-lesson-guide]")).toBeVisible();
+    await play("b1", "c3");
+    await expect(mode).toHaveText("Quiz 1/1 – White to play");
+    await page.getByRole("button", { name: "Hint", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Play the whole line" }).click();
+    await expect(mode).toHaveText("Quiz 1/2 – White to play");
+    await play("e2", "e4");
+    await expect(mode).toHaveText("Quiz 2/2 – White to play");
   } finally {
     await service.from("courses").delete().eq("id", id);
   }

@@ -45,6 +45,7 @@ export function CourseSyllabus({
   locale,
   progress,
   frameCounts,
+  newMoveCounts,
   onOpenInStudio,
   filter = "all",
 }: {
@@ -54,6 +55,7 @@ export function CourseSyllabus({
   progress: Record<string, VariationProgress>;
   filter?: StudyFilter;
   frameCounts: Record<string, number | null>;
+  newMoveCounts?: Record<string, number | undefined>;
   onOpenInStudio: (variation: CourseVariation) => void;
 }) {
   const base = courseHref ?? `/courses/${course.slug}`;
@@ -126,8 +128,11 @@ export function CourseSyllabus({
                 {chapter.variations.map((variation) => {
                   const trainable = isTrainable(variation);
                   const saved = trainable ? progress[variation.id] : undefined;
+                  const count = newMoveCounts?.[variation.id];
                   const label = trainable
-                    ? lineProgressLabel(saved, frameCounts[variation.id] ?? null, locale)
+                    ? count && !saved?.learned
+                      ? tCourse(locale, "course.line.learnCount", { count: formatInteger(locale, count) })
+                      : lineProgressLabel(saved, frameCounts[variation.id] ?? null, locale)
                     : tCourse(locale, "course.variation.informational");
                   const learned = Boolean(saved?.learned);
                   const started = !learned && (saved?.step ?? 0) > 0;
