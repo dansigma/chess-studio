@@ -1166,6 +1166,33 @@ export type Database = {
         Args: { p_search: string | null; p_role: string | null };
         Returns: number;
       };
+      // SIG-1655: admin course dashboard reads (service role only).
+      admin_course_students: {
+        Args: { p_course_id: string };
+        Returns: Array<{
+          user_id: string;
+          email: string | null;
+          name: string | null;
+          first_opened_at: string | null;
+          completed_at: string | null;
+          last_activity_at: string | null;
+          learned_ids: string[];
+          started_ids: string[];
+          access_type: string;
+        }>;
+      };
+      admin_course_purchases: {
+        Args: { p_course_id: string };
+        Returns: Array<{
+          user_id: string;
+          amount_cents: number;
+          currency: string;
+          status: string;
+          purchased_at: string | null;
+          refunded_at: string | null;
+          created_at: string;
+        }>;
+      };
       // SIG-1062: single-use coach invite acceptance (service role only).
       accept_coach_invite: {
         Args: { p_token_hash: string; p_email: string; p_user_id: string };

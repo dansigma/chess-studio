@@ -201,6 +201,11 @@ jobs:
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           -v ON_ERROR_STOP=1 -f supabase/tests/course_catalog_search.sql
 
+      - name: Verify admin course dashboard functions
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/admin_course_dashboard.sql
+
       - name: Verify puzzle seen execute grants
         run: >
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"

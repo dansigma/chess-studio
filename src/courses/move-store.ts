@@ -5,6 +5,20 @@ import { mergeCourseMoves, type CourseMoveData } from "./move-progress";
 type Client = NonNullable<ReturnType<typeof createBrowserSupabase>>;
 export type CourseMoves = Record<string, CourseMoveData>;
 
+/** Fired on `window` whenever the local course progress is written (SIG-1640 header badge). */
+export const COURSE_PROGRESS_EVENT = "xd-course-progress";
+
+export function notifyCourseProgress(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.dispatchEvent(new window.Event(COURSE_PROGRESS_EVENT));
+  } catch {
+    // A listener-less or stubbed window just skips the notification.
+  }
+}
+
 function jsonObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -45,6 +59,7 @@ export function readLocalCourseMoves(): CourseMoves {
 
 export function writeLocalCourseMoves(courses: CourseMoves): void {
   writeRawCache(COURSE_MOVE_PROGRESS_KEY, JSON.stringify(courses));
+  notifyCourseProgress();
 }
 
 /** Compare-and-swap allows separate tabs/devices to save different moves without

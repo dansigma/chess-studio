@@ -9,7 +9,7 @@ before(() => setupDom());
 after(() => teardownDom());
 afterEach(() => cleanup());
 
-const { ReviewEmptyState, ReviewHeader, ReviewSummary } = await import(
+const { ReviewEmptyState, ReviewHeader, ReviewOrderToggle, ReviewSummary } = await import(
   "./ReviewPanels.tsx"
 );
 
@@ -24,6 +24,7 @@ const results: ReviewLineResult[] = [
     title: "Avanço",
     chapterTitle: "Capítulo um",
     mistakes: 0,
+    moves: 1,
     dueAt: new Date(NOW.getTime() + 3 * DAY).toISOString(),
   },
   {
@@ -31,6 +32,7 @@ const results: ReviewLineResult[] = [
     title: "Clássica",
     chapterTitle: "Capítulo dois",
     mistakes: 2,
+    moves: 3,
     dueAt: new Date(NOW.getTime() + 4 * 3_600_000).toISOString(),
   },
 ];
@@ -76,14 +78,14 @@ test("summary lists every reviewed line with its result and next due date", () =
   assert.deepEqual(
     lines.map((line) => line.textContent),
     [
-      "AvançoCapítulo umSem errosPróxima revisão: em 3 dias",
-      "ClássicaCapítulo dois2 errosPróxima revisão: em 4 horas",
+      "AvançoCapítulo um · 1 lanceSem errosPróxima revisão: em 3 dias",
+      "ClássicaCapítulo dois · 3 lances2 errosPróxima revisão: em 4 horas",
     ],
   );
   assertContinues();
 });
 
-/** SIG-1386: Continuar estudando first, Voltar ao curso second. */
+/** SIG-1386: Aprender próxima linha first, Voltar ao curso second. */
 function assertContinues() {
   screen.getByText("Próxima linha: Capítulo três · Panov");
   const links = screen.getAllByRole("link").filter((link) =>
@@ -92,7 +94,7 @@ function assertContinues() {
   assert.deepEqual(
     links.map((link) => [link.textContent, link.getAttribute("href")]),
     [
-      ["Continuar estudando", "/courses/caro/c1"],
+      ["Aprender próxima linha", "/courses/caro/c1"],
       ["Voltar ao curso", "/courses/caro"],
     ],
   );
@@ -101,7 +103,7 @@ function assertContinues() {
 /** SIG-1386: a fully learned course only links back, as complete. */
 function assertCourseDone() {
   screen.getByText("Curso concluído: você já aprendeu todas as linhas.");
-  assert.equal(screen.queryByRole("link", { name: "Continuar estudando" }), null);
+  assert.equal(screen.queryByRole("link", { name: "Aprender próxima linha" }), null);
   const back = screen.getByRole("link", { name: "Voltar ao curso" });
   assert.equal(back.getAttribute("href"), "/courses/caro");
 }
@@ -198,6 +200,15 @@ test("empty state of a fully learned course falls back to Voltar ao curso", () =
 test("the next actions read in English too", () => {
   render(<ReviewEmptyState locale="en" courseSlug="caro" nextLine={NEXT} />);
   screen.getByText("Next line: Capítulo três · Panov");
-  screen.getByRole("link", { name: "Continue studying" });
+  screen.getByRole("link", { name: "Learn next line" });
   screen.getByRole("link", { name: "Back to course" });
+});
+
+test("order toggle marks the current order and reports the other one", () => {
+  const picked: string[] = [];
+  render(<ReviewOrderToggle locale="pt-br" order="learned" onChange={(order) => picked.push(order)} />);
+  assert.equal(screen.getByRole("button", { name: "Ordem de aprendizado" }).getAttribute("aria-pressed"), "true");
+  assert.equal(screen.getByRole("button", { name: "Aleatória" }).getAttribute("aria-pressed"), "false");
+  fireEvent.click(screen.getByRole("button", { name: "Aleatória" }));
+  assert.deepEqual(picked, ["random"]);
 });

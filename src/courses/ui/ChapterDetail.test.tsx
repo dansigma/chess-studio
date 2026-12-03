@@ -86,3 +86,28 @@ test("chapter view labels render in English too", () => {
   assert.match(text, /Practice lines/);
   assert.match(text, /Not learned/);
 });
+
+// SIG-1640: a line with moves due carries its own Revisar link, limited to that line.
+test("a line with due moves links to a review session limited to it, with the due count", () => {
+  const moveProgress = (reviewDueAt: string) => ({ reviewLevel: 2, reviewDueAt, lastReviewedAt: null, mistakeCount: 0 });
+  const progress = {
+    a: {
+      step: 0,
+      learned: true,
+      studentMoves: [
+        { key: "k1", progress: moveProgress("2026-01-01T00:00:00Z") },
+        { key: "k2", progress: moveProgress("2026-01-02T00:00:00Z") },
+        { key: "k3", progress: moveProgress("2099-01-01T00:00:00Z") },
+      ],
+    },
+    b: { step: 0, learned: true, studentMoves: [{ key: "k4", progress: moveProgress("2099-01-01T00:00:00Z") }] },
+  };
+  const c = render(
+    <ChapterDetail course={course} chapter={chapter} number={2} progress={progress} locale="pt-br" now={NOW} />,
+  ).container;
+  const links = [...c.querySelectorAll("a[data-line-review]")];
+  assert.deepEqual(
+    links.map((link) => [link.textContent, link.getAttribute("href")]),
+    [["Revisar 2", "/courses/caro/revisar?linha=a"]],
+  );
+});

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Settings } from "lucide-react";
 import { siteSections } from "@/src/site/sections";
 import { BrandLockup } from "@/src/studio/ui/BrandLockup";
+import { DueReviewBadge } from "@/src/site/DueReviewBadge";
 import { AccountMenu } from "@/src/studio/AccountMenu";
 import { SettingsDialog } from "@/src/studio/SettingsDialog";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -210,6 +211,7 @@ export function SiteHeader({
         ) : null}
       </nav>
       <div className="relative z-20 ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <DueReviewBadge locale={locale} userId={user?.id ?? null} />
         <button
           type="button"
           aria-label={tCourse(locale, "course.chrome.settings")}

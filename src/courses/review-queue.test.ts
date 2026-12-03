@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   REVIEW_SEGMENT,
+  dueMoveQueue,
   dueQueue,
-  playableDueQueue,
+  orderDueMoves,
   reviewDueLabel,
   reviewHref,
 } from "./review-queue.ts";
+import { prepareCourseMoves, projectMoveProgress } from "./move-progress.ts";
+import { dueMoves } from "./progress.ts";
 import type { Course, VariationProgress } from "./types.ts";
 
 const NOW = new Date("2026-01-10T12:00:00Z");
@@ -90,41 +93,82 @@ describe("dueQueue", () => {
   });
 });
 
-describe("playableDueQueue", () => {
-  const playable = {
+describe("dueMoveQueue", () => {
+  // White course: line a is 1.e4 e5 2.Nf3 Nc6 (e4, Nf3); b shares 1.e4 and goes 1...c5 2.Nc3 (e4, Nc3);
+  // c is an empty-PGN outline.
+  const moves = {
+    id: "course",
+    color: "white",
     chapters: [
       {
         id: "ch1",
-        title: "Chapter one",
+        title: "One",
         variations: [
-          { id: "a", title: "A", pgn: "1. e4 e5 *" },
-          { id: "b", title: "B", pgn: "   " },
+          { id: "a", title: "A", pgn: "1. e4 e5 2. Nf3 Nc6 *" },
+          { id: "c", title: "C", pgn: "  " },
         ],
       },
-      {
-        id: "ch2",
-        title: "Chapter two",
-        variations: [{ id: "c", title: "C", pgn: "1. d4 d5 *" }],
-      },
+      { id: "ch2", title: "Two", variations: [{ id: "b", title: "B", pgn: "1. e4 c5 2. Nc3 *" }] },
     ],
   } as unknown as Course;
+  const keys = (id: string) => prepareCourseMoves(moves, {}).lines[id];
+  const [e4, nf3] = keys("a");
+  const nc3 = keys("b")[1];
+  const DUE = "2026-01-05T00:00:00Z";
+  const FUTURE = "2026-02-01T00:00:00Z";
+  const data = (dueByKey: Record<string, string>, linePauses?: Record<string, { paused: boolean; changedAt: string }>) => {
+    const base = prepareCourseMoves(moves, {});
+    return {
+      ...base,
+      linePauses,
+      moves: Object.fromEntries(
+        Object.entries(dueByKey).map(([key, reviewDueAt]) => [
+          key,
+          { reviewLevel: 2, reviewDueAt, lastReviewedAt: "2026-01-01T00:00:00Z", mistakeCount: 0 },
+        ]),
+      ),
+    };
+  };
+  const view = (value: ReturnType<typeof data>) => projectMoveProgress({}, value, "course");
 
-  it("keeps only due lines with a PGN to play", () => {
-    const progress = { a: learned(), b: learned(), c: learned() };
-    assert.deepEqual(
-      playableDueQueue(playable, progress, NOW).map((line) => line.variation.id),
-      ["a", "c"],
-    );
+  it("asks every due move once, in course order, from the position before it", () => {
+    const queue = dueMoveQueue(moves, view(data({ [e4]: DUE, [nf3]: DUE, [nc3]: DUE })), NOW);
+    assert.deepEqual(queue.map((move) => [move.variationId, move.step]), [["a", 0], ["a", 2], ["b", 2]]);
+    assert.deepEqual(queue.map((move) => move.order), [0, 1, 2]);
+    // e4 is shared by a and b and is asked only from the first line.
+    assert.equal(queue.filter((move) => move.key === e4).length, 1);
+    assert.equal(queue[1].frames[queue[1].step].move?.san, "Nf3");
   });
 
-  it("keeps the chapter scope", () => {
-    const progress = { a: learned(), c: learned() };
-    assert.deepEqual(
-      playableDueQueue(playable, progress, NOW, "ch2").map(
-        (line) => line.variation.id,
-      ),
-      ["c"],
-    );
+  it("skips moves that are not due and keeps the scope", () => {
+    const progress = view(data({ [e4]: FUTURE, [nf3]: DUE, [nc3]: DUE }));
+    assert.deepEqual(dueMoveQueue(moves, progress, NOW).map((move) => move.key), [nf3, nc3]);
+    assert.deepEqual(dueMoveQueue(moves, progress, NOW, { chapterId: "ch2" }).map((move) => move.key), [nc3]);
+    assert.deepEqual(dueMoveQueue(moves, progress, NOW, { variationId: "a" }).map((move) => move.key), [nf3]);
+  });
+
+  it("a line session keeps a move that an earlier line also has", () => {
+    const progress = view(data({ [e4]: DUE, [nc3]: DUE }));
+    assert.deepEqual(dueMoveQueue(moves, progress, NOW, { variationId: "b" }).map((move) => move.key), [e4, nc3]);
+  });
+
+  it("leaves out paused lines and counts the same moves as dueMoves", () => {
+    const paused = { a: { paused: true, changedAt: "2026-01-02T00:00:00Z" } };
+    const progress = view(data({ [e4]: DUE, [nf3]: DUE, [nc3]: DUE }, paused));
+    assert.deepEqual(dueMoveQueue(moves, progress, NOW).map((move) => move.key), [e4, nc3]);
+    assert.equal(dueMoves(["a", "b"], progress, NOW).size, 2);
+    const all = view(data({ [e4]: DUE, [nf3]: DUE, [nc3]: DUE }));
+    assert.equal(dueMoveQueue(moves, all, NOW).length, dueMoves(["a", "b", "c"], all, NOW).size);
+  });
+
+  it("orders by learned order or shuffles with an injected random", () => {
+    const queue = dueMoveQueue(moves, view(data({ [e4]: DUE, [nf3]: DUE, [nc3]: DUE })), NOW);
+    const mixed = orderDueMoves([...queue].reverse(), "learned");
+    assert.deepEqual(mixed.map((move) => move.order), [0, 1, 2]);
+    const random = orderDueMoves(queue, "random", () => 0);
+    assert.deepEqual(random.map((move) => move.order).sort(), [0, 1, 2]);
+    assert.notDeepEqual(random.map((move) => move.order), [0, 1, 2]);
+    assert.deepEqual(queue.map((move) => move.order), [0, 1, 2]);
   });
 });
 
@@ -133,6 +177,8 @@ describe("reviewHref", () => {
     assert.equal(REVIEW_SEGMENT, "revisar");
     assert.equal(reviewHref("caro"), "/courses/caro/revisar");
     assert.equal(reviewHref("caro", 1), "/courses/caro/revisar?capitulo=2");
+    assert.equal(reviewHref("caro", undefined, "line 1"), "/courses/caro/revisar?linha=line%201");
+    assert.equal(reviewHref("caro", 0, "a"), "/courses/caro/revisar?capitulo=1&linha=a");
   });
 });
 

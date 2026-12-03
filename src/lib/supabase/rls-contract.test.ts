@@ -1009,3 +1009,25 @@ describe("SIG-1653 course collaborators", () => {
     assert.match(ratings, /c\.id = p_course_id and c\.status = 'published'/);
   });
 });
+
+describe("sig-1655 admin course dashboard migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204220000_admin_course_dashboard.sql"),
+    "utf8",
+  );
+
+  for (const name of ["admin_course_students", "admin_course_purchases"]) {
+    it(`public.${name} is security definer, pinned, and service_role only`, () => {
+      assert.ok(sql.includes(`create or replace function public.${name}(p_course_id uuid)`), `missing ${name}`);
+      assert.ok(sql.includes(`revoke execute on function public.${name}(uuid) from public, anon, authenticated`));
+      assert.ok(sql.includes(`grant execute on function public.${name}(uuid) to service_role`));
+      assert.ok(!new RegExp(`grant execute on function public\\.${name}\\(uuid\\) to (public|anon|authenticated)`).test(sql));
+    });
+  }
+
+  it("keeps every function security definer with an empty search_path and opens no RLS", () => {
+    assert.equal((sql.match(/security definer/g) ?? []).length, 2);
+    assert.equal((sql.match(/set search_path = ''/g) ?? []).length, 2);
+    assert.ok(!/create policy|alter table|grant select/i.test(sql));
+  });
+});
