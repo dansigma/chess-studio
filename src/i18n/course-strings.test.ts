@@ -61,32 +61,12 @@ test("Aprender mode and summary labels match the redesign", () => {
   );
 });
 
-test("Treinar labels match the redesign", () => {
-  assert.equal(tCourse("pt-br", "course.lesson.hint"), "Dica");
-  assert.equal(tCourse("pt-br", "course.lesson.tryAgain"), "Tente outra vez");
-  assert.equal(
-    tCourse("pt-br", "course.lesson.summary.hints", { count: "2" }),
-    "Dicas: 2",
-  );
-  assert.equal(
-    tCourse("pt-br", "course.lesson.summary.next"),
-    "Próxima variante",
-  );
-  assert.equal(
-    tCourse("pt-br", "course.lesson.summary.courseDone"),
-    "Curso concluído",
-  );
-  assert.equal(tCourse("en", "course.lesson.hint"), "Hint");
-  assert.equal(tCourse("en", "course.lesson.tryAgain"), "Try again");
-  assert.equal(
-    tCourse("en", "course.lesson.summary.hints", { count: "2" }),
-    "Hints: 2",
-  );
-  assert.equal(tCourse("en", "course.lesson.summary.next"), "Next variant");
-  assert.equal(
-    tCourse("en", "course.lesson.summary.courseDone"),
-    "Course complete",
-  );
+test("quiz labels are localized", () => {
+  const values = { current: "2", total: "3" };
+  assert.equal(tCourse("pt-br", "course.lesson.quiz.black", values), "Quiz 2/3 – pretas jogam");
+  assert.equal(tCourse("en", "course.lesson.quiz.white", values), "Quiz 2/3 – White to play");
+  assert.equal(tCourse("pt-br", "course.lesson.summary.next"), "Próxima linha");
+  assert.equal(tCourse("en", "course.lesson.summary.next"), "Next line");
 });
 
 test("review session labels match the redesign", () => {

@@ -7,7 +7,7 @@ import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { lineProgressLabel } from "../lesson.ts";
-import type { VariationProgress } from "../types";
+import type { CourseColor, VariationProgress } from "../types";
 import type { LessonMode } from "./session.ts";
 import type { ChapterSegment } from "./model";
 
@@ -25,6 +25,8 @@ export function LessonHeader({
   chapterTitle,
   lineTitle,
   mode,
+  quiz,
+  deferQuizHref,
   segments,
   progress,
   actions,
@@ -37,6 +39,8 @@ export function LessonHeader({
   chapterTitle: string;
   lineTitle: string;
   mode: LessonMode;
+  quiz?: { current: number; total: number; color: CourseColor };
+  deferQuizHref?: string;
   segments: ChapterSegment[];
   progress: Record<string, VariationProgress | undefined>;
   actions?: ReactNode;
@@ -66,13 +70,21 @@ export function LessonHeader({
               data-lesson-mode
               className="rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text"
             >
-              {tCourse(
+              {quiz ? tCourse(locale, quiz.color === "white" ? "course.lesson.quiz.white" : "course.lesson.quiz.black", {
+                current: formatInteger(locale, quiz.current),
+                total: formatInteger(locale, quiz.total),
+              }) : tCourse(
                 locale,
                 mode === "train"
                   ? "course.lesson.mode.train"
                   : "course.lesson.mode.learn",
               )}
             </span>
+            {deferQuizHref ? (
+              <Link href={deferQuizHref} className="text-caption text-studio-muted underline hover:text-studio-fg">
+                {tCourse(locale, "course.lesson.quiz.defer")}
+              </Link>
+            ) : null}
           </div>
           {current ? (
             <p className="text-caption tabular-nums text-studio-muted">
