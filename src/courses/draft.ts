@@ -1,3 +1,4 @@
+import { addCoursePositionKeys } from "./catalog-position";
 import { isTrainable, variationMetadata } from "./variation-types";
 import { importPgn } from "@/src/chess/pgn";
 import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
@@ -74,6 +75,7 @@ export const MAX_CHAPTER_LINES = 200;
 
 export function normalizeChapters(
   chapters: CourseChapter[],
+  positionKeys?: Set<string>,
 ): { chapters: CourseChapter[] } | { error: CourseAdminMessage } {
   if (chapters.length > 40) {
     return { error: { key: "course.admin.error.tooManyChapters" } };
@@ -98,6 +100,7 @@ export function normalizeChapters(
       if (tree.children.length === 0 && (isTrainable(variation) || !tree.startComment?.trim())) {
         return { error: { key: "course.admin.error.lineNoMoves", vars: { title: lineTitle || "untitled" } } };
       }
+      if (positionKeys) addCoursePositionKeys(positionKeys, tree);
       variations.push({ id: variation.id, title: lineTitle, pgn, ...variationMetadata(variation) });
     }
     if (variations.length > MAX_CHAPTER_LINES) {

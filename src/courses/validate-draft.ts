@@ -14,7 +14,7 @@ export const MAX_DESCRIPTION_LENGTH = 20000;
 export const MAX_DESCRIPTION_DIAGRAMS = 12;
 
 /** SIG-1363: the editor tabs, in display order. */
-export const COURSE_ADMIN_TABS = ["info", "description", "media", "chapters", "preview"] as const;
+export const COURSE_ADMIN_TABS = ["info", "description", "media", "chapters", "quality", "preview"] as const;
 export type CourseAdminTab = (typeof COURSE_ADMIN_TABS)[number];
 
 /** The editor field an error points at. */

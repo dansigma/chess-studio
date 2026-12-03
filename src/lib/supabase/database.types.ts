@@ -367,6 +367,8 @@ export type Database = {
           color: "white" | "black";
           theme: "openings" | "strategy" | "tactics" | "endgames";
           chapters: Json;
+          trash: Json;
+          position_keys: string[];
           cover_url: string | null;
           video_url: string | null;
           created_by: string | null;
@@ -409,6 +411,8 @@ export type Database = {
           color: "white" | "black";
           theme?: "openings" | "strategy" | "tactics" | "endgames";
           chapters?: Json;
+          trash?: Json;
+          position_keys?: string[];
           outline?: Json;
           cover_url?: string | null;
           video_url?: string | null;
@@ -439,6 +443,8 @@ export type Database = {
           color?: "white" | "black";
           theme?: "openings" | "strategy" | "tactics" | "endgames";
           chapters?: Json;
+          trash?: Json;
+          position_keys?: string[];
           outline?: Json;
           cover_url?: string | null;
           video_url?: string | null;
@@ -1006,6 +1012,11 @@ export type Database = {
     Functions: {
       can_rate_course: { Args: { p_course_id: string }; Returns: boolean };
       save_course_rating: { Args: { p_course_id: string; p_stars: number; p_review: string }; Returns: undefined };
+      courses_with_position: { Args: { fen_key: string }; Returns: string[] };
+      course_enrollment_counts: {
+        Args: { p_course_ids: string[] };
+        Returns: { course_id: string; count: number }[];
+      };
       course_rating_summaries: {
         Args: { p_course_ids: string[] };
         Returns: { course_id: string; average: number | null; count: number }[];
@@ -1129,6 +1140,33 @@ export type Database = {
       admin_count_users: {
         Args: { p_search: string | null; p_role: string | null };
         Returns: number;
+      };
+      // SIG-1655: admin course dashboard reads (service role only).
+      admin_course_students: {
+        Args: { p_course_id: string };
+        Returns: Array<{
+          user_id: string;
+          email: string | null;
+          name: string | null;
+          first_opened_at: string | null;
+          completed_at: string | null;
+          last_activity_at: string | null;
+          learned_ids: string[];
+          started_ids: string[];
+          access_type: string;
+        }>;
+      };
+      admin_course_purchases: {
+        Args: { p_course_id: string };
+        Returns: Array<{
+          user_id: string;
+          amount_cents: number;
+          currency: string;
+          status: string;
+          purchased_at: string | null;
+          refunded_at: string | null;
+          created_at: string;
+        }>;
       };
       // SIG-1062: single-use coach invite acceptance (service role only).
       accept_coach_invite: {

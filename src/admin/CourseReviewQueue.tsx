@@ -24,6 +24,7 @@ import { emptyReviewQueueState, isReviewNoteValid, reviewQueueState } from "./re
 import { courseAdminErrorToReviewCode, reviewQueueErrorKey } from "./rules";
 import type { ReviewQueueCode } from "@/app/admin/courses/actions";
 import { CourseEditLink } from "@/src/courses/ui/CourseEditLink";
+import { tAdminDashboard } from "./dashboard-strings";
 import { tAdminUsers } from "./strings";
 
 const ERROR_ALERT_CLASS =
@@ -49,6 +50,9 @@ function ReviewRowActions({
       <CourseEditLink id={id} locale={locale} />
       <Link href={`/admin/courses/${id}/preview`} className={PREVIEW_LINK_CLASS}>
         {tAdminUsers(locale, "admin.review.preview")}
+      </Link>
+      <Link href={`/admin/courses/${id}/painel`} className={PREVIEW_LINK_CLASS}>
+        {tAdminDashboard(locale, "admin.dashboard.link")}
       </Link>
       <Button type="button" variant="primary" size="sm" disabled={pending} onClick={onApprove}>
         {pending ? tAdminUsers(locale, "admin.review.approving") : tAdminUsers(locale, "admin.review.approve")}

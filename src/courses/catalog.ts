@@ -45,6 +45,7 @@ export function toCatalogCourse(course: Course): CatalogCourse {
     eloBestMax: course.eloBestMax,
     stats: course.stats ?? outlineStats(course.chapters),
     rating: course.rating,
+    publishedAt: course.publishedAt,
     chapterIndex: course.chapters.filter(({ variations }) => variations.length > 0)
       .map(({ id, title, variations }) => ({ id, title, lineCount: variations.length })),
     language: course.language,
@@ -353,6 +354,8 @@ export function toCourse(row: CourseRow): Course | null {
  * never see non-published rows (RLS `status = 'published'`). */
 export type PreviewCourseRow = Omit<CourseRow, "outline"> & {
   chapters: Json;
+  /** SIG-1652: author-only trash column (never granted to anon/authenticated). */
+  trash?: Json;
 };
 
 /**

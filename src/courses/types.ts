@@ -42,6 +42,11 @@ export type CourseChapter = {
   hasVideo?: boolean;
 };
 
+/** SIG-1652: a line or chapter the author deleted; recoverable for 30 days. Never reaches students. */
+export type CourseTrashItem =
+  | { kind: "line"; deletedAt: string; line: CourseVariation; chapterId: string; chapterTitle: string; index: number }
+  | { kind: "chapter"; deletedAt: string; chapter: CourseChapter; index: number };
+
 export type Course = {
   id: string;
   slug: string;
@@ -52,6 +57,8 @@ export type Course = {
   theme: CourseTheme;
   color: CourseColor;
   chapters: CourseChapter[];
+  /** SIG-1652: author-only trash (own column, not in chapters, outline or stats). */
+  trash?: CourseTrashItem[];
   builtin?: boolean;
   /**
    * SIG-1119: false when chapters came from the public outline (PGN
@@ -143,6 +150,8 @@ export type CatalogCourse = {
   eloBestMax?: number | null;
   stats?: CourseStats;
   rating?: CourseRating;
+  publishedAt?: string | null;
+  enrollmentCount?: number;
   language: CourseLanguage;
   durationMinutes: number | null;
   chapterIndex?: { id: string; title: string; lineCount: number }[];

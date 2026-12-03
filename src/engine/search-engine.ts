@@ -15,7 +15,8 @@ export type SearchClient = {
   subscribe: (listener: (info: EngineInfo) => void) => () => void;
 };
 
-export type SearchEngine = ReviewEngine & {
+export type SearchEngine = Omit<ReviewEngine, "analyze"> & {
+  analyze: (fen: string, options: AnalyzeOptions, searchMoves?: string) => Promise<PositionEval | null>;
   /** Resolves every in-flight `analyze` with null now and clears its timer (cancel / dispose). */
   abort: () => void;
 };
@@ -64,7 +65,7 @@ export function createSearchEngine(client: SearchClient, threads: number, isCanc
         cancel();
       }
     },
-    analyze(fen: string, options: AnalyzeOptions): Promise<PositionEval | null> {
+    analyze(fen: string, options: AnalyzeOptions, searchMoves?: string): Promise<PositionEval | null> {
       return new Promise((resolve) => {
         let unsubscribe: () => void = () => undefined;
         let latest: PositionEval | null = null;
@@ -87,7 +88,7 @@ export function createSearchEngine(client: SearchClient, threads: number, isCanc
         // analyze() must run before subscribe(): subscribe() replays the last
         // snapshot synchronously, and analyze() clears lines / sets running.
         const search = (fresh: boolean) =>
-          client.analyze(fen, options.depth, options.lines, threads, undefined, fresh);
+          client.analyze(fen, options.depth, options.lines, threads, searchMoves, fresh);
         search(options.fresh);
         unsubscribe = client.subscribe((info) => {
           if (isCancelled() || info.failed) {
