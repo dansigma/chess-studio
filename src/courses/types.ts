@@ -91,6 +91,8 @@ export type VariationProgress = {
   learned: boolean;
   /** Owner course when known on legacy line rows. */
   courseId?: string;
+  /** Derived from the pause setting for this course and line. */
+  paused?: boolean;
   /** Present on the view of a line built from course move progress. */
   studentMoves?: ReadonlyArray<{ key: string; progress: CourseMoveProgress | undefined }>;
   /** Review ladder rung, 0 (never reviewed) to 7. Absent on legacy rows. */

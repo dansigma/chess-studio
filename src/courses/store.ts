@@ -346,16 +346,21 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
   if (generation !== hydrationGeneration) {
     return {};
   }
+  const movesAtSync = courseMoves;
   const [{ data, error }, moveSync] = await Promise.all([
     supabase.from("course_progress")
       .select("variation_id, step, learned, course_id, review_level, review_due_at, last_reviewed_at, updated_at")
       .eq("user_id", userId),
-    syncCourseMoves(supabase, userId, courseMoves),
+    syncCourseMoves(supabase, userId, movesAtSync),
   ]);
   if (generation !== hydrationGeneration) {
     return {};
   }
-  courseMoves = moveSync.courses;
+  const syncedMoves = { ...moveSync.courses };
+  for (const [id, entry] of Object.entries(courseMoves)) {
+    if (entry !== movesAtSync[id]) syncedMoves[id] = mergeCourseMoves(syncedMoves[id], entry);
+  }
+  courseMoves = syncedMoves;
   writeLocalCourseMoves(courseMoves);
   writeCourseProgressOwner(userId);
   if (error) {
@@ -443,23 +448,38 @@ export function persistCourseMoveIndex(course: Course): void {
   if (Object.keys(data.lines).length === 0 || JSON.stringify(data) === JSON.stringify(previous)) {
     return;
   }
-  courseMoves = { ...courseMoves, [course.id]: data };
+  persistMoveData(course.id, data, data);
+}
+
+export function setCourseLinePaused(course: Course, variationId: string, paused: boolean): Promise<string | null> {
+  const variation = findVariation(course, variationId)?.variation;
+  if (!variation || !isTrainable(variation)) return Promise.resolve(null);
+  const previous = courseMoves[course.id];
+  const lastChange = previous?.linePauses?.[variationId]?.changedAt;
+  const changedAt = new Date(Math.max(Date.now(), lastChange ? Date.parse(lastChange) + 1 : 0)).toISOString();
+  const patch: CourseMoveData = { lines: {}, moves: {}, linePauses: { [variationId]: { paused, changedAt } } };
+  return persistMoveData(course.id, mergeCourseMoves(previous, patch), patch);
+}
+
+function persistMoveData(courseId: string, data: CourseMoveData, upload: CourseMoveData): Promise<string | null> {
+  courseMoves = { ...courseMoves, [courseId]: data };
   persistLocalProgress();
   const userId = accountUserId;
   const saveGeneration = generation;
-  const supabase = userId ? createBrowserSupabase() : null;
-  if (userId && supabase) {
-    progressWrites = progressWrites.then(async () => {
-      if (generation !== saveGeneration) {
-        return;
-      }
-      const saved = await uploadCourseMoves(supabase, userId, course.id, data);
-      if (saved && generation === saveGeneration) {
-        courseMoves = { ...courseMoves, [course.id]: mergeCourseMoves(saved, courseMoves[course.id]) };
-        persistLocalProgress();
-      }
-    }).catch(() => {});
-  }
+  if (!userId) return Promise.resolve(null);
+  const supabase = createBrowserSupabase();
+  if (!supabase) return Promise.resolve(PROGRESS_BROWSER_ONLY);
+
+  const write = progressWrites.then(async () => {
+    if (generation !== saveGeneration) return PROGRESS_BROWSER_ONLY;
+    const saved = await uploadCourseMoves(supabase, userId, courseId, upload);
+    if (!saved || generation !== saveGeneration) return PROGRESS_BROWSER_ONLY;
+    courseMoves = { ...courseMoves, [courseId]: mergeCourseMoves(saved, courseMoves[courseId]) };
+    persistLocalProgress();
+    return null;
+  }).catch(() => PROGRESS_BROWSER_ONLY);
+  progressWrites = write.then(() => {});
+  return write;
 }
 
 export function saveVariationProgress(

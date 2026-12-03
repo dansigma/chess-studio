@@ -12,7 +12,7 @@ function jsonObject(value: unknown): Record<string, unknown> {
 }
 
 function decodeData(data: unknown): CourseMoveData {
-  const { lines, moves } = jsonObject(data);
+  const { lines, moves, linePauses } = jsonObject(data);
   const decoded: CourseMoveData = { lines: Object.create(null), moves: Object.create(null) };
   for (const [id, keys] of Object.entries(jsonObject(lines))) {
     if (Array.isArray(keys) && keys.every((key) => typeof key === "string")) {
@@ -26,6 +26,13 @@ function decodeData(data: unknown): CourseMoveData {
         (reviewDueAt === null || typeof reviewDueAt === "string") &&
         (lastReviewedAt === null || typeof lastReviewedAt === "string")) {
       decoded.moves[key] = { reviewLevel, reviewDueAt, lastReviewedAt, mistakeCount };
+    }
+  }
+  for (const [id, record] of Object.entries(jsonObject(linePauses))) {
+    const { paused, changedAt } = jsonObject(record);
+    if (typeof paused === "boolean" && typeof changedAt === "string" && Number.isFinite(Date.parse(changedAt))) {
+      decoded.linePauses ??= Object.create(null) as NonNullable<CourseMoveData["linePauses"]>;
+      decoded.linePauses[id] = { paused, changedAt: new Date(changedAt).toISOString() };
     }
   }
   return decoded;
@@ -94,7 +101,12 @@ export async function syncCourseMoves(client: Client, userId: string, local: Cou
     if (remote &&
         Object.keys(merged.lines).length === Object.keys(remote.lines).length &&
         Object.keys(merged.moves).length === Object.keys(remote.moves).length &&
-        Object.entries(merged.moves).every(([key, move]) => move === remote.moves[key])) {
+        Object.entries(merged.moves).every(([key, move]) => move === remote.moves[key]) &&
+        Object.keys(merged.linePauses ?? {}).length === Object.keys(remote.linePauses ?? {}).length &&
+        Object.entries(merged.linePauses ?? {}).every(([id, pause]) => {
+          const saved = remote.linePauses?.[id];
+          return pause.paused === saved?.paused && pause.changedAt === saved.changedAt;
+        })) {
       return true;
     }
     const saved = await uploadCourseMoves(client, userId, id, entry, false);

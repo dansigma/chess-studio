@@ -59,8 +59,8 @@ test("summary: none, partial, some due, all learned", () => {
   assert.deepEqual([all.complete, all.percent, all.nextLineId, all.firstLineId], [true, 100, null, "a"]);
 });
 
-test("header is hidden without progress or before progress loads", () => {
-  assert.equal(view({}).textContent, "");
+test("status is available before studying and hidden while progress loads", () => {
+  assert.match(view({}).textContent ?? "", /Não aprendida4 · 100%/);
   assert.equal(view({ a: learned(FUTURE) }, false).textContent, "");
 });
 
@@ -99,7 +99,7 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 const offsetIso = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
 
-test("forecast line shows all three buckets when any is non-zero", () => {
+test("planner shows all four buckets and the weekly workload", () => {
   const text =
     view({
       a: learned(PAST),
@@ -108,17 +108,10 @@ test("forecast line shows all three buckets when any is non-zero", () => {
       d: learned(offsetIso(3 * DAY_MS)),
     }).textContent ?? "";
   assert.ok(text.includes("Revisar (1)"), text);
-  assert.ok(text.includes("1 em 4 horas · 1 em 1 dia · 1 esta semana"), text);
+  assert.match(text, /Carga baixaPróximas 4 h1.*Dias 2–31Dias 4–70/);
 });
 
-test("forecast line is hidden when all buckets are zero", () => {
-  const noneText = view({ a: learned(FUTURE) }).textContent ?? "";
-  assert.ok(noneText.includes("Nenhuma revisão pendente"));
-  assert.ok(!noneText.includes("em 4 horas"));
-  assert.ok(!noneText.includes("esta semana"));
-
-  const dueOnlyText = view({ a: learned(PAST), b: learned(FUTURE) }).textContent ?? "";
-  assert.ok(dueOnlyText.includes("Revisar (1)"));
-  assert.ok(!dueOnlyText.includes("em 4 horas"));
-  assert.ok(!dueOnlyText.includes("esta semana"));
+test("planner shows zero future reviews when nothing is scheduled", () => {
+  const text = view({ a: learned(FUTURE) }).textContent ?? "";
+  assert.match(text, /Próximas 4 h04–24 h0Dias 2–30Dias 4–70/);
 });

@@ -22,7 +22,7 @@ import { ChapterDetail } from "./ui/ChapterDetail";
 import { ChapterGrid } from "./ui/ChapterGrid";
 import { CHAPTER_PARAM, chapterIndex } from "./chapter-param";
 import { hasCourseProgress } from "./progress-summary";
-import { courseVariationIds } from "./store";
+import { courseVariationIds, setCourseLinePaused } from "./store";
 import { checkCourseAccess, recordEnrollment } from "./enrollment";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import type { Course, VariationProgress } from "./types";
@@ -41,7 +41,7 @@ export function CourseView({
   previewQueueHref?: string;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
-  const { progress, moveProgress, admin, isAdmin, ready, signedIn, userId, source } = useCourseData();
+  const { progress, moveProgress, admin, isAdmin, ready, signedIn, userId, source, refreshProgress } = useCourseData();
   const isPreview = Boolean(previewBasePath || previewQueueHref);
   const courseHref = previewBasePath ?? `/courses/${course.slug}`;
   const effectiveReady = !isPreview && ready;
@@ -85,6 +85,13 @@ export function CourseView({
   const body = {
     course, studyCourse, courseHref, progress: effectiveProgress, ready: effectiveReady,
     locale, isPreview, source, signedIn, isAdmin,
+    onPause: async (id: string, paused: boolean) => {
+      const result = setCourseLinePaused(studyCourse, id, paused);
+      refreshProgress();
+      const warning = await result;
+      refreshProgress();
+      return warning;
+    },
   };
 
   return (
@@ -121,6 +128,7 @@ type CourseBodyProps = {
   courseHref: string;
   progress: Record<string, VariationProgress>;
   ready: boolean;
+  onPause?: (id: string, paused: boolean) => Promise<string | null>;
   locale: SiteLocale;
   isPreview: boolean;
   source: ReturnType<typeof useCourseData>["source"];
@@ -132,7 +140,7 @@ type CourseBodyProps = {
 
 function CourseBody({
   course, studyCourse, courseHref, progress, ready, locale, isPreview, source, signedIn, isAdmin,
-  filter = "all", chapterParam,
+  filter = "all", chapterParam, onPause,
 }: CourseBodyProps) {
   const router = useRouter();
   const scopedCourse = useMemo(() => studyScope(course, filter), [course, filter]);
@@ -163,6 +171,7 @@ function CourseBody({
         courseHref={courseHref}
         progress={progress}
         ready={ready}
+        onPause={onPause}
         filter={filter}
         locale={locale}
       />

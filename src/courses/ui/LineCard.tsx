@@ -5,29 +5,9 @@ import Link from "next/link";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { studyStatus, type StudyStatus } from "../review";
+import { lineStatus } from "../line-status";
 import type { CourseVariation, VariationProgress } from "../types";
 
-const BADGE_KEY = {
-  new: "course.line.badge.new",
-  inProgress: "course.line.inProgress",
-  learned: "course.line.learned",
-  review: "course.line.badge.review",
-} as const;
-
-// The label always spells the status out; the color only reinforces it.
-const BADGE_CLASS: Record<StudyStatus, string> = {
-  new: "border-studio-border bg-studio-hover-subtle text-studio-muted",
-  inProgress: "border-studio-border bg-studio-hover-subtle text-studio-muted",
-  learned: "border-studio-border bg-studio-hover-subtle text-studio-success",
-  review: "border-studio-border bg-studio-hover-subtle text-studio-warning-fg",
-};
-
-/**
- * SIG-1362: one line of the open chapter. Shows its order within the chapter,
- * the title and the study status badge (Novo / Aprendida / Revisar); the whole
- * card opens the lesson.
- */
 export function LineCard({
   courseSlug,
   courseHref,
@@ -49,7 +29,7 @@ export function LineCard({
   filter?: StudyFilter;
 }) {
   const trainable = isTrainable(variation);
-  const status = studyStatus(trainable ? progress[variation.id] : undefined, now);
+  const status = lineStatus(progress[variation.id], now);
   const base = courseHref ?? `/courses/${courseSlug}`;
   return (
     <li>
@@ -66,9 +46,9 @@ export function LineCard({
         <span className="sr-only">{tCourse(locale, "course.line.order", { n: formatInteger(locale, number) })}</span>
         <span className="min-w-0 flex-1 truncate text-body text-studio-fg">{variation.title}</span>
         <span
-          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-caption font-medium ${BADGE_CLASS[status]}`}
+          className={`inline-flex shrink-0 items-center rounded-full border border-studio-border bg-studio-hover-subtle px-2 py-0.5 text-caption font-medium ${status === "difficult" ? "text-studio-warning-fg" : status === "mature" ? "text-studio-success" : "text-studio-muted"}`}
         >
-          {tCourse(locale, trainable ? BADGE_KEY[status] : "course.variation.informational")}
+          {tCourse(locale, trainable ? `course.status.${status}` : "course.variation.informational")}
         </span>
       </Link>
     </li>
