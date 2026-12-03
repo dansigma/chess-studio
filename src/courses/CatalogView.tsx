@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { CatalogFilters } from "./ui/CatalogFilters";
 import {
   EMPTY_CATALOG_QUERY,
@@ -19,31 +19,52 @@ import type { CatalogCourse } from "./types";
 import { ContinueRail } from "./ui/ContinueRail";
 import { CourseCard } from "./ui/CourseCard";
 import { projectMoveProgress } from "./move-progress";
+import { hasStartedLine } from "./progress";
 import { useCourseData } from "./use-courses";
 
 export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
   const locale = useStudioStore((state) => state.settings.locale);
   const { progress, moveProgress, admin, isAdmin, ready, signedIn, source } = useCourseData();
-  const router = useRouter();
-  const pathname = usePathname();
   // SIG-1356: the filters live in the address. They are read on mount (not
   // with useSearchParams) so the static page still prerenders the full grid
   // instead of an empty Suspense fallback. Local state keeps typing responsive.
   const [query, setQuery] = useState<CatalogQuery>(EMPTY_CATALOG_QUERY);
   useEffect(() => {
-    const fromUrl = parseCatalogQuery(new URLSearchParams(window.location.search));
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time sync from the address after hydration
-    setQuery(fromUrl);
+    const readUrl = () => setQuery(parseCatalogQuery(new URLSearchParams(window.location.search)));
+    readUrl();
+    window.addEventListener("popstate", readUrl);
+    return () => window.removeEventListener("popstate", readUrl);
   }, []);
+  const [positionResult, setPositionResult] = useState<{ key: string; matches: ReadonlySet<string> | null } | null>(null);
+  const position = query.position;
+  useEffect(() => {
+    if (!position) return;
+    const controller = new AbortController();
+    void (async () => {
+      const result = await createBrowserSupabase()?.rpc("courses_with_position", { fen_key: position })
+        .abortSignal(controller.signal);
+      if (!controller.signal.aborted) {
+        setPositionResult({ key: position, matches: result?.data ? new Set(result.data) : null });
+      }
+    })();
+    return () => controller.abort();
+  }, [position]);
   const projections = useMemo(
     () => new Map(courses.map((course) => [course.id, projectMoveProgress(progress, moveProgress?.[course.id], course.id)])),
     [courses, moveProgress, progress],
   );
-  const visible = filterCatalog(courses, query);
+  const started = useMemo(() => new Set(courses
+    .filter((course) => course.variationIds.some((id) => hasStartedLine(projections.get(course.id)?.[id])))
+    .map(({ id }) => id)), [courses, projections]);
+  const result = positionResult?.key === position ? positionResult : null;
+  const loading = Boolean((position && !result) || (query.mine && !ready));
+  const positionError = result?.matches === null;
+  const visible = filterCatalog(courses, query, { started, matches: result?.matches ?? undefined });
   const updateQuery = (next: CatalogQuery) => {
     setQuery(next);
     const qs = serializeCatalogQuery(next);
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    const { pathname, hash } = window.location;
+    window.history.replaceState(null, "", `${pathname}${qs ? `?${qs}` : ""}${hash}`);
   };
 
   return (
@@ -72,7 +93,11 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
           <p className="mt-3 text-caption text-studio-warning-fg">{tCourse(locale, "course.catalog.browserOnly")}</p>
         ) : null}
         <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {courses.length === 0 ? (
+          {loading ? (
+            <p role="status" className="text-body text-studio-muted">{tCourse(locale, "course.catalog.loadingResults")}</p>
+          ) : positionError ? (
+            <p role="alert" className="text-body text-studio-warning-fg">{tCourse(locale, "course.catalog.position.error")}</p>
+          ) : courses.length === 0 ? (
             <p className="text-body text-studio-muted">{tCourse(locale, "course.catalog.empty")}</p>
           ) : visible.length === 0 ? (
             <div className="sm:col-span-2 lg:col-span-3">
@@ -86,7 +111,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
               </button>
             </div>
           ) : null}
-          {visible.map((course) => (
+          {!loading && !positionError && visible.map((course) => (
             <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} isAdmin={isAdmin} />
           ))}
         </div>

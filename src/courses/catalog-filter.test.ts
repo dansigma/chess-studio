@@ -7,6 +7,7 @@ import {
   parseCatalogQuery,
   serializeCatalogQuery,
 } from "./catalog-filter.ts";
+import { fenKey, START_FEN } from "../chess/tree.ts";
 import type { CatalogCourse } from "./types.ts";
 
 function c(id: string, o: Partial<CatalogCourse>): CatalogCourse {
@@ -61,16 +62,45 @@ describe("filterCatalog", () => {
   it("combines search with pills and can match nothing", () => {
     assert.deepEqual(ids(filterCatalog(list, q({ q: "italiana", colors: ["white"] }))), []);
   });
+  it("combines language, started courses, position, author and pills", () => {
+    const courses = [c("d", { language: "en", color: "black", authorName: "João" }), ...list];
+    const query = q({ q: "joao", colors: ["black"], languages: ["en"], mine: true, position: fenKey(START_FEN) });
+    assert.deepEqual(ids(filterCatalog(courses, query, {
+      started: new Set(["a", "d"]), matches: new Set(["a", "d"]),
+    })), ["d"]);
+    assert.deepEqual(ids(filterCatalog(courses, query, {
+      started: new Set(["a"]), matches: new Set(["d"]),
+    })), []);
+    assert.deepEqual(ids(filterCatalog(courses, query, { started: new Set(["d"]) })), []);
+  });
+
+  it("sorts by publication date, enrollment count or rating with stable tie-breaks", () => {
+    const courses = [
+      c("older", { publishedAt: "2026-01-01", enrollmentCount: 20, rating: { average: 5, count: 1 } }),
+      c("newer", { publishedAt: "2026-02-01", enrollmentCount: 20, rating: { average: 4, count: 30 } }),
+      c("rated", { publishedAt: "2025-01-01", enrollmentCount: 1, rating: { average: 5, count: 2 } }),
+      c("unrated", { publishedAt: "2026-03-01" }),
+    ];
+    assert.deepEqual(ids(filterCatalog(courses, q({ sort: "new" }))), ["unrated", "newer", "older", "rated"]);
+    assert.deepEqual(ids(filterCatalog(courses, q({ sort: "popular" }))), ["newer", "older", "rated", "unrated"]);
+    assert.deepEqual(ids(filterCatalog(courses, q({ sort: "rated" }))), ["rated", "older", "newer", "unrated"]);
+    assert.deepEqual(ids(courses), ["older", "newer", "rated", "unrated"]);
+  });
+
 });
 
 describe("catalog query URL", () => {
   it("round-trips", () => {
-    const query = {
+    const query = q({
       q: "são",
       colors: ["black" as const],
       levels: ["beginner" as const, "advanced" as const],
-      themes: ["tactics" as const],
-    };
+      themes: ["tactics"],
+      languages: ["en", "pt-br"],
+      mine: true,
+      position: fenKey(START_FEN),
+      sort: "popular",
+    });
     assert.deepEqual(parseCatalogQuery(new URLSearchParams(serializeCatalogQuery(query))), query);
   });
   it("serializes empty to an empty string", () => {
@@ -78,8 +108,8 @@ describe("catalog query URL", () => {
     assert.equal(serializeCatalogQuery(q({ q: "  " })), "");
   });
   it("drops unknown and duplicate values", () => {
-    const parsed = parseCatalogQuery(new URLSearchParams("color=red,black,black&level=x&theme=,endgames"));
-    assert.deepEqual(parsed, q({ colors: ["black"], themes: ["endgames"] }));
+    const parsed = parseCatalogQuery(new URLSearchParams("color=red,black,black&level=x&theme=,endgames&language=en,xx,en&sort=bogus&mine=no&position=garbage"));
+    assert.deepEqual(parsed, q({ colors: ["black"], themes: ["endgames"], languages: ["en"] }));
   });
   it("detects empty queries", () => {
     assert.equal(isCatalogQueryEmpty(q({ q: " " })), true);

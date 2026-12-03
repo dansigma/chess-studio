@@ -367,6 +367,7 @@ export type Database = {
           color: "white" | "black";
           theme: "openings" | "strategy" | "tactics" | "endgames";
           chapters: Json;
+          position_keys: string[];
           cover_url: string | null;
           video_url: string | null;
           created_by: string | null;
@@ -409,6 +410,7 @@ export type Database = {
           color: "white" | "black";
           theme?: "openings" | "strategy" | "tactics" | "endgames";
           chapters?: Json;
+          position_keys?: string[];
           outline?: Json;
           cover_url?: string | null;
           video_url?: string | null;
@@ -439,6 +441,7 @@ export type Database = {
           color?: "white" | "black";
           theme?: "openings" | "strategy" | "tactics" | "endgames";
           chapters?: Json;
+          position_keys?: string[];
           outline?: Json;
           cover_url?: string | null;
           video_url?: string | null;
@@ -1006,6 +1009,11 @@ export type Database = {
     Functions: {
       can_rate_course: { Args: { p_course_id: string }; Returns: boolean };
       save_course_rating: { Args: { p_course_id: string; p_stars: number; p_review: string }; Returns: undefined };
+      courses_with_position: { Args: { fen_key: string }; Returns: string[] };
+      course_enrollment_counts: {
+        Args: { p_course_ids: string[] };
+        Returns: { course_id: string; count: number }[];
+      };
       course_rating_summaries: {
         Args: { p_course_ids: string[] };
         Returns: { course_id: string; average: number | null; count: number }[];

@@ -178,7 +178,7 @@ export async function currentUserRole(): Promise<Role | null> {
   return getRole(supabase, data.user);
 }
 
-function checkedCourse(input: Course): { course: Course; chapters: CourseChapter[] } | { error: CourseAdminMessage } {
+function checkedCourse(input: Course): { course: Course; chapters: CourseChapter[]; positionKeys: string[] } | { error: CourseAdminMessage } {
   // SIG-1363: every rule lives in validateCourseDraft (shared with the editor).
   const validation = validateCourseDraft(input);
   if (!validation.ok) {
@@ -198,7 +198,8 @@ function checkedCourse(input: Course): { course: Course; chapters: CourseChapter
   const coverUrl = courseCoverUrl(input.coverUrl?.trim() ?? "");
   const videoInput = input.videoUrl?.trim() ?? "";
   const slug = (slugify(input.slug.trim()) || slugify(title)).slice(0, 60);
-  const normalized = normalizeChapters(parseChapters(input.chapters));
+  const positionKeys = new Set<string>();
+  const normalized = normalizeChapters(parseChapters(input.chapters), positionKeys);
   if ("error" in normalized) {
     return normalized;
   }
@@ -218,6 +219,7 @@ function checkedCourse(input: Course): { course: Course; chapters: CourseChapter
       authorName: authorName || undefined,
     },
     chapters,
+    positionKeys: [...positionKeys],
   };
 }
 
@@ -322,6 +324,7 @@ export async function publishCourse(input: Course, mustExist = false): Promise<{
     color: checked.course.color,
     theme: checked.course.theme,
     chapters: chaptersJson,
+    position_keys: checked.positionKeys,
     updated_at: publishedAt,
     published_at: publishedAt,
     status: "published",
@@ -528,6 +531,7 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
     color: checked.course.color,
     theme: checked.course.theme,
     chapters: chaptersJson,
+    position_keys: checked.positionKeys,
     updated_at: now,
     // Omitted for a kept status: a published row keeps its published_at (the
     // courses_sync_published_at trigger fills/clears it on status changes).
