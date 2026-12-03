@@ -441,6 +441,7 @@ export function ChapterDraft({
                 onTitle={(lineTitle) => onVariationTitle(variation.id, lineTitle)}
                 onPgn={(pgn) => onVariationPgn(variation.id, pgn)}
                 onMetadata={(patch) => onVariationMetadata(variation.id, patch)}
+                error={error}
                 onMove={(lineIndex, direction) => onMoveVariation(lineIndex, direction)}
                 onReorder={(from, to) => onReorderVariation(from, to)}
                 onDuplicate={() => onDuplicateVariation(variation.id)}
@@ -473,7 +474,7 @@ export function ChapterDraft({
   );
 }
 
-type VariationMetadata = Pick<CourseVariation, "kind" | "priority" | "quickstart">;
+type VariationMetadata = Pick<CourseVariation, "kind" | "priority" | "quickstart" | "videoUrl">;
 
 function LineDraft({
   variation,
@@ -488,6 +489,7 @@ function LineDraft({
   onTitle,
   onPgn,
   onMetadata,
+  error,
   onMove,
   onReorder,
   onDuplicate,
@@ -511,6 +513,7 @@ function LineDraft({
   onTitle: (title: string) => void;
   onPgn: (pgn: string) => void;
   onMetadata: (patch: VariationMetadata) => void;
+  error: LocatedError | null;
   onMove: (index: number, direction: -1 | 1) => void;
   onReorder: (from: number, to: number) => void;
   onDuplicate: () => void;
@@ -678,6 +681,18 @@ function LineDraft({
                 {tCourseAdmin(locale, `course.admin.line.${flag}`)}
               </label>
             ))}
+          </div>
+          <div className="mt-3">
+            <MediaLinkField
+              kind="video"
+              field={`lineVideo:${variation.id}`}
+              label={tCourseAdmin(locale, "course.admin.field.lineVideo")}
+              value={variation.videoUrl ?? ""}
+              error={error}
+              onChange={(videoUrl) => onMetadata({ videoUrl })}
+              onRemove={() => onMetadata({ videoUrl: "" })}
+              placeholder={tCourseAdmin(locale, "course.admin.field.videoPlaceholder")}
+            />
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" aria-expanded={editing && !advanced} onClick={() => {

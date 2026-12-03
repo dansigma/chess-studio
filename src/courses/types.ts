@@ -28,6 +28,10 @@ export type CourseVariation = {
   kind?: "trainable" | "informational";
   priority?: boolean;
   quickstart?: boolean;
+  /** SIG-1642: optional video for this line (same rules as the chapter video); gated like the PGN. */
+  videoUrl?: string;
+  /** SIG-1642: public outline flag; the outline never carries the link. */
+  hasVideo?: boolean;
 };
 
 export type CourseChapter = {

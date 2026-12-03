@@ -11,12 +11,13 @@ import { PlayFromHereButton } from "../ui/PlayFromHereButton";
 import { StudyBoard } from "../ui/StudyBoard";
 import { LessonMoveList, LessonMoveStrip } from "./LessonMoveList";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import type { LessonVideo } from "./LessonVideoPanel";
 import { StudyLayout } from "./StudyLayout";
 import { StudyTransport } from "./StudyTransport";
 import { lessonShortcut } from "./model";
 
 export function VariationReader({
-  id, title, courseTitle, courseHref, color, frames, locale, videoUrl, videoTitle,
+  id, title, courseTitle, courseHref, color, frames, locale, videoUrl, videoTitle, videos, watched, onWatched,
 }: {
   id: string;
   title: string;
@@ -27,6 +28,9 @@ export function VariationReader({
   locale: SiteLocale;
   videoUrl?: string;
   videoTitle: string;
+  videos?: LessonVideo[];
+  watched?: Readonly<Record<string, { percent: number } | undefined>>;
+  onWatched?: (id: string, percent: number) => void;
 }) {
   const [step, setStep] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -71,6 +75,9 @@ export function VariationReader({
         locale={locale}
         videoUrl={videoUrl}
         videoTitle={videoTitle}
+        videos={videos}
+        watched={watched}
+        onWatched={onWatched}
         board={
           <StudyBoard
             id={`reader-${id}`}

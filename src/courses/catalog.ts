@@ -1,5 +1,5 @@
 import { LINE_KINDS, outlineStats } from "./course-stats";
-import { isTrainable, variationMetadata } from "./variation-types";
+import { isTrainable, lineVideoFields, variationMetadata } from "./variation-types";
 import type { Json } from "@/src/lib/supabase/database.types";
 import type { SiteLocale } from "@/src/i18n/locale";
 import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
@@ -139,7 +139,13 @@ export function parseChapters(value: unknown): CourseChapter[] {
       ) {
         continue;
       }
-      variations.push({ id: variation.id, title: variation.title, ...variationMetadata(variation), pgn: variation.pgn });
+      variations.push({
+        id: variation.id,
+        title: variation.title,
+        ...variationMetadata(variation),
+        ...lineVideoFields(variation.videoUrl),
+        pgn: variation.pgn,
+      });
     }
     const videoUrl = typeof chapter.videoUrl === "string" && chapter.videoUrl ? chapter.videoUrl : undefined;
     const description = typeof chapter.description === "string" && chapter.description ? chapter.description : undefined;
@@ -281,7 +287,13 @@ export function outlineChapters(value: unknown): CourseChapter[] {
       if (variation.pgn !== undefined && typeof variation.pgn !== "string") {
         continue;
       }
-      variations.push({ id: variation.id, title: variation.title, ...variationMetadata(variation), pgn: typeof variation.pgn === "string" ? variation.pgn : "" });
+      variations.push({
+        id: variation.id,
+        title: variation.title,
+        ...variationMetadata(variation),
+        ...(variation.hasVideo === true ? { hasVideo: true as const } : {}),
+        pgn: typeof variation.pgn === "string" ? variation.pgn : "",
+      });
     }
     chapters.push({
       id: chapter.id,

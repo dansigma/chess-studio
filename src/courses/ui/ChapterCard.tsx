@@ -12,6 +12,8 @@ import { TestScoreLabel } from "./TestScoreLabel";
 import { chapterSummary, type ChapterStatus } from "../progress-summary";
 import { reviewHref } from "../review-queue";
 import type { Course, CourseChapter, VariationProgress } from "../types";
+import { chapterVideoId } from "../video-progress";
+import { useVideoWatched } from "./use-video-watch";
 
 const STATUS_KEY = {
   new: "course.chapter.status.new",
@@ -66,6 +68,7 @@ export function ChapterCard({
   const summary = chapterSummary(chapter, progress, now);
   const number = index + 1;
   const hasVideo = chapter.hasVideo === true || Boolean(chapter.videoUrl);
+  const videoPercent = useVideoWatched(course.id)?.[chapterVideoId(chapter.id)]?.percent;
   const dueCount = formatInteger(locale, summary.due);
   const base = courseHref ?? `/courses/${course.slug}`;
   const isCustomBase = courseHref !== undefined && courseHref !== `/courses/${course.slug}`;
@@ -93,6 +96,11 @@ export function ChapterCard({
                 aria-label={tCourse(locale, "course.syllabus.hasVideo")}
                 role="img"
               />
+            ) : null}
+            {hasVideo && videoPercent ? (
+              <span data-testid="chapter-video-watched" className="tabular-nums">
+                {tCourse(locale, "course.chapter.videoWatched", { percent: formatInteger(locale, videoPercent) })}
+              </span>
             ) : null}
           </div>
           {chapter.kind === "test" ? <div className="mt-2"><TestScoreLabel chapter={chapter} progress={progress} locale={locale} /></div> : null}
