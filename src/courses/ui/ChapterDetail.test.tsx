@@ -47,7 +47,7 @@ test("chapter view leads with the video, the description and the video → lines
   assert.ok(text.indexOf("Aula em vídeo") < text.indexOf("Linhas práticas"), text);
   assert.match(text, /Aula em vídeo/);
   assert.match(text, /Linhas práticas/);
-  assert.match(text, /Novo/);
+  assert.match(text, /Não aprendida/);
 });
 
 test("Todos os capítulos returns to the grid", () => {
@@ -84,5 +84,5 @@ test("chapter view labels render in English too", () => {
   assert.match(text, /All chapters/);
   assert.match(text, /Video lesson/);
   assert.match(text, /Practice lines/);
-  assert.match(text, /New/);
+  assert.match(text, /Not learned/);
 });

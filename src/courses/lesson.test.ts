@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { importPgn } from "../chess/pgn.ts";
-import { lessonFrames, planMarks, lineProgressLabel, moveMatches, progressAfterStep, studentMoveMatches } from "./lesson.ts";
+import { classifyStudentMove, lessonFrames, planMarks, lineProgressLabel, moveMatches, progressAfterStep, studentMoveMatches } from "./lesson.ts";
 
 // A commented Caro-Kann line (formerly the built-in demo course) is the
 // lesson fixture.
@@ -65,6 +65,33 @@ describe("course lessons", () => {
     assert.equal(studentMoveMatches(promote, "a7", "b8"), true);
     assert.equal(moveMatches(promote, "a7b8q"), false);
     assert.equal(studentMoveMatches(promote, "e2", "e4"), false);
+  });
+
+  it("matches only student sidelines at the current main-line position", () => {
+    const { tree } = importPgn("1. e4 (1. d4 d5) e5 (1... c5) 2. Nf3 (2. Nc3)");
+    const frames = lessonFrames(tree, "white");
+    assert.deepEqual(frames.map((frame) => frame.move?.san), ["e4", "e5", "Nf3", undefined]);
+    assert.deepEqual(frames[0].alternatives, [{ san: "d4", uci: "d2d4" }]);
+    assert.equal(classifyStudentMove(frames[0], "d2", "d4"), "alternative");
+    assert.equal(studentMoveMatches(frames[0], "d2", "d4"), false);
+    assert.equal(classifyStudentMove(frames[0], "b1", "c3"), "wrong");
+    assert.equal(frames[1].alternatives, undefined);
+    assert.equal(classifyStudentMove(frames[1], "c7", "c5"), "wrong");
+    assert.equal(classifyStudentMove(frames[2], "b1", "c3"), "alternative");
+    assert.equal(classifyStudentMove(lessonFrames(tree, "black")[1], "c7", "c5"), "alternative");
+  });
+
+  it("matches alternative promotions and prefers the course move on shared squares", () => {
+    const { tree } = importPgn(`[SetUp "1"]
+[FEN "1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1"]
+
+1. axb8=N (1. axb8=Q+) (1. a8=R)`);
+    const [frame] = lessonFrames(tree, "white");
+    assert.deepEqual(frame.alternatives?.map(({ uci }) => uci), ["a7b8q", "a7a8r"]);
+    assert.equal(classifyStudentMove(frame, "a7", "b8"), "expected");
+    assert.equal(classifyStudentMove(frame, "a7", "a8"), "alternative");
+    assert.equal(moveMatches(frame, "a7b8q"), false);
+    assert.equal(classifyStudentMove(frame, "a7", "b7"), "wrong");
   });
 
   it("carries the author's marks per frame and exposes the plan marks", () => {

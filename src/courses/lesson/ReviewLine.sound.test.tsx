@@ -112,3 +112,40 @@ test("ReviewLine respects settings.moveSound toggles immediately without remount
   fireEvent.click(screen.getByRole("button", { name: "Forward" }));
   assert.equal(soundCount, 1);
 });
+
+test("ReviewLine keeps an accepted alternative out of mistakes and the retry queue", () => {
+  const line = {
+    ...DUE_LINE,
+    variation: { ...DUE_LINE.variation, pgn: "1. e4 (1. d4)" },
+  };
+  const results: Parameters<React.ComponentProps<typeof ReviewLine>["onFinish"]>[0][] = [];
+  const { container } = render(
+    <ReviewLine
+      locale="en"
+      course={{ ...COURSE, color: "white" }}
+      line={line}
+      onFinish={(result) => results.push(result)}
+      onContinue={() => {}}
+    />,
+  );
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element);
+    fireEvent.click(element);
+  };
+
+  clickSquare("d2");
+  clickSquare("d4");
+
+  assert.equal(screen.getByRole("alert").textContent, "Good move, but this course recommends another one. Try again.");
+  assert.ok(screen.getByText("Find the move on the board."));
+  assert.equal(results.length, 0);
+
+  clickSquare("e2");
+  clickSquare("e4");
+
+  assert.equal(screen.queryByRole("alert"), null);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].mistakes, 0);
+  assert.deepEqual(Object.values(results[0].answers), [0]);
+});

@@ -49,13 +49,13 @@ test("line card shows the order, the title and the status badge", () => {
   const texts = cards.map((card) => card.textContent ?? "");
   assert.match(texts[0], /1/);
   assert.match(texts[0], /Abertura/);
-  assert.match(texts[0], /Novo/);
+  assert.match(texts[0], /Não aprendida/);
   assert.match(texts[1], /2/);
   assert.match(texts[1], /Meio-jogo/);
-  assert.match(texts[1], /Aprendida/);
+  assert.match(texts[1], /Em aprendizado/);
   assert.match(texts[2], /3/);
   assert.match(texts[2], /Final/);
-  assert.match(texts[2], /Revisar/);
+  assert.match(texts[2], /Em aprendizado/);
 });
 
 test("line card opens the lesson and exposes the order to screen readers", () => {
@@ -70,7 +70,7 @@ test("line card opens the lesson and exposes the order to screen readers", () =>
 
 test("line badges render in English too", () => {
   const texts = [...view("en").querySelectorAll("li")].map((card) => card.textContent ?? "");
-  assert.match(texts[0], /New/);
-  assert.match(texts[1], /Learned/);
-  assert.match(texts[2], /Review/);
+  assert.match(texts[0], /Not learned/);
+  assert.match(texts[1], /Learning/);
+  assert.match(texts[2], /Learning/);
 });

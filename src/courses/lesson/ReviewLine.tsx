@@ -10,7 +10,7 @@ import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "@/src/studio/ui/Button";
-import { lessonFrames, planMarks, studentMoveMatches } from "../lesson.ts";
+import { lessonFrames, planMarks, classifyStudentMove } from "../lesson.ts";
 import { lineAnswers, type MoveAnswers } from "../move-progress";
 import type { DueLine } from "../review-queue";
 import type { Course } from "../types";
@@ -110,7 +110,13 @@ export function ReviewLine({
     if (!waiting || !frame?.move?.student || from === to) {
       return false;
     }
-    if (!studentMoveMatches(frame, from, to)) {
+    const result = classifyStudentMove(frame, from, to);
+    if (result === "alternative") {
+      setNotice(tCourse(locale, "course.lesson.alternativeMove"));
+      setSelected(null);
+      return false;
+    }
+    if (result === "wrong") {
       setSession((state) => lessonSessionReducer(state, { type: "wrong" }));
       setNotice(tCourse(locale, "course.lesson.quiz.answer", { move: frame.move.san }));
       setSelected(null);

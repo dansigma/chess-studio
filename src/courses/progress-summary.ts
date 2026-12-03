@@ -1,3 +1,4 @@
+import { lineStatus, type LineStatus } from "./line-status";
 import { isTrainable } from "./variation-types";
 import { courseVariationIds } from "./store";
 import { nextLineId } from "./next-line";
@@ -13,7 +14,7 @@ export function hasCourseProgress(
     chapter.variations.some((variation) => {
       if (!isTrainable(variation)) return false;
       const saved = progress[variation.id];
-      return hasStartedLine(saved);
+      return Boolean(saved?.paused || hasStartedLine(saved));
     }),
   );
 }
@@ -21,6 +22,7 @@ export function hasCourseProgress(
 const HOUR_MS = 3_600_000;
 const FOUR_HOURS_MS = 4 * HOUR_MS;
 const DAY_MS = 24 * HOUR_MS;
+const THREE_DAYS_MS = 3 * DAY_MS;
 const WEEK_MS = 7 * DAY_MS;
 
 export type ReviewForecast = {
@@ -28,7 +30,9 @@ export type ReviewForecast = {
   in4h: number;
   /** Learned moves due within (now + 4h, now + 24h]. */
   in1d: number;
-  /** Learned moves due within (now + 24h, now + 7d]. */
+  /** Learned moves due within (now + 24h, now + 3d]. */
+  in3d: number;
+  /** Learned moves due within (now + 3d, now + 7d]. */
   in7d: number;
 };
 
@@ -44,6 +48,7 @@ export function reviewForecast(
   const nowMs = now.getTime();
   let in4h = 0;
   let in1d = 0;
+  let in3d = 0;
   let in7d = 0;
   for (const dueAt of moveDueDates(courseVariationIds(course), progress).values()) {
     const dueMs = Date.parse(dueAt);
@@ -58,23 +63,29 @@ export function reviewForecast(
       in4h += 1;
     } else if (diff <= DAY_MS) {
       in1d += 1;
+    } else if (diff <= THREE_DAYS_MS) {
+      in3d += 1;
     } else {
       in7d += 1;
     }
   }
-  return { in4h, in1d, in7d };
+  return { in4h, in1d, in3d, in7d };
 }
 
-export type CourseProgressSummary = {
+/** Workload is the number of moves due now or scheduled within seven days. */
+export function studyWorkload(moves: number): "low" | "medium" | "high" {
+  if (moves < 10) return "low";
+  if (moves < 30) return "medium";
+  return "high";
+}
+
+export type CourseProgressSummary = ReviewForecast & {
+  statuses: Record<LineStatus, number>;
   learned: number;
   total: number;
   percent: number;
   /** Distinct moves due for spaced review now. */
   due: number;
-  /** Upcoming review workload in disjoint windows after `now`. */
-  in4h: number;
-  in1d: number;
-  in7d: number;
   /** First line not learned yet, in course order. */
   nextLineId: string | null;
   firstLineId: string | null;
@@ -95,8 +106,11 @@ export function courseProgressSummary(
   const learned = ids.filter((id) => progress[id]?.learned).length;
   const dueIds = ids.filter((id) => dueMoves([id], progress, now).size > 0);
   const forecast = reviewForecast(course, progress, now);
+  const statuses = { notLearned: 0, learning: 0, mature: 0, difficult: 0, paused: 0 };
+  for (const id of ids) statuses[lineStatus(progress[id], now)] += 1;
   return {
     learned,
+    statuses,
     total: ids.length,
     percent: ids.length === 0 ? 0 : Math.round((learned / ids.length) * 100),
     due: dueMoves(ids, progress, now).size,

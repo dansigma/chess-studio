@@ -1,6 +1,6 @@
 import { openablePgn } from "@/src/chess/pgn";
-import { sideFromFen } from "@/src/chess/move-notation";
 import { findPathForFen, getFenAt, type GameTree, type Path } from "@/src/chess/tree";
+import { isAcceptedAlternativeAt } from "./accepted-alternative";
 import type { CourseChapter, CourseColor } from "./types";
 
 export type CourseLineStudioEdit = {
@@ -13,8 +13,7 @@ export type CourseLineStudioEdit = {
 
 /** Same rule as chapter import: student-side siblings after the first child. */
 export function isAcceptedAlternative(tree: GameTree, path: Path, color: CourseColor): boolean {
-  return (path.at(-1) ?? 0) > 0 &&
-    sideFromFen(getFenAt(tree, path.slice(0, -1))) === (color === "white" ? "w" : "b");
+  return isAcceptedAlternativeAt(getFenAt(tree, path.slice(0, -1)), path.at(-1) ?? 0, color);
 }
 
 export function findPositionInCourse(chapters: readonly CourseChapter[], currentId: string, fen: string) {

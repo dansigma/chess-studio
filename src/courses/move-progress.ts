@@ -11,8 +11,11 @@ export type CourseMoveProgress = {
   mistakeCount: number;
 };
 
+export type LinePause = { paused: boolean; changedAt: string };
+
 export type CourseMoveData = {
   lines: Record<string, string[]>;
+  linePauses?: Record<string, LinePause>;
   moves: Record<string, CourseMoveProgress>;
 };
 
@@ -129,7 +132,7 @@ export function prepareCourseMoves(course: Course, progress: LineProgress, saved
       }
     }
   }
-  return { lines, moves: { ...legacy, ...saved?.moves } };
+  return { ...saved, lines, moves: { ...legacy, ...saved?.moves } };
 }
 
 function dateTime(value: string | null): number {
@@ -167,7 +170,15 @@ export function mergeCourseMoves(
     moves[key] = mistakeCount === latest.mistakeCount ? latest : { ...latest, mistakeCount };
   }
   const lines = preferLocalIndex ? { ...remote.lines, ...local.lines } : { ...local.lines, ...remote.lines };
-  return { lines, moves };
+  const linePauses = { ...remote.linePauses };
+  for (const [id, change] of Object.entries(local.linePauses ?? {})) {
+    const previous = linePauses[id];
+    if (!previous || change.changedAt > previous.changedAt ||
+        (change.changedAt === previous.changedAt && !change.paused)) {
+      linePauses[id] = change;
+    }
+  }
+  return { lines, moves, ...(Object.keys(linePauses).length ? { linePauses } : {}) };
 }
 
 /** Adapt move records to the line-based screens, including catalog outlines. */
@@ -199,6 +210,11 @@ export function projectMoveProgress<T extends VariationProgress | undefined>(
       saved?.updatedAt ?? null,
     );
     projected[id] = { step: saved?.step ?? 0, updatedAt, learned, studentMoves };
+  }
+  for (const [id, change] of Object.entries(data.linePauses ?? {})) {
+    if (change.paused) {
+      projected[id] = { step: 0, learned: false, ...projected[id], paused: true };
+    }
   }
   return projected;
 }
