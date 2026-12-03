@@ -143,6 +143,8 @@ export type CatalogCourse = {
   eloBestMax?: number | null;
   stats?: CourseStats;
   rating?: CourseRating;
+  publishedAt?: string | null;
+  enrollmentCount?: number;
   language: CourseLanguage;
   durationMinutes: number | null;
   chapterIndex?: { id: string; title: string; lineCount: number }[];
