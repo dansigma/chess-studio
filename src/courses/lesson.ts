@@ -1,8 +1,10 @@
 import { Chess, type Square } from "chess.js";
 import { stripMarkTokens, type BoardMarks } from "@/src/chess/marks";
-import type { GameTree, TreeNode } from "@/src/chess/tree";
+import { sideFromFen } from "@/src/chess/move-notation";
+import type { GameTree } from "@/src/chess/tree";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tCourse } from "@/src/i18n/course-strings";
+import { isAcceptedAlternativeAt } from "./accepted-alternative";
 import type { CourseColor, VariationProgress } from "./types";
 
 export type LessonMove = {
@@ -18,34 +20,36 @@ export type LessonFrame = {
   comment: string;
   san: string | null;
   move: LessonMove | null;
+  alternatives?: Pick<LessonMove, "uci" | "san">[];
   /** The author's arrows and highlighted squares for this position. */
   marks?: BoardMarks;
 };
 
-function sideToMove(fen: string): "w" | "b" {
-  return fen.split(/\s+/)[1] === "b" ? "b" : "w";
-}
-
 export function lessonFrames(tree: GameTree, student: CourseColor): LessonFrame[] {
   const studentSide = student === "white" ? "w" : "b";
   const frames: LessonFrame[] = [];
-  let node: TreeNode | undefined = tree.children[0];
+  let children = tree.children;
   let fen = tree.startFen;
   let comment = stripMarkTokens(tree.startComment ?? "");
   let marks: BoardMarks | undefined = tree.startMarks;
   let san: string | null = null;
 
   while (true) {
+    const node = children[0];
     const move: LessonMove | null = node
       ? {
           uci: node.uci,
           san: node.san,
           from: node.from,
           to: node.to,
-          student: sideToMove(fen) === studentSide,
+          student: sideFromFen(fen) === studentSide,
         }
       : null;
-    frames.push(marks ? { fen, comment, san, move, marks } : { fen, comment, san, move });
+    const frame: LessonFrame = marks ? { fen, comment, san, move, marks } : { fen, comment, san, move };
+    if (children.length > 1 && isAcceptedAlternativeAt(fen, 1, student)) {
+      frame.alternatives = children.slice(1).map(({ uci, san }) => ({ uci, san }));
+    }
+    frames.push(frame);
     if (!node) {
       break;
     }
@@ -53,7 +57,7 @@ export function lessonFrames(tree: GameTree, student: CourseColor): LessonFrame[
     comment = stripMarkTokens(node.comment || node.commentBefore || "");
     marks = node.marks;
     san = node.san;
-    node = node.children[0];
+    children = node.children;
   }
 
   return frames;
@@ -95,10 +99,20 @@ export function studentMoveCandidates(fen: string, from: string, to: string): st
 
 /** Whether the student's attempted move (from → to) resolves to the line's expected move, promotion included. */
 export function studentMoveMatches(frame: LessonFrame, from: string, to: string): boolean {
+  return classifyStudentMove(frame, from, to) === "expected";
+}
+
+export function classifyStudentMove(frame: LessonFrame, from: string, to: string): "expected" | "alternative" | "wrong" {
   if (!frame.move?.student) {
-    return false;
+    return "wrong";
   }
-  return studentMoveCandidates(frame.fen, from, to).some((uci) => moveMatches(frame, uci));
+  const candidates = studentMoveCandidates(frame.fen, from, to);
+  // The board supplies squares only. Prefer the course move if the same
+  // squares can produce both the expected promotion and an alternative.
+  if (candidates.some((uci) => moveMatches(frame, uci))) {
+    return "expected";
+  }
+  return frame.alternatives?.some(({ uci }) => candidates.includes(uci)) ? "alternative" : "wrong";
 }
 
 export function lineProgressLabel(

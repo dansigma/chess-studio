@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { MoveResult } from "./move-progress.ts";
 import type { Course, VariationProgress } from "./types.ts";
 
 let recordEnrollmentCalls = 0;
 let saveProgressCalls = 0;
+let moveResult: MoveResult | undefined;
 let savedProgress: Record<string, VariationProgress> = {};
 
 mock.module("next/navigation", {
@@ -67,7 +69,8 @@ const realStore = await import("./store.ts");
 mock.module("@/src/courses/store.ts", {
   namedExports: {
     ...realStore,
-    saveVariationProgress: async () => {
+    saveVariationProgress: async (...args: Parameters<typeof realStore.saveVariationProgress>) => {
+      moveResult = args[3];
       saveProgressCalls += 1;
       return null;
     },
@@ -126,6 +129,7 @@ beforeEach(() => {
   cleanup();
   recordEnrollmentCalls = 0;
   saveProgressCalls = 0;
+  moveResult = undefined;
   savedProgress = {};
   setTestUrl(`/admin/courses/${COURSE.id}/preview/v1`);
   act(() => {
@@ -235,3 +239,43 @@ test("an already-known line opens on the summary and can be rehearsed from the s
   assert.equal(screen.queryByText("0 new moves in this line"), null);
   assert.equal(saveProgressCalls, 0);
 });
+
+for (const mode of ["learn", "train"] as const) {
+  test(`LessonView gives a free retry for an accepted alternative in ${mode}`, () => {
+    const chapter = COURSE.chapters[0];
+    const variation = { ...chapter.variations[0], pgn: "1. e4 (1. d4) (1. Nf3)" };
+    const course: Course = {
+      ...COURSE,
+      color: "white",
+      chapters: [{ ...chapter, variations: [variation] }],
+    };
+    setTestUrl(`/courses/${course.slug}/v1${mode === "train" ? "?modo=treinar" : ""}`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element);
+      fireEvent.click(element);
+    };
+
+    assert.ok(screen.getByText("Also accepted: d4, Nf3"));
+    clickSquare("d2");
+    clickSquare("d4");
+
+    assert.equal(screen.getByRole("alert").textContent, "Good move, but this course recommends another one. Try again.");
+    assert.equal(saveProgressCalls, 0);
+    assert.ok(container.querySelector('[data-square="d2"] [data-piece]'));
+    assert.equal(container.querySelector("[data-lesson-summary]"), null);
+
+    clickSquare("e2");
+    clickSquare("e4");
+
+    assert.equal(screen.queryByRole("alert"), null);
+    assert.equal(saveProgressCalls, 1);
+    assert.equal(moveResult?.mode, mode);
+    assert.deepEqual(Object.values(moveResult?.answers ?? {}), [0]);
+    if (mode === "train") {
+      assert.ok(screen.getByText("Right first time: 1"));
+      assert.ok(screen.getByText("Needed a retry: 0"));
+    }
+  });
+}

@@ -59,12 +59,13 @@ function DrillBoard({ frame, correctFen, orientation, locale }: {
   locale: SiteLocale;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [result, setResult] = useState<"correct" | "incorrect" | null>(null);
+  const [result, setResult] = useState<"correct" | "incorrect" | "alternative" | null>(null);
   const [promotions, setPromotions] = useState<string[]>([]);
 
   function answer(uci: string) {
     const correct = moveMatches(frame, uci);
-    setResult(correct ? "correct" : "incorrect");
+    const alternative = !correct && Boolean(frame.alternatives?.some((move) => move.uci === uci));
+    setResult(correct ? "correct" : alternative ? "alternative" : "incorrect");
     setSelected(null);
     setPromotions([]);
     return correct;
@@ -83,7 +84,7 @@ function DrillBoard({ frame, correctFen, orientation, locale }: {
   return (
     <>
       <p role="status" className="mb-2 mt-4 text-body text-studio-fg">
-        {tCourse(locale, result === "correct" ? "course.difficult.success" : result === "incorrect" ? "course.difficult.tryAgain" : "course.difficult.drill")}
+        {tCourse(locale, result === "correct" ? "course.difficult.success" : result === "incorrect" ? "course.difficult.tryAgain" : result === "alternative" ? "course.lesson.alternativeMove" : "course.difficult.drill")}
       </p>
       <StudyBoard
         id="difficult-move"
