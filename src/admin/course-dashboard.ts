@@ -128,6 +128,16 @@ export function weeklyBuckets(isoDates: ReadonlyArray<string | null>, now: Date,
   return buckets;
 }
 
+/** Mean of per-student progress percents, rounded; shared with the courses overview (SIG-1656). */
+export function averageProgress(progressSum: number, students: number): number {
+  return students <= 0 ? 0 : Math.round(progressSum / students);
+}
+
+/** Completed / students as a whole percent; shared with the courses overview (SIG-1656). */
+export function completionRate(completed: number, students: number): number {
+  return students <= 0 ? 0 : Math.round((completed / students) * 100);
+}
+
 function toAccessType(value: string): AccessType {
   return value === "purchase" || value === "subscription" ? value : "free";
 }
@@ -206,7 +216,7 @@ export function buildDashboard(
       active7: enrolled.filter((s) => isActiveWithin(s.lastActivityAt ?? s.firstOpenedAt, now, 7)).length,
       active30: enrolled.filter((s) => isActiveWithin(s.lastActivityAt ?? s.firstOpenedAt, now, 30)).length,
       completed: enrolled.filter((s) => s.completedAt !== null).length,
-      averageProgress: enrolled.length === 0 ? 0 : Math.round(progressSum / enrolled.length),
+      averageProgress: averageProgress(progressSum, enrolled.length),
       paidPurchases,
       refundedPurchases,
       money: [...moneyByCurrency.values()],
@@ -252,7 +262,7 @@ export function sortStudents(students: ReadonlyArray<DashboardStudent>, key: Stu
     .map((entry) => entry.student);
 }
 
-function csvCell(value: string | number | null): string {
+export function csvCell(value: string | number | null): string {
   if (value === null) return "";
   let text = String(value);
   // Spreadsheet formula injection: names and e-mails are user-controlled.
