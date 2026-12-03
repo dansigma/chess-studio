@@ -1,3 +1,5 @@
+import type { CourseStats } from "./course-stats";
+import type { CourseRating, CourseReview } from "./ratings";
 import type { CourseMoveProgress } from "./move-progress";
 
 export type CourseColor = "white" | "black";
@@ -68,11 +70,20 @@ export type Course = {
   priceCents: number | null;
   /** SIG-1050 coach display name (nullable). */
   authorName?: string;
+  authorTitle?: string;
+  authorRating?: number | null;
+  authorPhotoUrl?: string;
+  authorCourses?: { slug: string; title: string }[];
+  reviews?: CourseReview[];
   /** SIG-1349 catalog fit fields. */
   level: CourseLevel;
   /** Elo range: both set or both null; min <= max. */
   eloMin: number | null;
   eloMax: number | null;
+  eloBestMin?: number | null;
+  eloBestMax?: number | null;
+  stats?: CourseStats;
+  rating?: CourseRating;
   language: CourseLanguage;
   durationMinutes: number | null;
   /** SIG-1050 reviewer note (nullable). */
@@ -126,8 +137,13 @@ export type CatalogCourse = {
   level: CourseLevel;
   eloMin: number | null;
   eloMax: number | null;
+  eloBestMin?: number | null;
+  eloBestMax?: number | null;
+  stats?: CourseStats;
+  rating?: CourseRating;
   language: CourseLanguage;
   durationMinutes: number | null;
+  chapterIndex?: { id: string; title: string; lineCount: number }[];
   /** Chapters that contain at least one line. */
   chapterCount: number;
   /** Total lines (variations) across chapters with lines. */

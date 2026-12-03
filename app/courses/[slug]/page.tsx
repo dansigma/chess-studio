@@ -62,7 +62,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const { course, notice } = await loadCourse(slug);
+  const { course, notice } = await loadCourse(slug, true);
   if (!course) {
     // SIG-1654: archived courses are readable only with the student's
     // session; resolve them in the browser so this route stays ISR.

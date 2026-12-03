@@ -1,11 +1,11 @@
 import type { CourseAdminErrorKey, CourseAdminMessage } from "@/src/i18n/course-admin-strings";
 import { validateTierAndPrice } from "./author-actions";
 import { isCourseColor, isCourseId, isCourseTheme, parseChapters, slugify } from "./catalog";
-import { validateCatalogFields } from "./catalog-fields";
+import { isElo, validateCatalogFields } from "./catalog-fields";
 import { countDescriptionDiagrams, sanitizeCourseHtml } from "./description";
 import { hasPlayableContent, normalizeChapters } from "./draft";
 import { COURSES_FREE_LAUNCH } from "./free-launch";
-import { courseCoverUrl, courseVideo } from "./media";
+import { courseCoverUrl, courseImageUrl, courseVideo } from "./media";
 import type { CourseDraft } from "./admin-draft";
 import type { CourseAccessTier } from "./types";
 
@@ -24,6 +24,7 @@ export type CourseField =
   | "theme"
   | "color"
   | "authorName"
+  | "authorDetails"
   | "level"
   | "language"
   | "elo"
@@ -51,6 +52,8 @@ const LOCATIONS: Partial<Record<CourseAdminErrorKey, FieldLocation>> = {
   "course.admin.error.invalidLanguage": { tab: "info", field: "language" },
   "course.admin.error.eloIncomplete": { tab: "info", field: "elo" },
   "course.admin.error.eloOutOfRange": { tab: "info", field: "elo" },
+  "course.admin.error.authorDetails": { tab: "info", field: "authorDetails" },
+  "course.admin.error.eloBestOutside": { tab: "info", field: "elo" },
   "course.admin.error.eloOrder": { tab: "info", field: "elo" },
   "course.admin.error.invalidDuration": { tab: "info", field: "duration" },
   "course.admin.error.descriptionTooLong": { tab: "description", field: "summary" },
@@ -127,6 +130,11 @@ export function validateCourseDraft(draft: CourseDraft): DraftValidation {
   }
   if ((draft.authorName?.trim() ?? "").length > 120) {
     return fail({ key: "course.admin.error.authorNameTooLong" });
+  }
+  if ((draft.authorTitle?.trim() ?? "").length > 80 ||
+      (draft.authorRating != null && !isElo(draft.authorRating)) ||
+      (draft.authorPhotoUrl?.trim() && !courseImageUrl(draft.authorPhotoUrl))) {
+    return fail({ key: "course.admin.error.authorDetails" });
   }
   const summary = sanitizeCourseHtml(draft.summary);
   if (summary.length > MAX_DESCRIPTION_LENGTH) {
