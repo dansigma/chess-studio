@@ -173,7 +173,7 @@ export const createBoardEditSlice: StateCreator<StudioState, [], [], BoardEditSl
       };
       const previewMode = state.settings.gamePreviewEnabled && !args.openInNewBoard;
       if (previewMode) {
-        const existing = state.boards.find((board) => board.preview);
+        const existing = state.boards.find((board) => board.preview && !board.courseEdit);
         if (existing) {
           return {
             enginePreview: null,

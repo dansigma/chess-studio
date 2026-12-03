@@ -5,6 +5,7 @@
 // opened earlier is silently dropped (signed in, the user then saw only the
 // "Posição inicial" placeholder).
 import { clearCourseStudyImport, fenFromShareSearch, readCourseStudyImport } from "@/src/chess/share-board";
+import { findPathForFen } from "@/src/chess/tree";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import { useStudioStore } from "@/src/store/studio-store";
 import { boardTitle, openBoardPanel } from "./dock-api";
@@ -28,7 +29,10 @@ export function entryImportReady(state: {
  * Consume the handoff exactly once (the payload is cleared before use). A live-game link (SIG-1315)
  * loads asynchronously; the returned promise settles once it has opened or failed.
  */
-export function applyStudioEntryImport(search: string): Promise<void> {
+export function applyStudioEntryImport(
+  search: string,
+  onCourseEdit?: (session: { boardId: string; token: string }) => void,
+): Promise<void> {
   const liveLink = parseLiveStudioLink(search);
   if (liveLink) {
     // Drop the params first so a reload of this tab doesn't import the game twice.
@@ -53,6 +57,19 @@ export function applyStudioEntryImport(search: string): Promise<void> {
       // the title of the game that was open before.
       const next = useStudioStore.getState();
       const active = next.active();
+      if (courseImport.editToken && onCourseEdit) {
+        useStudioStore.setState({
+          boards: next.boards.map((board) => board.id === active.id
+            ? {
+                ...board,
+                preview: true,
+                courseEdit: true,
+                path: (courseImport.atFen && findPathForFen(board.tree, courseImport.atFen, board.path)) || board.path,
+              }
+            : board),
+        });
+        onCourseEdit({ boardId: active.id, token: courseImport.editToken });
+      }
       openBoardPanel(active.id, boardTitle(next.settings.locale, active.title));
     } catch {
       const failedKey = courseImport.kind === "shared"

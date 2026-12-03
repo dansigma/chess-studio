@@ -9,6 +9,8 @@ import { Button } from "@/src/studio/ui/Button";
 import { Dialog } from "@/src/studio/ui/Dialog";
 import { AdminCourseTable, STATUS_BADGE_KEY } from "./AdminCourseTable";
 import { courseRemovalAction } from "./course-removal";
+import { COURSE_EDIT_MESSAGE, clearCourseStudyImport, writeCourseStudyImport } from "@/src/chess/share-board";
+import type { CourseLineStudioEdit } from "./line-editor";
 import { ChapterDraft } from "./ChapterDraft";
 import { CourseChrome } from "./CourseChrome";
 import { AdminTabPanel, AdminTabs } from "./AdminTabs";
@@ -94,6 +96,7 @@ export function AdminView({
   } = useAdminDraft(setError, initialCourse);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [editingLine, setEditingLine] = useState<string | null>(null);
   const [tab, setTab] = useState<CourseAdminTab>("info");
   // SIG-1363: the error that belongs to one field, shown next to it with its
   // tab marked. Errors without a field use the general slot below the tabs.
@@ -104,6 +107,27 @@ export function AdminView({
   const [snapshot, setSnapshot] = useState<CourseDraft>(draft);
   const [pendingDiscard, setPendingDiscard] = useState<{ run: () => void } | null>(null);
   const dirty = isDraftDirty(draft, snapshot);
+  const studioEdits = useRef(new Map<string, { tab: Window; courseId: string; lineId: string; pgn: string }>());
+  const [studioMessage, setStudioMessage] = useState<"failed" | "conflict" | "returned" | null>(null);
+
+  function openStudioLine({ lineId, title, sourcePgn, exportedPgn, fen }: CourseLineStudioEdit) {
+    const token = crypto.randomUUID();
+    setStudioMessage(null);
+    if (!writeCourseStudyImport({ title, pgn: exportedPgn, atFen: fen, editToken: token, orientation: draft.color })) {
+      setStudioMessage("failed");
+      return;
+    }
+    const studioTab = window.open("/studio", "_blank");
+    clearCourseStudyImport();
+    if (!studioTab) {
+      setStudioMessage("failed");
+      return;
+    }
+    for (const [key, edit] of studioEdits.current) {
+      if (edit.tab.closed) studioEdits.current.delete(key);
+    }
+    studioEdits.current.set(token, { tab: studioTab, courseId: draft.id, lineId, pgn: sourcePgn });
+  }
 
   useEffect(() => {
     if (!dirty) {
@@ -188,6 +212,31 @@ export function AdminView({
   // SIG-1369: a coach also cannot edit published or archived courses.
   const coachLocked = draft.status === "published" || draft.status === "archived";
   const readOnly = !isAdmin && (draft.status === "in_review" || coachLocked);
+
+  useEffect(() => {
+    function receive(event: MessageEvent) {
+      if (event.origin !== location.origin || event.data?.type !== COURSE_EDIT_MESSAGE ||
+          typeof event.data.token !== "string" || typeof event.data.pgn !== "string") return;
+      const session = studioEdits.current.get(event.data.token);
+      if (!session || event.source !== session.tab) return;
+      const chapter = draft.chapters.find((item) => item.variations.some((line) => line.id === session.lineId));
+      const line = chapter?.variations.find((item) => item.id === session.lineId);
+      if (!allowed || readOnly || saving || submitting || draft.id !== session.courseId || !chapter || line?.pgn !== session.pgn) {
+        setStudioMessage("conflict");
+        return;
+      }
+      studioEdits.current.delete(event.data.token);
+      updateVariation(chapter.id, session.lineId, { pgn: event.data.pgn });
+      setEditingLine(session.lineId);
+      setTab("chapters");
+      setStudioMessage("returned");
+      session.tab.close();
+      window.focus();
+    }
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [allowed, draft.chapters, draft.id, readOnly, saving, submitting, updateVariation]);
+
   const [confirmPublish, setConfirmPublish] = useState(false);
   const reviewNote =
     draft.status === "rejected" && typeof draft.reviewNote === "string" && draft.reviewNote.trim()
@@ -494,6 +543,11 @@ export function AdminView({
             </section>
           ) : null}
 
+          {studioMessage && (
+            <p role="status" className="text-caption text-studio-fg">
+              {tCourseAdmin(locale, `course.admin.editor.studio.${studioMessage}`)}
+            </p>
+          )}
           <AdminTabs
             tabs={COURSE_ADMIN_TABS.map((id) => ({
               id,
@@ -541,6 +595,10 @@ export function AdminView({
                   <ChapterDraft
                     key={chapter.id}
                     chapter={chapter}
+                    chapters={draft.chapters}
+                    editingLine={editingLine}
+                    onEditLine={setEditingLine}
+                    onOpenStudio={openStudioLine}
                     index={chapterIndex}
                     total={draft.chapters.length}
                     error={fieldError}

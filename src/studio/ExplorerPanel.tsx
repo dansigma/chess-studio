@@ -42,7 +42,12 @@ export function parseExplorerSource(value: unknown): ExplorerSource | null {
   return isExplorerSource(value) ? value : null;
 }
 
-export function ExplorerPanel({ source, panelId }: { source?: ExplorerSource; panelId?: string }) {
+export function ExplorerPanel({ source, panelId, standalone = false }: {
+  source?: ExplorerSource;
+  panelId?: string;
+  standalone?: boolean;
+}) {
+  if (standalone) return <DynamicExplorerPanel initialSource={source} />;
   // Dynamic `explorer:<uid>` panels own their source via dock params + the
   // shared hook. The bare `explorer` panel stays on the global store fields
   // (sidebar-driven) so the default flow + GamesPanel are unchanged.
@@ -52,10 +57,13 @@ export function ExplorerPanel({ source, panelId }: { source?: ExplorerSource; pa
   return <BareExplorerPanel />;
 }
 
-function DynamicExplorerPanel({ initialSource, panelId }: { initialSource?: ExplorerSource; panelId: string }) {
+function DynamicExplorerPanel({ initialSource, panelId }: { initialSource?: ExplorerSource; panelId?: string }) {
   const databases = useStudioStore((state) => state.files.databases);
   const globalSource = useStudioStore((state) => state.databaseSource);
-  const validated = parseExplorerSource(initialSource) ?? parseExplorerSource(globalSource) ?? "masters";
+  const [standaloneSource, setStandaloneSource] = useState(initialSource ?? "lichess");
+  const validated = panelId
+    ? parseExplorerSource(initialSource) ?? parseExplorerSource(globalSource) ?? "masters"
+    : standaloneSource;
   const [retryTick, setRetryTick] = useState(0);
   const position = useLockablePosition();
   const { explorer, loading, error } = useExplorerData(validated, retryTick, false, position.locked ? position.fen : null);
@@ -64,16 +72,18 @@ function DynamicExplorerPanel({ initialSource, panelId }: { initialSource?: Expl
       position={position}
       effectiveSource={validated}
       databases={databases}
-      explorer={explorer}
+      explorer={panelId || (explorer?.source === validated && fenKey(explorer.fen) === fenKey(position.fen))
+        ? explorer : null}
       loading={loading}
       error={error}
       onRetry={() => setRetryTick((count) => count + 1)}
       onSourceChange={(next) => {
         if (next !== validated) {
-          persistExplorerSource(panelId, next);
+          if (panelId) persistExplorerSource(panelId, next);
+          else setStandaloneSource(next);
         }
       }}
-      onDuplicate={() => openExplorerPanel(validated)}
+      onDuplicate={panelId ? () => openExplorerPanel(validated) : undefined}
     />
   );
 }
@@ -125,7 +135,7 @@ function ExplorerChrome({
   error: string | null;
   onRetry: () => void;
   onSourceChange: (source: ExplorerSource) => void;
-  onDuplicate: () => void;
+  onDuplicate?: () => void;
 }) {
   const filesHydrated = useStudioStore((state) => state.filesHydrated);
   const libraryLoading = !filesHydrated && effectiveSource.startsWith("file:");
@@ -262,9 +272,9 @@ function ExplorerChrome({
             filters={filters}
             onChange={(patch) => setExplorerFilters(patch, effectiveSource)}
           />
-          <IconButton label={tPanels(locale, "explorer.splitView")} size="sm" onClick={onDuplicate}>
+          {onDuplicate ? <IconButton label={tPanels(locale, "explorer.splitView")} size="sm" onClick={onDuplicate}>
             <Plus size={15} />
-          </IconButton>
+          </IconButton> : null}
         </div>
         {loading ? (
           <span className="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden" role="progressbar" aria-label={tPanels(locale, "explorer.loading")}>
