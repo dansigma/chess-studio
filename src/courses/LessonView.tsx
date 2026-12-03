@@ -8,6 +8,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Chess, type Square } from "chess.js";
 import { ExternalLink } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
+import { START_FEN } from "@/src/chess/tree";
+import { isTestChapter } from "./types";
+import { colorToSide, hasCustomStart, lineStudentColor } from "./student-side";
 import { MARK_FILL } from "@/src/chess/marks";
 import { playMoveSound } from "@/src/chess/move-sound";
 import { shareBoardUrl, writeCourseStudyImport } from "@/src/chess/share-board";
@@ -146,13 +149,15 @@ export function LessonView({
   }, [loaded]);
 
   const informational = loaded?.variation.kind === "informational";
+  // SIG-1647: a Test chapter goes straight to the quiz; the author's text is the solution after the answer.
+  const isTest = isTestChapter(loaded?.chapter);
   const filterParam = useSearchParams()?.get(STUDY_FILTER_PARAM);
   const filter = useMemo(() => studyFilter(filterParam), [filterParam]);
   const lastStep = Math.max(frames.length - 1, 0);
   const currentLessonKey = `${course.slug}/${variationId}`;
   if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded && !informational) {
     setLessonKey(currentLessonKey);
-    const mode = lessonModeFromUrl();
+    const mode = isTest ? "train" : lessonModeFromUrl();
     const saved = effectiveProgress[variationId];
     const steps = newMoveSteps(frames, saved?.studentMoves);
     const firstNewStep = steps.values().next().value;
@@ -185,7 +190,8 @@ export function LessonView({
   ));
   const finished = session.phase === "summary";
   const summary = lessonSummary(session, frames);
-  const studentSide = loaded?.course.color === "white" ? "w" : "b";
+  const studentColor = loaded ? lineStudentColor(loaded.course.color, frames[0]?.fen ?? START_FEN) : "white";
+  const studentSide = colorToSide(studentColor);
   // SIG-1374: Treinar continues along the course order; the course page is
   // both the after-the-last-line target and the "Curso concluído" label.
   const courseHref = previewBasePath ?? (loaded ? `/courses/${loaded.course.slug}` : "");
@@ -319,7 +325,8 @@ export function LessonView({
   }
 
   // The address keeps the selected mode on reload.
-  function startMode(mode: LessonMode, wholeLine = session.newSteps?.size === 0) {
+  function startMode(requested: LessonMode, wholeLine = session.newSteps?.size === 0) {
+    const mode: LessonMode = isTest ? "train" : requested;
     setSession((state) =>
       lessonSessionReducer(state, { type: "start", mode, lastStep, wholeLine }),
     );
@@ -512,7 +519,7 @@ export function LessonView({
           title={loaded.variation.title}
           courseTitle={loaded.course.title}
           courseHref={backHref}
-          color={loaded.course.color}
+          color={studentColor}
           frames={frames}
           locale={locale}
           videoUrl={loaded.chapter.videoUrl}
@@ -558,7 +565,7 @@ export function LessonView({
   // Aprender's blue guide arrow and Treinar's second hint never overlap.
   const arrows = [...guideArrows(session, frame), ...hintArrows(session, frame)];
   const orientation =
-    (loaded.course.color === "white") !== flipped ? "white" : "black";
+    (studentColor === "white") !== flipped ? "white" : "black";
   const segments = chapterSegments({
     variations: loaded.chapter.variations.filter((line) => isTrainable(line) && matchesStudyFilter(line, filter)),
   }, effectiveProgress, variationId);
@@ -578,12 +585,13 @@ export function LessonView({
         mode={session.mode}
         newMoveCount={session.newSteps?.size}
         onPlayWholeLine={canPlayWholeLine ? () => startMode(session.mode, true) : undefined}
-        quiz={quiz && quiz.total > 0 ? { ...quiz, color: loaded.course.color } : undefined}
+        quiz={quiz && quiz.total > 0 ? { ...quiz, color: studentColor } : undefined}
         deferQuizHref={quiz ? backHref : undefined}
         segments={segments}
         progress={effectiveProgress}
         actions={
           <div className="flex flex-wrap items-start justify-end gap-2">
+          {hasCustomStart(frames[0]?.fen ?? START_FEN) ? null : (
           <Button
             variant="secondary"
             size="sm"
@@ -592,11 +600,12 @@ export function LessonView({
           >
             {tCourse(locale, "course.studio.addLineToRepertoire")}
           </Button>
+          )}
           <PlayFromHereButton
             locale={locale}
             title={`${loaded.course.title} — ${loaded.variation.title}`}
             fen={frame.fen}
-            side={loaded.course.color}
+            side={studentColor}
             navigate={(href) => router.push(href)}
           />
           <Button
@@ -793,7 +802,8 @@ export function LessonView({
           reachedStep={session.reachedStep}
           viewStep={session.viewStep}
           onSelect={go}
-          showComments={session.mode === "learn"}
+          showComments={session.mode === "learn" || isTest}
+          showOpening={session.mode === "learn" || (isTest && finished)}
         />
         <LessonMoveStrip
           locale={locale}
@@ -801,7 +811,8 @@ export function LessonView({
           reachedStep={session.reachedStep}
           viewStep={session.viewStep}
           onSelect={go}
-          showComments={session.mode === "learn"}
+          showComments={session.mode === "learn" || isTest}
+          showOpening={session.mode === "learn" || (isTest && finished)}
         />
         <div className="space-y-3 p-4 text-body leading-relaxed text-studio-fg">
           {frame.alternatives?.length ? (

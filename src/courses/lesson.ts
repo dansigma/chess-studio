@@ -5,6 +5,7 @@ import type { GameTree } from "@/src/chess/tree";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tCourse } from "@/src/i18n/course-strings";
 import { isAcceptedAlternativeAt } from "./accepted-alternative";
+import { colorToSide, lineStudentColor } from "./student-side";
 import type { CourseColor, VariationProgress } from "./types";
 
 export type LessonMove = {
@@ -25,8 +26,10 @@ export type LessonFrame = {
   marks?: BoardMarks;
 };
 
-export function lessonFrames(tree: GameTree, student: CourseColor): LessonFrame[] {
-  const studentSide = student === "white" ? "w" : "b";
+/** `courseColor` is the default; a line with a custom start position is played by the side to move (SIG-1647). */
+export function lessonFrames(tree: GameTree, courseColor: CourseColor): LessonFrame[] {
+  const student = lineStudentColor(courseColor, tree);
+  const studentSide = colorToSide(student);
   const frames: LessonFrame[] = [];
   let children = tree.children;
   let fen = tree.startFen;

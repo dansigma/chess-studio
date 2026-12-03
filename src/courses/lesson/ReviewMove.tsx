@@ -9,6 +9,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { useStudioStore } from "@/src/store/studio-store";
 import { IconButton } from "@/src/studio/ui/Button";
 import { classifyStudentMove } from "../lesson.ts";
+import { colorToSide, lineStudentColor } from "../student-side";
 import type { Course } from "../types";
 import { PlayFromHereButton } from "../ui/PlayFromHereButton";
 import { StudyBoard } from "../ui/StudyBoard";
@@ -52,7 +53,8 @@ export function ReviewMove({
   // SIG-1646: hovering or focusing "Play from here" pauses the move to the next item.
   const [held, setHeld] = useState(false);
   const moveSound = useStudioStore((state) => state.settings.moveSound);
-  const studentSide = course.color === "white" ? "w" : "b";
+  const studentColor = lineStudentColor(course.color, frames[0].fen);
+  const studentSide = colorToSide(studentColor);
   const waiting = phase === "waiting";
 
   const latest = useRef({ onAnswer, moveSound });
@@ -136,7 +138,7 @@ export function ReviewMove({
 
   const answered = phase === "correct" || phase === "missed";
   const fen = phase === "opponent" && previous ? previous.fen : answered && frames[step + 1] ? frames[step + 1].fen : frame.fen;
-  const orientation = (course.color === "white") !== flipped ? "white" : "black";
+  const orientation = (studentColor === "white") !== flipped ? "white" : "black";
 
   return (
     <StudyLayout
@@ -176,7 +178,7 @@ export function ReviewMove({
               locale={locale}
               title={`${course.title} — ${item.move.chapterTitle}`}
               fen={fen}
-              side={course.color}
+              side={studentColor}
               onPointerEnter={() => setHeld(true)}
               onPointerLeave={() => setHeld(false)}
               onFocus={() => setHeld(true)}

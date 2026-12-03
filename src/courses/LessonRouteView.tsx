@@ -9,6 +9,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { useStudioStore } from "@/src/store/studio-store";
 import { CourseChrome } from "./CourseChrome";
 import { DRILL_MOVE_PARAM } from "./difficult-moves";
+import { lineStudentColor } from "./student-side";
 import { lessonFrames, moveMatches, studentMoveCandidates, type LessonFrame } from "./lesson";
 import { LessonView } from "./LessonView";
 import { studentMoveKey } from "./move-progress";
@@ -46,7 +47,7 @@ function MoveDrill({ course, variationId, moveKey }: Props & { moveKey: string }
         </Link>
         {content.status === "loading" ? <div className="mt-4 aspect-square animate-pulse rounded-lg bg-studio-hover" aria-busy="true" /> :
           step < 0 ? <p className="mt-4 text-body text-studio-muted">{tCourse(locale, "course.difficult.unavailable")}</p> :
-          <DrillBoard key={moveKey} frame={frames[step]} correctFen={frames[step + 1].fen} orientation={course.color} locale={locale} />}
+          <DrillBoard key={moveKey} frame={frames[step]} correctFen={frames[step + 1].fen} orientation={lineStudentColor(course.color, frames[0].fen)} locale={locale} />}
       </main>
     </div>
   );

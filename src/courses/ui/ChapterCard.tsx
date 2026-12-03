@@ -8,6 +8,7 @@ import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { ProgressBar } from "@/src/site/ui/ProgressBar";
 import { CHAPTER_PARAM, chapterParam } from "../chapter-param";
+import { TestScoreLabel } from "./TestScoreLabel";
 import { chapterSummary, type ChapterStatus } from "../progress-summary";
 import { reviewHref } from "../review-queue";
 import type { Course, CourseChapter, VariationProgress } from "../types";
@@ -94,6 +95,7 @@ export function ChapterCard({
               />
             ) : null}
           </div>
+          {chapter.kind === "test" ? <div className="mt-2"><TestScoreLabel chapter={chapter} progress={progress} locale={locale} /></div> : null}
           {summary.total > 0 ? <div className="mt-3 flex items-center gap-2">
             <ProgressBar
               className="h-1.5 flex-1 bg-studio-track"

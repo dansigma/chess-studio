@@ -149,6 +149,7 @@ export function parseChapters(value: unknown): CourseChapter[] {
       variations,
       ...(videoUrl ? { videoUrl, hasVideo: true } : {}),
       ...(description ? { description } : {}),
+      ...(chapter.kind === "test" ? { kind: "test" as const } : {}),
     });
   }
   return chapters;
@@ -287,6 +288,7 @@ export function outlineChapters(value: unknown): CourseChapter[] {
       title: chapter.title,
       variations,
       ...(typeof chapter.hasVideo === "boolean" ? { hasVideo: chapter.hasVideo } : {}),
+      ...(chapter.kind === "test" ? { kind: "test" as const } : {}),
     });
   }
   return chapters;

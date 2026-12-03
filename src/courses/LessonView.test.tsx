@@ -240,6 +240,30 @@ test("an already-known line opens on the summary and can be rehearsed from the s
   assert.equal(saveProgressCalls, 0);
 });
 
+test("a Test chapter opens straight in the quiz and shows the author's text only after the answer", () => {
+  const fen = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2";
+  const pgn = `[SetUp "1"]\n[FEN "${fen}"]\n\n{Intro text.} 2... Nc6 {Defends the pawn.} 3. Nf3`;
+  // White course, but the exercise is Black to move: the student side is the side to move.
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ id: "t1", title: "Final Test", kind: "test", variations: [{ id: "x1", title: "Exercise", pgn }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/x1`);
+  const { container } = render(<LessonView course={course} variationId="x1" />);
+  assert.equal(container.querySelector("[data-lesson-guide]"), null);
+  assert.ok(container.querySelector("[data-lesson-hint]"));
+  assert.equal(screen.queryByText("Intro text."), null);
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element);
+    fireEvent.click(element);
+  };
+  clickSquare("b8");
+  clickSquare("c6");
+  assert.ok(screen.getAllByText("Defends the pawn.").length > 0);
+});
+
 for (const mode of ["learn", "train"] as const) {
   test(`LessonView gives a free retry for an accepted alternative in ${mode}`, () => {
     const chapter = COURSE.chapters[0];

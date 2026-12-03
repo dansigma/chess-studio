@@ -15,6 +15,7 @@ import { linePgnCheck, linePgnWarningText, type LinePgnWarning } from "./line-ch
 import type { CourseChapter, CourseColor, CourseVariation } from "./types";
 import type { CourseLineStudioEdit } from "./line-editor";
 import { CourseLineEditor } from "./ui/CourseLineEditor";
+import { ExercisePositionDialog } from "./ui/ExercisePositionDialog";
 import { MediaLinkField } from "./ui/MediaLinkField";
 import type { LocatedError } from "./validate-draft";
 
@@ -190,6 +191,8 @@ export function ChapterDraft({
   error,
   onTitle,
   onDescription,
+  onKind,
+  onAddExercise,
   onVideo,
   onMove,
   onReorder,
@@ -219,6 +222,10 @@ export function ChapterDraft({
   error: LocatedError | null;
   onTitle: (title: string) => void;
   onDescription: (description: string) => void;
+  /** SIG-1647: mark the chapter as a Test chapter (exercises), or back to a normal one. */
+  onKind: (kind: CourseChapter["kind"]) => void;
+  /** SIG-1647: a new exercise line from a set-up position (FEN). */
+  onAddExercise: (fen: string) => void;
   onVideo: (videoUrl: string) => void;
   onMove: (direction: -1 | 1) => void;
   /** SIG-1366: drag-and-drop reorder, from source index to target index. */
@@ -239,6 +246,7 @@ export function ChapterDraft({
   const locale = useStudioStore((state) => state.settings.locale);
   const [collapsed, setCollapsed] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [settingUp, setSettingUp] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   // Lines that left the chapter (moved, deleted) drop out of the selection.
   const selected = chapter.variations.filter((line) => picked.has(line.id)).map((line) => line.id);
@@ -363,6 +371,19 @@ export function ChapterDraft({
             />
           </div>
           <div className="mt-3">
+            <label className="flex items-center gap-2 text-body text-studio-fg">
+              <input
+                type="checkbox"
+                checked={chapter.kind === "test"}
+                onChange={(event) => onKind(event.target.checked ? "test" : undefined)}
+              />
+              {tCourseAdmin(locale, "course.admin.chapter.test")}
+            </label>
+            <p className="mt-1 text-caption text-studio-muted">
+              {tCourseAdmin(locale, "course.admin.chapter.testHelp")}
+            </p>
+          </div>
+          <div className="mt-3">
             <label className="block text-caption text-studio-muted">
               {tCourseAdmin(locale, "course.admin.chapter.description")}
               <textarea
@@ -431,8 +452,21 @@ export function ChapterDraft({
             <Button variant="ghost" onClick={onAddLine}>
               {tCourseAdmin(locale, "course.admin.line.add")}
             </Button>
+            <Button variant="ghost" onClick={() => setSettingUp(true)}>
+              {tCourseAdmin(locale, "course.admin.line.addExercise")}
+            </Button>
             <ChapterPgnImport chapter={chapter} color={color} locale={locale} onImport={onImport} />
           </div>
+          {settingUp ? (
+            <ExercisePositionDialog
+              locale={locale}
+              onClose={() => setSettingUp(false)}
+              onApply={(fen) => {
+                setSettingUp(false);
+                onAddExercise(fen);
+              }}
+            />
+          ) : null}
         </>
       )}
     </section>

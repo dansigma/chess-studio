@@ -4,6 +4,7 @@ import { exportPgn, openablePgn, type ImportedGame } from "@/src/chess/pgn";
 import { pgnGameChunks } from "@/src/chess/pgn-clean";
 import { fenKey, flattenMainLine, type GameTree, type TreeNode } from "@/src/chess/tree";
 import { resolveLineOpening } from "@/src/lib/line-opening";
+import { colorToSide, hasCustomStart, lineStudentColor } from "./student-side";
 import type { CourseChapter, CourseColor, CourseVariation } from "./types";
 
 export type QualityAction =
@@ -55,8 +56,9 @@ export function mainPositions(tree: GameTree) {
   });
 }
 
+/** `color` is the line's student color (see `lineStudentColor`). */
 export function studentTurn(fen: string, color: CourseColor) {
-  return sideFromFen(fen) === (color === "white" ? "w" : "b");
+  return sideFromFen(fen) === colorToSide(color);
 }
 
 export function canRewriteQualityLine(line: ParsedLine): line is ParsedLine & { game: ImportedGame } {
@@ -142,11 +144,12 @@ export function previewQuality(chapters: readonly CourseChapter[], color: Course
     const { tree, headers } = line.game;
     const result = qualityChange(line);
     const positions = mainPositions(tree);
+    const lineColor = lineStudentColor(color, tree);
 
     switch (action.kind) {
       case "keys":
         for (const { move, fen } of positions) {
-          if (!studentTurn(fen, color) || !move.from || !move.to) continue;
+          if (!studentTurn(fen, lineColor) || !move.from || !move.to) continue;
           const key = fenKey(fen);
           const isKey = action.rule === "common" ? (positionCounts.get(key) ?? 0) >= 2 : !seen.has(key);
           seen.add(key);
@@ -159,13 +162,13 @@ export function previewQuality(chapters: readonly CourseChapter[], color: Course
       case "nags":
         // TODO(SIG-1651): apply dubious NAGs when the trainer supports per-move
         // informational status. Line-level informational status hides valid moves.
-        applyNagRules(tree, color, result);
+        applyNagRules(tree, lineStudentColor(color, tree), result);
         break;
       case "arrows": {
         const hasMarks = !marksAreEmpty(tree.startMarks) || [...allMoves(tree.children)].some((node) => !marksAreEmpty(node.marks));
         if (!hasMarks) break;
         for (const { move, fen, parent } of positions) {
-          if (!studentTurn(fen, color) || !move.from || !move.to ||
+          if (!studentTurn(fen, lineColor) || !move.from || !move.to ||
               !marksAreEmpty(parent ? parent.marks : tree.startMarks) || !marksAreEmpty(move.marks)) continue;
           const marks: BoardMarks = { squares: [], arrows: [{ color: "G", from: move.from, to: move.to }] };
           // Board annotations belong to the position where the hint is shown.
@@ -209,14 +212,14 @@ export function qualityChecklist(chapters: readonly CourseChapter[], color: Cour
   });
   return entries.flatMap(({ line, game, sequence, positions }) => {
     const warnings: ChecklistWarning[] = [];
-    const studentMoves = positions.filter(({ fen, move }) => studentTurn(fen, color) && move.from && move.to).length;
+    const studentMoves = positions.filter(({ fen, move }) => studentTurn(fen, game ? lineStudentColor(color, game.tree) : color) && move.from && move.to).length;
     if (!game?.tree.startComment?.trim() &&
         !(game && [...allMoves(game.tree.children)].some((node) => node.comment?.trim() || node.commentBefore?.trim()))) {
       warnings.push("noComments");
     }
     if (!studentMoves) warnings.push("noStudent");
     if (sequence && (sequences.get(sequence) ?? 0) > 1) warnings.push("duplicate");
-    if (!/^[A-E][0-9]{2}$/.test(game?.headers.ECO?.trim() ?? "")) warnings.push("missingEco");
+    if (!(game && hasCustomStart(game.tree.startFen)) && !/^[A-E][0-9]{2}$/.test(game?.headers.ECO?.trim() ?? "")) warnings.push("missingEco");
     if (studentMoves > LONG_LINE_STUDENT_MOVES) warnings.push("longLine");
     return warnings.length ? [{ chapterId: line.chapterId, lineId: line.lineId, label: line.label, warnings }] : [];
   });

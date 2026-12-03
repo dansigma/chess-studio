@@ -37,6 +37,7 @@ export function LessonMoveList({
   viewStep,
   onSelect,
   showComments = true,
+  showOpening = showComments,
 }: {
   locale: SiteLocale;
   frames: LessonFrame[];
@@ -45,12 +46,14 @@ export function LessonMoveList({
   onSelect: (step: number) => void;
   /** Treinar hides every author comment; only the moves remain. */
   showComments?: boolean;
+  /** SIG-1647: the author's intro; a Test chapter keeps it back until the end. */
+  showOpening?: boolean;
 }) {
   const model = moveListModel(frames, reachedStep, viewStep);
   const currentRef = useKeepInView(viewStep);
   return (
     <div data-lesson-move-list="" className="hidden px-4 py-3 lg:block">
-      {showComments && model.opening ? (
+      {showOpening && model.opening ? (
         <p className="mb-2 text-body leading-relaxed text-studio-comment">
           {model.opening}
         </p>
@@ -103,6 +106,7 @@ export function LessonMoveStrip({
   viewStep,
   onSelect,
   showComments = true,
+  showOpening = showComments,
 }: {
   locale: SiteLocale;
   frames: LessonFrame[];
@@ -111,11 +115,13 @@ export function LessonMoveStrip({
   onSelect: (step: number) => void;
   /** Treinar hides every author comment; only the moves remain. */
   showComments?: boolean;
+  /** SIG-1647: the author's intro; a Test chapter keeps it back until the end. */
+  showOpening?: boolean;
 }) {
   const model = moveListModel(frames, reachedStep, viewStep);
   const currentRef = useKeepInView(viewStep);
   const current = model.entries.find((entry) => entry.current);
-  const comment = viewStep === 0 ? model.opening : (current?.comment ?? "");
+  const comment = viewStep === 0 ? (showOpening ? model.opening : "") : (current?.comment ?? "");
   return (
     <div data-lesson-move-strip="" className="lg:hidden">
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto border-b border-studio-border-subtle bg-studio-panel px-2 py-1.5">
