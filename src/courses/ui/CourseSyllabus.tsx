@@ -47,6 +47,7 @@ export function CourseSyllabus({
   frameCounts,
   newMoveCounts,
   onOpenInStudio,
+  onAddChapterToRepertoire,
   filter = "all",
 }: {
   course: Course;
@@ -57,6 +58,7 @@ export function CourseSyllabus({
   frameCounts: Record<string, number | null>;
   newMoveCounts?: Record<string, number | undefined>;
   onOpenInStudio: (variation: CourseVariation) => void;
+  onAddChapterToRepertoire?: (chapter: CourseChapter) => void;
 }) {
   const base = courseHref ?? `/courses/${course.slug}`;
   const chapters = visibleChapters(course.chapters);
@@ -122,7 +124,12 @@ export function CourseSyllabus({
                 <p className="min-w-0 whitespace-pre-line text-caption text-studio-muted">
                   {chapter.description?.trim() ?? ""}
                 </p>
-                <ChapterStudioMenu variations={chapter.variations} locale={locale} onOpen={onOpenInStudio} />
+                <ChapterStudioMenu
+                  variations={chapter.variations}
+                  locale={locale}
+                  onOpen={onOpenInStudio}
+                  onAddToRepertoire={onAddChapterToRepertoire && (() => onAddChapterToRepertoire(chapter))}
+                />
               </div>
               <ul>
                 {chapter.variations.map((variation) => {

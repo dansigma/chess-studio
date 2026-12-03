@@ -10,6 +10,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { IconButton } from "@/src/studio/ui/Button";
 import { classifyStudentMove } from "../lesson.ts";
 import type { Course } from "../types";
+import { PlayFromHereButton } from "../ui/PlayFromHereButton";
 import { StudyBoard } from "../ui/StudyBoard";
 import { StudyLayout } from "./StudyLayout";
 import type { ReviewItem } from "./review-session";
@@ -48,6 +49,8 @@ export function ReviewMove({
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
+  // SIG-1646: hovering or focusing "Play from here" pauses the move to the next item.
+  const [held, setHeld] = useState(false);
   const moveSound = useStudioStore((state) => state.settings.moveSound);
   const studentSide = course.color === "white" ? "w" : "b";
   const waiting = phase === "waiting";
@@ -74,7 +77,7 @@ export function ReviewMove({
 
   // After the answer the parent moves to the next item.
   useEffect(() => {
-    if (phase !== "correct" && phase !== "missed") {
+    if ((phase !== "correct" && phase !== "missed") || held) {
       return;
     }
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
@@ -83,7 +86,7 @@ export function ReviewMove({
       reduced ? 0 : phase === "correct" ? CORRECT_MS : MISSED_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [phase]);
+  }, [phase, held]);
 
   function tryStudentMove(from: string, to: string): boolean {
     if (!waiting || !frame?.move?.student || from === to) {
@@ -163,9 +166,24 @@ export function ReviewMove({
         />
       }
       controls={
-        <IconButton label={tCourse(locale, "course.lesson.flip")} onClick={() => setFlipped((value) => !value)}>
-          <FlipVertical2 size={15} />
-        </IconButton>
+        <>
+          <IconButton label={tCourse(locale, "course.lesson.flip")} onClick={() => setFlipped((value) => !value)}>
+            <FlipVertical2 size={15} />
+          </IconButton>
+          {answered ? (
+            // Only once the move is answered: the position then includes the answer.
+            <PlayFromHereButton
+              locale={locale}
+              title={`${course.title} — ${item.move.chapterTitle}`}
+              fen={fen}
+              side={course.color}
+              onPointerEnter={() => setHeld(true)}
+              onPointerLeave={() => setHeld(false)}
+              onFocus={() => setHeld(true)}
+              onBlur={() => setHeld(false)}
+            />
+          ) : null}
+        </>
       }
     >
       <div className="space-y-3 p-4 text-body leading-relaxed text-studio-fg" aria-live="polite">

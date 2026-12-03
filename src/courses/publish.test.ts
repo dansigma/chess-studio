@@ -456,3 +456,55 @@ test("a save reports a status change that happened before the write", async () =
   });
   assert.equal(service.calls.upsert.length, 0);
 });
+
+// SIG-1653: co-authors edit and submit a draft they do not own, nothing more.
+test("co-author saves and submits another coach's draft and the log records it", async () => {
+  const { service } = withCourseRow(
+    { created_by: OTHER_COACH.id, status: "draft" },
+    COACH,
+    "coach",
+    { course_members: { maybeSingle: { role: "coauthor" } } },
+  );
+  const saved = await saveCourseDraft(course());
+  assert.equal(saved.ok, true);
+  const update = service.calls.update.find((call) => call.table === "courses");
+  assert.ok(update, "expected the course update");
+  assert.equal(
+    service.calls.insert.filter((call) => call.table === "course_activity").map((call) => (call.row as { action: string }).action).join(),
+    "save_draft",
+  );
+  assert.deepEqual(await submitCourseForReview(COURSE_ID), { ok: true });
+  assert.equal(
+    service.calls.insert.filter((call) => call.table === "course_activity").map((call) => (call.row as { action: string }).action).join(),
+    "save_draft,submit",
+  );
+});
+
+test("a beta tester or stranger cannot save or submit someone else's draft", async () => {
+  for (const membership of [{ role: "beta" }, null]) {
+    const { service } = withCourseRow(
+      { created_by: OTHER_COACH.id },
+      COACH,
+      "coach",
+      { course_members: { maybeSingle: membership } },
+    );
+    assert.deepEqual(await saveCourseDraft(course()), { ok: false, error: { key: "course.admin.error.not_owner" } });
+    assert.deepEqual(await submitCourseForReview(COURSE_ID), { ok: false, error: { key: "course.admin.error.not_owner" } });
+    assert.equal(service.calls.update.length, 0);
+  }
+});
+
+test("a co-author still cannot publish, approve, archive or unpublish", async () => {
+  withCourseRow(
+    { created_by: OTHER_COACH.id, status: "draft" },
+    COACH,
+    "coach",
+    { course_members: { maybeSingle: { role: "coauthor" } } },
+  );
+  const denied = { ok: false, error: { key: "course.admin.error.cannotPublish" } };
+  assert.deepEqual(await publishCourse(course()), denied);
+  assert.deepEqual(await approveCourse(COURSE_ID), denied);
+  assert.deepEqual(await archiveCourse(COURSE_ID), denied);
+  assert.deepEqual(await unpublishCourse(COURSE_ID), denied);
+  assert.deepEqual(await removePublishedCourse(COURSE_ID, "London System"), denied);
+});

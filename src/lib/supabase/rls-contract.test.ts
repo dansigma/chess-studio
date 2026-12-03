@@ -960,6 +960,56 @@ describe("SIG-1635 course move progress", () => {
   });
 });
 
+describe("SIG-1653 course collaborators", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204230000_course_collaborators.sql"),
+    "utf8",
+  );
+
+  it("enables RLS and keeps client writes closed on every team table", () => {
+    for (const table of ["course_members", "course_activity", "course_beta_feedback"]) {
+      assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security`));
+      assert.match(sql, new RegExp(`revoke all on public\\.${table} from public, anon, authenticated`));
+      assert.match(sql, new RegExp(`grant select on public\\.${table} to authenticated;`));
+    }
+    assert.deepEqual(
+      sql.split("\n").filter((line) => /for (insert|update|delete)/.test(line)),
+      [],
+      "team tables are written by the service role only",
+    );
+    assert.doesNotMatch(sql, /grant (insert|update|delete)/);
+  });
+
+  it("limits memberships to own rows, the owner and admins; the log to the team", () => {
+    assert.match(sql, /create policy course_members_select on public\.course_members\s+for select to authenticated\s+using \(\s+user_id = \(select auth\.uid\(\)\)\s+or public\.is_course_owner\(course_id\)/);
+    assert.match(sql, /create policy course_activity_select on public\.course_activity\s+for select to authenticated\s+using \(public\.can_view_course_team\(course_id\)\)/);
+    assert.match(sql, /using \(user_id = \(select auth\.uid\(\)\) or public\.can_view_course_team\(course_id\)\)/);
+  });
+
+  it("keeps definer helpers pinned and wraps every auth check", () => {
+    const definers = sql.match(/security definer\s+set search_path = ''/g) ?? [];
+    assert.equal(definers.length, (sql.match(/security definer/g) ?? []).length);
+    const bare = sql.match(/(?<![\w(])auth\.uid\(\)(?!\))/g) ?? [];
+    assert.equal(bare.length, 0, "unwrapped auth.uid()");
+    assert.match(sql, /revoke all on function public\.course_find_user_by_email\(text\) from public, anon, authenticated;/);
+    assert.match(sql, /grant execute on function public\.course_find_user_by_email\(text\) to service_role;/);
+  });
+
+  it("grants members read access to their course and its gated content", () => {
+    assert.match(sql, /create policy courses_select_members on public\.courses\s+for select to authenticated/);
+    assert.match(sql, /m\.role = 'coauthor'\s+or \(\s+m\.role = 'beta'\s+and \(c\.status in \('draft', 'in_review', 'rejected'\) or c\.beta_keep_access\)/);
+  });
+
+  it("does not let beta testers rate: can_rate_course is untouched and needs published", () => {
+    assert.doesNotMatch(sql, /can_rate_course/);
+    const ratings = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204190000_course_ratings_and_stats.sql"),
+      "utf8",
+    );
+    assert.match(ratings, /c\.id = p_course_id and c\.status = 'published'/);
+  });
+});
+
 describe("sig-1655 admin course dashboard migration", () => {
   const sql = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204220000_admin_course_dashboard.sql"),

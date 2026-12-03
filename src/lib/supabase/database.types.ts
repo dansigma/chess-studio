@@ -368,6 +368,7 @@ export type Database = {
           theme: "openings" | "strategy" | "tactics" | "endgames";
           chapters: Json;
           trash: Json;
+          beta_keep_access: boolean;
           position_keys: string[];
           cover_url: string | null;
           video_url: string | null;
@@ -412,6 +413,7 @@ export type Database = {
           theme?: "openings" | "strategy" | "tactics" | "endgames";
           chapters?: Json;
           trash?: Json;
+          beta_keep_access?: boolean;
           position_keys?: string[];
           outline?: Json;
           cover_url?: string | null;
@@ -444,6 +446,7 @@ export type Database = {
           theme?: "openings" | "strategy" | "tactics" | "endgames";
           chapters?: Json;
           trash?: Json;
+          beta_keep_access?: boolean;
           position_keys?: string[];
           outline?: Json;
           cover_url?: string | null;
@@ -475,6 +478,26 @@ export type Database = {
         Row: { course_id: string; user_id: string; stars: number; review: string | null; updated_at: string };
         Insert: { course_id: string; user_id?: string; stars: number; review?: string | null; updated_at?: string };
         Update: { stars?: number; review?: string | null; updated_at?: string };
+        Relationships: [];
+      };
+      // SIG-1653: co-authors and closed-beta testers. Written only by server
+      // actions (service role); clients read through RLS.
+      course_members: {
+        Row: { course_id: string; user_id: string; role: "coauthor" | "beta"; invited_by: string | null; created_at: string };
+        Insert: { course_id: string; user_id: string; role: "coauthor" | "beta"; invited_by?: string | null; created_at?: string };
+        Update: { role?: "coauthor" | "beta" };
+        Relationships: [];
+      };
+      course_activity: {
+        Row: { id: number; course_id: string; actor_id: string | null; action: string; detail: Json; created_at: string };
+        Insert: { course_id: string; actor_id?: string | null; action: string; detail?: Json; created_at?: string };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      course_beta_feedback: {
+        Row: { course_id: string; user_id: string; body: string; updated_at: string };
+        Insert: { course_id: string; user_id: string; body: string; updated_at?: string };
+        Update: { body?: string; updated_at?: string };
         Relationships: [];
       };
       course_content: {
@@ -1022,6 +1045,8 @@ export type Database = {
         Returns: { course_id: string; average: number | null; count: number }[];
       };
       course_reviews: { Args: { p_course_id: string }; Returns: { stars: number; review: string }[] };
+      course_find_user_by_email: { Args: { p_email: string }; Returns: Array<{ id: string; role: string | null }> };
+      course_user_emails: { Args: { p_ids: string[] }; Returns: Array<{ id: string; email: string | null }> };
       admin_course_usage: {
         Args: { p_ids: string[] };
         Returns: Array<{ course_id: string; students: number; purchases: number }>;

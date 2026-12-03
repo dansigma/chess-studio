@@ -15,6 +15,7 @@ import { courseCoverUrl } from "./media";
 import { canTransition, type TransitionReason } from "./status";
 import { COURSES_FREE_LAUNCH } from "./free-launch";
 import { validateCourseDraft } from "./validate-draft";
+import { isCourseCoauthor, logCourseActivity } from "./team-access";
 import type { Course, CourseAccessTier, CourseChapter, CourseStatus } from "./types";
 
 function serviceClient() {
@@ -247,6 +248,9 @@ async function writeCourse(
   id: string,
   fields: Omit<Database["public"]["Tables"]["courses"]["Insert"], "id" | "created_by">,
   existing: CourseStatusRow | null,
+  // SIG-1653: a co-author (membership verified by the caller) writes a course
+  // they do not own, so the created_by filter is skipped for them.
+  viaCoauthor = false,
 ): Promise<CourseAdminMessage | null> {
   if (!existing) {
     const { error } = await gate.admin.from("courses").upsert({ ...fields, id, created_by: gate.userId });
@@ -256,7 +260,7 @@ async function writeCourse(
   // A concurrent archive, status change, or delete must not be undone by
   // a save or publish that read the course before that operation.
   let update = gate.admin.from("courses").update(fields).eq("id", id).eq("status", rowStatus(existing));
-  if (!gate.superAdmin) {
+  if (!gate.superAdmin && !viaCoauthor) {
     update = update.eq("created_by", gate.userId);
   }
   const { data, error } = await update.select("id");
@@ -349,6 +353,7 @@ export async function publishCourse(input: Course, mustExist = false): Promise<{
   if (error) {
     return { ok: false, error };
   }
+  await logCourseActivity(gate.admin, checked.course.id, gate.userId, "publish");
   // Published means public: any content write (including same-slug edits
   // and slug changes, old + new slug) invalidates the public surface.
   revalidateCourse(checked.course.slug, existingRow?.slug ?? undefined);
@@ -388,6 +393,7 @@ export async function unpublishCourse(id: string): Promise<{ ok: true } | { ok: 
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
   }
+  await logCourseActivity(gate.admin, id, gate.userId, "unpublish");
   if (visibilityChanged(from, "draft") && read.row?.slug) {
     revalidateCourse(read.row.slug);
   }
@@ -498,7 +504,12 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
   if (mustExist && !existingRow) {
     return { ok: false, error: { key: "course.admin.error.loadFailed" } };
   }
-  if (!gate.superAdmin && existingRow && existingRow.created_by !== gate.userId) {
+  // SIG-1653: a co-author edits the draft like its owner.
+  const viaCoauthor = Boolean(
+    existingRow && !gate.superAdmin && existingRow.created_by !== gate.userId &&
+      (await isCourseCoauthor(gate.admin, existingRow.id, gate.userId)),
+  );
+  if (!gate.superAdmin && existingRow && existingRow.created_by !== gate.userId && !viaCoauthor) {
     return { ok: false, error: { key: "course.admin.error.not_owner" } };
   }
   const from = rowStatus(existingRow);
@@ -511,7 +522,7 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
   if (existingRow) {
     const transition = canTransition({
       role: gate.role,
-      isOwner: rowOwner(existingRow, gate.userId, gate.superAdmin),
+      isOwner: viaCoauthor || rowOwner(existingRow, gate.userId, gate.superAdmin),
       from,
       to: target,
       // Keeping `rejected` writes no new note; the existing one stays.
@@ -555,10 +566,11 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
     author_photo_url: checked.course.authorPhotoUrl?.trim() || null,
     language: checked.course.language,
     duration_minutes: checked.course.durationMinutes ?? null,
-  }, existingRow);
+  }, existingRow, viaCoauthor);
   if (error) {
     return { ok: false, error };
   }
+  await logCourseActivity(gate.admin, checked.course.id, gate.userId, "save_draft", { status: target });
   // Content edits on a published course go live: revalidate like a republish.
   // A save that keeps a non-public status never changes public visibility.
   if (target === "published") {
@@ -591,13 +603,16 @@ export async function submitCourseForReview(id: string): Promise<{ ok: true } | 
   if (!read.row) {
     return { ok: false, error: { key: "course.admin.error.publishFailed" } };
   }
-  if (!gate.superAdmin && read.row.created_by !== gate.userId) {
+  // SIG-1653: co-authors submit for review like the owner.
+  const viaCoauthor = !gate.superAdmin && read.row.created_by !== gate.userId &&
+    (await isCourseCoauthor(gate.admin, id, gate.userId));
+  if (!gate.superAdmin && read.row.created_by !== gate.userId && !viaCoauthor) {
     return { ok: false, error: { key: "course.admin.error.not_owner" } };
   }
   const from = rowStatus(read.row);
   const transition = canTransition({
     role: gate.role,
-    isOwner: rowOwner(read.row, gate.userId, gate.superAdmin),
+    isOwner: viaCoauthor || rowOwner(read.row, gate.userId, gate.superAdmin),
     from,
     to: "in_review",
   });
@@ -611,6 +626,7 @@ export async function submitCourseForReview(id: string): Promise<{ ok: true } | 
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
   }
+  await logCourseActivity(gate.admin, id, gate.userId, "submit");
   return { ok: true };
 }
 
@@ -648,6 +664,7 @@ export async function approveCourse(id: string): Promise<{ ok: true } | { ok: fa
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
   }
+  await logCourseActivity(gate.admin, id, gate.userId, "approve");
   if (visibilityChanged(from, "published") && read.row.slug) {
     revalidateCourse(read.row.slug);
   }
@@ -695,6 +712,7 @@ export async function rejectCourse(id: string, note: string): Promise<{ ok: true
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
   }
+  await logCourseActivity(gate.admin, id, gate.userId, "reject", { note: trimmed });
   if (visibilityChanged(from, "rejected") && read.row.slug) {
     revalidateCourse(read.row.slug);
   }
@@ -739,6 +757,7 @@ export async function archiveCourse(id: string): Promise<{ ok: true } | { ok: fa
   if (!data.length) {
     return { ok: false, error: { key: "course.admin.error.invalid_status_change" } };
   }
+  await logCourseActivity(gate.admin, id, gate.userId, "archive");
   if (read.row.slug) {
     revalidateCourse(read.row.slug);
   } else {

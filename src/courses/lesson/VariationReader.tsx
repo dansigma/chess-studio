@@ -7,6 +7,7 @@ import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame } from "../lesson";
 import type { CourseColor } from "../types";
+import { PlayFromHereButton } from "../ui/PlayFromHereButton";
 import { StudyBoard } from "../ui/StudyBoard";
 import { LessonMoveList, LessonMoveStrip } from "./LessonMoveList";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -63,6 +64,11 @@ export function VariationReader({
         <div className="flex items-center gap-2">
           <h1 className="text-body font-semibold text-studio-fg">{title}</h1>
           <span className="text-caption text-studio-muted">{tCourse(locale, "course.variation.reader")}</span>
+          {frame ? (
+            <span className="ml-auto">
+              <PlayFromHereButton locale={locale} title={`${courseTitle} — ${title}`} fen={frame.fen} side={color} />
+            </span>
+          ) : null}
         </div>
       </header>
       <StudyLayout

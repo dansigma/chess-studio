@@ -13,6 +13,9 @@ import { playMoveSound } from "@/src/chess/move-sound";
 import { shareBoardUrl, writeCourseStudyImport } from "@/src/chess/share-board";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "@/src/studio/ui/Button";
+import { AddToRepertoireDialog } from "./ui/AddToRepertoireDialog";
+import { PlayFromHereButton } from "./ui/PlayFromHereButton";
+import { repertoireImport } from "./studio-bridge";
 import { Skeleton } from "@/src/site/ui/Skeleton";
 import { lineAnswers, newMoveSteps, studentMoveKey, type MoveResult } from "./move-progress";
 import { useProjectedCourseProgress } from "./use-course-progress";
@@ -96,6 +99,7 @@ export function LessonView({
   const [selected, setSelected] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [addToRepertoire, setAddToRepertoire] = useState(false);
   const [lessonKey, setLessonKey] = useState<string | null>(null);
   // Moves first learned here keep the first-pass Train scheduling rule.
   const learnedInSession = useRef(new Map<string, Set<string>>());
@@ -584,6 +588,22 @@ export function LessonView({
         segments={segments}
         progress={effectiveProgress}
         actions={
+          <div className="flex flex-wrap items-start justify-end gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-0.5 shrink-0"
+            onClick={() => setAddToRepertoire(true)}
+          >
+            {tCourse(locale, "course.studio.addLineToRepertoire")}
+          </Button>
+          <PlayFromHereButton
+            locale={locale}
+            title={`${loaded.course.title} — ${loaded.variation.title}`}
+            fen={frame.fen}
+            side={loaded.course.color}
+            navigate={(href) => router.push(href)}
+          />
           <Button
             variant="secondary"
             size="sm"
@@ -605,6 +625,23 @@ export function LessonView({
             <ExternalLink size={14} aria-hidden />
             {tCourse(locale, "course.lesson.openInStudio")}
           </Button>
+          {addToRepertoire ? (
+            <AddToRepertoireDialog
+              locale={locale}
+              scope={loaded.variation.title}
+              lineCount={1}
+              color={loaded.course.color}
+              onClose={() => setAddToRepertoire(false)}
+              onConfirm={() => {
+                setAddToRepertoire(false);
+                const payload = repertoireImport(
+                  `${loaded.course.title} — ${loaded.variation.title}`, loaded.course.color, [loaded.variation],
+                );
+                if (payload && writeCourseStudyImport(payload)) router.push("/studio");
+              }}
+            />
+          ) : null}
+          </div>
         }
       />
       <StudyLayout

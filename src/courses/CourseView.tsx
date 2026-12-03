@@ -2,7 +2,7 @@
 
 import { StudyFilterSelect } from "./ui/StudyFilterSelect";
 import { STUDY_FILTER_PARAM, studyFilter, studyScope, withStudyFilter, type StudyFilter } from "./variation-types";
-import { Suspense, useEffect, useMemo } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { importPgn } from "@/src/chess/pgn";
@@ -19,6 +19,9 @@ import { CourseOverview } from "./ui/CourseOverview";
 import { CourseProgressHeader } from "./ui/CourseProgressHeader";
 import { CourseInfoCard } from "./ui/CourseInfoCard";
 import { CourseSyllabus } from "./ui/CourseSyllabus";
+import { AddToRepertoireDialog } from "./ui/AddToRepertoireDialog";
+import { repertoireImport } from "./studio-bridge";
+import { Button } from "@/src/studio/ui/Button";
 import { ChapterDetail } from "./ui/ChapterDetail";
 import { ChapterGrid } from "./ui/ChapterGrid";
 import { CHAPTER_PARAM, chapterIndex } from "./chapter-param";
@@ -26,7 +29,7 @@ import { hasCourseProgress } from "./progress-summary";
 import { courseVariationIds, setCourseLinePaused } from "./store";
 import { checkCourseAccess, recordEnrollment } from "./enrollment";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
-import type { Course, VariationProgress } from "./types";
+import type { Course, CourseVariation, VariationProgress } from "./types";
 import { useCourseContent } from "./use-course-content";
 import { useProjectedCourseProgress } from "./use-course-progress";
 import { useCourseData } from "./use-courses";
@@ -145,6 +148,13 @@ function CourseBody({
   filter = "all", chapterParam, onPause,
 }: CourseBodyProps) {
   const router = useRouter();
+  // SIG-1646: what the student is about to add to the repertoire (course or chapter).
+  const [adding, setAdding] = useState<{ scope: string; variations: CourseVariation[] } | null>(null);
+  const addable = (variations: readonly CourseVariation[]) => {
+    // Gated content arrives in `studyCourse`; the outline has empty PGNs.
+    const full = new Map(studyCourse.chapters.flatMap((chapter) => chapter.variations).map((line) => [line.id, line]));
+    return variations.map((line) => full.get(line.id) ?? line).filter((line) => line.pgn.trim().length > 0);
+  };
   const scopedCourse = useMemo(() => studyScope(course, filter), [course, filter]);
   const lineFrames = useMemo(() => {
     const frames: Record<string, ReturnType<typeof lessonFrames>> = {};
@@ -221,6 +231,34 @@ function CourseBody({
           />
         </div>
       ) : null}
+      {!isPreview && addable(course.chapters.flatMap((chapter) => chapter.variations)).length > 0 ? (
+        <div className="mt-4 flex justify-end">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setAdding({
+              scope: course.title,
+              variations: addable(course.chapters.flatMap((chapter) => chapter.variations)),
+            })}
+          >
+            {tCourse(locale, "course.studio.addCourseToRepertoire")}
+          </Button>
+        </div>
+      ) : null}
+      {adding ? (
+        <AddToRepertoireDialog
+          locale={locale}
+          scope={adding.scope}
+          lineCount={adding.variations.length}
+          color={studyCourse.color}
+          onClose={() => setAdding(null)}
+          onConfirm={() => {
+            const payload = repertoireImport(adding.scope === course.title ? course.title : `${course.title} — ${adding.scope}`, studyCourse.color, adding.variations);
+            setAdding(null);
+            if (payload && writeCourseStudyImport(payload)) router.push("/studio");
+          }}
+        />
+      ) : null}
       {studentGrid ? (
         <CourseChapters newMoveCounts={newMoveCounts} course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
       ) : filter === "all" || scopedCourse.chapters.some((chapter) => chapter.variations.length > 0) ? (
@@ -232,6 +270,10 @@ function CourseBody({
           progress={progress}
           frameCounts={frameCounts}
           newMoveCounts={newMoveCounts}
+          onAddChapterToRepertoire={(chapter) => {
+            const variations = addable(chapter.variations);
+            if (variations.length > 0) setAdding({ scope: chapter.title, variations });
+          }}
           onOpenInStudio={(variation) => {
             const written = writeCourseStudyImport({
               title: `${course.title} — ${variation.title}`,

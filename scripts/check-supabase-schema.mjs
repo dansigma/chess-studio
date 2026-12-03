@@ -22,6 +22,9 @@ export const PROBES = [
   { object: "course_enrollments", table: "course_enrollments", select: "*" },
   { object: "user_settings.layouts", table: "user_settings", select: "layouts" },
   { object: "boards.repertoire_color", table: "boards", select: "repertoire_color" },
+  { object: "course_members", table: "course_members", select: "course_id" },
+  { object: "course_activity", table: "course_activity", select: "course_id" },
+  { object: "course_beta_feedback", table: "course_beta_feedback", select: "course_id" },
   { object: "online_players", table: "online_players", select: "*" },
   { object: "search_online_players", rpc: "search_online_players", args: { q: "zq", max_rows: 1 } },
 ];

@@ -30,6 +30,12 @@ export type CourseStudyImport = {
   // puzzle handoffs (the side to move); absent for courses, which keep the
   // default White-at-the-bottom orientation.
   orientation?: "white" | "black";
+  // SIG-1646: what the Studio should do with the handoff. Absent or "analyze"
+  // opens the line for analysis (today's behavior). "play" opens a fresh game
+  // from `atFen` with `orientation` as the student's side. "repertoire" merges
+  // `pgns` (the course lines) into the student's repertoire for `orientation`.
+  intent?: "analyze" | "play" | "repertoire";
+  pgns?: string[];
 };
 
 function getSessionStorage(): Storage | null {
@@ -85,6 +91,14 @@ export function readCourseStudyImport(): CourseStudyImport | null {
       ...(orientation ? { orientation } : {}),
     };
     if (typeof record.editToken === "string") base.editToken = record.editToken;
+    const { intent } = record;
+    if (intent === "analyze" || intent === "play" || intent === "repertoire") base.intent = intent;
+    if (Array.isArray(record.pgns) && record.pgns.every((item) => typeof item === "string")) {
+      base.pgns = record.pgns as string[];
+    }
+    // A repertoire handoff needs a side and at least one line; a play handoff needs a position.
+    if (base.intent === "repertoire" && (!orientation || !base.pgns?.some((item) => item.trim()))) return null;
+    if (base.intent === "play" && (!orientation || !atFen)) return null;
     const { kind } = record;
     return kind === "puzzle" || kind === "shared" ? { ...base, kind } : base;
   } catch {
