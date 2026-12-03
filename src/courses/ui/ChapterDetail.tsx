@@ -7,6 +7,7 @@ import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import type { Course, CourseChapter, VariationProgress } from "../types";
+import { TestScoreLabel } from "./TestScoreLabel";
 import { LineCard } from "./LineCard";
 import { VideoEmbed } from "./VideoEmbed";
 
@@ -85,6 +86,7 @@ export function ChapterDetail({
       <h2 id="course-chapter-heading" className="mt-1 text-title font-semibold text-studio-fg">
         {chapter.title}
       </h2>
+      {chapter.kind === "test" ? <div className="mt-2"><TestScoreLabel chapter={chapter} progress={progress} locale={locale} /></div> : null}
       <VideoEmbed url={chapter.videoUrl} title={chapter.title} />
       {description ? <p className="mt-4 whitespace-pre-line text-body text-studio-muted">{description}</p> : null}
       <ChapterTrack hasVideo={hasVideo} locale={locale} />

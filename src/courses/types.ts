@@ -44,7 +44,15 @@ export type CourseChapter = {
   description?: string;
   /** SIG-1350: public outline flag; the outline never carries the link. */
   hasVideo?: boolean;
+  /** SIG-1647: "test" = exercise chapter (quiz first, author text as the solution). */
+  kind?: ChapterKind;
 };
+
+export type ChapterKind = "test";
+
+export function isTestChapter(chapter: Pick<CourseChapter, "kind"> | undefined | null): boolean {
+  return chapter?.kind === "test";
+}
 
 /** SIG-1652: a line or chapter the author deleted; recoverable for 30 days. Never reaches students. */
 export type CourseTrashItem =

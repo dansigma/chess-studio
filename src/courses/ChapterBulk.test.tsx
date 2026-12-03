@@ -40,6 +40,8 @@ function setup() {
       onTitle={noop}
       onDescription={noop}
       onVideo={noop}
+      onKind={noop}
+      onAddExercise={noop}
       onMove={noop}
       onReorder={noop}
       onDuplicate={noop}
