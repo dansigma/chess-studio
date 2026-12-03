@@ -114,6 +114,7 @@ export function moveDueDates(ids: readonly string[], progress: LineProgress): Ma
   const dates = new Map<string, string>();
   for (const id of ids) {
     const line = progress[id];
+    if (line?.paused) continue;
     if (line?.studentMoves?.length) {
       for (const move of line.studentMoves) {
         if (move.progress?.reviewDueAt) {
@@ -132,6 +133,7 @@ export function dueMoves(ids: readonly string[], progress: LineProgress, now: Da
 }
 
 export function firstDueDate(line: VariationProgress | undefined): string | null {
+  if (line?.paused) return null;
   const dates = line?.studentMoves?.length
     ? line.studentMoves.map((move) => move.progress?.reviewDueAt)
     : [line?.learned ? line.reviewDueAt : null];
