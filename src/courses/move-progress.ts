@@ -3,6 +3,7 @@ import { repertoireMoveKey } from "@/src/chess/repertoire";
 import { lessonFrames, type LessonFrame } from "./lesson.ts";
 import { afterFirstLearn, afterReview, afterTrain } from "./review";
 import { mergeVideoWatched, type VideoWatched } from "./video-progress";
+import { mergeActivityDays } from "./community/streak.ts";
 import type { Course, CourseColor, CourseVariation, VariationProgress } from "./types";
 
 export type CourseMoveProgress = {
@@ -19,6 +20,8 @@ export type CourseMoveData = {
   linePauses?: Record<string, LinePause>;
   /** SIG-1642: watched % per chapter/line video; merged by max. */
   videoWatched?: VideoWatched;
+  /** SIG-1648: local days (YYYY-MM-DD) with study activity, for the streak. */
+  activityDays?: string[];
   /** SIG-1641: move key → ISO time of a reset. Moves last reviewed at or before it are dropped on merge. */
   resets?: Record<string, string>;
   moves: Record<string, CourseMoveProgress>;
@@ -191,11 +194,13 @@ export function mergeCourseMoves(
     }
   }
   const videoWatched = mergeVideoWatched(remote.videoWatched, local.videoWatched);
+  const activityDays = mergeActivityDays(remote.activityDays, local.activityDays);
   return {
     lines,
     moves,
     ...(Object.keys(linePauses).length ? { linePauses } : {}),
     ...(Object.keys(videoWatched).length ? { videoWatched } : {}),
+    ...(activityDays.length ? { activityDays } : {}),
     ...(Object.keys(resets).length ? { resets } : {}),
   };
 }
