@@ -16,7 +16,7 @@ import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isCourseAccessTier, isCour
 import { recordCompletion, shouldRecordCompletion } from "./enrollment";
 import { mergeProgress } from "./progress";
 import { mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
-import { readLocalCourseMoves, syncCourseMoves, uploadCourseMoves, writeLocalCourseMoves, type CourseMoves } from "./move-store";
+import { notifyCourseProgress, readLocalCourseMoves, syncCourseMoves, uploadCourseMoves, writeLocalCourseMoves, type CourseMoves } from "./move-store";
 import type { Course, CourseChapter } from "./types";
 import type { VariationProgress } from "./types";
 import type { Role } from "@/src/lib/auth/roles";
@@ -48,6 +48,7 @@ function writeLocalProgress(progress: Record<string, VariationProgress>): void {
   }
   try {
     writeRawCache(COURSE_PROGRESS_KEY, JSON.stringify(progress));
+    notifyCourseProgress();
   } catch {
     // The account copy is the one that has to succeed.
   }

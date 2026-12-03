@@ -12,10 +12,9 @@ import { chapterIndex } from "../chapter-param";
 import { CourseChrome } from "../CourseChrome";
 import { LockedLesson } from "../LockedLesson";
 import { nextStudyLine, type NextStudyLine } from "../next-line";
-import type { MoveAnswers } from "../move-progress";
 import { firstDueDate } from "../progress";
 import { useProjectedCourseProgress } from "../use-course-progress";
-import { playableDueQueue, reviewHref, type DueLine } from "../review-queue";
+import { dueMoveQueue, orderDueMoves, reviewHref, type ReviewOrder } from "../review-queue";
 import {
   PROGRESS_BROWSER_ONLY,
   loadProgress,
@@ -24,32 +23,40 @@ import {
 import type { Course } from "../types";
 import { useCourseContent } from "../use-course-content";
 import { useCourseData } from "../use-courses";
-import { ReviewLine } from "./ReviewLine";
-import { ReviewEmptyState, ReviewHeader, ReviewSummary } from "./ReviewPanels";
+import { ReviewMove } from "./ReviewMove";
+import { ReviewEmptyState, ReviewHeader, ReviewOrderToggle, ReviewSummary } from "./ReviewPanels";
 import {
-  INITIAL_REVIEW_SESSION,
+  lineResults,
   reviewSessionReducer,
-  type ReviewLineResult,
+  startReviewSession,
+  type ReviewSessionState,
 } from "./review-session";
+import { useStoredFlag } from "./stored-flag";
+
+export const REVIEW_RANDOM_KEY = "chess-studio-review-random";
 
 /**
- * SIG-1375: a review session plays every line of the course that is due now,
- * most overdue first, in Treinar mode. Chapter cards add `?capitulo=N`, which
- * limits the session to that chapter. Each finished line is saved right away,
- * so leaving midway keeps the reviews already done; the queue itself is frozen
- * when the session opens, because saving a line makes it not due anymore.
- * SIG-1389: lines that become due while the session runs are not in that
- * frozen queue, so the summary reads the saved progress again and offers
- * "Revisar de novo" (same scope) while anything is still due.
+ * SIG-1640: a review session asks the student moves that are due now, one by
+ * one, in learned order (or random). Chapter cards add `?capitulo=N` and line
+ * cards `?linha=<id>`, which limit the session to that chapter or line. Each
+ * move is saved as soon as it is answered (the first attempt decides), so
+ * leaving midway keeps the reviews already done; a missed move comes back at
+ * the end. The queue is frozen when the session opens, because saving a move
+ * makes it not due anymore. SIG-1389: moves that become due while the session
+ * runs are not in that queue, so the summary reads the saved progress again
+ * and offers "Revisar de novo" (same scope) while anything is still due.
  */
 export function ReviewSession({
   course,
   chapterParam,
+  lineParam,
   filter = "all",
 }: {
   course: Course;
   /** Raw `?capitulo=` value, read by the server page. */
   chapterParam?: string;
+  /** Raw `?linha=` value (a line id), read by the server page. */
+  lineParam?: string;
   filter?: StudyFilter;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
@@ -81,22 +88,27 @@ export function ReviewSession({
       ? undefined
       : shownChapters[chapterPosition]?.id;
 
+  const lineId = lineParam
+    ? effectiveCourse.chapters.some((chapter) => chapter.variations.some((line) => line.id === lineParam))
+      ? lineParam
+      : undefined
+    : undefined;
+  const scope = { chapterId, variationId: lineId };
+
   const contentReady =
     course.contentLoaded !== false || content.status === "ready";
-  const [queue, setQueue] = useState<DueLine[] | null>(null);
+  const [random, setRandom] = useStoredFlag(REVIEW_RANDOM_KEY, false);
+  const order: ReviewOrder = random ? "random" : "learned";
+  const [session, setSession] = useState<ReviewSessionState | null>(null);
   const [queuedFor, setQueuedFor] = useState<string | null>(null);
   // The empty state uses the study target from the same snapshot as its queue.
   const [nextLine, setNextLine] = useState<NextStudyLine | null>(null);
-  const [review, setReview] = useState(INITIAL_REVIEW_SESSION);
   const [notice, setNotice] = useState("");
-  const queueKey = `${course.slug}#${chapterId ?? ""}#${filter}`;
+  const queueKey = `${course.slug}#${chapterId ?? ""}#${lineId ?? ""}#${filter}`;
   if (ready && contentReady && queuedFor !== queueKey) {
     setQueuedFor(queueKey);
-    // A due line without PGN cannot be played (an outline whose content never
-    // arrived); it must not turn into an empty result in the summary.
-    setQueue(playableDueQueue(scopedCourse, progress, new Date(), chapterId));
+    setSession(startReviewSession(orderDueMoves(dueMoveQueue(scopedCourse, progress, new Date(), scope), order)));
     setNextLine(nextStudyLine(scopedCourse, progress, chapterId));
-    setReview(INITIAL_REVIEW_SESSION);
     setNotice("");
   }
 
@@ -134,15 +146,23 @@ export function ReviewSession({
   }
 
   const filterControl = (
-    <div className="shrink-0 border-b border-studio-border px-4 py-2">
-      <StudyFilterSelect locale={locale} href={reviewHref(course.slug, chapterPosition ?? undefined)} filter={filter} />
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-studio-border px-4 py-2">
+      <StudyFilterSelect locale={locale} href={reviewHref(course.slug, chapterPosition ?? undefined, lineId)} filter={filter} />
+      <ReviewOrderToggle
+        locale={locale}
+        order={order}
+        onChange={(next) => {
+          setRandom(next === "random");
+          setSession((state) => (state ? reviewSessionReducer(state, { type: "reorder", order: next }) : state));
+        }}
+      />
     </div>
   );
 
-  if (!queue) {
+  if (!session) {
     return <ReviewSkeleton locale={locale} admin={admin} isAdmin={isAdmin} />;
   }
-  if (queue.length === 0) {
+  if (session.total === 0) {
     return (
       <div className="min-h-full bg-studio-bg">
         <CourseChrome admin={admin} isAdmin={isAdmin} />
@@ -158,70 +178,53 @@ export function ReviewSession({
     );
   }
 
-  const total = queue.length;
-  const current = queue[Math.min(review.index, total - 1)];
-  const summary = review.phase === "summary";
+  const { total } = session;
+  const current = session.queue[Math.min(session.index, session.queue.length - 1)];
+  const summary = session.phase === "summary";
   // SIG-1389: the queue is frozen when the session opens, so look at the saved
   // progress again at the end. `saveVariationProgress` updates the module cache
-  // synchronously, before it awaits the account write, so this also sees lines
-  // whose review ended moments ago (a missed line comes due again in hours and
-  // is not offered yet).
+  // synchronously, before it awaits the account write, so this also sees moves
+  // answered moments ago (a missed move comes due again in hours and is not
+  // offered yet).
   const summaryProgress = summary ? loadProgress(effectiveCourse) : null;
   const againDue = summaryProgress
-    ? playableDueQueue(scopedCourse, summaryProgress, new Date(), chapterId)
+    ? dueMoveQueue(scopedCourse, summaryProgress, new Date(), scope)
     : [];
 
-  function finishLine(line: DueLine, mistakes: number, answers: MoveAnswers) {
-    const saved = loadProgress(effectiveCourse)[line.variation.id];
-    // The local move snapshot is updated before the account write starts.
-    const write = saveVariationProgress(line.variation.id, {
-      step: saved?.step ?? 0,
-      learned: saved?.learned ?? false,
-    }, effectiveCourse, { mode: "review", answers });
-    const updated = loadProgress(effectiveCourse)[line.variation.id];
-    const result: ReviewLineResult = {
-      variationId: line.variation.id,
-      title: line.variation.title,
-      chapterTitle: line.chapterTitle,
-      mistakes,
-      dueAt: firstDueDate(updated) ?? new Date().toISOString(),
-    };
-    setReview((state) =>
-      reviewSessionReducer(state, {
-        type: "finish",
-        result,
-        total,
-      }),
-    );
-    // Save as the line ends, not when Continuar is pressed: leaving midway
-    // keeps every completed review.
-    void write.then(
-      (error) => {
+  function answer(correct: boolean) {
+    if (!session || session.phase !== "playing") {
+      return;
+    }
+    const item = session.queue[session.index];
+    if (item && !item.retry) {
+      // Only the first attempt is graded; retries just bring the move back.
+      const { variationId, key } = item.move;
+      const saved = loadProgress(effectiveCourse)[variationId];
+      const write = saveVariationProgress(
+        variationId,
+        { step: saved?.step ?? 0, learned: saved?.learned ?? false },
+        effectiveCourse,
+        { mode: "review", answers: { [key]: correct ? 0 : 1 } },
+      );
+      void write.then((error) => {
         if (error === PROGRESS_BROWSER_ONLY) {
           setNotice(tCourse(locale, "course.lesson.browserOnlyFallback"));
         } else if (error) {
           setNotice(error);
         }
-      },
-    );
+      });
+    }
+    setSession(reviewSessionReducer(session, { type: "answer", correct }));
   }
 
-  function continueSession() {
-    setReview((state) =>
-      reviewSessionReducer(state, { type: "next", total }),
-    );
-  }
-
-  // SIG-1389: another round with the same scope (whole course or the chapter
-  // in the URL). The route does not change, so the session resets in place
-  // from the progress saved by the round that just ended, not from the
+  // SIG-1389: another round with the same scope (whole course, the chapter or
+  // the line in the URL). The route does not change, so the session resets in
+  // place from the progress saved by the round that just ended, not from the
   // `progress` snapshot taken when the page hydrated.
   function restartSession() {
     const saved = loadProgress(effectiveCourse);
-    const now = new Date();
-    setQueue(playableDueQueue(scopedCourse, saved, now, chapterId));
+    setSession(startReviewSession(orderDueMoves(dueMoveQueue(scopedCourse, saved, new Date(), scope), order)));
     setNextLine(nextStudyLine(scopedCourse, saved, chapterId));
-    setReview(INITIAL_REVIEW_SESSION);
     setNotice("");
   }
 
@@ -234,11 +237,9 @@ export function ReviewSession({
         courseSlug={course.slug}
         courseTitle={course.title}
         filter={filter}
-        lineTitle={summary ? undefined : current.variation.title}
-        chapterTitle={summary ? undefined : current.chapterTitle}
-        position={summary ? total : review.index + 1}
+        position={summary ? total : Math.min(session.resolved + 1, total)}
         total={total}
-        completed={review.results.length}
+        completed={session.resolved}
       />
       {notice ? (
         <p
@@ -254,19 +255,21 @@ export function ReviewSession({
           courseSlug={course.slug}
           nextLine={summaryProgress ? nextStudyLine(scopedCourse, summaryProgress, chapterId) : nextLine}
           filter={filter}
-          results={review.results}
+          results={lineResults(session.outcomes, (id) => {
+            const updated = summaryProgress?.[id];
+            return firstDueDate(updated) ?? new Date().toISOString();
+          })}
           onReviewAgain={
             againDue.length > 0 ? restartSession : undefined
           }
         />
       ) : (
-        <ReviewLine
-          key={`${queueKey}:${current.variation.id}`}
+        <ReviewMove
+          key={`${queueKey}:${session.index}`}
           locale={locale}
           course={effectiveCourse}
-          line={current}
-          onFinish={(result) => finishLine(current, result.mistakes, result.answers)}
-          onContinue={continueSession}
+          item={current}
+          onAnswer={answer}
         />
       )}
     </div>

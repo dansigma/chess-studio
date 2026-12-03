@@ -1,0 +1,113 @@
+// SIG-1640: one due move on the board: opponent move first, first attempt decides.
+import assert from "node:assert/strict";
+import { after, afterEach, before, beforeEach, test } from "node:test";
+import { setupDom, teardownDom } from "../../test-utils/dom.ts";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Course, VariationProgress } from "../types.ts";
+
+before(() => setupDom());
+after(async () => {
+  await teardownDom();
+});
+afterEach(() => cleanup());
+
+const { ReviewMove } = await import("./ReviewMove.tsx");
+const { dueMoveQueue } = await import("../review-queue.ts");
+const { prepareCourseMoves, projectMoveProgress } = await import("../move-progress.ts");
+const { useStudioStore } = await import("@/src/store/studio-store.ts");
+const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
+
+beforeEach(() => {
+  act(() => {
+    useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS, locale: "en", moveSound: false } });
+  });
+});
+
+const NOW = new Date("2026-12-03T10:00:00Z");
+
+function courseWith(pgn: string, color: "white" | "black"): Course {
+  return {
+    id: "course",
+    slug: "review-move",
+    title: "Review move",
+    summary: "",
+    color,
+    theme: "openings",
+    chapters: [{ id: "c1", title: "Chapter 1", variations: [{ id: "v1", title: "Main", pgn }] }],
+    status: "published",
+    accessTier: "free",
+    priceCents: null,
+    level: "beginner",
+    language: "en",
+    eloMin: null,
+    eloMax: null,
+    durationMinutes: null,
+  };
+}
+
+/** Every student move of the line is due; returns the queue for the course. */
+function dueItems(course: Course) {
+  const data = prepareCourseMoves(course, {});
+  for (const key of Object.values(data.lines).flat()) {
+    data.moves[key] = { reviewLevel: 1, reviewDueAt: "2026-12-01T00:00:00Z", lastReviewedAt: null, mistakeCount: 0 };
+  }
+  const progress: Record<string, VariationProgress> = projectMoveProgress({}, data, course.id);
+  return dueMoveQueue(course, progress, NOW).map((move) => ({ move, retry: false }));
+}
+
+function setup(course: Course, index: number) {
+  const answers: boolean[] = [];
+  const view = render(
+    <ReviewMove locale="en" course={course} item={dueItems(course)[index]} onAnswer={(correct) => answers.push(correct)} />,
+  );
+  const click = (square: string) => {
+    const element = view.container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  return { answers, click, container: view.container };
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("the opponent's last move is played, then a right move answers true with no text", async () => {
+  const { answers, click, container } = setup(courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"), 1);
+  // Nothing but the board: no hint button, no prompt, no arrows.
+  assert.equal(screen.queryByRole("button", { name: "Hint" }), null);
+  assert.equal(container.querySelector("svg line, [data-arrow]"), null);
+  await wait(650);
+  click("g1");
+  click("f3");
+  assert.equal(screen.queryByRole("alert"), null);
+  await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
+});
+
+test("a wrong move shows the right one and answers false", async () => {
+  const { answers, click } = setup(courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"), 1);
+  await wait(650);
+  click("b1");
+  click("c3");
+  assert.equal(screen.getByRole("alert").textContent, "Nf3 is the correct move. This position will come back.");
+  assert.deepEqual(answers, []);
+  await waitFor(() => assert.deepEqual(answers, [false]), { timeout: 3000 });
+});
+
+test("an accepted alternative is a soft fail: a notice, no answer, and the right move still counts", async () => {
+  const { answers, click } = setup(courseWith("1. e4 (1. d4) 1... e5 *", "white"), 0);
+  click("d2");
+  click("d4");
+  assert.equal(screen.getByRole("alert").textContent, "Good move, but this course recommends another one. Try again.");
+  await wait(100);
+  assert.deepEqual(answers, []);
+  click("e2");
+  click("e4");
+  await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
+});
+
+test("a black student's move is asked after the opponent's first move", async () => {
+  const { answers, click } = setup(courseWith("1. e4 e5 2. Nf3 *", "black"), 0);
+  await wait(650);
+  click("e7");
+  click("e5");
+  await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
+});
