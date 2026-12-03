@@ -37,10 +37,12 @@ export type LiveState = {
   boardLimitReached: boolean;
   /** Board with the eval bar, the URL `focus=` param. Always one of `openBoards`, or null. */
   focusedGame: LiveGameRef | null;
-  /** Derived. Hot rounds: the table round + the rounds of open boards. They are the followed rounds. */
+  /** Derived. Hot rounds: the table round + the rounds of open boards + Studio-followed rounds. */
   followedRounds: string[];
-  /** Derived. The one round that gets the stream: the focused board's round, else the table round, else the first board's. */
+  /** Derived. The one round that gets the stream: the focused board's round, else the table round, else the first board's, else the first Studio-followed round. */
   streamRoundId: string | null;
+  /** SIG-1658: ref-counted broadcast rounds followed by Studio boards. */
+  studioFollowCounts: Record<string, number>;
   gamesByRound: Record<string, Record<string, LiveGame>>;
   resultRevisionByTour: Record<string, number>;
   roundInfo: Record<string, LiveRoundInfo>;
@@ -56,6 +58,9 @@ export type LiveState = {
   /** SIG-1313: close every board ("Clear grid"). Also resets the limit note and the focus. */
   closeAllBoards: () => void;
   focusBoard: (ref: LiveGameRef | null) => void;
+  /** SIG-1658: register/unregister a Studio board's interest in a broadcast round (ref-counted). */
+  followStudioRound: (roundId: string) => void;
+  unfollowStudioRound: (roundId: string) => void;
   /** Replace the board set from `parseLiveUrlState(search)`. */
   applyLiveUrlState: (url: LiveUrlState) => void;
   /** Leave Live: abort everything and drop all live data. */
@@ -68,7 +73,9 @@ export function sameGameRef(a: LiveGameRef | null, b: LiveGameRef | null): boole
   return a !== null && b !== null && a.roundId === b.roundId && a.gameId === b.gameId;
 }
 
-type Selection = Pick<LiveState, "tableRoundId" | "openBoards" | "focusedGame">;
+type Selection = Pick<LiveState, "tableRoundId" | "openBoards" | "focusedGame"> & {
+  studioFollowCounts?: Record<string, number>;
+};
 
 /** Pure: hot rounds (deduped, stable order) and the round to stream. */
 export function deriveLiveRounds(s: Selection): { followedRounds: string[]; streamRoundId: string | null } {
@@ -78,11 +85,15 @@ export function deriveLiveRounds(s: Selection): { followedRounds: string[]; stre
       rounds.push(roundId);
     }
   };
+  const studioRounds = Object.keys(s.studioFollowCounts ?? {}).filter(
+    (id) => (s.studioFollowCounts?.[id] ?? 0) > 0,
+  );
   add(s.tableRoundId);
   s.openBoards.forEach((b) => add(b.roundId));
+  studioRounds.forEach((id) => add(id));
   return {
     followedRounds: rounds,
-    streamRoundId: s.focusedGame?.roundId ?? s.tableRoundId ?? s.openBoards[0]?.roundId ?? null,
+    streamRoundId: s.focusedGame?.roundId ?? s.tableRoundId ?? s.openBoards[0]?.roundId ?? studioRounds[0] ?? null,
   };
 }
 
@@ -140,10 +151,13 @@ export function enqueueLiveRequest<T>(request: (signal: AbortSignal) => Promise<
   return getManager().enqueue(request, options);
 }
 
-function applySelection(set: (partial: Partial<LiveState>) => void, selection: Selection): void {
-  const { tableRoundId, openBoards, focusedGame } = selection;
-  const derived = deriveLiveRounds({ tableRoundId, openBoards, focusedGame });
-  set({ tableRoundId, openBoards, focusedGame, ...derived });
+function applySelection(
+  set: (partial: Partial<LiveState>) => void,
+  selection: Selection & { studioFollowCounts: Record<string, number> },
+): void {
+  const { tableRoundId, openBoards, focusedGame, studioFollowCounts } = selection;
+  const derived = deriveLiveRounds({ tableRoundId, openBoards, focusedGame, studioFollowCounts });
+  set({ tableRoundId, openBoards, focusedGame, studioFollowCounts, ...derived });
   getManager().sync({ hotRounds: derived.followedRounds, streamRound: derived.streamRoundId });
 }
 
@@ -159,7 +173,12 @@ function capBoards(boards: LiveGameRef[], focus: LiveGameRef | null): LiveGameRe
   return kept;
 }
 
-const EMPTY: Selection = { tableRoundId: null, openBoards: [], focusedGame: null };
+const EMPTY: Selection & { studioFollowCounts: Record<string, number> } = {
+  tableRoundId: null,
+  openBoards: [],
+  focusedGame: null,
+  studioFollowCounts: {},
+};
 
 function bumpResultRevision(state: LiveState, tourId: string): LiveState["resultRevisionByTour"] {
   const revisions = state.resultRevisionByTour;
@@ -237,12 +256,44 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     applySelection(set, { ...s, openBoards: isOpen ? s.openBoards : [...s.openBoards, ref], focusedGame: ref });
   },
 
+  followStudioRound: (roundId) => {
+    if (!roundId) {
+      return;
+    }
+    const s = get();
+    const studioFollowCounts = {
+      ...s.studioFollowCounts,
+      [roundId]: (s.studioFollowCounts[roundId] ?? 0) + 1,
+    };
+    applySelection(set, { ...s, studioFollowCounts });
+  },
+
+  unfollowStudioRound: (roundId) => {
+    const s = get();
+    const prevCount = s.studioFollowCounts[roundId] ?? 0;
+    if (prevCount <= 0) {
+      return;
+    }
+    const studioFollowCounts = { ...s.studioFollowCounts };
+    if (prevCount === 1) {
+      delete studioFollowCounts[roundId];
+    } else {
+      studioFollowCounts[roundId] = prevCount - 1;
+    }
+    applySelection(set, { ...s, studioFollowCounts });
+  },
+
   applyLiveUrlState: (url) => {
     const openBoards = [...url.games];
     if (url.focus && !openBoards.some((b) => sameGameRef(b, url.focus))) {
       openBoards.push(url.focus);
     }
-    applySelection(set, { tableRoundId: url.round, openBoards: capBoards(openBoards, url.focus), focusedGame: url.focus });
+    applySelection(set, {
+      tableRoundId: url.round,
+      openBoards: capBoards(openBoards, url.focus),
+      focusedGame: url.focus,
+      studioFollowCounts: get().studioFollowCounts,
+    });
   },
 
   leaveLive: () => {

@@ -247,3 +247,30 @@ describe("indicator labels", () => {
     assert.equal(tLive("pt-br", "live.connection.rate-limited"), "Limite do Lichess, aguarde");
   });
 });
+
+describe("SIG-1658: Studio follow rounds", () => {
+  it("joins followedRounds and streamRoundId when Live has no selection, and is ref-counted", () => {
+    const store = useLiveStore.getState();
+    store.followStudioRound("R1");
+    assert.deepEqual(useLiveStore.getState().followedRounds, ["R1"]);
+    assert.equal(useLiveStore.getState().streamRoundId, "R1");
+
+    // Second board in the same round increments ref count.
+    store.followStudioRound("R1");
+    store.unfollowStudioRound("R1");
+    assert.deepEqual(useLiveStore.getState().followedRounds, ["R1"]);
+
+    // Last board unfollowing removes the round.
+    store.unfollowStudioRound("R1");
+    assert.deepEqual(useLiveStore.getState().followedRounds, []);
+    assert.equal(useLiveStore.getState().streamRoundId, null);
+  });
+
+  it("applyLiveUrlState(empty) does not wipe Studio follow rounds", () => {
+    const store = useLiveStore.getState();
+    store.followStudioRound("R1");
+    store.applyLiveUrlState({ round: null, games: [], focus: null });
+    assert.deepEqual(useLiveStore.getState().followedRounds, ["R1"]);
+    assert.equal(useLiveStore.getState().streamRoundId, "R1");
+  });
+});

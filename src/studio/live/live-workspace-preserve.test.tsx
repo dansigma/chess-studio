@@ -156,7 +156,7 @@ test("ActivityBar shows the live indicator dot only when a broadcast round is ac
   assert.equal(document.querySelector("[data-live-indicator]"), null);
 });
 
-test("NotationLiveSyncBar pulls latest moves without erasing local variations", async () => {
+test("NotationLiveSyncBar auto-follows live moves, preserves variations, and toggles on/off", async () => {
   act(() => {
     useStudioStore.getState().openListedGame({
       title: "W vs B",
@@ -167,8 +167,9 @@ test("NotationLiveSyncBar pulls latest moves without erasing local variations", 
   });
   const board = useStudioStore.getState().active();
   assert.deepEqual(board.liveSource, { roundId: "R1", gameId: "G1" });
+  assert.equal(board.liveFollow, true);
 
-  // Add a local variation 1...c5 in Studio.
+  // Add a local variation 1...c5 in Studio and leave cursor on 1...c5.
   act(() => {
     useStudioStore.getState().goPath([0]);
     useStudioStore.getState().playUciSequence(["c7c5"]);
@@ -193,20 +194,132 @@ test("NotationLiveSyncBar pulls latest moves without erasing local variations", 
     />,
   );
 
-  fireEvent.click(view.getByRole("button", { name: "Pull latest moves" }));
-  await waitFor(() => {
-    assert.equal(view.getByRole("status").textContent, "Pulled 2 moves");
-  });
+  // No pull button and no jump-to-live button.
+  assert.equal(document.querySelector("[data-pull-live-moves]"), null);
+  assert.equal(document.querySelector("[data-jump-to-live]"), null);
 
-  const updated = useStudioStore.getState().boards.find((b) => b.id === board.id)!;
-  assert.equal(updated.tree.children[0]!.children[0]!.children[0]!.san, "Nf3");
+  const toggle = view.getByRole("button", { name: "Live" });
+  assert.equal(toggle.getAttribute("aria-pressed"), "true");
+
+  // Immediate pull on mount loads 2. Nf3 Nc6 while preserving 1...c5 and keeping cursor on 1...c5.
+  await waitFor(() => {
+    const updated = useStudioStore.getState().boards.find((b) => b.id === board.id)!;
+    assert.equal(updated.tree.children[0]!.children[0]!.children[0]?.san, "Nf3");
+  });
+  let updated = useStudioStore.getState().boards.find((b) => b.id === board.id)!;
   assert.equal(updated.tree.children[0]!.children[0]!.children[0]!.children[0]!.san, "Nc6");
-  // Local 1...c5 variation is still preserved.
   assert.equal(updated.tree.children[0]!.children[1]!.san, "c5");
+  assert.deepEqual(updated.path, [0, 1]);
+  assert.ok(useLiveStore.getState().followedRounds.includes("R1"));
 
-  // Pulling again when nothing changed reports Already up to date.
-  fireEvent.click(view.getByRole("button", { name: "Pull latest moves" }));
-  await waitFor(() => {
-    assert.equal(view.getByRole("status").textContent, "Already up to date");
+  // Move cursor to mainline tip [0, 0, 0, 0] and ingest a stream update -> cursor follows to 3. Bb5.
+  act(() => {
+    useStudioStore.getState().goPath([0, 0, 0, 0]);
+    useLiveStore.getState().ingestUpdate({
+      id: "G1",
+      roundId: "R1",
+      pgn: '[Result "*"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 *',
+      fen: "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+      lastMoveUci: "f1b5",
+      result: "*",
+      white: { name: "W", title: null, rating: null, fideId: null },
+      black: { name: "B", title: null, rating: null, fideId: null },
+      whiteClockMs: null,
+      blackClockMs: null,
+    });
   });
+
+  await waitFor(() => {
+    const b = useStudioStore.getState().boards.find((item) => item.id === board.id)!;
+    assert.deepEqual(b.path, [0, 0, 0, 0, 0]);
+  });
+
+  // Toggle OFF: stops following and does not load new moves; does not navigate to Live.
+  fireEvent.click(toggle);
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
+  assert.equal(useStudioStore.getState().workspaceView, "studio");
+  assert.equal(useLiveStore.getState().followedRounds.includes("R1"), false);
+
+  act(() => {
+    useLiveStore.getState().ingestUpdate({
+      id: "G1",
+      roundId: "R1",
+      pgn: '[Result "*"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *',
+      fen: "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4",
+      lastMoveUci: "a7a6",
+      result: "*",
+      white: { name: "W", title: null, rating: null, fideId: null },
+      black: { name: "B", title: null, rating: null, fideId: null },
+      whiteClockMs: null,
+      blackClockMs: null,
+    });
+  });
+  updated = useStudioStore.getState().boards.find((b) => b.id === board.id)!;
+  assert.deepEqual(updated.path, [0, 0, 0, 0, 0]);
+
+  // Toggle ON: immediately pulls missed 3...a6 and advances cursor to [0, 0, 0, 0, 0, 0].
+  fireEvent.click(toggle);
+  assert.equal(toggle.getAttribute("aria-pressed"), "true");
+  await waitFor(() => {
+    const b = useStudioStore.getState().boards.find((item) => item.id === board.id)!;
+    assert.deepEqual(b.path, [0, 0, 0, 0, 0, 0]);
+  });
+
+  // Game ends -> writes Result and turns toggle OFF automatically.
+  act(() => {
+    useLiveStore.getState().ingestUpdate({
+      id: "G1",
+      roundId: "R1",
+      pgn: '[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0',
+      fen: "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4",
+      lastMoveUci: "a7a6",
+      result: "1-0",
+      white: { name: "W", title: null, rating: null, fideId: null },
+      black: { name: "B", title: null, rating: null, fideId: null },
+      whiteClockMs: null,
+      blackClockMs: null,
+    });
+  });
+
+  await waitFor(() => {
+    const b = useStudioStore.getState().boards.find((item) => item.id === board.id)!;
+    assert.equal(b.headers.Result, "1-0");
+    assert.equal(toggle.getAttribute("aria-pressed"), "false");
+  });
+});
+
+test("NotationLiveSyncBar turns off and shows message when mainline diverges", async () => {
+  act(() => {
+    useStudioStore.getState().openListedGame({
+      title: "Custom vs B",
+      pgn: '[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]\n\n1... e5',
+      openInNewBoard: true,
+      liveSource: { roundId: "R1", gameId: "G2" },
+    });
+  });
+  const board = useStudioStore.getState().active();
+
+  pgnHandler = async () =>
+    [
+      '[Event "Round 1"]',
+      '[GameURL "https://lichess.org/broadcast/t/R1/G2"]',
+      '[White "W"]',
+      '[Black "B"]',
+      '[Result "*"]',
+      "",
+      "1. e4 e5 2. Nf3 *",
+    ].join("\n");
+
+  const view = render(
+    <NotationLiveSyncBar
+      boardId={board.id}
+      liveSource={{ roundId: "R1", gameId: "G2" }}
+      locale="en"
+    />,
+  );
+
+  await waitFor(() => {
+    assert.equal(view.getByRole("status").textContent, "Starting position changed");
+  });
+  assert.equal(view.getByRole("button", { name: "Live" }).getAttribute("aria-pressed"), "false");
 });

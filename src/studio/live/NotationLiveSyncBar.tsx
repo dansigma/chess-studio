@@ -1,20 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { Radio, RefreshCw } from "lucide-react";
+import { useCallback, useState } from "react";
 import type { SiteLocale } from "@/src/i18n/locale.ts";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "../ui/Button";
-import { useLiveStore } from "./live-store";
-import { pullLiveMoves } from "./pull-live-moves";
+import type { PullLiveMovesResult } from "./pull-live-moves";
+import { useLiveFollow } from "./use-live-follow";
 
-type Feedback = { key: string; tone: "neutral" | "success" | "error"; text: string };
+type Feedback = { key: string; tone: "error"; text: string };
 
 /**
- * SIG-1406: shown in the Notation panel when the active board was opened from a
- * live broadcast game. Lets the user pull newly played mainline moves without
- * clobbering their local variations, or jump back to the Live broadcast view.
+ * SIG-1406 / SIG-1658: shown in the Notation panel when the active board was opened from a
+ * live broadcast game. Provides an on/off "Ao vivo" toggle that automatically merges
+ * incoming mainline moves without clobbering local variations.
  */
 export function NotationLiveSyncBar({
   boardId,
@@ -26,48 +25,46 @@ export function NotationLiveSyncBar({
   locale: SiteLocale;
 }) {
   const sourceKey = `${boardId}:${liveSource.roundId}:${liveSource.gameId}`;
-  const [pulling, setPulling] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const visibleFeedback = feedback?.key === sourceKey ? feedback : null;
 
-  async function handlePull() {
-    if (pulling) {
-      return;
+  const following = useStudioStore((s) => {
+    const board = s.boards.find((b) => b.id === boardId);
+    if (!board) {
+      return false;
     }
-    setPulling(true);
-    setFeedback(null);
-    const result = await pullLiveMoves(boardId);
-    setPulling(false);
-    if (result.status === "updated") {
-      if (result.addedMoves > 0) {
-        const key = result.addedMoves === 1 ? "notation.live.pulled.one" : "notation.live.pulled.other";
-        setFeedback({ key: sourceKey, tone: "success", text: tPanels(locale, key, { count: result.addedMoves }) });
+    return board.liveFollow ?? !(board.headers.Result && board.headers.Result !== "*");
+  });
+
+  const handleResult = useCallback(
+    (result: PullLiveMovesResult) => {
+      if (result.status === "diverged") {
+        useStudioStore.getState().setLiveFollow(boardId, false);
+        setFeedback({ key: sourceKey, tone: "error", text: tPanels(locale, "notation.live.diverged") });
+      } else if (result.status === "error") {
+        setFeedback({ key: sourceKey, tone: "error", text: tPanels(locale, "notation.live.error") });
       } else {
-        setFeedback({ key: sourceKey, tone: "success", text: tPanels(locale, "notation.live.upToDate") });
+        setFeedback(null);
+        if (result.finished) {
+          useStudioStore.getState().setLiveFollow(boardId, false);
+        }
       }
-    } else if (result.status === "up-to-date") {
-      setFeedback({ key: sourceKey, tone: "neutral", text: tPanels(locale, "notation.live.upToDate") });
-    } else if (result.status === "diverged") {
-      setFeedback({ key: sourceKey, tone: "error", text: tPanels(locale, "notation.live.diverged") });
-    } else {
-      setFeedback({ key: sourceKey, tone: "error", text: tPanels(locale, "notation.live.error") });
-    }
-  }
+    },
+    [boardId, locale, sourceKey],
+  );
 
-  function handleJumpToLive() {
-    const live = useLiveStore.getState();
-    if (live.tableRoundId !== liveSource.roundId) {
-      live.setTableRound(liveSource.roundId);
-    }
-    useStudioStore.getState().setWorkspaceView("live");
-  }
+  useLiveFollow({
+    boardId,
+    roundId: liveSource.roundId,
+    gameId: liveSource.gameId,
+    enabled: following,
+    onResult: handleResult,
+  });
 
-  const toneClass =
-    visibleFeedback?.tone === "success"
-      ? "text-studio-success"
-      : visibleFeedback?.tone === "error"
-        ? "text-studio-danger"
-        : "text-studio-muted";
+  function handleToggle() {
+    setFeedback(null);
+    useStudioStore.getState().setLiveFollow(boardId, !following);
+  }
 
   return (
     <div
@@ -76,11 +73,10 @@ export function NotationLiveSyncBar({
     >
       <div className="flex min-w-0 items-center gap-2">
         <span className="inline-flex items-center gap-1.5 text-caption font-medium text-studio-muted">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-studio-success" aria-hidden="true" />
           <span>{tPanels(locale, "notation.live.badge")}</span>
         </span>
         {visibleFeedback ? (
-          <span data-live-pull-feedback="" role="status" className={`truncate text-caption font-medium ${toneClass}`}>
+          <span data-live-pull-feedback="" role="status" className="truncate text-caption font-medium text-studio-danger">
             {visibleFeedback.text}
           </span>
         ) : null}
@@ -88,24 +84,17 @@ export function NotationLiveSyncBar({
       <div className="flex shrink-0 items-center gap-1.5">
         <Button
           size="sm"
-          variant="ghost"
-          data-jump-to-live=""
-          onClick={handleJumpToLive}
+          variant={following ? "secondary" : "ghost"}
+          aria-pressed={following}
+          data-live-follow-toggle=""
+          onClick={handleToggle}
           className="h-6 px-2 text-caption"
         >
-          <Radio size={12} aria-hidden="true" />
+          <span
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${following ? "bg-studio-success" : "bg-studio-muted/40"}`}
+            aria-hidden="true"
+          />
           <span>{tPanels(locale, "notation.live.backToLive")}</span>
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          data-pull-live-moves=""
-          disabled={pulling}
-          onClick={() => void handlePull()}
-          className="h-6 px-2 text-caption"
-        >
-          <RefreshCw size={12} className={pulling ? "animate-spin" : ""} aria-hidden="true" />
-          <span>{pulling ? tPanels(locale, "notation.live.pulling") : tPanels(locale, "notation.live.pull")}</span>
         </Button>
       </div>
     </div>

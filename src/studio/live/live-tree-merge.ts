@@ -60,12 +60,15 @@ function findPathById(nodes: TreeNode[], targetId: string, prefix: Path = []): P
 /**
  * SIG-1406: merges newly played mainline moves from `incomingTree` into `localTree`
  * without erasing any existing user variations, comments, NAGs, or marks.
- * Keeps `currentPath` pointing at the same node if an insertion shifts sibling indices.
+ * Keeps `currentPath` pointing at the same node if an insertion shifts sibling indices,
+ * or advances to the new mainline tip when `options.followTip` is true and `currentPath`
+ * was already at the mainline tip.
  */
 export function mergeLiveMainline(
   localTree: GameTree,
   incomingTree: GameTree,
   currentPath: Path,
+  options?: { followTip?: boolean },
 ): LiveMergeResult {
   if (fenKey(localTree.startFen) !== fenKey(incomingTree.startFen)) {
     return { tree: localTree, path: currentPath, addedMoves: 0, diverged: true };
@@ -79,10 +82,19 @@ export function mergeLiveMainline(
     return { tree: localTree, path: currentPath, addedMoves: 0, diverged: false };
   }
 
+  const isMainlinePath = currentPath.every((index) => index === 0);
+  const atLocalTip =
+    Boolean(options?.followTip) &&
+    isMainlinePath &&
+    (currentPath.length === 0
+      ? localTree.children.length === 0
+      : getNodeAt(localTree, currentPath)?.children.length === 0);
+
   const targetNodeId = currentPath.length > 0 ? getNodeAt(localTree, currentPath)?.id ?? null : null;
   const next = cloneTree(localTree);
   let siblings = next.children;
   let addedMoves = 0;
+  let insertDepth = -1;
 
   for (let i = 0; i < incomingMainline.length; i++) {
     const incoming = incomingMainline[i]!;
@@ -102,6 +114,7 @@ export function mergeLiveMainline(
     }
     siblings.unshift(cloneMainlineTail(incomingMainline.slice(i)));
     addedMoves = incomingMainline.length - i;
+    insertDepth = i;
     break;
   }
 
@@ -109,6 +122,11 @@ export function mergeLiveMainline(
     return { tree: localTree, path: currentPath, addedMoves: 0, diverged: false };
   }
 
-  const nextPath = targetNodeId ? (findPathById(next.children, targetNodeId) ?? currentPath) : currentPath;
+  const nextPath =
+    atLocalTip && insertDepth === currentPath.length
+      ? incomingMainline.map(() => 0)
+      : targetNodeId
+        ? (findPathById(next.children, targetNodeId) ?? currentPath)
+        : currentPath;
   return { tree: next, path: nextPath, addedMoves, diverged: false };
 }
