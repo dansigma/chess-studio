@@ -57,6 +57,8 @@ import {
   lessonSessionReducer,
   lessonSummary,
   lessonWaiting,
+  quizCounter,
+  quizResults,
   type LessonMode,
   type LessonSession,
 } from "./lesson/session.ts";
@@ -188,16 +190,21 @@ export function LessonView({
     void recordEnrollment(supabase, userId, course.id);
   }, [isPreview, isAdmin, signedIn, userId, course.builtin, course.id, course.status, contentReadable]);
 
-  function persist(nextStep: number) {
-    setSession((state) =>
-      lessonSessionReducer(state, { type: "advance", lastStep }),
-    );
+  function persist() {
+    const advanced = lessonSessionReducer(session, { type: "advance", lastStep });
+    const completed = advanced.phase === "summary";
+    const nextStep = advanced.reachedStep;
+    if (session.mode === "learn" && completed) {
+      startMode("train");
+    } else {
+      setSession(advanced);
+    }
     if (moveSound && session.reachedStep < lastStep) {
       playMoveSound();
     }
     setNotice("");
     setSelected(null);
-    if (isPreview) {
+    if (isPreview || (session.mode === "train" && !completed)) {
       return;
     }
     const current = loadProgress(effectiveCourse)[variationId];
@@ -224,11 +231,11 @@ export function LessonView({
       }
       result = { mode: "learn", answers };
     } else if (session.mode === "train" && nextStep >= lastStep) {
-      result = { mode: "train", answers: lineAnswers(frames, session.mistakesByStep), firstTrain };
+      result = { mode: "train", answers: lineAnswers(frames, advanced.againByStep), firstTrain };
       learnedInSession.current.delete(currentLessonKey);
     }
     // A replay can change the schedule while the saved Learn frontier stays put.
-    void saveVariationProgress(variationId, { step: next.step, learned: next.learned }, effectiveCourse, result).then(
+    void saveVariationProgress(variationId, { step: next.step, learned: next.learned || completed }, effectiveCourse, result).then(
       (error) => {
         if (error === PROGRESS_BROWSER_ONLY) {
           setNotice(tCourse(locale, "course.lesson.browserOnlyFallback"));
@@ -257,13 +264,13 @@ export function LessonView({
       go(session.viewStep + 1);
       return;
     }
-    if (frame?.move && !frame.move.student) {
-      persist(session.reachedStep + 1);
+    if (autoAdvance(session, frame)) {
+      persist();
     }
   }
 
   function tryStudentMove(from: string, to: string): boolean {
-    if (!frame?.move?.student || from === to) {
+    if (!waiting || !frame?.move?.student || from === to) {
       return false;
     }
     if (!studentMoveMatches(frame, from, to)) {
@@ -271,18 +278,15 @@ export function LessonView({
         lessonSessionReducer(state, { type: "wrong" }),
       );
       setNotice(
-        tCourse(
-          locale,
-          session.mode === "train"
-            ? "course.lesson.tryAgain"
-            : "course.lesson.notInLine",
-        ),
+        session.mode === "train"
+          ? tCourse(locale, "course.lesson.quiz.answer", { move: frame.move.san })
+          : tCourse(locale, "course.lesson.notInLine"),
       );
       setSelected(null);
       // The board rejects the move and keeps the student on the same frame.
       return false;
     }
-    persist(session.reachedStep + 1);
+    persist();
     return true;
   }
 
@@ -290,8 +294,7 @@ export function LessonView({
     setSession((state) => lessonSessionReducer(state, { type: "hint" }));
   }
 
-  // Refazer starts the same mode again; Continuar para Revisão starts
-  // Treinar. The address keeps the mode, so a reload resumes it.
+  // The address keeps the selected mode on reload.
   function startMode(mode: LessonMode) {
     setSession((state) =>
       lessonSessionReducer(state, { type: "start", mode, lastStep }),
@@ -302,6 +305,7 @@ export function LessonView({
   }
 
   const endStep = session.reachedStep;
+  const quiz = session.mode === "train" && !finished ? quizCounter(session, frames) : undefined;
   const actions = useRef({
     go,
     playExpected,
@@ -391,10 +395,10 @@ export function LessonView({
       window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     const timer = window.setTimeout(
       () => actions.current.playExpected(),
-      reduced ? 0 : 500,
+      session.revealing ? 1200 : reduced ? 0 : 500,
     );
     return () => window.clearTimeout(timer);
-  }, [shouldAutoAdvance, session.viewStep, session.reachedStep]);
+  }, [shouldAutoAdvance, session.viewStep, session.reachedStep, session.revealing]);
 
   const dests = useMemo(() => {
     if (!selected || !frame || !waiting) {
@@ -548,6 +552,8 @@ export function LessonView({
         chapterTitle={loaded.chapter.title}
         lineTitle={loaded.variation.title}
         mode={session.mode}
+        quiz={quiz && quiz.total > 0 ? { ...quiz, color: loaded.course.color } : undefined}
+        deferQuizHref={quiz ? backHref : undefined}
         segments={segments}
         progress={effectiveProgress}
         actions={
@@ -638,35 +644,43 @@ export function LessonView({
         footer={
           summary ? (
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                className="max-sm:h-11"
-                onClick={() => startMode(session.mode)}
-              >
-                {tCourse(locale, "course.lesson.summary.restart")}
-              </Button>
               {session.mode === "train" ? (
-                <Link
-                  href={nextHref}
-                  data-lesson-next
-                  data-course-end={atCourseEnd && filter === "all" ? "true" : undefined}
-                  className="inline-flex h-8 items-center justify-center rounded-lg bg-studio-accent px-3.5 text-body font-medium text-studio-accent-fg hover:bg-studio-accent-strong max-sm:h-11"
-                >
-                  {tCourse(
-                    locale,
-                    atCourseEnd
-                      ? (filter === "all" ? "course.lesson.summary.courseDone" : "course.lesson.backToCourse")
-                      : "course.lesson.summary.next",
-                  )}
-                </Link>
+                <>
+                  {!atCourseEnd ? (
+                    <Link
+                      href={nextHref}
+                      data-lesson-next
+                      className="inline-flex h-8 items-center justify-center rounded-lg bg-studio-accent px-3.5 text-body font-medium text-studio-accent-fg hover:bg-studio-accent-strong max-sm:h-11"
+                    >
+                      {tCourse(locale, "course.lesson.summary.next")}
+                    </Link>
+                  ) : null}
+                  <Link
+                    href={backHref}
+                    data-lesson-next={atCourseEnd || undefined}
+                    data-course-end={atCourseEnd && filter === "all" ? "true" : undefined}
+                    className="inline-flex h-8 items-center px-3.5 text-body font-medium text-studio-accent-text max-sm:h-11"
+                  >
+                    {tCourse(locale, "course.lesson.backToCourse")}
+                  </Link>
+                </>
               ) : (
-                <Button
-                  variant="primary"
-                  className="max-sm:h-11"
-                  onClick={() => startMode("train")}
-                >
-                  {tCourse(locale, "course.lesson.summary.review")}
-                </Button>
+                <>
+                  <Button
+                    variant="secondary"
+                    className="max-sm:h-11"
+                    onClick={() => startMode("learn")}
+                  >
+                    {tCourse(locale, "course.lesson.summary.restart")}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="max-sm:h-11"
+                    onClick={() => startMode("train")}
+                  >
+                    {tCourse(locale, "course.lesson.summary.review")}
+                  </Button>
+                </>
               )}
             </div>
           ) : waiting ? (
@@ -755,9 +769,7 @@ export function LessonView({
               locale={locale}
               moves={summary.moves}
               mistakes={summary.mistakes}
-              hints={
-                session.mode === "train" ? summary.hints : undefined
-              }
+              quiz={session.mode === "train" ? quizResults(session, frames) : undefined}
               comment={summary.comment}
             />
           ) : null}
@@ -799,7 +811,7 @@ function syncModeUrl(mode: LessonMode) {
     url.searchParams.delete("modo");
   }
   window.history.replaceState(
-    window.history.state,
+    null,
     "",
     `${url.pathname}${url.search}${url.hash}`,
   );

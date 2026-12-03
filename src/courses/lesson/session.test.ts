@@ -14,6 +14,8 @@ import {
   lessonSessionReducer,
   lessonSummary,
   lessonWaiting,
+  quizCounter,
+  quizResults,
   type LessonSession,
   type LessonSessionAction,
 } from "./session.ts";
@@ -241,20 +243,61 @@ describe("lesson session", () => {
     assert.deepEqual(hintSquares(summary, frame(true)), []);
   });
 
-  it("counts wrong Treinar moves without moving and keeps the hint", () => {
-    let state = run([
-      { type: "start", mode: "train", lastStep: 3 },
+  it("reveals missed quiz moves and rotates retries until each is solved", () => {
+    const advance = { type: "advance", lastStep: 3 } as const;
+    const wrong = { type: "wrong" } as const;
+    const frames = [frame(true), frame(false), frame(true), frame(false)];
+    const revealed = run([{ type: "start", mode: "train", lastStep: 3 }, wrong]);
+    assert.equal(revealed.reachedStep, 0);
+    assert.equal(lessonWaiting(revealed, frames[0]), false);
+    assert.equal(hintArrows(revealed, frames[0]).length, 1);
+    assert.equal(autoAdvance(revealed, frames[0]), true);
+
+    const retry = [advance, advance, wrong, advance].reduce(lessonSessionReducer, revealed);
+    assert.equal(retry.phase, "playing");
+    assert.equal(retry.reachedStep, 0);
+    assert.deepEqual(retry.retryQueue, [0, 2]);
+    assert.equal(hintArrows(retry, frames[0]).length, 0);
+
+    const rotated = [wrong, advance].reduce(lessonSessionReducer, retry);
+    assert.equal(rotated.reachedStep, 2);
+    assert.deepEqual(rotated.retryQueue, [2, 0]);
+    const next = lessonSessionReducer(rotated, advance);
+    assert.equal(next.reachedStep, 0);
+    assert.equal(next.phase, "playing");
+    const finished = lessonSessionReducer(next, advance);
+    assert.equal(finished.reachedStep, 3);
+    assert.equal(finished.phase, "summary");
+    assert.deepEqual(finished.retryQueue, []);
+  });
+
+  it("grades first attempts, including hints, even after a correct retry or browsing", () => {
+    const advance = { type: "advance", lastStep: 5 } as const;
+    const frames = [frame(true), frame(false), frame(true), frame(false), frame(true), frame(false)];
+    const finished = run([
+      { type: "start", mode: "train", lastStep: 5 },
+      { type: "wrong" }, advance, advance,
       { type: "hint" },
+      { type: "view", step: 0, lastStep: 5 },
+      { type: "view", step: 2, lastStep: 5 },
+      advance, advance, advance,
+      { type: "wrong" }, advance, advance,
     ]);
-    state = lessonSessionReducer(state, { type: "wrong" });
-    state = lessonSessionReducer(state, { type: "wrong" });
-    assert.equal(state.mistakes, 2);
-    assert.equal(state.reachedStep, 0);
-    assert.equal(state.viewStep, 0);
-    assert.equal(state.phase, "playing");
-    // Same target move: the highlight the student already paid for stays.
-    assert.equal(state.hintLevel, 1);
-    assert.equal(state.hintsUsed, 1);
+    assert.equal(finished.phase, "summary");
+    assert.equal(finished.mistakes, 2);
+    assert.deepEqual(finished.againByStep, { 0: 1, 2: 1 });
+    assert.deepEqual(quizResults(finished, frames), { rightFirstTime: 1, neededRetry: 2 });
+  });
+
+  it("numbers only student questions and keeps their numbers on retry", () => {
+    const frames = [frame(false), frame(true), frame(false), frame(true), frame(false)];
+    let state = run([{ type: "start", mode: "train", lastStep: 4 }]);
+    const advance = { type: "advance", lastStep: 4 } as const;
+    assert.deepEqual(quizCounter(state, frames), { current: 1, total: 2 });
+    state = [advance, { type: "wrong" } as const, advance, advance].reduce(lessonSessionReducer, state);
+    assert.deepEqual(quizCounter(state, frames), { current: 2, total: 2 });
+    state = lessonSessionReducer(state, advance);
+    assert.deepEqual(quizCounter(state, frames), { current: 1, total: 2 });
   });
 
   it("shows the author's comment of the move about to be played", () => {

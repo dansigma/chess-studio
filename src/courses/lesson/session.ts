@@ -1,5 +1,4 @@
-// SIG-1373: pure state behind the lesson study modes. The first pass through a
-// line is Aprender (guided); Treinar (the test pass) starts from the summary.
+// Shared state for the guided lesson and the quiz used in Train and Review.
 import { MARK_HEX } from "@/src/chess/marks.ts";
 import type { LessonFrame } from "../lesson.ts";
 
@@ -17,6 +16,11 @@ export type LessonSession = {
   viewStep: number;
   mistakes: number;
   mistakesByStep?: Record<number, number>;
+  /** A wrong answer or hint marks the original question as needing help. */
+  againByStep?: Record<number, number>;
+  retryQueue?: number[];
+  retrying?: boolean;
+  revealing?: boolean;
   hintsUsed: number;
   /** Current rung of the Treinar hint ladder. */
   hintLevel: LessonHintLevel;
@@ -42,7 +46,7 @@ export type LessonSessionAction =
   | { type: "view"; step: number; lastStep: number }
   /** One frame forward: a correct student move or an auto-played opponent move. */
   | { type: "advance"; lastStep: number }
-  /** A student attempt outside the line: counts a mistake, stays put. */
+  /** In Train, reveal the answer and send the missed question to the queue. */
   | { type: "wrong" }
   /** Treinar only: next rung of the hint ladder, counted. */
   | { type: "hint" };
@@ -108,6 +112,9 @@ export function lessonSessionReducer(
     case "view": {
       const last = Math.max(action.lastStep, 0);
       const step = clampStep(action.step, Math.min(state.reachedStep, last));
+      if (state.revealing) {
+        return state;
+      }
       // Browsing away from the frontier invalidates the hint for that frame.
       return {
         ...state,
@@ -118,18 +125,28 @@ export function lessonSessionReducer(
     }
     case "advance": {
       const last = Math.max(action.lastStep, 0);
-      const step = clampStep(state.reachedStep + 1, last);
-      // The next student move starts with no help.
+      const queue = state.retryQueue ?? [];
+      const remaining = state.retrying ? queue.slice(1) : queue;
+      const retryQueue = state.revealing ? [...remaining, state.reachedStep] : remaining;
+      const next = state.retrying ? last : clampStep(state.reachedStep + 1, last);
+      const retryStep = next === last ? retryQueue[0] : undefined;
+      const step = retryStep ?? next;
       return {
         ...state,
         reachedStep: step,
         viewStep: step,
         hintLevel: 0,
+        revealing: false,
+        retrying: retryStep !== undefined,
+        retryQueue,
         phase: phaseAt(step, last),
       };
     }
-    case "wrong":
-      // The target move did not change, so the ladder (and its highlight) stays.
+    case "wrong": {
+      if (state.phase !== "playing" || state.viewStep !== state.reachedStep || state.revealing) {
+        return state;
+      }
+      const quiz = state.mode === "train";
       return {
         ...state,
         mistakes: state.mistakes + 1,
@@ -137,17 +154,31 @@ export function lessonSessionReducer(
           ...state.mistakesByStep,
           [state.reachedStep]: (state.mistakesByStep?.[state.reachedStep] ?? 0) + 1,
         },
+        revealing: quiz,
+        againByStep: quiz && !state.retrying
+          ? { ...state.againByStep, [state.reachedStep]: 1 }
+          : state.againByStep,
       };
+    }
     case "hint": {
       if (
         state.mode !== "train" ||
         state.phase !== "playing" ||
+        state.viewStep !== state.reachedStep ||
+        state.revealing ||
         state.hintLevel >= 2
       ) {
         return state;
       }
       const hintLevel = (state.hintLevel + 1) as LessonHintLevel;
-      return { ...state, hintLevel, hintsUsed: state.hintsUsed + 1 };
+      return {
+        ...state,
+        hintLevel,
+        hintsUsed: state.hintsUsed + 1,
+        againByStep: state.retrying
+          ? state.againByStep
+          : { ...state.againByStep, [state.reachedStep]: 1 },
+      };
     }
   }
 }
@@ -159,12 +190,13 @@ export function lessonWaiting(
 ): boolean {
   return (
     state.phase === "playing" &&
+    !state.revealing &&
     Boolean(frame?.move?.student) &&
     state.viewStep === state.reachedStep
   );
 }
 
-/** An opponent frame at the frontier plays itself after a pause in both modes. */
+/** Resume after showing the answer or autoplay an opponent move at the frontier. */
 export function autoAdvance(
   state: LessonSession,
   frame: LessonFrame | undefined,
@@ -172,8 +204,7 @@ export function autoAdvance(
   return (
     state.phase === "playing" &&
     state.viewStep === state.reachedStep &&
-    Boolean(frame?.move) &&
-    !frame?.move?.student
+    (state.revealing || (Boolean(frame?.move) && !frame?.move?.student))
   );
 }
 
@@ -234,8 +265,7 @@ export function hintArrows(
 ): LessonGuideArrow[] {
   if (
     state.mode !== "train" ||
-    state.hintLevel < 2 ||
-    !lessonWaiting(state, frame) ||
+    (!state.revealing && (state.hintLevel < 2 || !lessonWaiting(state, frame))) ||
     !frame?.move
   ) {
     return [];
@@ -272,4 +302,18 @@ export function lessonSummary(
     hints: state.hintsUsed,
     comment: frames[frames.length - 1]?.comment ?? "",
   };
+}
+
+/** Number the original student questions. A retry keeps its original number. */
+export function quizCounter(state: LessonSession, frames: LessonFrame[]) {
+  const questions = frames.flatMap((frame, step) => frame.move?.student ? [step] : []);
+  return {
+    current: Math.min(questions.filter((step) => step < state.reachedStep).length + 1, questions.length),
+    total: questions.length,
+  };
+}
+
+export function quizResults(state: LessonSession, frames: LessonFrame[]) {
+  const neededRetry = Object.keys(state.againByStep ?? {}).length;
+  return { rightFirstTime: quizCounter(state, frames).total - neededRetry, neededRetry };
 }

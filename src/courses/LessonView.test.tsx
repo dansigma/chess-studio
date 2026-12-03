@@ -156,9 +156,10 @@ test("LessonView in preview mode shows banner, rewrites header/next links, and s
   const segmentHrefs = [...container.querySelectorAll("a[data-segment]")].map((a) => a.getAttribute("href"));
   assert.deepEqual(segmentHrefs, [`${basePath}/v1`, `${basePath}/v2`]);
 
-  // Advance through the opponent move to finish Learn mode, then switch to Train and finish to inspect next-line link.
+  // Finish Learn and verify the preview enters Train immediately.
   fireEvent.click(screen.getByRole("button", { name: "Forward" }));
-  fireEvent.click(screen.getByRole("button", { name: "Continue to Review" }));
+  assert.equal(new URLSearchParams(window.location.search).get("modo"), "treinar");
+  assert.equal(screen.getByRole("link", { name: "Not now" }).getAttribute("href"), basePath);
   fireEvent.click(screen.getByRole("button", { name: "Forward" }));
 
   const nextLink = container.querySelector("a[data-lesson-next]");
