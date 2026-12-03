@@ -101,6 +101,8 @@ export type BoardSession = {
   repertoireColor: BoardOrientation | null;
   dirty: boolean;
   preview: boolean;
+  /** Temporary preview opened by the course author for a Studio edit. */
+  courseEdit?: true;
   // SIG-968: pre-annotate snapshot for one level of "Undo annotations".
   // Set by annotateReview, cleared by undoReviewAnnotations and by any
   // wholesale tree replacement (import/load/setup/clone). Optional so all

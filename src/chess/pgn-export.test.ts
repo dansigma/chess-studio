@@ -148,3 +148,18 @@ test("parsePgnCollection keeps %clk per game and importPgn reads clockMs", () =>
     assert.equal(first?.comment, undefined);
   });
 });
+
+test("comments before a move stay plain PGN at variation starts and round-trip elsewhere", () => {
+  const game = openablePgn("1. e4 e5 (1... c5 2. Nf3) 2. Nf3");
+  assert.ok(game);
+  const [e4] = game.tree.children;
+  e4.children[1].commentBefore = "Sicilian";
+  e4.children[0].children[0].commentBefore = "Develop";
+  const pgn = exportPgn(game.tree, game.headers);
+  assert.match(pgn, /\(\{Sicilian\} 1\.\.\. c5/);
+  assert.match(pgn, /\[%before Develop\]/);
+  const back = openablePgn(pgn);
+  assert.ok(back);
+  assert.equal(back.tree.children[0].children[1].commentBefore, "Sicilian");
+  assert.equal(back.tree.children[0].children[0].children[0].commentBefore, "Develop");
+});

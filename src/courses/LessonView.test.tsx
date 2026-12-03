@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { Course } from "./types.ts";
+import type { Course, VariationProgress } from "./types.ts";
 
 let recordEnrollmentCalls = 0;
 let saveProgressCalls = 0;
+let savedProgress: Record<string, VariationProgress> = {};
 
 mock.module("next/navigation", {
   namedExports: {
@@ -38,7 +39,7 @@ mock.module("@/app/admin/courses/actions.ts", {
 mock.module("@/src/courses/use-courses.ts", {
   namedExports: {
     useCourseData: () => ({
-      progress: {},
+      progress: savedProgress,
       admin: true,
       isAdmin: true,
       ready: true,
@@ -125,6 +126,7 @@ beforeEach(() => {
   cleanup();
   recordEnrollmentCalls = 0;
   saveProgressCalls = 0;
+  savedProgress = {};
   setTestUrl(`/admin/courses/${COURSE.id}/preview/v1`);
   act(() => {
     useStudioStore.setState({
@@ -208,5 +210,28 @@ test("informational lines ignore train mode and browse without recording progres
   assert.ok(screen.getAllByText("Control the center.").length > 0);
   fireEvent.keyDown(window, { key: "End" });
   assert.equal(container.querySelector("[data-move-step='2'][aria-current='step']")?.textContent, "e5");
+  assert.equal(saveProgressCalls, 0);
+});
+
+test("an already-known line opens on the summary and can be rehearsed from the start", () => {
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...COURSE.chapters[0], variations: [
+      { id: "v1", title: "Learned line", pgn: "1. e4 e5" },
+      { id: "v2", title: "Known line", pgn: "1. e4 c5" },
+    ] }],
+  };
+  savedProgress = { v1: { step: 2, learned: true } };
+  setTestUrl(`/courses/${course.slug}/v2`);
+  const { container } = render(<LessonView course={course} variationId="v2" />);
+
+  assert.ok(screen.getByText("0 new moves in this line"));
+  assert.ok(container.querySelector("[data-lesson-summary]"));
+  assert.equal(saveProgressCalls, 0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Play the whole line" }));
+  assert.ok(container.querySelector("[data-lesson-guide]"));
+  assert.equal(screen.queryByText("0 new moves in this line"), null);
   assert.equal(saveProgressCalls, 0);
 });

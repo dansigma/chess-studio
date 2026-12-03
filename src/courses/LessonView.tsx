@@ -14,7 +14,7 @@ import { shareBoardUrl, writeCourseStudyImport } from "@/src/chess/share-board";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "@/src/studio/ui/Button";
 import { Skeleton } from "@/src/site/ui/Skeleton";
-import { lineAnswers, studentMoveKey, type MoveResult } from "./move-progress";
+import { lineAnswers, newMoveSteps, studentMoveKey, type MoveResult } from "./move-progress";
 import { useProjectedCourseProgress } from "./use-course-progress";
 import { nextLineHref } from "./next-line";
 import {
@@ -149,11 +149,19 @@ export function LessonView({
   if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded && !informational) {
     setLessonKey(currentLessonKey);
     const mode = lessonModeFromUrl();
+    const saved = effectiveProgress[variationId];
+    const steps = newMoveSteps(frames, saved?.studentMoves);
+    const firstNewStep = steps.values().next().value;
+    const allKnown = steps.size === 0 && frames.some((frame) => frame.move?.student);
     setSession(
       lessonSessionReducer(INITIAL_LESSON_SESSION, {
         type: "open",
         mode,
-        step: lessonOpenStep(mode, effectiveProgress[variationId], lastStep),
+        // Fresh passes animate the opening. Resumes open at the later frontier.
+        step: allKnown && mode === "learn"
+          ? lastStep
+          : lessonOpenStep(mode, saved, lastStep, saved?.step ? firstNewStep : undefined),
+        newSteps: allKnown && mode === "train" ? undefined : steps,
         lastStep,
       }),
     );
@@ -165,6 +173,12 @@ export function LessonView({
 
   const frame = frames[Math.min(session.viewStep, lastStep)];
   const waiting = lessonWaiting(session, frame);
+  const knownStudentMove = Boolean(frame?.move?.student && session.newSteps && !session.newSteps.has(session.viewStep));
+  const firstNewStep = session.newSteps?.values().next().value;
+  const fastForward = knownStudentMove || (firstNewStep !== undefined && session.viewStep < firstNewStep);
+  const canPlayWholeLine = Boolean(session.newSteps && frames.some(
+    (frame, step) => frame.move?.student && !session.newSteps?.has(step),
+  ));
   const finished = session.phase === "summary";
   const summary = lessonSummary(session, frames);
   const studentSide = loaded?.course.color === "white" ? "w" : "b";
@@ -199,18 +213,18 @@ export function LessonView({
     } else {
       setSession(advanced);
     }
-    if (moveSound && session.reachedStep < lastStep) {
+    if (moveSound && !fastForward && session.reachedStep < lastStep) {
       playMoveSound();
     }
     setNotice("");
     setSelected(null);
-    if (isPreview || (session.mode === "train" && !completed)) {
+    if (isPreview || (!completed && (session.mode === "train" || fastForward))) {
       return;
     }
     const current = loadProgress(effectiveCourse)[variationId];
     const next = progressAfterStep(current, session.reachedStep, nextStep, frames.length);
     let result: MoveResult | undefined;
-    const key = frame && studentMoveKey(frame);
+    const key = waiting && frame ? studentMoveKey(frame) : null;
     let firstTrain = learnedInSession.current.get(currentLessonKey);
     if (!firstTrain) {
       firstTrain = new Set();
@@ -219,7 +233,7 @@ export function LessonView({
     if (session.mode === "learn" && (key || nextStep >= lastStep)) {
       // A legacy resume step may already be past student moves that have no
       // schedule. Completing Learn credits those moves as part of this pass.
-      const answers = nextStep >= lastStep ? lineAnswers(frames) : {};
+      const answers = nextStep >= lastStep ? lineAnswers(frames, {}, session.newSteps) : {};
       if (key) {
         answers[key] = session.mistakesByStep?.[session.reachedStep] ?? 0;
       }
@@ -231,7 +245,7 @@ export function LessonView({
       }
       result = { mode: "learn", answers };
     } else if (session.mode === "train" && nextStep >= lastStep) {
-      result = { mode: "train", answers: lineAnswers(frames, advanced.againByStep), firstTrain };
+      result = { mode: "train", answers: lineAnswers(frames, advanced.againByStep, session.newSteps), firstTrain };
       learnedInSession.current.delete(currentLessonKey);
     }
     // A replay can change the schedule while the saved Learn frontier stays put.
@@ -295,9 +309,9 @@ export function LessonView({
   }
 
   // The address keeps the selected mode on reload.
-  function startMode(mode: LessonMode) {
+  function startMode(mode: LessonMode, wholeLine = session.newSteps?.size === 0) {
     setSession((state) =>
-      lessonSessionReducer(state, { type: "start", mode, lastStep }),
+      lessonSessionReducer(state, { type: "start", mode, lastStep, wholeLine }),
     );
     setNotice("");
     setSelected(null);
@@ -395,10 +409,10 @@ export function LessonView({
       window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     const timer = window.setTimeout(
       () => actions.current.playExpected(),
-      session.revealing ? 1200 : reduced ? 0 : 500,
+      session.revealing ? 1200 : reduced ? 0 : fastForward ? 100 : 500,
     );
     return () => window.clearTimeout(timer);
-  }, [shouldAutoAdvance, session.viewStep, session.reachedStep, session.revealing]);
+  }, [shouldAutoAdvance, fastForward, session.mode, session.viewStep, session.reachedStep, session.revealing]);
 
   const dests = useMemo(() => {
     if (!selected || !frame || !waiting) {
@@ -552,6 +566,8 @@ export function LessonView({
         chapterTitle={loaded.chapter.title}
         lineTitle={loaded.variation.title}
         mode={session.mode}
+        newMoveCount={session.newSteps?.size}
+        onPlayWholeLine={canPlayWholeLine ? () => startMode(session.mode, true) : undefined}
         quiz={quiz && quiz.total > 0 ? { ...quiz, color: loaded.course.color } : undefined}
         deferQuizHref={quiz ? backHref : undefined}
         segments={segments}

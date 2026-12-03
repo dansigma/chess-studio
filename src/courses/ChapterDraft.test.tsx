@@ -53,9 +53,13 @@ const chapter: CourseChapter = {
 
 function Harness({ calls }: { calls: Calls }) {
   const [current, setCurrent] = useState(chapter);
+  const [editingLine, setEditingLine] = useState<string | null>(null);
   return (
     <ChapterDraft
       chapter={current}
+      chapters={[current]}
+      editingLine={editingLine}
+      onEditLine={setEditingLine}
       index={0}
       total={1}
       error={null}
@@ -102,6 +106,7 @@ function setup() {
 
 test("a chapter collapses to its title and line count", () => {
   const { view } = setup();
+  fireEvent.click(view.getAllByRole("button", { name: "Advanced PGN" })[0]);
   assert.ok(view.getByDisplayValue("1. e4 e5"));
   fireEvent.click(view.getByRole("button", { name: "Collapse chapter" }));
   assert.equal(view.queryByDisplayValue("1. e4 e5"), null);
@@ -109,6 +114,7 @@ test("a chapter collapses to its title and line count", () => {
   assert.ok(view.getByText("Openings"));
   assert.ok(view.getByText("2 lines"));
   fireEvent.click(view.getByRole("button", { name: "Expand chapter" }));
+  fireEvent.click(view.getAllByRole("button", { name: "Advanced PGN" })[0]);
   assert.ok(view.getByDisplayValue("1. e4 e5"));
 });
 
@@ -119,6 +125,7 @@ test("a line collapses to its title and move count", () => {
   assert.ok(view.getByText("Line one"));
   assert.ok(view.getByText("2 moves"));
   fireEvent.click(view.getAllByRole("button", { name: "Expand line" })[0] as HTMLElement);
+  fireEvent.click(view.getAllByRole("button", { name: "Advanced PGN" })[0]);
   assert.ok(view.getByDisplayValue("1. e4 e5"));
 });
 
@@ -154,6 +161,7 @@ test("the chapter description counts characters up to 2000", () => {
 
 test("an illegal PGN shows its first problem after the field loses focus", () => {
   const { view } = setup();
+  fireEvent.click(view.getAllByRole("button", { name: "Advanced PGN" })[0]);
   const pgn = view.getByDisplayValue("1. e4 e5") as HTMLTextAreaElement;
   fireEvent.change(pgn, { target: { value: "1. e4 e5 2. e5" } });
   fireEvent.blur(pgn);
@@ -162,22 +170,24 @@ test("an illegal PGN shows its first problem after the field loses focus", () =>
 
 test("drawing on the line board writes the marks into the PGN text box", () => {
   const { view } = setup();
-  const pgn = view.getByDisplayValue("1. e4 e5") as HTMLTextAreaElement;
-  const line = pgn.parentElement as HTMLElement;
+  fireEvent.click(view.getAllByRole("button", { name: "Board editor" })[0]);
+  const line = view.getByRole("region", { name: "Line board" });
   const start = line.querySelector('[data-square="e2"]');
   const end = line.querySelector('[data-square="e4"]');
   assert.ok(start);
   assert.ok(end);
   fireEvent.mouseDown(start, { button: 2 });
   fireEvent.mouseUp(end, { button: 2 });
-  assert.match(pgn.value, /\[%cal Ge2e4\]/);
+  fireEvent.click(view.getAllByRole("button", { name: "Advanced PGN" })[0]);
+  assert.match((view.getByRole("textbox", { name: "Advanced PGN" }) as HTMLTextAreaElement).value, /\[%cal Ge2e4\]/);
 });
 
 test("collapsing a line unmounts its board", () => {
   const { view } = setup();
-  assert.equal(view.getAllByText("Strategic plan").length, 2);
+  fireEvent.click(view.getAllByRole("button", { name: "Board editor" })[0]);
+  assert.ok(view.getByRole("region", { name: "Line board" }));
   fireEvent.click(view.getAllByRole("button", { name: "Collapse line" })[0] as HTMLElement);
-  assert.equal(view.getAllByText("Strategic plan").length, 1);
+  assert.equal(view.queryByRole("region", { name: "Line board" }), null);
 });
 
 test("a PGN preview skips existing lines and only adds the selected candidates", async () => {

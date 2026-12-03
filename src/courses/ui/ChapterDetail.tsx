@@ -47,6 +47,7 @@ export function ChapterDetail({
   chapter,
   number,
   progress,
+  newMoveCounts,
   locale,
   now = new Date(),
   filter = "all",
@@ -58,6 +59,7 @@ export function ChapterDetail({
   number: number;
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   locale: SiteLocale;
+  newMoveCounts?: Record<string, number | undefined>;
   now?: Date;
   filter?: StudyFilter;
 }) {
@@ -98,6 +100,7 @@ export function ChapterDetail({
             filter={filter}
             number={lineNumber}
             progress={progress}
+            newMoveCount={newMoveCounts?.[variation.id]}
             locale={locale}
             now={now}
           />

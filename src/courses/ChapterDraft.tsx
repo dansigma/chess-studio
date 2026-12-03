@@ -12,7 +12,8 @@ import type { ChapterPgnUpdate } from "./admin-draft";
 import { MAX_CHAPTER_DESCRIPTION_LENGTH } from "./draft";
 import { linePgnCheck, linePgnWarningText, type LinePgnWarning } from "./line-check";
 import type { CourseChapter, CourseColor, CourseVariation } from "./types";
-import { LineMarksEditor } from "./ui/LineMarksEditor";
+import type { CourseLineStudioEdit } from "./line-editor";
+import { CourseLineEditor } from "./ui/CourseLineEditor";
 import { MediaLinkField } from "./ui/MediaLinkField";
 import type { LocatedError } from "./validate-draft";
 
@@ -76,6 +77,10 @@ function LineWarning({ locale, warning }: { locale: SiteLocale; warning?: LinePg
 
 export function ChapterDraft({
   chapter,
+  chapters,
+  editingLine,
+  onEditLine,
+  onOpenStudio,
   index,
   total,
   error,
@@ -98,6 +103,10 @@ export function ChapterDraft({
   onRemoveVariation,
 }: {
   chapter: CourseChapter;
+  chapters: readonly CourseChapter[];
+  editingLine: string | null;
+  onEditLine: (id: string | null) => void;
+  onOpenStudio?: (edit: CourseLineStudioEdit) => void;
   index: number;
   total: number;
   /** SIG-1365: the save-time error, shown on this chapter's video field when it points there. */
@@ -271,6 +280,11 @@ export function ChapterDraft({
               <LineDraft
                 key={variation.id}
                 variation={variation}
+                chapters={chapters}
+                color={color}
+                editing={editingLine === variation.id}
+                onOpenStudio={onOpenStudio}
+                onEdit={() => onEditLine(editingLine === variation.id ? null : variation.id)}
                 index={variationIndex}
                 total={chapter.variations.length}
                 locale={locale}
@@ -300,6 +314,11 @@ type VariationMetadata = Pick<CourseVariation, "kind" | "priority" | "quickstart
 
 function LineDraft({
   variation,
+  chapters,
+  color,
+  editing,
+  onEdit,
+  onOpenStudio,
   index,
   total,
   locale,
@@ -312,6 +331,11 @@ function LineDraft({
   onRemove,
 }: {
   variation: CourseVariation;
+  chapters: readonly CourseChapter[];
+  color: CourseColor;
+  editing: boolean;
+  onEdit: () => void;
+  onOpenStudio?: (edit: CourseLineStudioEdit) => void;
   index: number;
   total: number;
   locale: SiteLocale;
@@ -324,6 +348,7 @@ function LineDraft({
   onRemove: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
   const [check, setCheck] = useState(() => linePgnCheck(variation.pgn));
   const [dragOver, setDragOver] = useState(false);
   const checkedPgn = useRef(variation.pgn);
@@ -476,22 +501,30 @@ function LineDraft({
               </label>
             ))}
           </div>
-          <textarea
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" aria-expanded={editing && !advanced} onClick={() => {
+              setAdvanced(false);
+              if (!editing || !advanced) onEdit();
+            }}>
+              {tCourseAdmin(locale, "course.admin.editor.open")}
+            </Button>
+            <Button size="sm" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+              {tCourseAdmin(locale, "course.admin.editor.advanced")}
+            </Button>
+          </div>
+          {advanced ? <textarea
+            aria-label={tCourseAdmin(locale, "course.admin.editor.advanced")}
             value={variation.pgn}
             onChange={(event) => onPgn(event.target.value)}
             onBlur={recheck}
             rows={5}
             placeholder="{Opening comment} 1. e4 e5 {Why this move.}"
             className="mt-2 w-full rounded-lg border border-studio-border bg-studio-bg px-3 py-2 font-mono text-dense text-studio-fg"
-          />
+          /> : editing ? (
+            <CourseLineEditor line={variation} chapters={chapters} color={color} locale={locale} onPgn={onPgn} onOpenStudio={onOpenStudio} />
+          ) : null}
           <p className="mt-1 text-caption text-studio-muted">{movesLabel(locale, check.moves)}</p>
           <LineWarning locale={locale} warning={firstWarning} />
-          <LineMarksEditor
-            id={variation.id}
-            pgn={variation.pgn}
-            locale={locale}
-            onPgn={onPgn}
-          />
         </>
       )}
     </div>
