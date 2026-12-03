@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { CatalogView } from "@/src/courses/CatalogView";
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isMissingSchemaError, isPublishedCourse, toCatalogCourses, toCourse } from "@/src/courses/catalog";
 import { SITE_NAME } from "@/src/site/sections";
-import type { Course } from "@/src/courses/types";
+import type { CatalogCourse, Course } from "@/src/courses/types";
 import { createPublicServerSupabase } from "@/src/lib/supabase/server";
 
 // ISR: the catalog revalidates every 60s. A newly published course appears
@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-async function loadCatalog(): Promise<{ courses: Course[]; notice: string | null }> {
+async function loadCatalog(): Promise<{ courses: CatalogCourse[]; notice: string | null }> {
   const supabase = createPublicServerSupabase();
   if (!supabase) {
     return { courses: [], notice: null };
@@ -54,8 +54,18 @@ async function loadCatalog(): Promise<{ courses: Course[]; notice: string | null
       published.push(course);
     }
   }
-  const ratings = await loadCourseRatings(supabase, published.map(({ id }) => id));
-  return { courses: published.map((course) => ({ ...course, rating: ratings.get(course.id) })), notice: null };
+  const ids = published.map(({ id }) => id);
+  const [ratings, enrollments] = await Promise.all([
+    loadCourseRatings(supabase, ids),
+    ids.length ? supabase.rpc("course_enrollment_counts", { p_course_ids: ids }) : null,
+  ]);
+  const counts = new Map(enrollments?.data?.map(({ course_id, count }) => [course_id, count]));
+  const courses = toCatalogCourses(published).map((course) => ({
+    ...course,
+    rating: ratings.get(course.id),
+    enrollmentCount: counts.get(course.id),
+  }));
+  return { courses, notice: null };
 }
 
 export default async function CoursesPage() {
@@ -67,7 +77,7 @@ export default async function CoursesPage() {
           {notice}
         </p>
       ) : null}
-      <CatalogView courses={toCatalogCourses(courses)} />
+      <CatalogView courses={courses} />
     </>
   );
 }

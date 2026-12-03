@@ -16,6 +16,8 @@ export const PROBES = [
   { object: "puzzles", table: "puzzles", select: "*" },
   { object: "courses ratings and stats fields", table: "courses", select: "elo_best_min,elo_best_max,stats,author_title,author_rating,author_photo_url" },
   { object: "course_rating_summaries", rpc: "course_rating_summaries", args: { p_course_ids: [] } },
+  { object: "courses_with_position", rpc: "courses_with_position", args: { fen_key: "" } },
+  { object: "course_enrollment_counts", rpc: "course_enrollment_counts", args: { p_course_ids: [] } },
   { object: "course_reviews", rpc: "course_reviews", args: { p_course_id: "00000000-0000-0000-0000-000000000000" } },
   { object: "course_enrollments", table: "course_enrollments", select: "*" },
   { object: "user_settings.layouts", table: "user_settings", select: "layouts" },

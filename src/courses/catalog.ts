@@ -45,6 +45,7 @@ export function toCatalogCourse(course: Course): CatalogCourse {
     eloBestMax: course.eloBestMax,
     stats: course.stats ?? outlineStats(course.chapters),
     rating: course.rating,
+    publishedAt: course.publishedAt,
     chapterIndex: course.chapters.filter(({ variations }) => variations.length > 0)
       .map(({ id, title, variations }) => ({ id, title, lineCount: variations.length })),
     language: course.language,

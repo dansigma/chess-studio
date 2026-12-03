@@ -75,7 +75,7 @@ export function CourseCard({
         ) : null}
         <CourseElo course={course} locale={locale} />
         {course.rating ? <div className="mt-2"><RatingSummary rating={course.rating} locale={locale} /></div> : null}
-        <p className="mt-2 line-clamp-3 text-body text-studio-muted">{courseSummaryText(course.summary)}</p>
+        <p className="mt-2 truncate text-body text-studio-muted">{courseSummaryText(course.summary)}</p>
         <div className="mt-4 text-caption text-studio-faint">
           {tCourse(locale, "course.catalog.counts", {
             chapters: chapters === 1

@@ -1,16 +1,27 @@
 // SIG-1356: pure catalog search + pill filters, and their URL encoding.
 import { courseSummaryText } from "./description.ts";
-import { COURSE_LEVELS } from "./catalog-fields.ts";
-import type { CatalogCourse, CourseColor, CourseLevel, CourseTheme } from "./types.ts";
+import { COURSE_LANGUAGES, COURSE_LEVELS } from "./catalog-fields.ts";
+import type { CatalogCourse, CourseColor, CourseLanguage, CourseLevel, CourseTheme } from "./types.ts";
+
+import { catalogPositionKey } from "./catalog-position.ts";
+
+export const CATALOG_SORTS = ["new", "popular", "rated"] as const;
+export type CatalogSort = (typeof CATALOG_SORTS)[number];
 
 export type CatalogQuery = {
   q: string;
   colors: CourseColor[];
   levels: CourseLevel[];
   themes: CourseTheme[];
+  languages: CourseLanguage[];
+  mine: boolean;
+  position: string | null;
+  sort: CatalogSort;
 };
 
-export const EMPTY_CATALOG_QUERY: CatalogQuery = { q: "", colors: [], levels: [], themes: [] };
+export const EMPTY_CATALOG_QUERY: CatalogQuery = {
+  q: "", colors: [], levels: [], themes: [], languages: [], mine: false, position: null, sort: "new",
+};
 
 const COLORS: readonly CourseColor[] = ["white", "black"];
 const THEMES: readonly CourseTheme[] = ["openings", "strategy", "tactics", "endgames"];
@@ -21,20 +32,40 @@ export function normalizeSearch(value: string): string {
 }
 
 export function isCatalogQueryEmpty(query: CatalogQuery): boolean {
-  return normalizeSearch(query.q) === "" && !query.colors.length && !query.levels.length && !query.themes.length;
+  return normalizeSearch(query.q) === "" && !query.colors.length && !query.levels.length && !query.themes.length
+    && !query.languages.length && !query.mine && !query.position && query.sort === "new";
 }
 
-export function filterCatalog(courses: CatalogCourse[], query: CatalogQuery): CatalogCourse[] {
+export function filterCatalog(
+  courses: CatalogCourse[],
+  query: CatalogQuery,
+  { started, matches }: { started?: ReadonlySet<string>; matches?: ReadonlySet<string> } = {},
+): CatalogCourse[] {
   const needle = normalizeSearch(query.q);
   return courses.filter((course) => {
     if (query.colors.length && !query.colors.includes(course.color)) return false;
     if (query.levels.length && !query.levels.includes(course.level)) return false;
     if (query.themes.length && !query.themes.includes(course.theme)) return false;
+    if (query.languages.length && !query.languages.includes(course.language)) return false;
+    if (query.mine && !started?.has(course.id)) return false;
+    if (query.position && !matches?.has(course.id)) return false;
     if (!needle) return true;
     const haystack = normalizeSearch(
       [course.title, courseSummaryText(course.summary), course.authorName ?? ""].join(" "),
     );
     return haystack.includes(needle);
+  }).sort((a, b) => {
+    if (query.sort === "popular") {
+      const byCount = (b.enrollmentCount ?? 0) - (a.enrollmentCount ?? 0);
+      if (byCount) return byCount;
+    }
+    if (query.sort === "rated") {
+      const byRating = (b.rating?.average ?? 0) - (a.rating?.average ?? 0);
+      if (byRating) return byRating;
+      const byCount = (b.rating?.count ?? 0) - (a.rating?.count ?? 0);
+      if (byCount) return byCount;
+    }
+    return (Date.parse(b.publishedAt ?? "") || 0) - (Date.parse(a.publishedAt ?? "") || 0);
   });
 }
 
@@ -55,6 +86,10 @@ export function parseCatalogQuery(params: { get(name: string): string | null }):
     colors: pick(params.get("color"), COLORS),
     levels: pick(params.get("level"), COURSE_LEVELS),
     themes: pick(params.get("theme"), THEMES),
+    languages: pick(params.get("language"), COURSE_LANGUAGES),
+    mine: params.get("mine") === "1",
+    position: catalogPositionKey(params.get("position") ?? ""),
+    sort: CATALOG_SORTS.find((sort) => sort === params.get("sort")) ?? "new",
   };
 }
 
@@ -65,5 +100,9 @@ export function serializeCatalogQuery(query: CatalogQuery): string {
   if (query.colors.length) params.set("color", query.colors.join(","));
   if (query.levels.length) params.set("level", query.levels.join(","));
   if (query.themes.length) params.set("theme", query.themes.join(","));
+  if (query.languages.length) params.set("language", query.languages.join(","));
+  if (query.mine) params.set("mine", "1");
+  if (query.position) params.set("position", query.position);
+  if (query.sort !== "new") params.set("sort", query.sort);
   return params.toString();
 }
