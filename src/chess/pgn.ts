@@ -504,7 +504,12 @@ function escapeComment(text: string): string {
   return text.replaceAll("}", ")");
 }
 
-function emitFrom(nodes: TreeNode[], startFen: string, plyFromStart: number): string {
+function emitFrom(
+  nodes: TreeNode[],
+  startFen: string,
+  plyFromStart: number,
+  variationStart = false,
+): string {
   const parts: string[] = [];
   const side = startFen.split(" ")[1] === "b" ? "b" : "w";
   const startFull = Number(startFen.split(" ")[5] ?? "1") || 1;
@@ -518,6 +523,13 @@ function emitFrom(nodes: TreeNode[], startFen: string, plyFromStart: number): st
       (side === "w" && ply % 2 === 1) || (side === "b" && ply % 2 === 0);
     const moveNumber =
       startFull + Math.floor((ply - 1 + (side === "b" ? 1 : 0)) / 2);
+    // A comment at the start of a variation is unambiguous in plain PGN, so
+    // other programs keep reading it. Elsewhere plain braces would attach to
+    // the previous move, so the text goes in a `[%before]` command instead.
+    const plainBefore = Boolean(node.commentBefore) && variationStart && ply === plyFromStart + 1;
+    if (plainBefore) {
+      parts.push(`{${escapeComment(node.commentBefore!)}}`);
+    }
     // NAGs are emitted as `$N` tokens only; the `!!`/`?` glyphs stay UI-only
     // (see formatMoveSuffix consumers in print-sheet/NotationPanel).
     if (isWhite) {
@@ -538,7 +550,7 @@ function emitFrom(nodes: TreeNode[], startFen: string, plyFromStart: number): st
         : node.evalPawns !== undefined ? `[%eval ${node.evalPawns}]` : undefined,
       // Plain braces before a main-line move are parsed as the previous move's
       // comment (or the root comment). Attach the text unambiguously to this move.
-      node.commentBefore && `[%before ${encodeURIComponent(node.commentBefore.toWellFormed())}]`,
+      !plainBefore && node.commentBefore && `[%before ${encodeURIComponent(node.commentBefore.toWellFormed())}]`,
       node.keyMove && "[%key 1]",
       node.probability === undefined ? undefined : `[%prob ${node.probability}]`,
       node.modelGames && modelGameCommand(node.modelGames),
@@ -552,7 +564,7 @@ function emitFrom(nodes: TreeNode[], startFen: string, plyFromStart: number): st
     }
 
     for (const variation of current.slice(1)) {
-      const variationText = emitFrom([variation], startFen, ply - 1);
+      const variationText = emitFrom([variation], startFen, ply - 1, true);
       parts.push(`(${variationText})`);
     }
 
