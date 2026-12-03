@@ -36,6 +36,28 @@ function run(actions: LessonSessionAction[]): LessonSession {
 }
 
 describe("lesson session", () => {
+  it("resumes Learn at the later of the saved step and the first new move", () => {
+    assert.equal(lessonOpenStep("learn", { step: 2, learned: false }, 9, 4), 4);
+    assert.equal(lessonOpenStep("learn", { step: 6, learned: false }, 9, 4), 6);
+  });
+
+  it("autoplays known student moves and preserves the new questions across modes", () => {
+    const frames = [frame(true), frame(false), frame(true), frame(false), frame(true)];
+    const state = run([{ type: "open", mode: "learn", step: 0, lastStep: 5, newSteps: new Set([2]) }]);
+    assert.equal(lessonWaiting(state, frames[0]), false);
+    assert.equal(autoAdvance(state, frames[0]), true);
+
+    const train = lessonSessionReducer(state, { type: "start", mode: "train", lastStep: 5 });
+    assert.deepEqual(quizCounter(train, frames), { current: 1, total: 1 });
+    const question = { ...train, reachedStep: 2, viewStep: 2 };
+    assert.equal(lessonWaiting(question, frames[2]), true);
+    assert.equal(autoAdvance(question, frames[2]), false);
+
+    const whole = lessonSessionReducer(train, { type: "start", mode: "train", lastStep: 5, wholeLine: true });
+    assert.equal(lessonWaiting(whole, frames[0]), true);
+    assert.deepEqual(quizCounter(whole, frames), { current: 1, total: 3 });
+  });
+
   it("opens in Aprender at the saved step and ends in the summary", () => {
     const state = run([{ type: "open", mode: "learn", step: 2, lastStep: 5 }]);
     assert.equal(state.mode, "learn");
@@ -118,6 +140,7 @@ describe("lesson session", () => {
     ]);
     assert.deepEqual(state, {
       mode: "learn",
+      newSteps: undefined,
       reachedStep: 0,
       viewStep: 0,
       mistakes: 0,

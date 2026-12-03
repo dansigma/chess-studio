@@ -34,6 +34,7 @@ export function LineCard({
   variation,
   number,
   progress,
+  newMoveCount,
   locale,
   now,
   filter = "all",
@@ -45,6 +46,7 @@ export function LineCard({
   number: number;
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   locale: SiteLocale;
+  newMoveCount?: number;
   now: Date;
   filter?: StudyFilter;
 }) {
@@ -68,7 +70,9 @@ export function LineCard({
         <span
           className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-caption font-medium ${BADGE_CLASS[status]}`}
         >
-          {tCourse(locale, trainable ? BADGE_KEY[status] : "course.variation.informational")}
+          {trainable && newMoveCount
+            ? tCourse(locale, "course.line.learnCount", { count: formatInteger(locale, newMoveCount) })
+            : tCourse(locale, trainable ? BADGE_KEY[status] : "course.variation.informational")}
         </span>
       </Link>
     </li>

@@ -24,9 +24,32 @@ export function studentMoveKey(frame: LessonFrame): string | null {
   return frame.move?.student ? repertoireMoveKey(frame.fen, frame.move.uci) : null;
 }
 
-export function lineAnswers(frames: LessonFrame[], mistakesByStep: Record<number, number> = {}): MoveAnswers {
+/** A schedule exists only after a move has been learned or imported from a learned
+ * line. Level zero and due moves are still known. The projection shares keys
+ * across course lines by normalized position and UCI, including transpositions.
+ */
+export function newMoveSteps(frames: LessonFrame[], progress: VariationProgress["studentMoves"]): Set<number> {
+  const known = new Set(progress?.filter((move) => move.progress).map((move) => move.key));
+  const steps = new Set<number>();
+  frames.forEach((frame, step) => {
+    const key = studentMoveKey(frame);
+    if (key && !known.has(key)) steps.add(step);
+  });
+  return steps;
+}
+
+export function newMoveCount(frames: LessonFrame[], progress: VariationProgress["studentMoves"]): number {
+  return newMoveSteps(frames, progress).size;
+}
+
+export function lineAnswers(
+  frames: LessonFrame[],
+  mistakesByStep: Record<number, number> = {},
+  includedSteps?: ReadonlySet<number>,
+): MoveAnswers {
   const answers: MoveAnswers = {};
   frames.forEach((frame, step) => {
+    if (includedSteps && !includedSteps.has(step)) return;
     const key = studentMoveKey(frame);
     if (key) {
       answers[key] = (answers[key] ?? 0) + (mistakesByStep[step] ?? 0);

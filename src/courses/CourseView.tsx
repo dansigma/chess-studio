@@ -9,7 +9,7 @@ import { importPgn } from "@/src/chess/pgn";
 import { writeCourseStudyImport } from "@/src/chess/share-board";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { projectMoveProgress } from "./move-progress";
+import { newMoveCount, projectMoveProgress } from "./move-progress";
 import { lessonFrames } from "./lesson.ts";
 import { CourseChrome } from "./CourseChrome";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
@@ -136,18 +136,24 @@ function CourseBody({
 }: CourseBodyProps) {
   const router = useRouter();
   const scopedCourse = useMemo(() => studyScope(course, filter), [course, filter]);
-  const frameCounts = useMemo(() => {
-    const counts: Record<string, number | null> = {};
-    for (const chapter of course.chapters) {
+  const lineFrames = useMemo(() => {
+    const frames: Record<string, ReturnType<typeof lessonFrames>> = {};
+    for (const chapter of studyCourse.chapters) {
       for (const variation of chapter.variations) {
         // An outline variation (pgn: "") has no moves loaded yet: the count is unknown.
-        counts[variation.id] = variation.pgn.trim()
-          ? lessonFrames(importPgn(variation.pgn).tree, course.color).length
-          : null;
+        if (variation.pgn.trim()) {
+          frames[variation.id] = lessonFrames(importPgn(variation.pgn).tree, studyCourse.color);
+        }
       }
     }
-    return counts;
-  }, [course]);
+    return frames;
+  }, [studyCourse]);
+  const frameCounts = useMemo(() => Object.fromEntries(
+    Object.entries(lineFrames).map(([id, frames]) => [id, frames.length]),
+  ), [lineFrames]);
+  const newMoveCounts = useMemo(() => Object.fromEntries(
+    Object.entries(lineFrames).map(([id, frames]) => [id, newMoveCount(frames, progress[id]?.studentMoves)]),
+  ), [lineFrames, progress]);
 
   const variationIds = courseVariationIds(course);
   // SIG-1362: students with progress study from the chapter grid; everyone
@@ -205,7 +211,7 @@ function CourseBody({
         </div>
       ) : null}
       {studentGrid ? (
-        <CourseChapters course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
+        <CourseChapters newMoveCounts={newMoveCounts} course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
       ) : filter === "all" || scopedCourse.chapters.some((chapter) => chapter.variations.length > 0) ? (
         <CourseSyllabus
           course={scopedCourse}
@@ -214,6 +220,7 @@ function CourseBody({
           locale={locale}
           progress={progress}
           frameCounts={frameCounts}
+          newMoveCounts={newMoveCounts}
           onOpenInStudio={(variation) => {
             const written = writeCourseStudyImport({
               title: `${course.title} — ${variation.title}`,
@@ -236,6 +243,7 @@ function CourseBody({
  * outline-only courses.
  */
 function CourseChapters({
+  newMoveCounts,
   course,
   courseHref,
   progress,
@@ -245,6 +253,7 @@ function CourseChapters({
 }: {
   course: Course;
   courseHref: string;
+  newMoveCounts: Record<string, number | undefined>;
   progress: Record<string, VariationProgress>;
   locale: SiteLocale;
   filter: StudyFilter;
@@ -260,6 +269,7 @@ function CourseChapters({
   }
   return (
     <ChapterDetail
+      newMoveCounts={newMoveCounts}
       course={course}
       courseHref={courseHref}
       chapter={chapters[index]}

@@ -26,6 +26,8 @@ export function LessonHeader({
   lineTitle,
   mode,
   quiz,
+  newMoveCount,
+  onPlayWholeLine,
   deferQuizHref,
   segments,
   progress,
@@ -40,6 +42,8 @@ export function LessonHeader({
   lineTitle: string;
   mode: LessonMode;
   quiz?: { current: number; total: number; color: CourseColor };
+  newMoveCount?: number;
+  onPlayWholeLine?: () => void;
   deferQuizHref?: string;
   segments: ChapterSegment[];
   progress: Record<string, VariationProgress | undefined>;
@@ -86,6 +90,18 @@ export function LessonHeader({
               </Link>
             ) : null}
           </div>
+          {newMoveCount !== undefined ? (
+            <p className="text-caption text-studio-muted">
+              {tCourse(locale, newMoveCount === 1 ? "course.lesson.newMove" : "course.lesson.newMoves", {
+                count: formatInteger(locale, newMoveCount),
+              })}
+            </p>
+          ) : null}
+          {onPlayWholeLine ? (
+            <button type="button" className="text-caption text-studio-muted underline hover:text-studio-fg" onClick={onPlayWholeLine}>
+              {tCourse(locale, "course.lesson.wholeLine")}
+            </button>
+          ) : null}
           {current ? (
             <p className="text-caption tabular-nums text-studio-muted">
               {tCourse(locale, "course.lesson.variantOf", {
