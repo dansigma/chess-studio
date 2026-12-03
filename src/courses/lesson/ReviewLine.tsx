@@ -101,18 +101,18 @@ export function ReviewLine({
       go(session.viewStep + 1);
       return;
     }
-    if (frame?.move && !frame.move.student) {
+    if (autoAdvance(session, frame)) {
       advance();
     }
   }
 
   function tryStudentMove(from: string, to: string): boolean {
-    if (!frame?.move?.student || from === to) {
+    if (!waiting || !frame?.move?.student || from === to) {
       return false;
     }
     if (!studentMoveMatches(frame, from, to)) {
       setSession((state) => lessonSessionReducer(state, { type: "wrong" }));
-      setNotice(tCourse(locale, "course.lesson.tryAgain"));
+      setNotice(tCourse(locale, "course.lesson.quiz.answer", { move: frame.move.san }));
       setSelected(null);
       return false;
     }
@@ -135,10 +135,10 @@ export function ReviewLine({
       window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     const timer = window.setTimeout(
       () => actions.current.playExpected(),
-      reduced ? 0 : 500,
+      session.revealing ? 1200 : reduced ? 0 : 500,
     );
     return () => window.clearTimeout(timer);
-  }, [shouldAutoAdvance, session.viewStep, session.reachedStep]);
+  }, [shouldAutoAdvance, session.viewStep, session.reachedStep, session.revealing]);
 
   // Report the line once, when the last frame is reached. The guard keeps a
   // re-render (or StrictMode's double effect) from saving the same line twice.
@@ -148,8 +148,8 @@ export function ReviewLine({
       return;
     }
     reported.current = true;
-    onFinish({ mistakes: session.mistakes, answers: lineAnswers(frames, session.mistakesByStep) });
-  }, [finished, frames, onFinish, session.mistakes, session.mistakesByStep]);
+    onFinish({ mistakes: session.mistakes, answers: lineAnswers(frames, session.againByStep) });
+  }, [finished, frames, onFinish, session.mistakes, session.againByStep]);
 
   // Space / Enter press Continuar once the line's result is up.
   useEffect(() => {
