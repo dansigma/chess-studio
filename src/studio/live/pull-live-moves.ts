@@ -7,8 +7,8 @@ import { useLiveStore } from "./live-store";
 import { mergeLiveMainline } from "./live-tree-merge";
 
 export type PullLiveMovesResult =
-  | { status: "updated"; addedMoves: number }
-  | { status: "up-to-date" }
+  | { status: "updated"; addedMoves: number; finished: boolean }
+  | { status: "up-to-date"; finished: boolean }
   | { status: "diverged" }
   | { status: "error" };
 
@@ -62,16 +62,17 @@ export async function pullLiveMoves(
     if (!latestBoard) {
       return { status: "error" };
     }
-    const merged = mergeLiveMainline(latestBoard.tree, imported.tree, latestBoard.path);
+    const merged = mergeLiveMainline(latestBoard.tree, imported.tree, latestBoard.path, { followTip: true });
     if (merged.diverged) {
       return { status: "diverged" };
     }
+    const finished = Boolean(resolved.result && resolved.result !== "*");
     const nextResult = resolved.result && resolved.result !== latestBoard.headers.Result ? resolved.result : undefined;
     if (merged.addedMoves === 0 && !nextResult) {
-      return { status: "up-to-date" };
+      return { status: "up-to-date", finished };
     }
     useStudioStore.getState().applyLiveMerge(boardId, merged.tree, merged.path, nextResult);
-    return { status: "updated", addedMoves: merged.addedMoves };
+    return { status: "updated", addedMoves: merged.addedMoves, finished };
   } catch {
     return { status: "error" };
   }

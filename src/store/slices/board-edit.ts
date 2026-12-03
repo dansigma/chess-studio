@@ -57,6 +57,7 @@ export type BoardEditSlice = Pick<
   | "importPgnText"
   | "openListedGame"
   | "applyLiveMerge"
+  | "setLiveFollow"
   | "importPlayerGame"
   | "exportActivePgn"
   | "pruneAfter"
@@ -169,6 +170,7 @@ export const createBoardEditSlice: StateCreator<StudioState, [], [], BoardEditSl
         // SIG-968: a fresh game replaces the tree — drop any annotate undo.
         reviewAnnotateUndo: undefined,
         liveSource: args.liveSource,
+        liveFollow: args.liveSource ? !(headers.Result && headers.Result !== "*") : undefined,
         dirty: false,
       };
       const previewMode = state.settings.gamePreviewEnabled && !args.openInNewBoard;
@@ -247,6 +249,13 @@ export const createBoardEditSlice: StateCreator<StudioState, [], [], BoardEditSl
         dirty: true,
       }), board);
     });
+  },
+  setLiveFollow: (boardId, liveFollow) => {
+    set((state) => ({
+      boards: state.boards.map((board) =>
+        board.id === boardId ? { ...board, liveFollow } : board,
+      ),
+    }));
   },
   importPlayerGame: (game, options) => {
     const headers: GameHeaders = {

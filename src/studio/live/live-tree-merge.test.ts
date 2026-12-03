@@ -84,3 +84,37 @@ test("mergeLiveMainline reports diverged when starting FEN differs", () => {
   assert.equal(merged.addedMoves, 0);
   assert.equal(merged.tree, local);
 });
+
+test("mergeLiveMainline with followTip advances only when cursor is at the mainline tip", () => {
+  const base = importPgn("1. e4 e5").tree;
+  const incoming = importPgn("1. e4 e5 2. Nf3 Nc6").tree;
+
+  // At mainline tip [0, 0] -> advances to new tip [0, 0, 0, 0].
+  const atTip = mergeLiveMainline(base, incoming, [0, 0], { followTip: true });
+  assert.deepEqual(atTip.path, [0, 0, 0, 0]);
+  assert.equal(getNodeAt(atTip.tree, atTip.path)?.san, "Nc6");
+
+  // At empty starting tree [] -> advances to new tip.
+  const emptyTree = importPgn("").tree;
+  const fromStart = mergeLiveMainline(emptyTree, incoming, [], { followTip: true });
+  assert.deepEqual(fromStart.path, [0, 0, 0, 0]);
+
+  // At earlier mainline move [0] -> cursor stays at [0].
+  const earlier = mergeLiveMainline(base, incoming, [0], { followTip: true });
+  assert.deepEqual(earlier.path, [0]);
+  assert.equal(getNodeAt(earlier.tree, earlier.path)?.san, "e4");
+
+  // On a side variation -> cursor stays on variation.
+  const e4Fen = base.children[0]!.fen;
+  const withC5 = playMove(base, [0], uciMove(e4Fen, "c5"));
+  const onVariation = mergeLiveMainline(withC5.tree, incoming, [0, 1], { followTip: true });
+  assert.deepEqual(onVariation.path, [0, 1]);
+  assert.equal(getNodeAt(onVariation.tree, onVariation.path)?.san, "c5");
+
+  // On a user speculative move at the tip -> cursor stays on the speculative move (relocated).
+  const e5Fen = base.children[0]!.children[0]!.fen;
+  const withBc4 = playMove(base, [0, 0], uciMove(e5Fen, "Bc4"));
+  const onSpeculative = mergeLiveMainline(withBc4.tree, incoming, [0, 0, 0], { followTip: true });
+  assert.deepEqual(onSpeculative.path, [0, 0, 1]);
+  assert.equal(getNodeAt(onSpeculative.tree, onSpeculative.path)?.san, "Bc4");
+});

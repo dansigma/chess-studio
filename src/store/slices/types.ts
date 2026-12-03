@@ -108,9 +108,10 @@ export type BoardSession = {
   // wholesale tree replacement (import/load/setup/clone). Optional so all
   // existing constructors stay valid; absent means "no undo available".
   reviewAnnotateUndo?: GameTree;
-  // SIG-1406: broadcast (roundId, gameId) link when opened from Live, used by
-  // "Pull latest moves" and "Back to Live".
+  // SIG-1406 / SIG-1658: broadcast (roundId, gameId) link when opened from Live, and
+  // whether the Studio board automatically follows incoming broadcast moves.
   liveSource?: { roundId: string; gameId: string };
+  liveFollow?: boolean;
 };
 
 export type EngineLineInsert = {
@@ -388,6 +389,8 @@ export type StudioState = {
   }) => void;
   /** SIG-1406: apply a merged live broadcast tree to a board without clearing variations. */
   applyLiveMerge: (boardId: string, tree: GameTree, path: Path, result?: string) => void;
+  /** SIG-1658: toggle automatic live move following for a board with a liveSource. */
+  setLiveFollow: (boardId: string, liveFollow: boolean) => void;
   importPlayerGame: (game: PlayerGame, options?: { openInNewBoard?: boolean; title?: string; atFen?: string }) => void;
   exportActivePgn: () => string;
   pruneAfter: () => void;
