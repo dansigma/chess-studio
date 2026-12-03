@@ -5,6 +5,7 @@ import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
 import { appendChapterPgn, emptyCourse, type ChapterPgnUpdate, type CourseDraft } from "./admin-draft";
 import type { ChapterPgnWarning } from "./chapter-pgn";
 import { duplicateChapter, duplicateVariation, moveListItem, moveListItemTo } from "./draft";
+import type { QualityChange } from "./quality";
 import type { CourseChapter, CourseVariation } from "./types";
 
 /**
@@ -37,6 +38,35 @@ export function useAdminDraft(setError: (message: CourseAdminMessage | null) => 
             }
           : chapter,
       ),
+    });
+  }
+
+  function applyQualityChanges(source: Pick<CourseDraft, "id" | "chapters" | "color">, changes: readonly QualityChange[]) {
+    const byChapter = new Map<string, Map<string, string>>();
+    for (const change of changes) {
+      if (change.nextPgn === undefined) continue;
+      const lines = byChapter.get(change.chapterId) ?? new Map<string, string>();
+      lines.set(change.lineId, change.nextPgn);
+      byChapter.set(change.chapterId, lines);
+    }
+    setDraft((current) => {
+      if (current.id !== source.id || current.chapters !== source.chapters || current.color !== source.color || !byChapter.size) {
+        return current;
+      }
+      return {
+        ...current,
+        chapters: current.chapters.map((chapter) => {
+          const lines = byChapter.get(chapter.id);
+          if (!lines) return chapter;
+          return {
+            ...chapter,
+            variations: chapter.variations.map((line) => {
+              const pgn = lines.get(line.id);
+              return pgn === undefined ? line : { ...line, pgn };
+            }),
+          };
+        }),
+      };
     });
   }
 
@@ -101,6 +131,7 @@ export function useAdminDraft(setError: (message: CourseAdminMessage | null) => 
     setDraft,
     updateChapter,
     updateVariation,
+    applyQualityChanges,
     moveChapter,
     moveChapterTo,
     moveVariation,

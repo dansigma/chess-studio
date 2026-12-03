@@ -14,6 +14,8 @@ import type { CourseLineStudioEdit } from "./line-editor";
 import { ChapterDraft } from "./ChapterDraft";
 import { CourseChrome } from "./CourseChrome";
 import { AdminTabPanel, AdminTabs } from "./AdminTabs";
+import { QualityPanel } from "./QualityPanel";
+import { qualityChecklist } from "./quality";
 import { CourseDescriptionField, CourseInfoFields, CourseMediaFields } from "./CourseFields";
 import { CourseView } from "./CourseView";
 import { FieldAnchor, focusField } from "./FieldError";
@@ -43,6 +45,7 @@ const TAB_LABEL_KEY = {
   description: "course.admin.tab.description",
   media: "course.admin.tab.media",
   chapters: "course.admin.tab.chapters",
+  quality: "course.admin.tab.quality",
   preview: "course.admin.tab.preview",
 } as const satisfies Record<CourseAdminTab, Parameters<typeof tCourseAdmin>[1]>;
 
@@ -84,6 +87,7 @@ export function AdminView({
     setDraft,
     updateChapter,
     updateVariation,
+    applyQualityChanges,
     moveChapter,
     moveChapterTo,
     moveVariation,
@@ -237,7 +241,11 @@ export function AdminView({
     return () => window.removeEventListener("message", receive);
   }, [allowed, draft.chapters, draft.id, readOnly, saving, submitting, updateVariation]);
 
-  const [confirmPublish, setConfirmPublish] = useState(false);
+  const [confirmRelease, setConfirmRelease] = useState<"publish" | "submit" | null>(null);
+  const checklist = useMemo(
+    () => confirmRelease ? qualityChecklist(draft.chapters, draft.color) : [],
+    [confirmRelease, draft.chapters, draft.color],
+  );
   const reviewNote =
     draft.status === "rejected" && typeof draft.reviewNote === "string" && draft.reviewNote.trim()
       ? draft.reviewNote.trim()
@@ -660,6 +668,9 @@ export function AdminView({
 
               </>
             ) : null}
+            {tab === "quality" ? (
+              <QualityPanel key={draft.id} draft={draft} locale={locale} disabled={readOnly || saving || submitting} onApply={applyQualityChanges} />
+            ) : null}
             {tab === "preview" ? (
               previewCourse ? (
                 <div
@@ -700,7 +711,7 @@ export function AdminView({
                     disabled={saving}
                     onClick={() => {
                       if (validatedPayload().ok) {
-                        setConfirmPublish(true);
+                        setConfirmRelease("publish");
                       }
                     }}
                   >
@@ -718,7 +729,9 @@ export function AdminView({
                   </Button>
                 ) : null}
                 {actions.submitForReview ? (
-                  <Button variant="secondary" disabled={saving || submitting} onClick={() => void submitForReview()}>
+                  <Button variant="secondary" disabled={saving || submitting} onClick={() => {
+                    if (validatedPayload().ok) setConfirmRelease("submit");
+                  }}>
                     {submitting
                       ? tCourseAdmin(locale, "course.admin.submitting")
                       : tCourseAdmin(locale, "course.admin.submitReview")}
@@ -753,28 +766,48 @@ export function AdminView({
         </form>
         {initialCourse ? courseList : null}
       </main>
-      {confirmPublish ? (
+      {confirmRelease ? (
         <Dialog
-          title={tCourseAdmin(locale, "course.admin.publishConfirm.title")}
-          onClose={() => setConfirmPublish(false)}
+          title={tCourseAdmin(locale, confirmRelease === "publish" ? "course.admin.publishConfirm.title" : "course.admin.quality.submitTitle")}
+          onClose={() => setConfirmRelease(null)}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setConfirmPublish(false)}>
+              <Button variant="secondary" onClick={() => setConfirmRelease(null)}>
                 {tCourseAdmin(locale, "course.admin.publishConfirm.cancel")}
               </Button>
               <Button
                 variant="primary"
                 onClick={() => {
-                  setConfirmPublish(false);
-                  void publishNow();
+                  setConfirmRelease(null);
+                  void (confirmRelease === "publish" ? publishNow() : submitForReview());
                 }}
               >
-                {tCourseAdmin(locale, "course.admin.publish")}
+                {tCourseAdmin(locale, confirmRelease === "publish" ? "course.admin.publish" : "course.admin.submitReview")}
               </Button>
             </>
           }
         >
-          {tCourseAdmin(locale, "course.admin.publishConfirm.body")}
+          <div className="space-y-3">
+            {confirmRelease === "publish" ? <p>{tCourseAdmin(locale, "course.admin.publishConfirm.body")}</p> : null}
+            <section aria-label={tCourseAdmin(locale, "course.admin.quality.checklist")}>
+              <h3 className="font-semibold">{tCourseAdmin(locale, "course.admin.quality.checklist")}</h3>
+              <p>{tCourseAdmin(locale, checklist.length ? "course.admin.quality.checklistWarnings" : "course.admin.quality.checklistClear")}</p>
+              {checklist.length ? (
+                <ul className="mt-2 max-h-60 space-y-2 overflow-y-auto">
+                  {checklist.map((line) => (
+                    <li key={JSON.stringify([line.chapterId, line.lineId])}>
+                      <span className="font-medium">{line.label}</span>
+                      <ul className="list-disc pl-5">
+                        {line.warnings.map((warning) => (
+                          <li key={warning}>{tCourseAdmin(locale, `course.admin.quality.${warning}`)}</li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          </div>
         </Dialog>
       ) : null}
       {pendingDiscard ? (
