@@ -277,9 +277,13 @@ export function computeThresholdSweep(records) {
 
   // hide >= X: lowest threshold with <= 1% false hides on ok.
   const hideMatch = sweep.find((row) => row.okFalseHideRate <= 0.01) ?? null;
-  // review >= Y: highest threshold catching >= 90% of bad comments.
-  const reviewMatches = sweep.filter((row) => row.badRecall >= 0.9);
-  const reviewMatch = reviewMatches.length > 0 ? reviewMatches[reviewMatches.length - 1] : null;
+  // review >= Y (Y <= X): the band [Y, X) goes to the admin queue. Lowest
+  // threshold whose queue would hold at most 10% of the ok comments; clamped
+  // so the review band never sits above the hide threshold.
+  const reviewCandidate = sweep.find((row) => row.okFalseHideRate <= 0.1) ?? null;
+  const reviewMatch = reviewCandidate && hideMatch && reviewCandidate.threshold > hideMatch.threshold
+    ? hideMatch
+    : reviewCandidate;
 
   return {
     sampleCount: withProbs.length,
@@ -435,7 +439,7 @@ export function renderMarkdownReport({ dateStr, commentCount, summaries }) {
         }`,
       );
       lines.push(
-        `- **Suggested \`review >= Y\` (>=90% recall on \`spam\`/\`ofensivo\`):** ${
+        `- **Suggested \`review >= Y\` (lowest with <=10% of \`ok\` sent to review; never above hide):** ${
           m.thresholds.reviewThreshold !== null ? m.thresholds.reviewThreshold.toFixed(2) : "none"
         }`,
       );

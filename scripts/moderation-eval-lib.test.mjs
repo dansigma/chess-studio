@@ -144,7 +144,8 @@ test("computeThresholdSweep finds hide and review thresholds", () => {
   const sweep = computeThresholdSweep(records);
   assert.ok(sweep);
   assert.equal(sweep.hideThreshold, 0.05);
-  assert.equal(sweep.reviewThreshold, 0.85);
+  assert.equal(sweep.reviewThreshold, 0.05);
+  assert.ok(sweep.reviewThreshold <= sweep.hideThreshold);
 });
 
 test("computeModelMetrics and buildConfusionMatrix aggregate counts, FPR, and cost", () => {
