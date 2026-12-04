@@ -505,7 +505,8 @@ export type Database = {
       course_comments: {
         Row: {
           id: string; course_id: string; variation_id: string; user_id: string; body: string;
-          is_private: boolean; hidden: boolean; hidden_at: string | null; created_at: string;
+          is_private: boolean; hidden: boolean; hidden_at: string | null;
+          hidden_reason: "admin" | "reports" | "model" | null; created_at: string;
         };
         Insert: { course_id: string; variation_id: string; body: string; is_private?: boolean };
         Update: { body?: string };

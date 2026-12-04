@@ -216,6 +216,11 @@ jobs:
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           -v ON_ERROR_STOP=1 -f supabase/tests/course_community.sql
 
+      - name: Verify course comment moderation rules
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/course_comment_rules.sql
+
       - name: Verify puzzle seen execute grants
         run: >
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"

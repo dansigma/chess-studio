@@ -8,7 +8,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { Button } from "@/src/studio/ui/Button";
 import {
   cleanCommentBody, COMMENT_MAX_LENGTH, commentWho, deleteComment, loadComments, moderateComment,
-  postComment, reportComment, type LineComment,
+  postComment, reportComment, type LineComment, type PostCommentFailureReason,
 } from "./comments";
 
 /**
@@ -28,7 +28,7 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
   const [draft, setDraft] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [postFailed, setPostFailed] = useState(false);
+  const [postError, setPostError] = useState<PostCommentFailureReason | null>(null);
 
   const refresh = useCallback(async () => {
     const supabase = createBrowserSupabase();
@@ -57,10 +57,10 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
     const supabase = createBrowserSupabase();
     if (!body || !supabase || busy) return;
     setBusy(true);
-    const ok = await postComment(supabase, courseId, variationId, body, isPrivate);
+    const result = await postComment(supabase, courseId, variationId, body, isPrivate);
     setBusy(false);
-    setPostFailed(!ok);
-    if (ok) {
+    setPostError(result.ok ? null : result.reason);
+    if (result.ok) {
       setDraft("");
       await refresh();
     }
@@ -99,7 +99,18 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
             {tCommunity(locale, "community.comments.post")}
           </Button>
         </div>
-        {postFailed ? <p role="alert" className="text-caption text-studio-warning-fg">{tCommunity(locale, "community.comments.postError")}</p> : null}
+        {postError ? (
+          <p role="alert" className="text-caption text-studio-warning-fg">
+            {tCommunity(
+              locale,
+              postError === "rate_limited"
+                ? "community.comments.rateLimited"
+                : postError === "links_not_allowed"
+                  ? "community.comments.linksNotAllowed"
+                  : "community.comments.postError",
+            )}
+          </p>
+        ) : null}
       </form>
       {failed ? <p role="alert" className="text-caption text-studio-warning-fg">{tCommunity(locale, "community.comments.error")}</p> : null}
       {comments && comments.length === 0 && !failed ? (
