@@ -187,4 +187,32 @@ grant select (
   hidden, hidden_at, hidden_reason, created_at
 ) on public.course_comments to authenticated;
 
+-- The reports insert policy read course_comments.user_id as the reporter, which
+-- the column grant above no longer allows. Check through a definer helper.
+create function public.course_comment_reportable(p_comment_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.course_comments c
+    where c.id = p_comment_id
+      and not c.is_private
+      and c.user_id <> (select auth.uid())
+  );
+$$;
+
+revoke all on function public.course_comment_reportable(uuid) from public, anon, authenticated;
+grant execute on function public.course_comment_reportable(uuid) to authenticated;
+
+drop policy course_comment_reports_insert on public.course_comment_reports;
+create policy course_comment_reports_insert on public.course_comment_reports
+  for insert to authenticated
+  with check (
+    reporter_id = (select auth.uid())
+    and public.course_comment_reportable(comment_id)
+  );
+
 notify pgrst, 'reload schema';
