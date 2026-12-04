@@ -42,7 +42,7 @@ jobs:
       - name: Resolve pull request
         id: pr
         if: github.event_name != 'pull_request'
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUMBER: ${{ github.event.inputs.pr || github.event.issue.number }}
         with:
@@ -57,7 +57,7 @@ jobs:
             core.setOutput('head_sha', pr.head.sha);
 
       - name: Run OpenCodeReview
-        uses: alibaba/open-code-review@284ff013f0705ae6cac4c8dfbffa2f2551886d56 # v1.14.1
+        uses: alibaba/open-code-review@9791d18ca4efa33e750492351ca764d655128d81 # v1.14.6
         with:
           pr_number: ${{ github.event.pull_request.number || github.event.inputs.pr || github.event.issue.number }}
           llm_url: https://opencode.ai/inference/go/v1
