@@ -3,16 +3,12 @@ import test from "node:test";
 import { postComment, postCommentErrorReason } from "./comments.ts";
 import { tCommunity } from "../../i18n/course-community-strings.ts";
 
-function fakeClient(error: { code?: string; message?: string } | null) {
-  return {
-    from() {
-      return {
-        async insert() {
-          return { error };
-        },
-      };
-    },
-  } as unknown as Parameters<typeof postComment>[0];
+function fakeFetch(status: number, body: unknown): typeof fetch {
+  return (async () =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    })) as typeof fetch;
 }
 
 test("postCommentErrorReason maps database trigger errors", () => {
@@ -22,23 +18,53 @@ test("postCommentErrorReason maps database trigger errors", () => {
   assert.equal(postCommentErrorReason({}), "error");
 });
 
-test("postComment returns typed result for success and each failure reason", async () => {
-  assert.deepEqual(await postComment(fakeClient(null), "c1", "v1", "Nf3", false), { ok: true });
+test("postComment sends POST to /api/course-comments and maps success/held/failures", async () => {
+  let capturedUrl = "";
+  let capturedInit: RequestInit | undefined;
+  const okFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    capturedUrl = String(input);
+    capturedInit = init;
+    return new Response(JSON.stringify({ ok: true, held: false }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  assert.deepEqual(await postComment("c1", "v1", "Nf3", false, okFetch), { ok: true, held: false });
+  assert.equal(capturedUrl, "/api/course-comments");
+  assert.equal(capturedInit?.method, "POST");
+  assert.deepEqual(JSON.parse(String(capturedInit?.body)), {
+    courseId: "c1",
+    variationId: "v1",
+    body: "Nf3",
+    isPrivate: false,
+  });
+
   assert.deepEqual(
-    await postComment(fakeClient({ code: "P0001", message: "rate_limited" }), "c1", "v1", "Nf3", false),
+    await postComment("c1", "v1", "spam", false, fakeFetch(200, { ok: true, held: true })),
+    { ok: true, held: true },
+  );
+  assert.deepEqual(
+    await postComment("c1", "v1", "Nf3", false, fakeFetch(400, { ok: false, reason: "rate_limited" })),
     { ok: false, reason: "rate_limited" },
   );
   assert.deepEqual(
-    await postComment(fakeClient({ code: "P0001", message: "links_not_allowed" }), "c1", "v1", "evil.com", false),
+    await postComment("c1", "v1", "evil.com", false, fakeFetch(400, { ok: false, reason: "links_not_allowed" })),
     { ok: false, reason: "links_not_allowed" },
   );
   assert.deepEqual(
-    await postComment(fakeClient({ code: "500", message: "network" }), "c1", "v1", "Nf3", false),
+    await postComment("c1", "v1", "Nf3", false, fakeFetch(500, { ok: false, reason: "error" })),
+    { ok: false, reason: "error" },
+  );
+  assert.deepEqual(
+    await postComment("c1", "v1", "Nf3", false, (async () => {
+      throw new TypeError("network");
+    }) as typeof fetch),
     { ok: false, reason: "error" },
   );
 });
 
-test("rate limit and link allowlist messages exist in pt-BR and EN", () => {
+test("rate limit, link allowlist, and held notice messages exist in pt-BR and EN", () => {
   assert.equal(
     tCommunity("pt-br", "community.comments.rateLimited"),
     "Você comentou muito em pouco tempo. Tente de novo mais tarde.",
@@ -54,5 +80,13 @@ test("rate limit and link allowlist messages exist in pt-BR and EN", () => {
   assert.equal(
     tCommunity("en", "community.comments.linksNotAllowed"),
     "Links only to known chess sites.",
+  );
+  assert.equal(
+    tCommunity("pt-br", "community.comments.heldNotice"),
+    "Seu comentário foi retido para revisão.",
+  );
+  assert.equal(
+    tCommunity("en", "community.comments.heldNotice"),
+    "Your comment is held for review.",
   );
 });

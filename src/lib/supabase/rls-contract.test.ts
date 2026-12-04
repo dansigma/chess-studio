@@ -1118,3 +1118,36 @@ describe("SIG-1660 course comment moderation rules migration", () => {
     assert.match(sql, /notify pgrst, 'reload schema'/);
   });
 });
+
+describe("SIG-1662 course comment model moderation migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204290000_course_comment_model_moderation.sql"),
+    "utf8",
+  );
+
+  it("adds moderation columns and removes direct authenticated inserts", () => {
+    assert.match(sql, /add column moderation_label text/);
+    assert.match(sql, /moderation_score real/);
+    assert.match(sql, /moderation_model text/);
+    assert.match(sql, /needs_review boolean not null default false/);
+    assert.match(sql, /revoke select, insert on public\.course_comments from authenticated/);
+    assert.match(sql, /drop policy if exists course_comments_insert on public\.course_comments/);
+  });
+
+  it("keeps moderation_* and needs_review out of authenticated select grants", () => {
+    const grant = sql.match(/grant select \([\s\S]*?\) on public\.course_comments to authenticated;/)?.[0] ?? "";
+    assert.ok(grant.length > 0);
+    assert.doesNotMatch(grant, /moderation_/);
+    assert.doesNotMatch(grant, /needs_review/);
+  });
+
+  it("lets authors see their own model-hidden comments only and exposes held in course_comments_list", () => {
+    const policy = sql.match(/create policy course_comments_select[\s\S]*?\n  \);/)?.[0] ?? "";
+    assert.match(policy, /user_id = \(select auth\.uid\(\)\) and \(not hidden or hidden_reason = 'model'\)/);
+    const fn = sql.match(/create function public\.course_comments_list[\s\S]*?\$\$;/)?.[0] ?? "";
+    assert.doesNotMatch(fn, /security definer/i);
+    assert.match(fn, /set search_path = ''/);
+    assert.match(fn, /held boolean/);
+    assert.match(sql, /notify pgrst, 'reload schema'/);
+  });
+});

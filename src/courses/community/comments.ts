@@ -12,6 +12,7 @@ export type LineComment = {
   body: string;
   isPrivate: boolean;
   hidden: boolean;
+  held: boolean;
   createdAt: string;
   mine: boolean;
   isAuthor: boolean;
@@ -40,6 +41,7 @@ export async function loadComments(client: Client, courseId: string, variationId
     body: row.body,
     isPrivate: row.is_private,
     hidden: row.hidden,
+    held: Boolean(row.held),
     createdAt: row.created_at,
     mine: row.mine,
     isAuthor: row.is_author,
@@ -51,7 +53,7 @@ export async function loadComments(client: Client, courseId: string, variationId
 export type PostCommentFailureReason = "rate_limited" | "links_not_allowed" | "error";
 
 export type PostCommentResult =
-  | { ok: true }
+  | { ok: true; held?: boolean }
   | { ok: false; reason: PostCommentFailureReason };
 
 export function postCommentErrorReason(error: { code?: string | null; message?: string | null }): PostCommentFailureReason {
@@ -62,13 +64,32 @@ export function postCommentErrorReason(error: { code?: string | null; message?: 
 }
 
 export async function postComment(
-  client: Client, courseId: string, variationId: string, body: string, isPrivate: boolean,
+  courseId: string,
+  variationId: string,
+  body: string,
+  isPrivate: boolean,
+  fetchImpl: typeof fetch = fetch,
 ): Promise<PostCommentResult> {
-  const { error } = await client.from("course_comments").insert({
-    course_id: courseId, variation_id: variationId, body, is_private: isPrivate,
-  });
-  if (!error) return { ok: true };
-  return { ok: false, reason: postCommentErrorReason(error) };
+  try {
+    const response = await fetchImpl("/api/course-comments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ courseId, variationId, body, isPrivate }),
+    });
+    const payload = (await response.json().catch(() => null)) as
+      | { ok?: unknown; held?: unknown; reason?: unknown }
+      | null;
+    if (response.ok && payload?.ok === true) {
+      return { ok: true, held: Boolean(payload.held) };
+    }
+    const reason = payload?.reason;
+    if (reason === "rate_limited" || reason === "links_not_allowed") {
+      return { ok: false, reason };
+    }
+    return { ok: false, reason: "error" };
+  } catch {
+    return { ok: false, reason: "error" };
+  }
 }
 
 export async function deleteComment(client: Client, id: string): Promise<boolean> {
