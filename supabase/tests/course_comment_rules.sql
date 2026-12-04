@@ -61,15 +61,15 @@ declare
 begin
   -- -------------------------------------------------------- 1. rate limit
   -- 10 comments (mix of public and private notes) succeed; the 11th fails.
-  perform pg_temp.as_role('authenticated', s1);
+  set local role service_role;
   for i in 1..10 loop
-    insert into public.course_comments (course_id, variation_id, body, is_private)
-    values (course_id, 'l1', format('Comment %s', i), (i % 2 = 0));
+    insert into public.course_comments (course_id, variation_id, user_id, body, is_private)
+    values (course_id, 'l1', s1::uuid, format('Comment %s', i), (i % 2 = 0));
   end loop;
 
   begin
-    insert into public.course_comments (course_id, variation_id, body)
-    values (course_id, 'l1', 'Eleventh comment');
+    insert into public.course_comments (course_id, variation_id, user_id, body)
+    values (course_id, 'l1', s1::uuid, 'Eleventh comment');
     raise exception '11th comment in an hour was allowed';
   exception when raise_exception then
     if sqlerrm <> 'rate_limited' then
@@ -79,7 +79,7 @@ begin
   reset role;
 
   -- -------------------------------------------------- 2. chess notation
-  perform pg_temp.as_role('authenticated', s2);
+  set local role service_role;
   foreach good_body in array array[
     'e4',
     'Nf3',
@@ -97,15 +97,15 @@ begin
     'Gostei muito.Obrigado pelo curso',
     'Ótima linha.Valeu professor'
   ] loop
-    insert into public.course_comments (course_id, variation_id, body)
-    values (course_id, 'l1', good_body);
+    insert into public.course_comments (course_id, variation_id, user_id, body)
+    values (course_id, 'l1', s2::uuid, good_body);
     -- Delete right away so these cases don't trip the 10-per-hour limit.
     delete from public.course_comments where body = good_body;
   end loop;
   reset role;
 
   -- --------------------------------------------------- 3. link allowlist
-  perform pg_temp.as_role('authenticated', s3);
+  set local role service_role;
   foreach bad_body in array array[
     'https://evil.com/spam',
     'http://127.0.0.1/admin',
@@ -118,8 +118,8 @@ begin
     'Link curto bit.ly/abc'
   ] loop
     begin
-      insert into public.course_comments (course_id, variation_id, body)
-      values (course_id, 'l1', bad_body);
+      insert into public.course_comments (course_id, variation_id, user_id, body)
+      values (course_id, 'l1', s3::uuid, bad_body);
       raise exception 'disallowed link was accepted: %', bad_body;
     exception when raise_exception then
       if sqlerrm <> 'links_not_allowed' then
@@ -129,8 +129,8 @@ begin
   end loop;
 
   -- Target comment for report threshold tests.
-  insert into public.course_comments (course_id, variation_id, body)
-  values (course_id, 'l1', 'Reportable comment')
+  insert into public.course_comments (course_id, variation_id, user_id, body)
+  values (course_id, 'l1', s3::uuid, 'Reportable comment')
   returning id into target_id;
   reset role;
 

@@ -81,11 +81,14 @@ declare
   rec record;
 begin
   -- ----------------------------------------------------------- comments
+  set local role service_role;
+  insert into public.course_comments (course_id, variation_id, user_id, body)
+  values (free_id, 'l1', s1::uuid, 'Why not Nf3 here?') returning id into public_id;
+  insert into public.course_comments (course_id, variation_id, user_id, body, is_private)
+  values (free_id, 'l1', s1::uuid, 'My private note', true) returning id into private_id;
+  reset role;
+
   perform pg_temp.as_role('authenticated', s1);
-  insert into public.course_comments (course_id, variation_id, body)
-  values (free_id, 'l1', 'Why not Nf3 here?') returning id into public_id;
-  insert into public.course_comments (course_id, variation_id, body, is_private)
-  values (free_id, 'l1', 'My private note', true) returning id into private_id;
 
   -- Cannot impersonate another writer, comment on a line that does not exist,
   -- or comment on a course without access.
@@ -118,7 +121,12 @@ begin
     raise exception 'writer changed is_private';
   exception when insufficient_privilege then null;
   end;
-  update public.course_comments set body = 'Why not Nf3 here? (edited)' where id = public_id;
+  -- SIG-1662: comments cannot be edited (an edit would skip moderation).
+  begin
+    update public.course_comments set body = 'Why not Nf3 here? (edited)' where id = public_id;
+    raise exception 'writer edited a comment';
+  exception when insufficient_privilege then null;
+  end;
   reset role;
 
   -- Student 2 sees the public comment, not the private note; the list never
@@ -133,20 +141,20 @@ begin
   select count(*) into n from public.course_comments_list(free_id, 'l1');
   if n <> 1 then raise exception 'peer sees % comments, expected 1', n; end if;
   -- Cannot edit or delete someone else's comment.
-  update public.course_comments set body = 'hijack' where id = public_id;
-  get diagnostics n = row_count;
-  if n <> 0 then raise exception 'edited a comment of another user'; end if;
+  begin
+    update public.course_comments set body = 'hijack' where id = public_id;
+    raise exception 'edited a comment of another user';
+  exception when insufficient_privilege then null;
+  end;
   delete from public.course_comments where id = public_id;
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'deleted a comment of another user'; end if;
   reset role;
 
   -- Author and co-author comments are flagged for readers.
-  perform pg_temp.as_role('authenticated', owner_id);
-  insert into public.course_comments (course_id, variation_id, body) values (free_id, 'l1', 'Author reply');
-  reset role;
-  perform pg_temp.as_role('authenticated', coauthor_id);
-  insert into public.course_comments (course_id, variation_id, body) values (free_id, 'l1', 'Co-author reply');
+  set local role service_role;
+  insert into public.course_comments (course_id, variation_id, user_id, body) values (free_id, 'l1', owner_id::uuid, 'Author reply');
+  insert into public.course_comments (course_id, variation_id, user_id, body) values (free_id, 'l1', coauthor_id::uuid, 'Co-author reply');
   reset role;
   perform pg_temp.as_role('authenticated', s2);
   select count(*) into n from public.course_comments_list(free_id, 'l1') where is_author;

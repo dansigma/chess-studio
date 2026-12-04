@@ -506,9 +506,17 @@ export type Database = {
         Row: {
           id: string; course_id: string; variation_id: string; user_id: string; body: string;
           is_private: boolean; hidden: boolean; hidden_at: string | null;
-          hidden_reason: "admin" | "reports" | "model" | null; created_at: string;
+          hidden_reason: "admin" | "reports" | "model" | null;
+          moderation_label: string | null; moderation_score: number | null;
+          moderation_model: string | null; needs_review: boolean; created_at: string;
         };
-        Insert: { course_id: string; variation_id: string; body: string; is_private?: boolean };
+        Insert: {
+          course_id: string; variation_id: string; user_id?: string; body: string;
+          is_private?: boolean; hidden?: boolean; hidden_at?: string | null;
+          hidden_reason?: "admin" | "reports" | "model" | null;
+          moderation_label?: string | null; moderation_score?: number | null;
+          moderation_model?: string | null; needs_review?: boolean;
+        };
         Update: { body?: string };
         Relationships: [];
       };
@@ -1057,12 +1065,15 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      can_access_course: { Args: { p_course_id: string }; Returns: boolean };
       can_rate_course: { Args: { p_course_id: string }; Returns: boolean };
+      course_has_line: { Args: { p_course_id: string; p_variation_id: string }; Returns: boolean };
       course_comments_list: {
         Args: { p_course_id: string; p_variation_id: string };
         Returns: {
           id: string; body: string; is_private: boolean; hidden: boolean; created_at: string;
           mine: boolean; is_author: boolean; reported: boolean; report_count: number;
+          held: boolean;
         }[];
       };
       report_course_comment: { Args: { p_comment_id: string }; Returns: undefined };

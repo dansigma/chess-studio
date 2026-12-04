@@ -29,6 +29,7 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
   const [isPrivate, setIsPrivate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [postError, setPostError] = useState<PostCommentFailureReason | null>(null);
+  const [heldNotice, setHeldNotice] = useState(false);
 
   const refresh = useCallback(async () => {
     const supabase = createBrowserSupabase();
@@ -54,12 +55,12 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
 
   async function submit() {
     const body = cleanCommentBody(draft);
-    const supabase = createBrowserSupabase();
-    if (!body || !supabase || busy) return;
+    if (!body || busy) return;
     setBusy(true);
-    const result = await postComment(supabase, courseId, variationId, body, isPrivate);
+    const result = await postComment(courseId, variationId, body, isPrivate);
     setBusy(false);
     setPostError(result.ok ? null : result.reason);
+    setHeldNotice(result.ok && Boolean(result.held));
     if (result.ok) {
       setDraft("");
       await refresh();
@@ -110,6 +111,10 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
                   : "community.comments.postError",
             )}
           </p>
+        ) : heldNotice ? (
+          <p role="status" className="text-caption text-studio-warning-fg">
+            {tCommunity(locale, "community.comments.heldNotice")}
+          </p>
         ) : null}
       </form>
       {failed ? <p role="alert" className="text-caption text-studio-warning-fg">{tCommunity(locale, "community.comments.error")}</p> : null}
@@ -141,6 +146,11 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
                 ) : null}
               </div>
               <p className="mt-1 whitespace-pre-wrap break-words text-body text-studio-fg">{comment.body}</p>
+              {comment.held ? (
+                <p className="mt-1 text-caption text-studio-warning-fg">
+                  {tCommunity(locale, "community.comments.heldNotice")}
+                </p>
+              ) : null}
               <div className="mt-1 flex gap-3 text-caption">
                 {comment.mine ? (
                   <button type="button" className="text-studio-muted hover:text-studio-fg" onClick={() => void act((c) => deleteComment(c, comment.id))}>
