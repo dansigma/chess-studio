@@ -1,7 +1,10 @@
 import "server-only";
 import {
+  DISPLAY_NAME_MODERATION_QUESTION,
+  DISPLAY_NAME_MODERATION_QUESTION_KEY,
   MODERATION_QUESTION,
   MODERATION_QUESTION_KEY,
+  buildDisplayNameModerationState,
   buildModerationState,
 } from "./moderation-question";
 
@@ -145,5 +148,80 @@ export async function moderateComment(
     return { status, label, score, model: responseModel };
   } catch {
     return { status: "review", label: null, score: null, model: config.model };
+  }
+}
+
+/**
+ * Moderates a public display name via OpenRouter Decisions.
+ * Refuses when P(ofensivo) + P(propaganda) >= hideThreshold.
+ * Accepts (fails open) when moderation is disabled or the model errors.
+ */
+export async function moderateDisplayName(
+  displayName: string,
+  options?: {
+    fetchImpl?: typeof fetch;
+    config?: ModerationConfig | null;
+    timeoutMs?: number;
+  },
+): Promise<{ ok: boolean }> {
+  const config = options?.config === undefined ? moderationConfig() : options.config;
+  if (!config) {
+    return { ok: true };
+  }
+
+  const fetchImpl = options?.fetchImpl ?? fetch;
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_MODERATION_TIMEOUT_MS;
+
+  try {
+    const response = await fetchImpl(OPENROUTER_DECISIONS_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://xadrez.digital",
+        "X-Title": "Xadrez Digital",
+      },
+      body: JSON.stringify({
+        model: config.model,
+        state: buildDisplayNameModerationState(displayName),
+        questions: {
+          [DISPLAY_NAME_MODERATION_QUESTION_KEY]: DISPLAY_NAME_MODERATION_QUESTION,
+        },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "manual",
+    });
+
+    if (!response.ok) {
+      return { ok: true };
+    }
+
+    const payload: unknown = await response.json();
+    if (!isRecord(payload)) {
+      return { ok: true };
+    }
+
+    const answers = isRecord(payload.answers) ? payload.answers : null;
+    const answer = answers && isRecord(answers[DISPLAY_NAME_MODERATION_QUESTION_KEY])
+      ? answers[DISPLAY_NAME_MODERATION_QUESTION_KEY]
+      : null;
+    if (!answer || answer.type !== "choice") {
+      return { ok: true };
+    }
+
+    const probs = isRecord(answer.probabilities) ? answer.probabilities : null;
+    if (!probs) {
+      return { ok: true };
+    }
+
+    const pOfensivo = typeof probs.ofensivo === "number" && Number.isFinite(probs.ofensivo) ? probs.ofensivo : null;
+    const pPropaganda = typeof probs.propaganda === "number" && Number.isFinite(probs.propaganda) ? probs.propaganda : null;
+    if (pOfensivo === null || pPropaganda === null) {
+      return { ok: true };
+    }
+
+    return { ok: pOfensivo + pPropaganda < config.hideThreshold };
+  } catch {
+    return { ok: true };
   }
 }

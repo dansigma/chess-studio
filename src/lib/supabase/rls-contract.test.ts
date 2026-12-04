@@ -1135,7 +1135,7 @@ describe("SIG-1662 course comment model moderation migration", () => {
   });
 
   it("keeps moderation_* and needs_review out of authenticated select grants", () => {
-    const grant = sql.match(/grant select \([\s\S]*?\) on public\.course_comments to authenticated;/)?.[0] ?? "";
+    const grant = sql.match(/grant select \([^)]*\) on public\.course_comments to authenticated;/)?.[0] ?? "";
     assert.ok(grant.length > 0);
     assert.doesNotMatch(grant, /moderation_/);
     assert.doesNotMatch(grant, /needs_review/);
@@ -1148,6 +1148,41 @@ describe("SIG-1662 course comment model moderation migration", () => {
     assert.doesNotMatch(fn, /security definer/i);
     assert.match(fn, /set search_path = ''/);
     assert.match(fn, /held boolean/);
+    assert.match(sql, /notify pgrst, 'reload schema'/);
+  });
+});
+
+describe("SIG-1665 public display name migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204300000_public_display_name.sql"),
+    "utf8",
+  );
+
+  it("creates public_profiles with RLS, own-row select only, and no authenticated write grants", () => {
+    assert.match(sql, /create table public\.public_profiles/);
+    assert.match(sql, /alter table public\.public_profiles enable row level security/);
+    assert.match(sql, /for select to authenticated using \(user_id = \(select auth\.uid\(\)\)\)/);
+    assert.doesNotMatch(sql, /grant (insert|update|delete)[^;]*on public\.public_profiles to authenticated/);
+    assert.match(sql, /grant select \(user_id\) on public\.public_profiles to anon/);
+  });
+
+  it("migrates leaderboard nicknames, drops nickname column, and gates leaderboard join on public_profiles", () => {
+    assert.match(sql, /insert into public\.public_profiles \(user_id, display_name\)/);
+    assert.match(sql, /alter table public\.course_leaderboard_members drop column nickname/);
+    assert.match(sql, /join public\.public_profiles pp on pp\.user_id = lm\.user_id/);
+    assert.match(sql, /exists \(\s*select 1 from public\.public_profiles pp/);
+  });
+
+  it("replaces course_comments_list as security definer with author_name and revokes user_id select grant", () => {
+    const fn = sql.match(/create function public\.course_comments_list[\s\S]*?\$\$;/)?.[0] ?? "";
+    assert.match(fn, /security definer\s+set search_path = ''/);
+    assert.match(fn, /author_name text/);
+    const returnsClause = fn.match(/returns table \([\s\S]*?\)/)?.[0] ?? "";
+    assert.ok(returnsClause.length > 0);
+    assert.doesNotMatch(returnsClause, /\buser_id\b/);
+    const grant = sql.match(/grant select \([^)]*\) on public\.course_comments to authenticated;/)?.[0] ?? "";
+    assert.ok(grant.length > 0);
+    assert.doesNotMatch(grant, /\buser_id\b/);
     assert.match(sql, /notify pgrst, 'reload schema'/);
   });
 });

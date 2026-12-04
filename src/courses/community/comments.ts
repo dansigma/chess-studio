@@ -18,6 +18,7 @@ export type LineComment = {
   isAuthor: boolean;
   reported: boolean;
   reportCount: number;
+  authorName: string | null;
 };
 
 export type CommentWho = "me" | "author" | "student";
@@ -47,10 +48,11 @@ export async function loadComments(client: Client, courseId: string, variationId
     isAuthor: row.is_author,
     reported: row.reported,
     reportCount: Number(row.report_count),
+    authorName: row.author_name ?? null,
   }));
 }
 
-export type PostCommentFailureReason = "rate_limited" | "links_not_allowed" | "error";
+export type PostCommentFailureReason = "rate_limited" | "links_not_allowed" | "needs_name" | "error";
 
 export type PostCommentResult =
   | { ok: true; held?: boolean }
@@ -83,7 +85,7 @@ export async function postComment(
       return { ok: true, held: Boolean(payload.held) };
     }
     const reason = payload?.reason;
-    if (reason === "rate_limited" || reason === "links_not_allowed") {
+    if (reason === "rate_limited" || reason === "links_not_allowed" || reason === "needs_name") {
       return { ok: false, reason };
     }
     return { ok: false, reason: "error" };

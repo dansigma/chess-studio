@@ -55,7 +55,7 @@ test("prefilled with the current name; save disabled while unchanged", () => {
   const input = screen.getByLabelText("Name") as HTMLInputElement;
   assert.equal(input.value, "Danilo Alves");
   assert.equal(input.maxLength, 60);
-  assert.equal((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled, true);
+  assert.equal((screen.getAllByRole("button", { name: "Save" })[0] as HTMLButtonElement).disabled, true);
   assert.ok(screen.getByText("Shown in your account menu. Leave empty to use your e-mail initials."));
 });
 
@@ -63,7 +63,7 @@ test("saves the trimmed name, updates the store and shows the status", async () 
   seed({ id: "u1", email: "a@b.com", displayName: null });
   render(<AccountSection />);
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  Danilo Alves  " } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]);
   await waitFor(() => assert.equal(useStudioStore.getState().user?.displayName, "Danilo Alves"));
   assert.deepEqual(updateCalls, [{ data: { display_name: "Danilo Alves" } }]);
   assert.equal(useStudioStore.getState().statusMessage, "Name saved");
@@ -73,7 +73,7 @@ test("empty value clears the name with null (pt-BR status)", async () => {
   seed({ id: "u1", email: "a@b.com", displayName: "Danilo" }, "pt-br");
   render(<AccountSection />);
   fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "   " } });
-  fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Salvar" })[0]);
   await waitFor(() => assert.equal(useStudioStore.getState().user?.displayName, null));
   assert.deepEqual(updateCalls, [{ data: { display_name: null } }]);
   assert.equal(useStudioStore.getState().statusMessage, "Nome salvo");
@@ -84,7 +84,7 @@ test("error keeps the input value and reports the failure", async () => {
   seed({ id: "u1", email: "a@b.com", displayName: "Old" });
   render(<AccountSection />);
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "New name" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]);
   await screen.findByText("Couldn't save your name. Try again.");
   assert.equal((screen.getByLabelText("Name") as HTMLInputElement).value, "New name");
   assert.equal(useStudioStore.getState().user?.displayName, "Old");

@@ -1,6 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  cleanPublicDisplayName,
+  loadPublicProfile,
+  PUBLIC_DISPLAY_NAME_MAX,
+  savePublicProfile,
+} from "@/src/courses/community/public-profile";
 import { DISPLAY_NAME_MAX_LENGTH } from "@/src/lib/auth/user-info";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -19,7 +25,12 @@ export function AccountSection() {
     return null;
   }
   // Keyed on the saved name so the draft resets after a save or a user switch.
-  return <AccountNameForm key={`${user.id}:${user.displayName ?? ""}`} locale={locale} />;
+  return (
+    <>
+      <AccountNameForm key={`${user.id}:${user.displayName ?? ""}`} locale={locale} />
+      <PublicDisplayNameForm key={`public:${user.id}`} locale={locale} />
+    </>
+  );
 }
 
 function AccountNameForm({ locale }: { locale: SiteLocale }) {
@@ -94,6 +105,98 @@ function AccountNameForm({ locale }: { locale: SiteLocale }) {
       {error ? (
         <p role="alert" className="pt-1 text-dense text-studio-danger">
           {tStudioChrome(locale, "chrome.settings.accountNameError")}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function PublicDisplayNameForm({ locale }: { locale: SiteLocale }) {
+  const setStatus = useStudioStore((state) => state.setStatus);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<"rejected" | "error" | null>(null);
+
+  useEffect(() => {
+    let cancel = false;
+    void loadPublicProfile().then((profile) => {
+      if (cancel) return;
+      const initial = profile?.displayName ?? "";
+      setSaved(initial);
+      setDraft(initial);
+      setLoaded(true);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  const cleaned = cleanPublicDisplayName(draft);
+  const unchanged = cleaned === (saved ?? "");
+
+  const save = async () => {
+    if (!loaded || saving || !cleaned || unchanged) return;
+    setSaving(true);
+    setError(null);
+    const result = await savePublicProfile(cleaned);
+    setSaving(false);
+    if (result.ok) {
+      setSaved(result.displayName);
+      setDraft(result.displayName);
+      setStatus(tStudioChrome(locale, "chrome.settings.publicNameSaved"));
+      return;
+    }
+    const errKind = result.reason === "rejected" ? "rejected" : "error";
+    setError(errKind);
+    setStatus(
+      tStudioChrome(
+        locale,
+        errKind === "rejected" ? "chrome.settings.publicNameRejected" : "chrome.settings.publicNameError",
+      ),
+    );
+  };
+
+  return (
+    <section className="border-t border-studio-border pt-2">
+      <form
+        className="flex items-center justify-between gap-4 py-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <label htmlFor="account-public-display-name" className="text-body text-studio-fg">
+          {tStudioChrome(locale, "chrome.settings.publicName")}
+        </label>
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+          <input
+            id="account-public-display-name"
+            value={draft}
+            placeholder={tStudioChrome(locale, "chrome.settings.publicNamePlaceholder")}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setError(null);
+            }}
+            disabled={!loaded || saving}
+            maxLength={PUBLIC_DISPLAY_NAME_MAX}
+            className="h-7 min-w-0 flex-1 rounded-md border border-studio-border-strong bg-studio-panel px-2 text-dense text-studio-fg"
+          />
+          <Button type="submit" variant="secondary" size="sm" disabled={!loaded || saving || !cleaned || unchanged}>
+            {saving
+              ? tStudioChrome(locale, "chrome.settings.accountNameSaving")
+              : tStudioChrome(locale, "chrome.settings.accountNameSave")}
+          </Button>
+        </div>
+      </form>
+      <p className="text-caption text-studio-faint">{tStudioChrome(locale, "chrome.settings.publicNameHint")}</p>
+      {error ? (
+        <p role="alert" className="pt-1 text-dense text-studio-danger">
+          {tStudioChrome(
+            locale,
+            error === "rejected" ? "chrome.settings.publicNameRejected" : "chrome.settings.publicNameError",
+          )}
         </p>
       ) : null}
     </section>

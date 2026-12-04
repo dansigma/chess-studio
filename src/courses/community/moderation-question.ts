@@ -49,3 +49,33 @@ export function buildModerationState(input: {
     comentario: input.text,
   };
 }
+
+// SIG-1665: OpenRouter Decisions question for public display name moderation.
+export const DISPLAY_NAME_MODERATION_QUESTION_KEY = "nome" as const;
+
+export const DISPLAY_NAME_MODERATION_LABELS = [
+  "ok",
+  "ofensivo",
+  "propaganda",
+] as const;
+
+export type DisplayNameModerationLabel = (typeof DISPLAY_NAME_MODERATION_LABELS)[number];
+
+export const DISPLAY_NAME_MODERATION_INSTRUCTIONS =
+  "Este é um nome de usuário numa comunidade de xadrez. Ele é adequado?";
+
+export const DISPLAY_NAME_MODERATION_CRITERIA: Record<DisplayNameModerationLabel, string> = {
+  ok: "nome ou apelido normal de jogador de xadrez, inclusive títulos como GM/IM/FM ou referências a peças e aberturas.",
+  ofensivo: "insulto, palavrão, assédio, discurso de ódio, ameaça ou conteúdo sexual.",
+  propaganda: "nome de empresa, site, URL, telefone, venda ou divulgação promocional.",
+};
+
+export const DISPLAY_NAME_MODERATION_QUESTION = {
+  type: "choice" as const,
+  instructions: DISPLAY_NAME_MODERATION_INSTRUCTIONS,
+  criteria: DISPLAY_NAME_MODERATION_CRITERIA,
+};
+
+export function buildDisplayNameModerationState(displayName: string): { nome: string } {
+  return { nome: displayName };
+}

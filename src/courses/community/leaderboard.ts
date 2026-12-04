@@ -1,11 +1,17 @@
-// SIG-1648: leaderboard data access. Opt-in: joining creates a pseudonym row,
-// leaving deletes it. Rankings only ever contain opted-in nicknames.
+// SIG-1648 / SIG-1665: leaderboard data access. Opt-in: joining creates a row
+// in course_leaderboard_members, leaving deletes it. Display names come from
+// public_profiles.
 import type { createBrowserSupabase } from "@/src/lib/supabase/client";
 import type { LeaderboardPeriod } from "./points";
 
 type Client = NonNullable<ReturnType<typeof createBrowserSupabase>>;
 
 export type LeaderboardRow = { place: number; nickname: string; points: number; mine: boolean };
+
+export type MyLeaderboardState = {
+  joined: boolean;
+  displayName: string | null;
+};
 
 export async function loadLeaderboard(
   client: Client, courseId: string, chapterId: string | null, period: LeaderboardPeriod,
@@ -19,21 +25,21 @@ export async function loadLeaderboard(
   }));
 }
 
-/** The caller's nickname, `null` when not joined, `undefined` on error. */
-export async function loadMyNickname(client: Client): Promise<string | null | undefined> {
-  const { data, error } = await client.from("course_leaderboard_members").select("nickname").maybeSingle();
-  if (error) return undefined;
-  return data?.nickname ?? null;
+/** Caller's opt-in status and public display name, or `undefined` on error. */
+export async function loadMyLeaderboardState(client: Client): Promise<MyLeaderboardState | undefined> {
+  const [memberRes, profileRes] = await Promise.all([
+    client.from("course_leaderboard_members").select("user_id").maybeSingle(),
+    client.from("public_profiles").select("display_name").maybeSingle(),
+  ]);
+  if (memberRes.error || profileRes.error) return undefined;
+  return {
+    joined: Boolean(memberRes.data),
+    displayName: profileRes.data?.display_name ?? null,
+  };
 }
 
-export async function joinLeaderboard(client: Client, userId: string, nickname: string): Promise<boolean> {
-  const existing = await loadMyNickname(client);
-  if (existing === undefined) return false;
-  if (existing === null) {
-    const { error } = await client.from("course_leaderboard_members").insert({ nickname });
-    return !error;
-  }
-  const { error } = await client.from("course_leaderboard_members").update({ nickname }).eq("user_id", userId);
+export async function joinLeaderboard(client: Client, userId: string): Promise<boolean> {
+  const { error } = await client.from("course_leaderboard_members").insert({ user_id: userId });
   return !error;
 }
 
