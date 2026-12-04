@@ -93,10 +93,14 @@ begin
     'https://www.lichess.org/training/123',
     'HTTP://PT.CHESS.COM/play',
     'See fide.com/ratings and youtu.be/dQw4w9WgXcQ',
-    'https://www.youtube.com/watch?v=abc'
+    'https://www.youtube.com/watch?v=abc',
+    'Gostei muito.Obrigado pelo curso',
+    'Ótima linha.Valeu professor'
   ] loop
     insert into public.course_comments (course_id, variation_id, body)
     values (course_id, 'l1', good_body);
+    -- Delete right away so these cases don't trip the 10-per-hour limit.
+    delete from public.course_comments where body = good_body;
   end loop;
   reset role;
 
@@ -109,7 +113,9 @@ begin
     'Visit www.foo.net today',
     'Fake evil-lichess.org',
     'Subdomain trick lichess.org.evil.com',
-    'Good https://lichess.org and bad evil.org'
+    'Good https://lichess.org and bad evil.org',
+    'Entra no grupo t.me/xadrezvip',
+    'Link curto bit.ly/abc'
   ] loop
     begin
       insert into public.course_comments (course_id, variation_id, body)

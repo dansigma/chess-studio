@@ -79,7 +79,9 @@ begin
       union all
       select regexp_matches(
         new.body,
-        '(?:^|[^a-z0-9.-])((?:[0-9-]*[a-z][a-z0-9-]*\.)+[a-z]{2,})(?=$|[^a-z0-9.-])',
+        -- Bare domains only count with a common TLD, so a missing space after a
+        -- full stop ("Gostei muito.Obrigado") is not read as a link.
+        '(?:^|[^a-z0-9.-])((?:[0-9-]*[a-z][a-z0-9-]*\.)+(?:com|net|org|br|io|gg|tv|me|info|xyz|co|ly|app|dev|site|online|link|club|shop|store|bet|live|biz|us|uk|pt|es|de|fr|ru|digital|be|to|cc|ai|gl|vip|top|win|click))(?=$|[^a-z0-9.-])',
         'gi'
       ) as m
     ) extracted
