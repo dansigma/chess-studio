@@ -6,6 +6,7 @@ import {
   DEFAULT_REVIEW_THRESHOLD,
   OPENROUTER_DECISIONS_URL,
   moderateComment,
+  moderateDisplayName,
   moderationConfig,
   type ModerationConfig,
 } from "./moderation.ts";
@@ -210,4 +211,47 @@ test("moderateComment falls back to review on refusal, missing probabilities, no
   });
   assert.equal(timeoutResult.status, "review");
   assert.equal(timeoutResult.score, null);
+});
+
+test("moderateDisplayName refuses offensive/propaganda above hideThreshold and fails open on error or disabled", async () => {
+  delete process.env.OPENROUTER_API_KEY;
+  assert.deepEqual(await moderateDisplayName("GM Ana"), { ok: true });
+
+  const rejected = await moderateDisplayName("Promo.com", {
+    config: testConfig,
+    fetchImpl: (async () =>
+      jsonResponse({
+        model: testConfig.model,
+        answers: {
+          nome: {
+            type: "choice",
+            choice: "propaganda",
+            probabilities: { ok: 0.1, ofensivo: 0.05, propaganda: 0.85 },
+          },
+        },
+      })) as typeof fetch,
+  });
+  assert.deepEqual(rejected, { ok: false });
+
+  const accepted = await moderateDisplayName("Capablanca", {
+    config: testConfig,
+    fetchImpl: (async () =>
+      jsonResponse({
+        model: testConfig.model,
+        answers: {
+          nome: {
+            type: "choice",
+            choice: "ok",
+            probabilities: { ok: 0.99, ofensivo: 0.01, propaganda: 0.0 },
+          },
+        },
+      })) as typeof fetch,
+  });
+  assert.deepEqual(accepted, { ok: true });
+
+  const failedOpen = await moderateDisplayName("Tal", {
+    config: testConfig,
+    fetchImpl: (async () => new Response("err", { status: 500 })) as typeof fetch,
+  });
+  assert.deepEqual(failedOpen, { ok: true });
 });

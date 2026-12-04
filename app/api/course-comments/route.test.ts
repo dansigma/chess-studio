@@ -19,6 +19,7 @@ const VARIATION_ID = "line-1";
 const auth = mock.fn<() => Promise<{ data: { user: { id: string } | null }; error: unknown }>>();
 const userRpc = mock.fn<(name: string, args: Record<string, unknown>) => Promise<{ data: boolean; error: unknown }>>();
 const insertComment = mock.fn<(row: Record<string, unknown>) => Promise<{ error: { code?: string; message?: string } | null }>>();
+const selectPublicProfile = mock.fn<() => Promise<{ data: { display_name: string } | null; error: unknown }>>();
 const limit = mock.fn<(input: { key: string }) => Promise<{ success: boolean }>>();
 
 let userId: string;
@@ -41,6 +42,9 @@ beforeEach(() => {
 
   insertComment.mock.resetCalls();
   insertComment.mock.mockImplementation(async () => ({ error: null }));
+
+  selectPublicProfile.mock.resetCalls();
+  selectPublicProfile.mock.mockImplementation(async () => ({ data: { display_name: "GM Test" }, error: null }));
 
   limit.mock.resetCalls();
   limit.mock.mockImplementation(async () => ({ success: true }));
@@ -79,6 +83,17 @@ beforeEach(() => {
       }
       if (table === "course_comments") {
         return { insert: insertComment };
+      }
+      if (table === "public_profiles") {
+        return {
+          select() {
+            return {
+              eq() {
+                return { maybeSingle: selectPublicProfile };
+              },
+            };
+          },
+        };
       }
       throw new Error(`Unexpected table: ${table}`);
     },
@@ -261,4 +276,25 @@ test("maps database trigger errors to 400 with typed reason", async (t) => {
   const rateRes = await post();
   assert.equal(rateRes.status, 400);
   assert.deepEqual(await rateRes.json(), { ok: false, reason: "rate_limited" });
+});
+
+test("public comment without a public display name returns 400 needs_name", async () => {
+  selectPublicProfile.mock.mockImplementation(async () => ({ data: null, error: null }));
+  const res = await post();
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { ok: false, reason: "needs_name" });
+  assert.equal(insertComment.mock.callCount(), 0);
+});
+
+test("private note succeeds even without a public display name", async () => {
+  selectPublicProfile.mock.mockImplementation(async () => ({ data: null, error: null }));
+  const res = await post({
+    courseId: COURSE_ID,
+    variationId: VARIATION_ID,
+    body: "Minha nota privada",
+    isPrivate: true,
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, held: false });
+  assert.equal(insertComment.mock.callCount(), 1);
 });

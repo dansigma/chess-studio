@@ -8,9 +8,15 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { Button } from "@/src/studio/ui/Button";
 import type { CourseMoveData } from "../move-progress";
 import {
-  cleanNickname, coursePoints, LEADERBOARD_PERIODS, NICKNAME_MAX, type LeaderboardPeriod,
+  coursePoints, LEADERBOARD_PERIODS, type LeaderboardPeriod,
 } from "./points";
-import { joinLeaderboard, leaveLeaderboard, loadLeaderboard, loadMyNickname, type LeaderboardRow } from "./leaderboard";
+import {
+  joinLeaderboard, leaveLeaderboard, loadLeaderboard, loadMyLeaderboardState,
+  type LeaderboardRow, type MyLeaderboardState,
+} from "./leaderboard";
+import {
+  cleanPublicDisplayName, loadPublicProfile, PUBLIC_DISPLAY_NAME_MAX, savePublicProfile,
+} from "./public-profile";
 
 /**
  * SIG-1648: opt-in leaderboard for a course or one chapter. Only students who
@@ -31,20 +37,27 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
   const [period, setPeriod] = useState<LeaderboardPeriod>("week");
   const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [nickname, setNickname] = useState<string | null | undefined>(undefined);
+  const [myState, setMyState] = useState<MyLeaderboardState | undefined>(undefined);
   const [draft, setDraft] = useState("");
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState<"rejected" | "error" | null>(null);
 
   const chapter = scope === "chapter" ? chapterId : null;
   useEffect(() => {
     let cancel = false;
     const supabase = createBrowserSupabase();
     if (!supabase) return;
-    void Promise.all([loadLeaderboard(supabase, courseId, chapter, period), loadMyNickname(supabase)]).then(([next, mine]) => {
+    void Promise.all([loadLeaderboard(supabase, courseId, chapter, period), loadMyLeaderboardState(supabase)]).then(([next, mine]) => {
       if (cancel) return;
       setFailed(next === null);
       setRows(next);
-      setNickname(mine);
+      setMyState(mine);
+      if (mine && !mine.joined && !mine.displayName) {
+        void loadPublicProfile().then((profile) => {
+          if (!cancel && profile?.suggestion) {
+            setDraft((prev) => (prev ? prev : profile.suggestion));
+          }
+        });
+      }
     });
     return () => {
       cancel = true;
@@ -60,15 +73,33 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
     const supabase = createBrowserSupabase();
     if (!supabase) return;
     setRows(await loadLeaderboard(supabase, courseId, chapter, period));
-    setNickname(await loadMyNickname(supabase));
+    setMyState(await loadMyLeaderboardState(supabase));
   }, [courseId, chapter, period]);
 
   async function save(action: "join" | "leave") {
     const supabase = createBrowserSupabase();
-    const name = cleanNickname(draft);
-    if (!supabase || (action === "join" && !name)) return;
-    const ok = action === "join" ? await joinLeaderboard(supabase, userId, name!) : await leaveLeaderboard(supabase, userId);
-    setSaveFailed(!ok);
+    if (!supabase || !myState) return;
+    setSaveError(null);
+
+    if (action === "leave") {
+      const ok = await leaveLeaderboard(supabase, userId);
+      setSaveError(ok ? null : "error");
+      if (ok) await reload();
+      return;
+    }
+
+    if (!myState.displayName) {
+      const name = cleanPublicDisplayName(draft);
+      if (!name) return;
+      const saved = await savePublicProfile(name);
+      if (!saved.ok) {
+        setSaveError(saved.reason === "rejected" ? "rejected" : "error");
+        return;
+      }
+    }
+
+    const ok = await joinLeaderboard(supabase, userId);
+    setSaveError(ok ? null : "error");
     if (ok) {
       setDraft("");
       await reload();
@@ -111,10 +142,24 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
         ))}
       </ol>
       <p className="text-caption text-studio-muted">{tCommunity(locale, "community.leaderboard.rule")}</p>
-      {nickname === undefined ? null : nickname ? (
+      {myState === undefined ? null : myState.joined ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-caption text-studio-muted">{tCommunity(locale, "community.leaderboard.joinedAs", { nickname })}</span>
+          <span className="text-caption text-studio-muted">
+            {tCommunity(locale, "community.leaderboard.joinedAs", { nickname: myState.displayName ?? "" })}
+          </span>
           <Button size="sm" onClick={() => void save("leave")}>{tCommunity(locale, "community.leaderboard.leave")}</Button>
+        </div>
+      ) : myState.displayName ? (
+        <div className="space-y-1.5">
+          <p className="text-caption text-studio-muted">{tCommunity(locale, "community.leaderboard.joinHelp")}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-caption text-studio-muted">
+              {tCommunity(locale, "community.leaderboard.joinedAs", { nickname: myState.displayName })}
+            </span>
+            <Button type="button" variant="primary" size="sm" onClick={() => void save("join")}>
+              {tCommunity(locale, "community.leaderboard.join")}
+            </Button>
+          </div>
         </div>
       ) : (
         <form className="space-y-1.5" onSubmit={(event) => { event.preventDefault(); void save("join"); }}>
@@ -124,15 +169,22 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
               aria-label={tCommunity(locale, "community.leaderboard.nickname")}
               placeholder={tCommunity(locale, "community.leaderboard.nickname")}
               value={draft}
-              maxLength={NICKNAME_MAX}
-              onChange={(event) => setDraft(event.target.value)}
+              maxLength={PUBLIC_DISPLAY_NAME_MAX}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setSaveError(null);
+              }}
               className="min-w-0 flex-1 rounded-lg border border-studio-border bg-studio-bg px-3 py-1.5 text-body text-studio-fg"
             />
-            <Button type="submit" variant="primary" size="sm" disabled={!cleanNickname(draft)}>{tCommunity(locale, "community.leaderboard.join")}</Button>
+            <Button type="submit" variant="primary" size="sm" disabled={!cleanPublicDisplayName(draft)}>{tCommunity(locale, "community.leaderboard.join")}</Button>
           </div>
         </form>
       )}
-      {saveFailed ? <p role="alert" className="text-caption text-studio-warning-fg">{tCommunity(locale, "community.leaderboard.saveError")}</p> : null}
+      {saveError ? (
+        <p role="alert" className="text-caption text-studio-warning-fg">
+          {tCommunity(locale, saveError === "rejected" ? "community.comments.nameRejected" : "community.leaderboard.saveError")}
+        </p>
+      ) : null}
     </section>
   );
 }

@@ -31,6 +31,7 @@ test("probes cover the required schema objects", () => {
       "course_comments",
       "course_comment_reports",
       "course_leaderboard_members",
+      "public_profiles",
       "online_players",
       "search_online_players",
     ],

@@ -262,24 +262,29 @@ begin
   reset role;
 
   -- ------------------------------------------------------- leaderboard
-  -- Opt-in only: nobody is listed until they join.
+  -- Opt-in only: nobody is listed until they join (with a public display name).
+  insert into public.public_profiles (user_id, display_name) values
+    (s1::uuid, 'Rook Fan'),
+    (s2::uuid, 'Bishop Pair'),
+    (s4::uuid, 'Hostile');
+  begin
+    insert into public.public_profiles (user_id, display_name) values (s3::uuid, 'x');
+    raise exception 'accepted a one-char display_name';
+  exception when check_violation then null;
+  end;
+
   perform pg_temp.as_role('authenticated', s1);
   select count(*) into n from public.course_leaderboard(free_id, null, 'all');
   if n <> 0 then raise exception 'leaderboard lists non-members'; end if;
-  insert into public.course_leaderboard_members (nickname) values ('Rook Fan');
-  begin
-    insert into public.course_leaderboard_members (nickname) values ('x');
-    raise exception 'accepted a one-char nickname';
-  exception when check_violation or unique_violation then null;
-  end;
+  insert into public.course_leaderboard_members default values;
   reset role;
   perform pg_temp.as_role('authenticated', s2);
-  insert into public.course_leaderboard_members (nickname) values ('Bishop Pair');
+  insert into public.course_leaderboard_members default values;
   select count(*) into n from public.course_leaderboard_members;
   if n <> 1 then raise exception 'members table leaks other students'; end if;
   reset role;
   perform pg_temp.as_role('authenticated', s4);
-  insert into public.course_leaderboard_members (nickname) values ('Hostile');
+  insert into public.course_leaderboard_members default values;
   reset role;
 
   perform pg_temp.as_role('authenticated', s3); -- not a member, may still look

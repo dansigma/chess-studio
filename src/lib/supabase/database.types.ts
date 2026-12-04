@@ -527,9 +527,15 @@ export type Database = {
         Relationships: [];
       };
       course_leaderboard_members: {
-        Row: { user_id: string; nickname: string; joined_at: string };
-        Insert: { nickname: string };
-        Update: { nickname?: string };
+        Row: { user_id: string; joined_at: string };
+        Insert: { user_id?: string };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      public_profiles: {
+        Row: { user_id: string; display_name: string; updated_at: string };
+        Insert: { user_id?: string; display_name: string; updated_at?: string };
+        Update: { display_name?: string; updated_at?: string };
         Relationships: [];
       };
       course_content: {
@@ -1073,7 +1079,7 @@ export type Database = {
         Returns: {
           id: string; body: string; is_private: boolean; hidden: boolean; created_at: string;
           mine: boolean; is_author: boolean; reported: boolean; report_count: number;
-          held: boolean;
+          held: boolean; author_name: string | null;
         }[];
       };
       report_course_comment: { Args: { p_comment_id: string }; Returns: undefined };

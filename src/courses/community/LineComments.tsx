@@ -10,6 +10,9 @@ import {
   cleanCommentBody, COMMENT_MAX_LENGTH, commentWho, deleteComment, loadComments, moderateComment,
   postComment, reportComment, type LineComment, type PostCommentFailureReason,
 } from "./comments";
+import {
+  cleanPublicDisplayName, loadPublicProfile, PUBLIC_DISPLAY_NAME_MAX, savePublicProfile,
+} from "./public-profile";
 
 /**
  * SIG-1648: questions and notes under a line. Authors are highlighted, other
@@ -30,6 +33,9 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
   const [busy, setBusy] = useState(false);
   const [postError, setPostError] = useState<PostCommentFailureReason | null>(null);
   const [heldNotice, setHeldNotice] = useState(false);
+  const [needsName, setNeedsName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameError, setNameError] = useState<"invalid" | "rejected" | "error" | null>(null);
 
   const refresh = useCallback(async () => {
     const supabase = createBrowserSupabase();
@@ -57,12 +63,43 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
     const body = cleanCommentBody(draft);
     if (!body || busy) return;
     setBusy(true);
+    setPostError(null);
+    setNameError(null);
+
+    if (needsName && !isPrivate) {
+      const cleanedName = cleanPublicDisplayName(nameDraft);
+      if (!cleanedName) {
+        setBusy(false);
+        setNameError("invalid");
+        return;
+      }
+      const saved = await savePublicProfile(cleanedName);
+      if (!saved.ok) {
+        setBusy(false);
+        setNameError(saved.reason === "rejected" ? "rejected" : saved.reason === "invalid" ? "invalid" : "error");
+        return;
+      }
+      setNeedsName(false);
+    }
+
     const result = await postComment(courseId, variationId, body, isPrivate);
     setBusy(false);
+    if (!result.ok && result.reason === "needs_name") {
+      setNeedsName(true);
+      setHeldNotice(false);
+      void loadPublicProfile().then((profile) => {
+        if (profile?.suggestion) {
+          setNameDraft((prev) => (prev ? prev : profile.suggestion));
+        }
+      });
+      return;
+    }
+
     setPostError(result.ok ? null : result.reason);
     setHeldNotice(result.ok && Boolean(result.held));
     if (result.ok) {
       setDraft("");
+      setNameDraft("");
       await refresh();
     }
   }
@@ -91,9 +128,49 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
           onChange={(event) => setDraft(event.target.value)}
           className="w-full rounded-lg border border-studio-border bg-studio-bg px-3 py-2 text-body text-studio-fg"
         />
+        {needsName && !isPrivate ? (
+          <div className="space-y-1.5 rounded-lg border border-studio-border bg-studio-panel p-3">
+            <label htmlFor="comment-display-name" className="block text-caption font-medium text-studio-fg">
+              {tCommunity(locale, "community.comments.namePrompt")}
+            </label>
+            <input
+              id="comment-display-name"
+              value={nameDraft}
+              maxLength={PUBLIC_DISPLAY_NAME_MAX}
+              placeholder={tCommunity(locale, "community.comments.namePlaceholder")}
+              onChange={(event) => {
+                setNameDraft(event.target.value);
+                setNameError(null);
+              }}
+              className="w-full rounded-lg border border-studio-border bg-studio-bg px-3 py-1.5 text-body text-studio-fg"
+            />
+            {nameError ? (
+              <p role="alert" className="text-caption text-studio-warning-fg">
+                {tCommunity(
+                  locale,
+                  nameError === "rejected"
+                    ? "community.comments.nameRejected"
+                    : nameError === "invalid"
+                      ? "community.comments.nameInvalid"
+                      : "community.comments.nameError",
+                )}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5 text-caption text-studio-muted">
-            <input type="checkbox" checked={isPrivate} onChange={(event) => setIsPrivate(event.target.checked)} />
+            <input
+              type="checkbox"
+              checked={isPrivate}
+              onChange={(event) => {
+                setIsPrivate(event.target.checked);
+                if (event.target.checked) {
+                  setNeedsName(false);
+                  setNameError(null);
+                }
+              }}
+            />
             {tCommunity(locale, "community.comments.private")}
           </label>
           <Button type="submit" variant="primary" size="sm" disabled={busy || !cleanCommentBody(draft)} className="ml-auto">
@@ -132,8 +209,17 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
             >
               <div className="flex flex-wrap items-center gap-x-2 text-caption text-studio-muted">
                 <span className={comment.isAuthor ? "font-semibold text-studio-accent-text" : "font-medium text-studio-fg"}>
-                  {tCommunity(locale, `community.comments.who.${who}`)}
+                  {comment.isPrivate
+                    ? tCommunity(locale, "community.comments.who.me")
+                    : comment.authorName
+                      ? `${comment.authorName}${comment.mine ? ` (${tCommunity(locale, "community.leaderboard.you")})` : ""}`
+                      : tCommunity(locale, `community.comments.who.${who}`)}
                 </span>
+                {!comment.isPrivate && comment.isAuthor && comment.authorName ? (
+                  <span className="rounded bg-studio-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-studio-accent-text">
+                    {tCommunity(locale, "community.comments.who.author")}
+                  </span>
+                ) : null}
                 {comment.isPrivate ? <span>· {tCommunity(locale, "community.comments.privateBadge")}</span> : null}
                 {comment.hidden ? <span>· {tCommunity(locale, "community.comments.hiddenBadge")}</span> : null}
                 <time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleDateString(locale === "pt-br" ? "pt-BR" : "en-US")}</time>

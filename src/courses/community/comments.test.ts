@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { postComment, postCommentErrorReason } from "./comments.ts";
+import { cleanPublicDisplayName, suggestPublicDisplayName } from "./public-profile.ts";
 import { tCommunity } from "../../i18n/course-community-strings.ts";
 
 function fakeFetch(status: number, body: unknown): typeof fetch {
@@ -89,4 +90,21 @@ test("rate limit, link allowlist, and held notice messages exist in pt-BR and EN
     tCommunity("en", "community.comments.heldNotice"),
     "Your comment is held for review.",
   );
+});
+
+test("postComment maps needs_name and public-profile helpers validate/suggest names", async () => {
+  assert.deepEqual(
+    await postComment("c1", "v1", "Nf3", false, fakeFetch(400, { ok: false, reason: "needs_name" })),
+    { ok: false, reason: "needs_name" },
+  );
+  assert.equal(cleanPublicDisplayName("  GM   Ana  "), "GM Ana");
+  assert.equal(cleanPublicDisplayName("A"), null);
+  assert.equal(cleanPublicDisplayName("x".repeat(25)), null);
+  assert.equal(suggestPublicDisplayName("  Danilo Alves  "), "Danilo");
+  assert.equal(suggestPublicDisplayName("A Silva"), "");
+  assert.equal(suggestPublicDisplayName(null), "");
+  assert.equal(tCommunity("pt-br", "community.comments.namePrompt"), "Como você quer aparecer nos comentários?");
+  assert.equal(tCommunity("en", "community.comments.namePrompt"), "How do you want to appear in comments?");
+  assert.equal(tCommunity("pt-br", "community.comments.nameRejected"), "Escolha outro nome.");
+  assert.equal(tCommunity("en", "community.comments.nameRejected"), "Choose another name.");
 });

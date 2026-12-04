@@ -105,6 +105,18 @@ export async function POST(request: Request): Promise<Response> {
 
   let moderation: ModerationOutcome | null = null;
   if (!input.isPrivate) {
+    const { data: profile, error: profileError } = await service
+      .from("public_profiles")
+      .select("display_name")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (profileError) {
+      return Response.json({ ok: false, reason: "error" }, { status: 503 });
+    }
+    if (!profile?.display_name) {
+      return Response.json({ ok: false, reason: "needs_name" }, { status: 400 });
+    }
+
     const { data: course } = await service
       .from("courses")
       .select("title, outline")

@@ -28,6 +28,7 @@ export const PROBES = [
   { object: "course_comments", table: "course_comments", select: "id" },
   { object: "course_comment_reports", table: "course_comment_reports", select: "comment_id" },
   { object: "course_leaderboard_members", table: "course_leaderboard_members", select: "user_id" },
+  { object: "public_profiles", table: "public_profiles", select: "user_id" },
   { object: "online_players", table: "online_players", select: "*" },
   { object: "search_online_players", rpc: "search_online_players", args: { q: "zq", max_rows: 1 } },
 ];
