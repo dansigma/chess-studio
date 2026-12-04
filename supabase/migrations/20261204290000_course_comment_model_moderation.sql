@@ -21,6 +21,11 @@ grant select (
 
 drop policy if exists course_comments_insert on public.course_comments;
 
+-- Editing would let a student swap an approved text for spam without going
+-- through the model. No screen edits comments, so remove the path entirely.
+revoke update on public.course_comments from authenticated;
+drop policy if exists course_comments_update_own on public.course_comments;
+
 drop policy if exists course_comments_select on public.course_comments;
 create policy course_comments_select on public.course_comments
   for select to authenticated

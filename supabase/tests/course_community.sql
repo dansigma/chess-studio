@@ -121,7 +121,12 @@ begin
     raise exception 'writer changed is_private';
   exception when insufficient_privilege then null;
   end;
-  update public.course_comments set body = 'Why not Nf3 here? (edited)' where id = public_id;
+  -- SIG-1662: comments cannot be edited (an edit would skip moderation).
+  begin
+    update public.course_comments set body = 'Why not Nf3 here? (edited)' where id = public_id;
+    raise exception 'writer edited a comment';
+  exception when insufficient_privilege then null;
+  end;
   reset role;
 
   -- Student 2 sees the public comment, not the private note; the list never
@@ -136,9 +141,11 @@ begin
   select count(*) into n from public.course_comments_list(free_id, 'l1');
   if n <> 1 then raise exception 'peer sees % comments, expected 1', n; end if;
   -- Cannot edit or delete someone else's comment.
-  update public.course_comments set body = 'hijack' where id = public_id;
-  get diagnostics n = row_count;
-  if n <> 0 then raise exception 'edited a comment of another user'; end if;
+  begin
+    update public.course_comments set body = 'hijack' where id = public_id;
+    raise exception 'edited a comment of another user';
+  exception when insufficient_privilege then null;
+  end;
   delete from public.course_comments where id = public_id;
   get diagnostics n = row_count;
   if n <> 0 then raise exception 'deleted a comment of another user'; end if;
