@@ -1096,3 +1096,25 @@ describe("SIG-1648 course community migration", () => {
     assert.match(sql, /notify pgrst, 'reload schema'/);
   });
 });
+
+describe("SIG-1660 course comment moderation rules migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204280000_course_comment_rules.sql"),
+    "utf8",
+  );
+
+  it("adds hidden_reason and updates moderate_course_comment to record admin reason", () => {
+    assert.match(sql, /add column hidden_reason text check \(hidden_reason in \('admin', 'reports', 'model'\)\)/);
+    assert.match(sql, /create or replace function public\.moderate_course_comment/);
+    assert.match(sql, /hidden_reason = case when p_hidden then 'admin' else null end/);
+  });
+
+  it("pins every definer function, revokes private helpers, and uses new.user_id for rate limiting", () => {
+    const definers = sql.match(/security definer\s+set search_path = ''/g) ?? [];
+    assert.equal(definers.length, (sql.match(/security definer/g) ?? []).length);
+    assert.match(sql, /where c\.user_id = new\.user_id/);
+    assert.match(sql, /revoke all on function[\s\S]*?from public, anon, authenticated;/);
+    assert.doesNotMatch(sql, /grant execute on function [^;]* to (public|anon)/);
+    assert.match(sql, /notify pgrst, 'reload schema'/);
+  });
+});

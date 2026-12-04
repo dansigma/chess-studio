@@ -48,13 +48,27 @@ export async function loadComments(client: Client, courseId: string, variationId
   }));
 }
 
+export type PostCommentFailureReason = "rate_limited" | "links_not_allowed" | "error";
+
+export type PostCommentResult =
+  | { ok: true }
+  | { ok: false; reason: PostCommentFailureReason };
+
+export function postCommentErrorReason(error: { code?: string | null; message?: string | null }): PostCommentFailureReason {
+  const message = error.message ?? "";
+  if (message.includes("rate_limited")) return "rate_limited";
+  if (message.includes("links_not_allowed")) return "links_not_allowed";
+  return "error";
+}
+
 export async function postComment(
   client: Client, courseId: string, variationId: string, body: string, isPrivate: boolean,
-): Promise<boolean> {
+): Promise<PostCommentResult> {
   const { error } = await client.from("course_comments").insert({
     course_id: courseId, variation_id: variationId, body, is_private: isPrivate,
   });
-  return !error;
+  if (!error) return { ok: true };
+  return { ok: false, reason: postCommentErrorReason(error) };
 }
 
 export async function deleteComment(client: Client, id: string): Promise<boolean> {
