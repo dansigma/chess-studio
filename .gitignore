@@ -48,7 +48,12 @@ yarn-error.log*
 next-env.d.ts
 
 # local chess database downloads
-/data/
+/data/*
+!/data/moderation-eval/
+/data/moderation-eval/*
+!/data/moderation-eval/comments.jsonl
+!/data/moderation-eval/README.md
+!/data/moderation-eval/report-*.md
 /dist/
 .vinext/
 .cloudflare/
