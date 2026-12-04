@@ -31,15 +31,18 @@ begin
     (s2::uuid, 's2-1665@example.com'),
     (s3::uuid, 's3-1665@example.com');
 
-  insert into public.courses (id, slug, title, status, access_tier, created_by, outline)
+  insert into public.courses (id, slug, title, summary, color, theme, chapters, access_tier, status, created_by)
   values (
     course_id,
     'sig-1665-course',
     'SIG 1665 Course',
-    'published',
+    '',
+    'white',
+    'openings',
+    '[{"id":"ch1","title":"Ch 1","variations":[{"id":"l1","title":"Line 1","pgn":"1. e4 e5"}]}]'::jsonb,
     'free',
-    author_id::uuid,
-    '[{"id":"ch1","title":"Ch 1","variations":[{"id":"l1","title":"Line 1"}]}]'::jsonb
+    'published',
+    author_id::uuid
   );
 
   -- 1. public_profiles bounds & service_role writes
