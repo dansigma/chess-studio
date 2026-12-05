@@ -1,10 +1,12 @@
-// SIG-1667 (epic SIG-1666, step 1/7): types and constants of the AI chapter
-// move tree. The builder lives in `chapter-tree.ts`, the browser wiring in
+// SIG-1667 / SIG-1668 (epic SIG-1666, steps 1-2/7): types and constants of the
+// AI chapter move tree (main lines + Maia/Stockfish trap branches). The builder
+// lives in `chapter-tree.ts`, trap helpers in `traps.ts`, browser wiring in
 // `browser.ts`.
 import type { CourseColor, CourseLevel } from "@/src/courses/types";
 import type { PositionEval } from "@/src/chess/review-engine";
 import { MAIA_ELOS, type MaiaChances, type MaiaResult } from "@/src/engine/maia/protocol";
-import type { PrepProfile } from "@/src/lib/prep-v2/practical-search";
+import { ERROR_REGRET_THRESHOLD } from "@/src/lib/prep/opponent-model";
+import { DEFAULT_STABILITY_THRESHOLD_ES, type PrepProfile } from "@/src/lib/prep-v2/practical-search";
 
 export type ChapterProfile = PrepProfile;
 
@@ -49,6 +51,61 @@ export const DEFAULT_STOCKFISH_LINES = 5;
 export const DEFAULT_MAIA_LINES = 5;
 export const DEFAULT_CHAPTER_TREE_BUDGET = { maxDepth: 12, maxNodes: 250 } as const;
 
+/** Minimum opponent expected-score loss (0..1) for a move to qualify as a trap. */
+export const DEFAULT_TRAP_LOSS_THRESHOLD = ERROR_REGRET_THRESHOLD;
+/** Maximum plies in a trap's refutation line (after the trap move itself). */
+export const DEFAULT_MAX_REFUTATION_PLIES = 6;
+/** Clean material gain (points: P=1, N/B=3, R=5, Q=9) that ends a refutation early. */
+export const DEFAULT_REFUTATION_MATERIAL_GAIN = 2;
+/** Expected-score delta (0..1) within which a quiet refutation position is considered stable. */
+export const DEFAULT_REFUTATION_STABILITY_ES = DEFAULT_STABILITY_THRESHOLD_ES;
+
+export type TrapProfileConfig = {
+  /** Minimum Maia probability at the audience's level for an opponent move to be a trap (0..1). */
+  minMaiaProb: number;
+  /** Minimum expected-score loss for the opponent (0..1, raw without REGRET_CALIBRATION_FACTOR). */
+  minExpectedScoreLoss: number;
+  /** Maximum trap branches allowed across the entire chapter. */
+  maxPerChapter: number;
+  /** Maximum trap branches allowed at a single opponent position. */
+  maxPerPosition: number;
+};
+
+/**
+ * Profile-specific trap selection defaults. All profiles require at least
+ * `ERROR_REGRET_THRESHOLD` (0.10) expected-score loss so a trap is always a
+ * genuine blunder; `solida` keeps only frequent traps and fewer branches, while
+ * `armadilha` admits rarer human mistakes and a higher chapter cap.
+ */
+export const COURSE_PROFILE_TRAP_CONFIG: Readonly<Record<ChapterProfile, TrapProfileConfig>> = {
+  solida: {
+    minMaiaProb: 0.08,
+    minExpectedScoreLoss: DEFAULT_TRAP_LOSS_THRESHOLD,
+    maxPerChapter: 4,
+    maxPerPosition: 1,
+  },
+  pratica: {
+    minMaiaProb: 0.05,
+    minExpectedScoreLoss: DEFAULT_TRAP_LOSS_THRESHOLD,
+    maxPerChapter: 8,
+    maxPerPosition: 2,
+  },
+  armadilha: {
+    minMaiaProb: 0.03,
+    minExpectedScoreLoss: DEFAULT_TRAP_LOSS_THRESHOLD,
+    maxPerChapter: 12,
+    maxPerPosition: 3,
+  },
+};
+
+export type TrapConfigInput = {
+  minMaiaProb?: number;
+  minExpectedScoreLoss?: number;
+  maxPerChapter?: number;
+  maxPerPosition?: number;
+  maxRefutationPlies?: number;
+};
+
 export type ChapterResultCounts = { white: number; draws: number; black: number };
 
 export type ChapterXdMove = ChapterResultCounts & {
@@ -89,6 +146,8 @@ export type ChapterStockfishLine = {
   whitePawns: number;
   /** Mate in N from White's point of view (positive: White mates), or null. */
   mate: number | null;
+  /** Native Stockfish WDL from the side-to-move perspective (per thousand), or null when absent. */
+  wdl: [number, number, number] | null;
 };
 
 export type ChapterStockfishEval = {
@@ -105,6 +164,21 @@ export type ChapterMaiaEval = {
   chances: MaiaChances | null;
 };
 
+export type ChapterNodeRole = "main" | "trap" | "refutation";
+
+export type ChapterTrapEvalSource = "wdl" | "cp_fallback";
+
+export type ChapterTrapInfo = {
+  /** Maia probability of the opponent playing this trap move at `maiaElo` (0..1). */
+  maiaProb: number;
+  /** Expected-score loss suffered by the opponent (0..1, uncalibrated). */
+  expectedScoreLoss: number;
+  /** Whether `expectedScoreLoss` came from native Stockfish WDL or the cp -> win-chance fallback. */
+  evalSource: ChapterTrapEvalSource;
+  /** Our immediate refuting move against this trap. */
+  refutationMove: { uci: string; san: string };
+};
+
 export type ChapterStopReason =
   | "terminal"
   | "max_depth"
@@ -113,10 +187,15 @@ export type ChapterStopReason =
   | "below_share_threshold"
   | "transposition"
   | "no_our_move"
-  | "no_engine_eval";
+  | "no_engine_eval"
+  | "refutation_material_won"
+  | "refutation_stable"
+  | "refutation_max_plies";
 
 export type ChapterTreeNode = {
   id: string;
+  /** Role of this node: regular main-line theory, an opponent trap blunder, or a refutation step. */
+  role: ChapterNodeRole;
   fen: string;
   /** `bookKey(fen)` as 16-char hex: the transposition identity of this node. */
   key: string;
@@ -126,6 +205,8 @@ export type ChapterTreeNode = {
   isOurTurn: boolean;
   /** The move that produced this node; null at the root. */
   move: { uci: string; san: string; by: "our" | "opponent" } | null;
+  /** Trap metadata; non-null iff `role === "trap"`. */
+  trap: ChapterTrapInfo | null;
   /** Database games with this move (the position total at the root). */
   games: number;
   /** Share of the parent position's games (1 at the root). */
@@ -144,6 +225,20 @@ export type ChapterTreeNode = {
   /** Why the line ends here; null on a node that was expanded. */
   stopReason: ChapterStopReason | null;
   children: ChapterTreeNode[];
+};
+
+export type ChapterTrapMetadata = {
+  minMaiaProb: number;
+  minExpectedScoreLoss: number;
+  maxPerChapter: number;
+  maxPerPosition: number;
+  maxRefutationPlies: number;
+  /** Minimum Elo supported by browser Maia (`MAIA_ELOS[0]`, 1800). */
+  maiaMinElo: number;
+  /** True when the course audience is below `maiaMinElo`, so trap probabilities may be underestimated. */
+  maiaFloorApplied: boolean;
+  /** Human-readable note when `maiaFloorApplied` is true; null otherwise. */
+  maiaFloorNote: string | null;
 };
 
 export type ChapterTree = {
@@ -166,10 +261,13 @@ export type ChapterTree = {
   minOpponentShare: number;
   minGames: number;
   minPracticalGames: number;
+  traps: ChapterTrapMetadata;
   stats: {
     nodes: number;
     leaves: number;
     transpositions: number;
+    traps: number;
+    refutationNodes: number;
     stockfishEvaluations: number;
     maiaEvaluations: number;
     xdPositions: number;
@@ -191,6 +289,8 @@ export type BuildChapterTreeInput = {
   minGames?: number;
   /** Games a move needs for its database result to count (default 10). */
   minPracticalGames?: number;
+  /** Trap detection and refutation overrides (defaults come from `COURSE_PROFILE_TRAP_CONFIG`). */
+  traps?: TrapConfigInput;
   stockfishDepth?: number;
   stockfishLines?: number;
   maiaLines?: number;

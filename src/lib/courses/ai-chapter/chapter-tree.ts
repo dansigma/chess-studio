@@ -1,6 +1,6 @@
-// SIG-1667 (epic SIG-1666, step 1/7): builds the move tree of an AI-generated
-// course chapter from a root line, in the browser, with no UI and no comments
-// or traps yet. The result is a plain JSON tree that later steps consume.
+// SIG-1667 / SIG-1668 (epic SIG-1666, steps 1-2/7): builds the move tree of an
+// AI-generated course chapter from a root line, in the browser, with no UI and
+// no comments yet. The result is a plain JSON tree that later steps consume.
 //
 // - Opponent moves come from Base XD only (no Lichess, no rating filter: the XD
 //   tree only holds games with a player >= 1800 or unrated, so popularity means
@@ -10,13 +10,20 @@
 //   within the course profile's concession, preferring the best practical score
 //   for our side in the database (moves with too few games are unscored, so a
 //   few lucky games cannot beat a well-tested move).
+// - Traps (SIG-1668): after the main tree is built, each expanded opponent-to-move
+//   main node is checked for moves that Maia plays often at the audience's level
+//   and that lose at least the expected-score threshold according to Stockfish
+//   (native WDL via `expectedScore`, with `whiteWinChance` fallback). Each trap
+//   is marked `role: "trap"` and carries a Stockfish refutation (`role: "refutation"`)
+//   until material is cleanly won, the evaluation stabilizes in a quiet position,
+//   or the refutation ply cap is reached.
 // - A line ends when the budget runs out, the position leaves theory (small
 //   sample), the game is over, or a move transposes into a position already in
 //   the tree (compared by `bookKey`); a transposing node is a leaf that stores
 //   where it transposes to.
 // - Every node stores games and share, results, the Stockfish eval with its
-//   principal variation and Maia's move probabilities. Stockfish, Maia and XD
-//   results are cached by `bookKey` (in-flight requests included).
+//   principal variation and WDL, and Maia's move probabilities. Stockfish, Maia
+//   and XD results are cached by `bookKey` (in-flight requests included).
 import { Chess } from "chess.js";
 import { bookKey } from "@/src/chess/opening-book";
 import { sanMovesFromPgn } from "@/src/chess/pgn-clean";
@@ -31,6 +38,8 @@ import {
   DEFAULT_MIN_GAMES,
   DEFAULT_MIN_OPPONENT_SHARE,
   DEFAULT_MIN_PRACTICAL_GAMES,
+  DEFAULT_REFUTATION_MATERIAL_GAIN,
+  DEFAULT_REFUTATION_STABILITY_ES,
   DEFAULT_STOCKFISH_DEPTH,
   DEFAULT_STOCKFISH_LINES,
   LEVEL_MAIA_ELO,
@@ -39,6 +48,7 @@ import {
   type ChapterResultCounts,
   type ChapterStockfishEval,
   type ChapterStockfishLine,
+  type ChapterTrapEvalSource,
   type ChapterTree,
   type ChapterTreeDeps,
   type ChapterTreeNode,
@@ -46,8 +56,10 @@ import {
   type ChapterXdPosition,
   type CourseLevelMaia,
 } from "./types";
+import { isTacticalMove, lineExpectedScoreStm, ourExpectedScore, ourMaterialDiff, resolveTrapConfig } from "./traps";
 
 export * from "./types";
+export { lineExpectedScoreStm, ourExpectedScore, ourMaterialDiff } from "./traps";
 
 /** Scores at or beyond this many pawns are mate scores (see `scoreNumber`). */
 const MATE_PAWNS = 900;
@@ -162,6 +174,7 @@ export async function buildChapterTree(
   if (!Number.isInteger(minPracticalGames) || minPracticalGames < 0) {
     throw new Error(`Invalid minPracticalGames: ${String(minPracticalGames)}`);
   }
+  const trapConfig = resolveTrapConfig(profile, input.level, input.traps);
 
   const stockfishDepth = clampDepth(input.stockfishDepth ?? DEFAULT_STOCKFISH_DEPTH);
   const stockfishLines = clampLines(input.stockfishLines ?? DEFAULT_STOCKFISH_LINES);
@@ -209,6 +222,7 @@ export async function buildChapterTree(
           pvSan: sansFromUci(fen, pvUci),
           whitePawns: line.whitePawns,
           mate: mateFromWhitePawns(line.whitePawns),
+          wdl: line.wdl ? [line.wdl[0], line.wdl[1], line.wdl[2]] : null,
         }];
       });
       if (!raw || lines.length === 0) return null;
@@ -252,12 +266,14 @@ export async function buildChapterTree(
   let createdCount = 0;
   const root: ChapterTreeNode = {
     id: `n${createdCount++}`,
+    role: "main",
     fen: start.fen,
     key: rootKey,
     ply: 0,
     turn: turnOf(start.fen),
     isOurTurn: turnOf(start.fen) === ourTurn,
     move: null,
+    trap: null,
     games: rootGames,
     share: 1,
     rootShare: 1,
@@ -283,12 +299,14 @@ export async function buildChapterTree(
     const history = [...parent.history, move.after].slice(-HISTORY_LENGTH);
     const node: ChapterTreeNode = {
       id: `n${createdCount++}`,
+      role: "main",
       fen: move.after,
       key,
       ply: parent.node.ply + 1,
       turn: turnOf(move.after),
       isOurTurn: turnOf(move.after) === ourTurn,
       move: { uci: move.uci, san: move.san, by: move.by },
+      trap: null,
       games: stats.games,
       share: parent.node.games > 0 ? stats.games / parent.node.games : 0,
       rootShare: rootGames > 0 ? stats.games / rootGames : 0,
@@ -411,6 +429,240 @@ export async function buildChapterTree(
     }
   }
 
+  // Phase 2 (SIG-1668): detect traps at expanded opponent-to-move main nodes
+  // in BFS order (closest to the root / most-played lines first). Running after
+  // Phase 1 keeps main theory first in line for `budget.maxNodes` and prevents
+  // main lines from ever transposing into a trap or refutation node.
+  async function buildRefutation(
+    trapNode: ChapterTreeNode,
+    trapHistory: string[],
+    baselineMaterialOur: number,
+    trapOurEs: number,
+  ): Promise<void> {
+    let current = trapNode;
+    let currentHistory = trapHistory;
+    let prevOurEs = trapOurEs;
+
+    for (let refPly = 1; refPly <= trapConfig.maxRefutationPlies; refPly += 1) {
+      signal.throwIfAborted();
+      if (createdCount >= maxNodes) {
+        current.stopReason = "max_nodes";
+        return;
+      }
+      if (!current.stockfish || current.stockfish.lines.length === 0) {
+        current.stopReason = "no_engine_eval";
+        return;
+      }
+      const bestLine = current.stockfish.lines[0];
+      const currentBoard = new Chess(current.fen);
+      const legalMove = currentBoard.moves({ verbose: true }).find((m) => m.lan === bestLine.uci);
+      if (!legalMove) {
+        current.stopReason = "no_our_move";
+        return;
+      }
+
+      const nextFen = legalMove.after;
+      const nextKey = keyHexOf(nextFen);
+      const nextHistory = [...currentHistory, nextFen].slice(-HISTORY_LENGTH);
+      const nextNode: ChapterTreeNode = {
+        id: `n${createdCount++}`,
+        role: "refutation",
+        fen: nextFen,
+        key: nextKey,
+        ply: current.ply + 1,
+        turn: turnOf(nextFen),
+        isOurTurn: turnOf(nextFen) === ourTurn,
+        move: { uci: legalMove.lan, san: legalMove.san, by: current.isOurTurn ? "our" : "opponent" },
+        trap: null,
+        games: 0,
+        share: 0,
+        rootShare: 0,
+        results: { white: 0, draws: 0, black: 0 },
+        ...(await evaluate(nextHistory, nextKey)),
+        practicalScore: null,
+        transposesTo: null,
+        transposesToKey: null,
+        stopReason: null,
+        children: [],
+      };
+      current.children.push(nextNode);
+
+      const targetId = seen.get(nextKey);
+      if (targetId !== undefined) {
+        nextNode.transposesTo = targetId;
+        nextNode.transposesToKey = nextKey;
+        nextNode.stopReason = "transposition";
+        return;
+      }
+      seen.set(nextKey, nextNode.id);
+
+      const nextBoard = new Chess(nextFen);
+      const nextLegal = nextBoard.moves({ verbose: true });
+      if (nextBoard.isGameOver() || nextLegal.length === 0) {
+        nextNode.stopReason = "terminal";
+        return;
+      }
+      if (!nextNode.stockfish || nextNode.stockfish.lines.length === 0) {
+        nextNode.stopReason = "no_engine_eval";
+        return;
+      }
+
+      const nextBest = nextNode.stockfish.lines[0];
+      const nextOur = ourExpectedScore(nextBest, nextNode.turn, ourTurn).score;
+      const nextBestMove = nextLegal.find((m) => m.lan === nextBest.uci);
+
+      // Stop as soon as our side has won >= 2 points of material cleanly
+      // (opponent's best reply cannot immediately recapture it back) while
+      // maintaining the trap advantage.
+      if (!nextNode.isOurTurn && nextOur >= trapOurEs - DEFAULT_REFUTATION_STABILITY_ES) {
+        const matGain = ourMaterialDiff(nextFen, side) - baselineMaterialOur;
+        if (matGain >= DEFAULT_REFUTATION_MATERIAL_GAIN) {
+          const matAfterOppBest = nextBestMove
+            ? ourMaterialDiff(nextBestMove.after, side) - baselineMaterialOur
+            : matGain;
+          if (matAfterOppBest >= DEFAULT_REFUTATION_MATERIAL_GAIN) {
+            nextNode.stopReason = "refutation_material_won";
+            return;
+          }
+        }
+      }
+
+      // Stop once the refutation reaches a quiet position (not in check and
+      // best move is non-tactical) whose expected score has stabilized.
+      if (
+        refPly >= 2 &&
+        !nextBoard.isCheck() &&
+        (!nextBestMove || !isTacticalMove(nextBestMove)) &&
+        Math.abs(nextOur - prevOurEs) <= DEFAULT_REFUTATION_STABILITY_ES &&
+        nextOur >= trapOurEs - DEFAULT_REFUTATION_STABILITY_ES
+      ) {
+        nextNode.stopReason = "refutation_stable";
+        return;
+      }
+
+      if (refPly >= trapConfig.maxRefutationPlies) {
+        nextNode.stopReason = "refutation_max_plies";
+        return;
+      }
+
+      current = nextNode;
+      currentHistory = nextHistory;
+      prevOurEs = nextOur;
+    }
+  }
+
+  let trapCount = 0;
+  if (trapConfig.maxPerChapter > 0 && trapConfig.maxPerPosition > 0) {
+    for (const item of queue) {
+      if (trapCount >= trapConfig.maxPerChapter || createdCount >= maxNodes) break;
+      signal.throwIfAborted();
+      const parentNode = item.node;
+      if (parentNode.isOurTurn || parentNode.stopReason !== null) continue;
+      if (!parentNode.stockfish || parentNode.stockfish.lines.length === 0) continue;
+      if (!parentNode.maia || parentNode.maia.moves.length === 0) continue;
+
+      const parentBoard = new Chess(parentNode.fen);
+      const legalByUci = new Map(parentBoard.moves({ verbose: true }).map((m) => [m.lan, m]));
+      const existingChildUcis = new Set(parentNode.children.map((c) => c.move?.uci).filter((u): u is string => Boolean(u)));
+      const sfLineByUci = new Map(parentNode.stockfish.lines.map((l) => [l.uci, l]));
+      const bestOpp = lineExpectedScoreStm(parentNode.stockfish.lines[0], parentNode.turn);
+      const parentPosition = await getXd(parentNode.fen, parentNode.key);
+      const xdByUci = new Map(parentPosition.moves.map((m) => [m.uci, m]));
+
+      const maiaCandidates = [...parentNode.maia.moves]
+        .filter((m) => m.prob >= trapConfig.minMaiaProb && legalByUci.has(m.uci) && !existingChildUcis.has(m.uci))
+        .sort((a, b) => b.prob - a.prob || a.san.localeCompare(b.san));
+
+      let trapsHere = 0;
+      for (const candidate of maiaCandidates) {
+        if (trapsHere >= trapConfig.maxPerPosition || trapCount >= trapConfig.maxPerChapter || createdCount >= maxNodes) {
+          break;
+        }
+        signal.throwIfAborted();
+
+        // Fast reject: if the move is already in the parent's MultiPV and does
+        // not lose enough expected score, skip evaluating the child position.
+        const multiPvLine = sfLineByUci.get(candidate.uci);
+        if (multiPvLine) {
+          const candidateEs = lineExpectedScoreStm(multiPvLine, parentNode.turn);
+          if (bestOpp.score - candidateEs.score < trapConfig.minExpectedScoreLoss) {
+            continue;
+          }
+        }
+
+        const legalMove = legalByUci.get(candidate.uci)!;
+        const afterFen = legalMove.after;
+        const afterKey = keyHexOf(afterFen);
+        const afterBoard = new Chess(afterFen);
+        const afterLegal = afterBoard.moves({ verbose: true });
+        if (afterBoard.isGameOver() || afterLegal.length === 0) continue;
+
+        const isTransposition = seen.has(afterKey);
+        // Non-transposing traps need budget for at least the trap node + its immediate refutation move.
+        if (!isTransposition && createdCount + 2 > maxNodes) continue;
+
+        const afterSf = await getStockfish(afterFen, afterKey, afterLegal.length);
+        if (!afterSf || afterSf.lines.length === 0) continue;
+
+        const afterBest = afterSf.lines[0];
+        const afterOur = lineExpectedScoreStm(afterBest, ourTurn);
+        const expectedScoreLoss = Math.max(0, bestOpp.score - (1 - afterOur.score));
+        if (expectedScoreLoss < trapConfig.minExpectedScoreLoss) continue;
+
+        const evalSource: ChapterTrapEvalSource =
+          bestOpp.source === "wdl" && afterOur.source === "wdl" ? "wdl" : "cp_fallback";
+        const trapHistory = [...item.history, afterFen].slice(-HISTORY_LENGTH);
+        const afterMaia = await getMaia(trapHistory, afterKey);
+        const xdRow = xdByUci.get(legalMove.lan);
+        const trapGames = xdRow?.games ?? 0;
+
+        const trapNode: ChapterTreeNode = {
+          id: `n${createdCount++}`,
+          role: "trap",
+          fen: afterFen,
+          key: afterKey,
+          ply: parentNode.ply + 1,
+          turn: turnOf(afterFen),
+          isOurTurn: turnOf(afterFen) === ourTurn,
+          move: { uci: legalMove.lan, san: legalMove.san, by: "opponent" },
+          trap: {
+            maiaProb: candidate.prob,
+            expectedScoreLoss,
+            evalSource,
+            refutationMove: { uci: afterBest.uci, san: afterBest.san },
+          },
+          games: trapGames,
+          share: parentNode.games > 0 ? trapGames / parentNode.games : 0,
+          rootShare: rootGames > 0 ? trapGames / rootGames : 0,
+          results: { white: xdRow?.white ?? 0, draws: xdRow?.draws ?? 0, black: xdRow?.black ?? 0 },
+          stockfish: afterSf,
+          maia: afterMaia,
+          practicalScore: null,
+          transposesTo: null,
+          transposesToKey: null,
+          stopReason: null,
+          children: [],
+        };
+        parentNode.children.push(trapNode);
+        existingChildUcis.add(candidate.uci);
+        trapCount += 1;
+        trapsHere += 1;
+
+        const targetId = seen.get(afterKey);
+        if (targetId !== undefined) {
+          trapNode.transposesTo = targetId;
+          trapNode.transposesToKey = afterKey;
+          trapNode.stopReason = "transposition";
+          continue;
+        }
+        seen.set(afterKey, trapNode.id);
+
+        const baselineMaterialOur = ourMaterialDiff(parentNode.fen, side);
+        await buildRefutation(trapNode, trapHistory, baselineMaterialOur, afterOur.score);
+      }
+    }
+  }
+
   const flat = flattenChapterTree(root);
   return {
     kind: "ai-chapter-tree",
@@ -430,10 +682,13 @@ export async function buildChapterTree(
     minOpponentShare,
     minGames,
     minPracticalGames,
+    traps: trapConfig,
     stats: {
       nodes: flat.length,
       leaves: flat.filter((n) => n.children.length === 0).length,
       transpositions: flat.filter((n) => n.transposesTo !== null).length,
+      traps: flat.filter((n) => n.role === "trap").length,
+      refutationNodes: flat.filter((n) => n.role === "refutation").length,
       stockfishEvaluations: stockfishCache.size,
       maiaEvaluations: maiaCache.size,
       xdPositions: xdCache.size,
