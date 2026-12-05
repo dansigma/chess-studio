@@ -265,21 +265,37 @@ test("rounding: popularity shares and game counts in pt-br and en", () => {
   assert.equal(formatGameCount(12400, "en"), "about 12,000 games");
 
   // Root omits sharePct/shareText; zero games omits popularity altogether
-  assert.deepEqual(formatPopularity(1000, 1, null, "en"), { games: 1000, gamesText: "about 1,000 games" });
+  assert.deepEqual(formatPopularity(1000, 1, null, "en"), {
+    games: 1000, gamesText: "about 1,000 games", text: "about 1,000 games in the database",
+  });
+  // Ready-to-cite phrase combines the share and the rounded count.
+  assert.equal(formatPopularity(4120, 0.4157, 9910, "pt-br")?.text, "42% das partidas da base (cerca de 4.100 partidas)");
+  assert.equal(formatPopularity(14, 0.294, 48, "en")?.text, "about 30% of the database games (14 games)");
   assert.equal(formatPopularity(0, 0, 100, "en"), undefined);
 });
 
 test("results: OUR side perspective, sums to 100%, and smallSample flag", () => {
   // 1/1/1 split sums to 100 via largest remainder
   const even = formatResults({ white: 1, draws: 1, black: 1 }, "white", 10);
-  assert.deepEqual(even, { winPct: 34, drawPct: 33, lossPct: 33, scorePct: 50, sample: 3, smallSample: true });
+  assert.deepEqual(even, {
+    winPct: 34, drawPct: 33, lossPct: 33, scorePct: 50, sample: 3, smallSample: true,
+    text: "34% wins, 33% draws and 33% losses for White in 3 games in the database",
+  });
   assert.equal(even!.winPct + even!.drawPct + even!.lossPct, 100);
 
   // Flips perspective for Black
   const asWhite = formatResults({ white: 60, draws: 20, black: 20 }, "white", 10);
   const asBlack = formatResults({ white: 60, draws: 20, black: 20 }, "black", 10);
-  assert.deepEqual(asWhite, { winPct: 60, drawPct: 20, lossPct: 20, scorePct: 70, sample: 100 });
-  assert.deepEqual(asBlack, { winPct: 20, drawPct: 20, lossPct: 60, scorePct: 30, sample: 100 });
+  assert.equal(asWhite?.winPct, 60);
+  assert.equal(asWhite?.scorePct, 70);
+  assert.deepEqual(
+    [asBlack?.winPct, asBlack?.drawPct, asBlack?.lossPct, asBlack?.scorePct, asBlack?.sample, asBlack?.smallSample],
+    [20, 20, 60, 30, 100, undefined],
+  );
+  assert.equal(
+    formatResults({ white: 1650, draws: 1420, black: 1050 }, "black", 10, "pt-br")?.text,
+    "26% de vitórias, 34% de empates e 40% de derrotas para as pretas em cerca de 4.100 partidas da base",
+  );
 
   assert.equal(formatResults({ white: 0, draws: 0, black: 0 }, "white", 10), undefined);
 });
@@ -330,6 +346,13 @@ test("eval buckets: WDL preferred over cp fallback, OUR side perspective, pt-br 
   assert.equal(winEn?.bucket, "winning");
   assert.equal(winEn?.favor, "us");
   assert.equal(winEn?.label, "winning for us");
+
+  // Thresholds: an expected score of 0.80 (about +1.5 to +2 pawns) is still a
+  // clear advantage; "winning" starts at 0.85.
+  const nearlyWinning = formatEval(makeSf(1.6, [620, 360, 20]), fen, "w", "white", "en");
+  assert.equal(nearlyWinning?.bucket, "clear_advantage");
+  const justWinning = formatEval(makeSf(2.2, [720, 260, 20]), fen, "w", "white", "en");
+  assert.equal(justWinning?.bucket, "winning");
 
   // Forced mate (White mates in 3 -> for Black, mateIn = -3, favor = opponent)
   const mateBlackPt = formatEval(makeSf(9970, [1000, 0, 0], 3), fen, "w", "black", "pt-br");
@@ -652,3 +675,35 @@ test("popular trap role derivation and linear tree split", async () => {
   assert.equal(split.trunk.nodes.length, pack.nodes.length);
 });
 
+
+test("splitChapterPack caps the number of parts by grouping alternatives", async () => {
+  const tree = await buildLeningradTreeWithTrap();
+  const pack = await buildChapterPack(tree, { language: "en" });
+
+  const uncapped = splitChapterPack(pack);
+  assert.equal(uncapped.branches.length, 2);
+  assert.deepEqual(uncapped.branches.map((b) => b.branchRootIds), [["c1f4"], ["e2e3"]]);
+
+  const capped = splitChapterPack(pack, { maxParts: 2 });
+  assert.equal(capped.branches.length, 1);
+  assert.deepEqual(capped.branches[0].branchRootIds, ["c1f4", "e2e3"]);
+  assert.equal(capped.branches[0].branchLabel, "5.Bf4 / 5.e3");
+
+  // Still a partition: every node exactly once across trunk + branches.
+  const ids = [capped.trunk, ...capped.branches].flatMap((part) => part.nodes.map((n) => n.id));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids.length, pack.nodes.length);
+
+  assert.throws(() => splitChapterPack(pack, { maxParts: 1 }), /maxParts/);
+});
+
+test("context notes are localized (Maia floor and opening character)", async () => {
+  const tree = await buildLeningradTreeWithTrap();
+  const character = { n: 200, decisive: 81, closed: 66, breadth: 64, endgame: 39 };
+  const pt = await buildChapterPack(tree, { language: "pt-br", opening: null, character });
+  assert.match(pt.context.maiaFloorNote ?? "", /Maia do navegador tem Elo mínimo de 1800/);
+  assert.match(pt.context.characterNote ?? "", /percentis do caráter/);
+  const en = await buildChapterPack(tree, { language: "en", opening: null, character: null });
+  assert.match(en.context.maiaFloorNote ?? "", /minimum Elo of 1800/);
+  assert.equal(en.context.characterNote, undefined);
+});

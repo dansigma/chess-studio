@@ -37,16 +37,17 @@
 //    - Forced mate (`mate !== null`) -> `"winning"` (favor `"us"` or `"opponent"`).
 //    - Otherwise uses `ourExpectedScore` (prefers native Stockfish WDL, falls
 //      back to `whiteWinChance` from centipawns), centered at `0.50`:
-//      - `|es - 0.50| < 0.04` (~0–45 cp) -> `"equal"`
-//      - `0.04 <= |es - 0.50| < 0.12` (~45–130 cp) -> `"small_advantage"`
-//      - `0.12 <= |es - 0.50| < 0.24` (~130–275 cp) -> `"clear_advantage"`
-//      - `|es - 0.50| >= 0.24` (~>= 275 cp) -> `"winning"`
+//      - `|es - 0.50| < 0.05` -> `"equal"`
+//      - `0.05 <= |es - 0.50| < 0.15` -> `"small_advantage"`
+//      - `0.15 <= |es - 0.50| < 0.35` -> `"clear_advantage"`
+//      - `|es - 0.50| >= 0.35` (expected score >= 85%, roughly two pawns or
+//        more) -> `"winning"`, so a one-pawn edge never reads as "winning".
 // 5. Position facts diff: root carries a compact baseline (`rootFacts`); child
 //    nodes carry only what CHANGED from their parent (`factsDiff`: pawn
 //    structure, centre rams, weak squares excluding pawn-occupied squares,
 //    outposts, open/half-open files + heavy pieces, diagonals, threats, and
 //    tactical move flags). Empty fields are omitted so quiet moves stay short.
-// 6. Size budget (`DEFAULT_CHAPTER_PACK_BYTES = 80 KiB`): measured as UTF-8
+// 6. Size budget (`DEFAULT_CHAPTER_PACK_BYTES = 120 KiB`, about 30k tokens): measured as UTF-8
 //    bytes of `JSON.stringify(pack).replaceAll("<", "\\u003c")` (matching
 //    `position-pack.ts`). Progressive trimming drops lowest-value details
 //    first: (1) shorten PV 6 -> 3 plies on non-trap/non-root nodes, (2) drop PV
@@ -59,7 +60,14 @@
 //    `trunk` (the main-line spine plus any traps directly attached to trunk
 //    nodes) and `branches` (one part per `"alternative"` subtree branching off
 //    a trunk node, each carrying a compact `trunkSummary`). Every node belongs
-//    to exactly one part.
+//    to exactly one part. `maxParts` (default 8, trunk included) caps the
+//    number of parts: alternatives off the same trunk position share a part,
+//    then adjacent groups merge, smallest first.
+// 8. Ready-to-cite text: popularity and results carry a `text` phrase in the
+//    course language ("42% das partidas da base (cerca de 4.100 partidas)",
+//    "26% de vitórias, 34% de empates e 40% de derrotas para as pretas ..."),
+//    and the context carries localized notes on the Base XD citation, the
+//    browser Maia 1800 floor, and how to read the opening character.
 
 import { Chess, type Square } from "chess.js";
 import { applyNullMoveFen } from "@/src/chess/null-move";
@@ -92,10 +100,12 @@ import type {
 } from "./types";
 
 export const CHAPTER_PACK_VERSION = 1 as const;
-export const DEFAULT_CHAPTER_PACK_BYTES = 80 * 1024;
+export const DEFAULT_CHAPTER_PACK_BYTES = 120 * 1024;
 export const DEFAULT_PV_PLIES = 6;
 export const DEFAULT_TRIMMED_PV_PLIES = 3;
 export const SMALL_SAMPLE_PARENT_GAMES = 100;
+/** Default cap on parts (trunk included) produced by `splitChapterPack`. */
+export const DEFAULT_CHAPTER_PACK_MAX_PARTS = 8;
 
 /**
  * Expected-score distance from 0.50 (OUR side's perspective) for plain-language
@@ -103,9 +113,9 @@ export const SMALL_SAMPLE_PARENT_GAMES = 100;
  * back to `whiteWinChance` from centipawns.
  */
 export const EVAL_BUCKET_THRESHOLDS_ES = {
-  small: 0.04,
-  clear: 0.12,
-  winning: 0.24,
+  small: 0.05,
+  clear: 0.15,
+  winning: 0.35,
 } as const;
 
 export type ChapterPackRole = "main" | "alternative" | "trap";
@@ -124,6 +134,8 @@ export type ChapterPackPopularity = {
   gamesText: string;
   sharePct?: number;
   shareText?: string;
+  /** Ready-to-cite phrase, e.g. "42% das partidas da base (cerca de 4.100 partidas)". */
+  text: string;
 };
 
 export type ChapterPackResults = {
@@ -136,6 +148,8 @@ export type ChapterPackResults = {
   sample: number;
   /** True when `sample < tree.minPracticalGames`. */
   smallSample?: true;
+  /** Ready-to-cite phrase from our side, e.g. "26% de vitórias, 34% de empates e 40% de derrotas para as pretas em cerca de 4.100 partidas da base". */
+  text: string;
 };
 
 export type ChapterPackEval = {
@@ -298,7 +312,10 @@ export type ChapterPackContext = {
     citationNote: string;
   };
   maiaElo: number;
+  /** Localized note when browser Maia's 1800 floor is above part of the audience. */
   maiaFloorNote?: string;
+  /** Localized guide to the `character` percentiles; dropped with `character`. */
+  characterNote?: string;
 };
 
 export type ChapterPackBudgetMeta = {
@@ -341,7 +358,10 @@ export type ChapterPackTrunkSummary = {
 export type ChapterPackPart = {
   kind: "trunk" | "branch";
   partId: string;
+  /** First (most played) alternative of this part. */
   branchRootId?: string;
+  /** Every alternative subtree in this part (more than one only when grouped by `maxParts`). */
+  branchRootIds?: string[];
   branchLabel?: string;
   context: ChapterPackContext;
   trunkSummary?: ChapterPackTrunkSummary;
@@ -374,7 +394,7 @@ export type BuildChapterPackOptions = {
   opening?: ChapterPackOpening | null;
   /** Pre-resolved opening character (overrides loader when explicitly provided). */
   character?: OpeningCharacter | null;
-  /** UTF-8 JSON byte budget (default 80 KiB). */
+  /** UTF-8 JSON byte budget (default 120 KiB). */
   maxBytes?: number;
   /** Max plies in each node's principal variation (default 6). */
   pvPlies?: number;
@@ -383,6 +403,13 @@ export type BuildChapterPackOptions = {
 export type SplitChapterPackOptions = {
   /** Optional per-part UTF-8 byte budget (defaults to `pack.meta.budget.maxBytes`). */
   maxPartBytes?: number;
+  /**
+   * Maximum number of parts, trunk included (default 8). When there are more
+   * alternatives than branch parts allowed, alternatives off the same trunk
+   * position share one part, then adjacent groups (along the trunk) merge,
+   * smallest first.
+   */
+  maxParts?: number;
 };
 
 const utf8Encoder = new TextEncoder();
@@ -505,10 +532,14 @@ export function formatPopularity(
   if (games <= 0) return undefined;
   const gamesText = formatGameCount(games, language);
   if (parentGames === null || parentGames <= 0) {
-    return { games, gamesText };
+    const text = language === "pt-br" ? `${gamesText} na base` : `${gamesText} in the database`;
+    return { games, gamesText, text };
   }
   const { sharePct, shareText } = formatShare(share, parentGames, language);
-  return { games, gamesText, sharePct, shareText };
+  const text = language === "pt-br"
+    ? `${shareText} das partidas da base (${gamesText})`
+    : `${shareText} of the database games (${gamesText})`;
+  return { games, gamesText, sharePct, shareText, text };
 }
 
 /** Round three non-negative counts to integer percentages summing to exactly 100. */
@@ -532,6 +563,7 @@ export function formatResults(
   results: ChapterResultCounts,
   side: CourseColor,
   minPracticalGames: number,
+  language: CourseLanguage = "en",
 ): ChapterPackResults | undefined {
   const sample = results.white + results.draws + results.black;
   if (sample <= 0) return undefined;
@@ -540,6 +572,10 @@ export function formatResults(
   const losses = side === "white" ? results.black : results.white;
   const [winPct, drawPct, lossPct] = roundPercentagesTo100(wins, draws, losses);
   const scorePct = Math.round(((wins + 0.5 * draws) / sample) * 100);
+  const gamesText = formatGameCount(sample, language);
+  const text = language === "pt-br"
+    ? `${winPct}% de vitórias, ${drawPct}% de empates e ${lossPct}% de derrotas para as ${side === "white" ? "brancas" : "pretas"} em ${gamesText} da base`
+    : `${winPct}% wins, ${drawPct}% draws and ${lossPct}% losses for ${side === "white" ? "White" : "Black"} in ${gamesText} in the database`;
   return {
     winPct,
     drawPct,
@@ -547,6 +583,7 @@ export function formatResults(
     scorePct,
     sample,
     ...(sample < minPracticalGames ? { smallSample: true as const } : {}),
+    text,
   };
 }
 
@@ -962,6 +999,17 @@ function extractRefutation(
   };
 }
 
+const CHARACTER_NOTE: Record<CourseLanguage, string> = {
+  en: "Opening character percentiles are 0-100: decisive (share of decisive games), closed (how closed the positions are), breadth (variety of continuations) and endgame (tendency to reach an endgame). 70 or above is high, 30 or below is low; describe the character in words and do not quote the numbers.",
+  "pt-br": "Os percentis do caráter da abertura vão de 0 a 100: decisive (partidas decisivas), closed (posições fechadas), breadth (variedade de continuações) e endgame (tendência a finais). 70 ou mais é alto, 30 ou menos é baixo; descreva o caráter em palavras e não cite os números.",
+};
+
+function maiaFloorNote(minElo: number, eloLabel: string, language: CourseLanguage): string {
+  return language === "pt-br"
+    ? `O Maia do navegador tem Elo mínimo de ${minElo}; para o público ${eloLabel}, as probabilidades das armadilhas podem estar subestimadas.`
+    : `Browser Maia has a minimum Elo of ${minElo}; for a ${eloLabel} audience, trap probabilities may be underestimated.`;
+}
+
 function popularityCitationNote(language: CourseLanguage): string {
   return language === "pt-br"
     ? "Popularidade e resultados vêm da Base XD (partidas da base, não do nível do aluno). Cite como \"nas partidas da base\", nunca \"no seu nível\"."
@@ -1147,6 +1195,7 @@ function enforceBudget<T extends { context: ChapterPackContext; nodes: ChapterPa
   }
   if (target.meta.budget.actualBytes > maxBytes && target.context.character !== null) {
     target.context.character = null;
+    delete target.context.characterNote;
     droppedFields.add("context.character");
     updateMeta();
   }
@@ -1268,7 +1317,7 @@ export async function buildChapterPack(
       language,
     );
 
-    const results = formatResults(node.results, tree.side, tree.minPracticalGames);
+    const results = formatResults(node.results, tree.side, tree.minPracticalGames, language);
 
     const evalInfo = formatEval(node.stockfish, node.fen, node.turn, tree.side, language, pvPlies);
 
@@ -1360,9 +1409,10 @@ export async function buildChapterPack(
       citationNote: popularityCitationNote(language),
     },
     maiaElo: tree.maiaElo,
-    ...(tree.traps.maiaFloorApplied && tree.traps.maiaFloorNote
-      ? { maiaFloorNote: tree.traps.maiaFloorNote }
+    ...(tree.traps.maiaFloorApplied
+      ? { maiaFloorNote: maiaFloorNote(tree.traps.maiaMinElo, tree.eloLabel, language) }
       : {}),
+    ...(character ? { characterNote: CHARACTER_NOTE[language] } : {}),
   };
 
   const pack: ChapterPack = {
@@ -1408,6 +1458,10 @@ export function splitChapterPack(
   const maxPartBytes = options.maxPartBytes ?? pack.meta.budget.maxBytes;
   if (!Number.isInteger(maxPartBytes) || maxPartBytes < 512) {
     throw new Error(`Invalid maxPartBytes: ${String(maxPartBytes)}`);
+  }
+  const maxParts = options.maxParts ?? DEFAULT_CHAPTER_PACK_MAX_PARTS;
+  if (!Number.isInteger(maxParts) || maxParts < 2) {
+    throw new Error(`Invalid maxParts: ${String(maxParts)}`);
   }
 
   const childrenByParent = new Map<string, ChapterPackNode[]>();
@@ -1512,7 +1566,39 @@ export function splitChapterPack(
     nodes: trunkNodes,
   });
 
-  const branches: ChapterPackPart[] = branchRoots.map(({ branchPoint, branchRoot }) => {
+  // Group alternatives so the split never exceeds `maxParts`: one part per
+  // alternative when it fits, else one per trunk position, else merge
+  // adjacent trunk positions (smallest combined subtree first).
+  type BranchItem = { branchPoint: ChapterPackNode; branchRoot: ChapterPackNode; size: number };
+  const items: BranchItem[] = branchRoots.map((b) => ({ ...b, size: collectSubtree(b.branchRoot).length }));
+  const maxBranches = maxParts - 1;
+  let groups: BranchItem[][] = items.map((item) => [item]);
+  if (groups.length > maxBranches) {
+    const byPoint = new Map<string, BranchItem[]>();
+    for (const item of items) {
+      const list = byPoint.get(item.branchPoint.id) ?? [];
+      list.push(item);
+      byPoint.set(item.branchPoint.id, list);
+    }
+    groups = [...byPoint.values()];
+    const sizeOf = (group: BranchItem[]) => group.reduce((sum, item) => sum + item.size, 0);
+    while (groups.length > maxBranches) {
+      let best = 0;
+      for (let k = 1; k < groups.length - 1; k += 1) {
+        if (sizeOf(groups[k]) + sizeOf(groups[k + 1]) < sizeOf(groups[best]) + sizeOf(groups[best + 1])) best = k;
+      }
+      groups.splice(best, 2, [...groups[best], ...groups[best + 1]]);
+    }
+  }
+
+  const branches: ChapterPackPart[] = groups.map((group) => {
+    // The summary goes up to the deepest branch point of the group; earlier
+    // branch points are on that trunk prefix too.
+    const branchPoint = group.reduce(
+      (deepest, item) => (spine.indexOf(item.branchPoint) > spine.indexOf(deepest) ? item.branchPoint : deepest),
+      group[0].branchPoint,
+    );
+    const branchRoot = group[0].branchRoot;
     const bpIndex = spine.indexOf(branchPoint);
     const prefixSpine = spine.slice(0, bpIndex + 1);
     const prefixSans = prefixSpine.map((n) => n.move?.san).filter((s): s is string => Boolean(s));
@@ -1543,13 +1629,14 @@ export function splitChapterPack(
       })),
     };
 
-    const branchNodes = collectSubtree(branchRoot);
+    const branchNodes = group.flatMap((item) => collectSubtree(item.branchRoot));
 
     return makePartMeta({
       kind: "branch",
       partId: `branch:${branchRoot.id}`,
       branchRootId: branchRoot.id,
-      branchLabel: branchRoot.move?.label ?? branchRoot.id,
+      branchRootIds: group.map((item) => item.branchRoot.id),
+      branchLabel: group.map((item) => item.branchRoot.move?.label ?? item.branchRoot.id).join(" / "),
       context: structuredClone(pack.context),
       trunkSummary,
       nodes: branchNodes,
