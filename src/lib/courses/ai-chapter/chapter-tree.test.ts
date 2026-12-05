@@ -1,0 +1,536 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Chess } from "chess.js";
+import { bookKey } from "@/src/chess/opening-book";
+import type { PositionEval } from "@/src/chess/review-engine";
+import { HISTORY_LENGTH } from "@/src/engine/maia/encode";
+import { PROFILE_DEFAULT_CONCESSION_CP } from "@/src/lib/prep-v2/practical-search";
+import {
+  COURSE_PROFILE_CONCESSION_CP,
+  buildChapterTree,
+  flattenChapterTree,
+  maiaEloForLevel,
+  mateFromWhitePawns,
+  practicalScore,
+  type BuildChapterTreeInput,
+  type ChapterTree,
+  type ChapterTreeDeps,
+  type ChapterTreeNode,
+  type ChapterXdPosition,
+} from "./chapter-tree.ts";
+
+const ROOT_SEQ = ["d4", "f5", "c4", "Nf6", "Nc3", "g6", "Nf3", "Bg7"];
+const LENINGRAD = "1. d4 f5 2. c4 Nf6 3. Nc3 g6 4. Nf3 Bg7";
+
+function keyHexOf(fen: string): string {
+  return bookKey(fen).toString(16).padStart(16, "0");
+}
+
+function fenAfter(sans: readonly string[]): string {
+  const board = new Chess();
+  for (const san of sans) board.move(san);
+  return board.fen();
+}
+
+function keyAfter(sans: readonly string[]): string {
+  return keyHexOf(fenAfter(sans));
+}
+
+type FakeMoveSpec = { san: string; games: number; white: number; draws: number; black: number };
+
+function xdPosition(seq: readonly string[], moves: FakeMoveSpec[]): ChapterXdPosition {
+  const fen = fenAfter(seq);
+  const board = new Chess(fen);
+  const legal = new Map(board.moves({ verbose: true }).map((m) => [m.san, m]));
+  return {
+    total: moves.reduce((sum, m) => sum + m.games, 0),
+    white: moves.reduce((sum, m) => sum + m.white, 0),
+    draws: moves.reduce((sum, m) => sum + m.draws, 0),
+    black: moves.reduce((sum, m) => sum + m.black, 0),
+    moves: moves.map((m) => {
+      const legalMove = legal.get(m.san);
+      assert.ok(legalMove, `fixture move ${m.san} must be legal after ${seq.join(" ")}`);
+      return { uci: legalMove.lan, san: m.san, games: m.games, white: m.white, draws: m.draws, black: m.black };
+    }),
+  };
+}
+
+type SfSpec = { san: string; cp: number };
+
+/** Fixture lines: `cp` is from the side to move's point of view, like Stockfish's UCI output. */
+function sfLines(fen: string, specs: SfSpec[]): PositionEval["lines"] {
+  const board = new Chess(fen);
+  const flip = board.turn() === "w" ? 1 : -1;
+  const legal = new Map(board.moves({ verbose: true }).map((m) => [m.san, m]));
+  return specs.map((spec) => {
+    const legalMove = legal.get(spec.san);
+    assert.ok(legalMove, `fixture Stockfish move ${spec.san} must be legal at ${fen}`);
+    return { whitePawns: (spec.cp * flip) / 100, uci: legalMove.lan, pv: [legalMove.lan] };
+  });
+}
+
+function makeDeps(options: {
+  xd: Map<string, ChapterXdPosition>;
+  sfBySeq?: Map<string, SfSpec[]>;
+  xdCalls?: string[];
+  sfCalls?: string[];
+  maiaCalls?: string[];
+  maiaHistories?: string[][];
+  failStockfishAt?: Set<string>;
+}): ChapterTreeDeps {
+  const sfBySeq = options.sfBySeq ?? new Map();
+  return {
+    xd: async (fen) => {
+      options.xdCalls?.push(fen);
+      return options.xd.get(keyHexOf(fen)) ?? { total: 0, white: 0, draws: 0, black: 0, moves: [] };
+    },
+    stockfish: async (fen) => {
+      const key = keyHexOf(fen);
+      options.sfCalls?.push(key);
+      if (options.failStockfishAt?.has(key)) throw new Error("engine crashed");
+      const specs = sfBySeq.get(key);
+      if (specs) return { depth: 18, lines: sfLines(fen, specs) };
+      const board = new Chess(fen);
+      const flip = board.turn() === "w" ? 1 : -1;
+      const legal = board.moves({ verbose: true }).slice(0, 3);
+      return {
+        depth: 18,
+        lines: legal.map((m, i) => ({ whitePawns: ((20 - i * 20) * flip) / 100, uci: m.lan, pv: [m.lan] })),
+      };
+    },
+    maia: async (fens, request) => {
+      void request;
+      const fen = fens[fens.length - 1];
+      options.maiaHistories?.push([...fens]);
+      options.maiaCalls?.push(keyHexOf(fen));
+      const board = new Chess(fen);
+      const probs = [0.5, 0.3, 0.2];
+      return {
+        moves: board.moves({ verbose: true }).slice(0, 3).map((m, i) => ({ uci: m.lan, prob: probs[i] })),
+        chances: { white: 0.4, draw: 0.3, black: 0.3 },
+        inferenceMs: 1,
+      };
+    },
+  };
+}
+
+function sfMap(entries: Array<[readonly string[], SfSpec[]]>): Map<string, SfSpec[]> {
+  return new Map(entries.map(([seq, specs]) => [keyAfter(seq), specs]));
+}
+
+function leningradDeps(
+  extra: { xdCalls?: string[]; sfCalls?: string[]; maiaCalls?: string[]; maiaHistories?: string[][]; failStockfishAt?: Set<string> } = {},
+): ChapterTreeDeps {
+  const bg5 = [...ROOT_SEQ, "Bg5"];
+  const bf4 = [...ROOT_SEQ, "Bf4"];
+  const e3 = [...ROOT_SEQ, "e3"];
+  const g3 = [...ROOT_SEQ, "g3"];
+  const xd = new Map<string, ChapterXdPosition>([
+    [keyAfter(ROOT_SEQ), xdPosition(ROOT_SEQ, [
+      { san: "Bg5", games: 4120, white: 1650, draws: 1420, black: 1050 },
+      { san: "Bf4", games: 2980, white: 1100, draws: 1050, black: 830 },
+      { san: "e3", games: 1740, white: 650, draws: 620, black: 470 },
+      { san: "g3", games: 860, white: 300, draws: 330, black: 230 },
+      { san: "h3", games: 210, white: 80, draws: 70, black: 60 },
+    ])],
+    [keyAfter(bg5), xdPosition(bg5, [
+      { san: "Ne4", games: 900, white: 300, draws: 250, black: 350 },
+      { san: "d6", games: 1400, white: 520, draws: 480, black: 400 },
+      { san: "h6", games: 700, white: 260, draws: 230, black: 210 },
+      { san: "e6", games: 620, white: 230, draws: 210, black: 180 },
+      { san: "Nh5", games: 500, white: 190, draws: 170, black: 140 },
+    ])],
+    [keyAfter(bf4), xdPosition(bf4, [
+      { san: "e6", games: 1100, white: 420, draws: 380, black: 300 },
+      { san: "d6", games: 900, white: 300, draws: 320, black: 280 },
+      { san: "Ne4", games: 700, white: 180, draws: 170, black: 350 },
+      { san: "c6", games: 280, white: 110, draws: 90, black: 80 },
+    ])],
+    [keyAfter(e3), xdPosition(e3, [
+      { san: "e6", games: 900, white: 320, draws: 330, black: 250 },
+      { san: "d5", games: 600, white: 210, draws: 220, black: 170 },
+      { san: "Ne4", games: 240, white: 90, draws: 80, black: 70 },
+    ])],
+    [keyAfter(g3), xdPosition(g3, [
+      { san: "d6", games: 500, white: 180, draws: 170, black: 150 },
+      { san: "e6", games: 360, white: 140, draws: 120, black: 100 },
+    ])],
+    [keyAfter([...bg5, "Ne4"]), xdPosition([...bg5, "Ne4"], [
+      { san: "Nxe4", games: 480, white: 200, draws: 160, black: 120 },
+      { san: "e3", games: 260, white: 90, draws: 110, black: 60 },
+      { san: "Bd2", games: 160, white: 60, draws: 55, black: 45 },
+    ])],
+    [keyAfter([...bf4, "d6"]), xdPosition([...bf4, "d6"], [
+      { san: "e3", games: 400, white: 170, draws: 140, black: 90 },
+      { san: "Bg5", games: 300, white: 120, draws: 110, black: 70 },
+      { san: "Bd2", games: 200, white: 80, draws: 70, black: 50 },
+    ])],
+    [keyAfter([...e3, "d5"]), xdPosition([...e3, "d5"], [
+      { san: "g3", games: 300, white: 120, draws: 110, black: 70 },
+      { san: "Bd2", games: 200, white: 80, draws: 70, black: 50 },
+      { san: "h3", games: 100, white: 40, draws: 35, black: 25 },
+    ])],
+    [keyAfter([...g3, "d6"]), xdPosition([...g3, "d6"], [
+      { san: "e3", games: 250, white: 100, draws: 90, black: 60 },
+      { san: "e4", games: 150, white: 60, draws: 50, black: 40 },
+      { san: "Bd2", games: 100, white: 40, draws: 35, black: 25 },
+    ])],
+  ]);
+  return makeDeps({
+    xd,
+    sfBySeq: sfMap([
+      [[...bg5], [{ san: "Ne4", cp: 30 }, { san: "d6", cp: 10 }, { san: "h6", cp: -20 }]],
+      [[...bf4], [{ san: "e6", cp: 0 }, { san: "d6", cp: -10 }, { san: "Ne4", cp: -80 }]],
+      [[...e3], [{ san: "e6", cp: 10 }, { san: "d5", cp: 0 }]],
+      [[...g3], [{ san: "d6", cp: 5 }, { san: "e6", cp: 0 }]],
+    ]),
+    ...extra,
+  });
+}
+
+function baseInput(overrides: Partial<BuildChapterTreeInput> = {}): BuildChapterTreeInput {
+  return {
+    rootLine: LENINGRAD,
+    side: "black",
+    level: "intermediate",
+    profile: "pratica",
+    budget: { maxDepth: 3, maxNodes: 250 },
+    ...overrides,
+  };
+}
+
+function childBySan(node: ChapterTreeNode, san: string): ChapterTreeNode {
+  const child = node.children.find((c) => c.move?.san === san);
+  assert.ok(child, `expected child ${san}, got ${node.children.map((c) => c.move?.san).join(",")}`);
+  return child;
+}
+
+function pathBySans(root: ChapterTreeNode, sans: readonly string[]): ChapterTreeNode {
+  return sans.reduce<ChapterTreeNode>((node, san) => childBySan(node, san), root);
+}
+
+test("course concession table is separate from prep (armadilha 100 here, unbounded in prep)", () => {
+  assert.deepEqual(COURSE_PROFILE_CONCESSION_CP, { solida: 20, pratica: 60, armadilha: 100 });
+  // The prep table is unchanged: its armadilha concession is still unbounded.
+  assert.equal(PROFILE_DEFAULT_CONCESSION_CP.solida, 20);
+  assert.equal(PROFILE_DEFAULT_CONCESSION_CP.pratica, 60);
+  assert.equal(PROFILE_DEFAULT_CONCESSION_CP.armadilha, Number.POSITIVE_INFINITY);
+});
+
+test("level -> Maia Elo mapping records the Elo actually used", () => {
+  assert.deepEqual(maiaEloForLevel("beginner"), { label: "u1600", elo: 1800 });
+  assert.deepEqual(maiaEloForLevel("intermediate"), { label: "1600-2000", elo: 1800 });
+  assert.deepEqual(maiaEloForLevel("advanced"), { label: "2000+", elo: 2200 });
+});
+
+test("Leningrad: white opponent moves 5.Bg5/5.Bf4/5.e3 (most played first), one black reply each", async () => {
+  const tree: ChapterTree = await buildChapterTree(baseInput(), leningradDeps());
+
+  assert.equal(tree.kind, "ai-chapter-tree");
+  assert.equal(tree.source, "xd");
+  assert.deepEqual(tree.rootMoves, ROOT_SEQ);
+  assert.equal(tree.side, "black");
+  assert.equal(tree.maiaElo, 1800);
+  assert.equal(tree.eloLabel, "1600-2000");
+  assert.equal(tree.concessionCp, 60);
+  assert.equal(tree.root.move, null);
+  assert.equal(tree.root.isOurTurn, false);
+  assert.equal(tree.root.games, 9910);
+  assert.equal(tree.root.share, 1);
+  assert.deepEqual(tree.root.results, { white: 3780, draws: 3490, black: 2640 });
+
+  // Opponent children: share >= 5% at the root, ordered by games descending.
+  assert.deepEqual(tree.root.children.map((c) => c.move?.san), ["Bg5", "Bf4", "e3", "g3"]);
+  assert.ok(tree.root.children.every((c) => c.move?.by === "opponent"));
+
+  const bg5 = childBySan(tree.root, "Bg5");
+  assert.equal(bg5.games, 4120);
+  assert.ok(Math.abs(bg5.share - 4120 / 9910) < 1e-12);
+  assert.ok(Math.abs(bg5.rootShare - 4120 / 9910) < 1e-12);
+  assert.deepEqual(bg5.results, { white: 1650, draws: 1420, black: 1050 });
+  assert.equal(bg5.isOurTurn, true);
+
+  // Exactly one our move per branch, preferring the best practical score
+  // within the concession over raw popularity / Stockfish order.
+  assert.equal(bg5.children.length, 1);
+  assert.equal(bg5.children[0].move?.san, "Ne4");
+  assert.equal(bg5.children[0].move?.by, "our");
+
+  const bf4 = childBySan(tree.root, "Bf4");
+  assert.equal(bf4.children.length, 1);
+  // Ne4 has the best database score for Black but concedes 80 cp > pratica 60,
+  // so it is excluded; between e6/d6 the practical score picks d6.
+  assert.equal(bf4.children[0].move?.san, "d6");
+
+  const ne4 = bg5.children[0];
+  assert.deepEqual(ne4.children.map((c) => c.move?.san), ["Nxe4", "e3", "Bd2"]);
+
+  // Every node, leaves included, carries games, results, Stockfish and Maia.
+  for (const node of flattenChapterTree(tree.root)) {
+    assert.ok(node.games > 0, `node ${node.id} (${node.move?.san ?? "root"}) needs a game count`);
+    assert.equal(node.results.white + node.results.draws + node.results.black, node.games);
+    assert.ok(node.stockfish, `node ${node.id} (${node.move?.san ?? "root"}) needs a Stockfish eval`);
+    assert.ok(node.maia, `node ${node.id} (${node.move?.san ?? "root"}) needs Maia probabilities`);
+    assert.equal(node.maia?.elo, 1800);
+    assert.ok((node.maia?.moves.length ?? 0) > 0);
+    assert.equal(node.key.length, 16);
+  }
+  assert.equal(bg5.stockfish?.lines[0]?.san, "Ne4");
+  assert.deepEqual(bg5.stockfish?.principalVariation, ["Ne4"]);
+  // Scores are stored from White's point of view: +30 cp for Black is -0.30.
+  assert.equal(bg5.stockfish?.lines[0]?.whitePawns, -0.3);
+  assert.ok(bg5.children[0].practicalScore !== null);
+
+  assert.equal(tree.stats.transpositions, 0);
+  assert.ok(tree.stats.nodes >= 10);
+});
+
+test("armadilha profile (100 cp) admits the trapping Ne4 that pratica excludes", async () => {
+  const tree = await buildChapterTree(baseInput({ profile: "armadilha" }), leningradDeps());
+  assert.equal(tree.concessionCp, 100);
+  const bf4 = pathBySans(tree.root, ["Bf4"]);
+  assert.equal(bf4.children[0]?.move?.san, "Ne4");
+});
+
+test("advanced level records Maia Elo 2200 on the tree and nodes", async () => {
+  const tree = await buildChapterTree(
+    baseInput({ level: "advanced", budget: { maxDepth: 1, maxNodes: 10 } }),
+    leningradDeps(),
+  );
+  assert.equal(tree.maiaElo, 2200);
+  assert.equal(tree.eloLabel, "2000+");
+  assert.ok(flattenChapterTree(tree.root).every((n) => n.maia?.elo === 2200));
+});
+
+test("depth budget stops lines with max_depth leaves", async () => {
+  const tree = await buildChapterTree(baseInput({ budget: { maxDepth: 1, maxNodes: 250 } }), leningradDeps());
+  assert.equal(tree.stats.nodes, 5);
+  assert.ok(tree.root.children.every((c) => c.stopReason === "max_depth" && c.children.length === 0));
+});
+
+test("node budget caps creation and marks frontier leaves max_nodes", async () => {
+  const tree = await buildChapterTree(baseInput({ budget: { maxDepth: 3, maxNodes: 3 } }), leningradDeps());
+  assert.equal(tree.stats.nodes, 3);
+  assert.deepEqual(tree.root.children.map((c) => c.move?.san), ["Bg5", "Bf4"]);
+  assert.ok(tree.root.children.every((c) => c.stopReason === "max_nodes"));
+});
+
+test("a move below the minimum games sample ends the line out_of_theory", async () => {
+  const xd = new Map<string, ChapterXdPosition>([
+    [keyAfter([]), xdPosition([], [
+      { san: "e4", games: 285, white: 110, draws: 100, black: 75 },
+      { san: "d4", games: 15, white: 5, draws: 5, black: 5 },
+    ])],
+    [keyAfter(["e4"]), xdPosition(["e4"], [
+      { san: "c5", games: 285, white: 100, draws: 100, black: 85 },
+    ])],
+  ]);
+  const deps = makeDeps({ xd, sfBySeq: sfMap([[["e4"], [{ san: "c5", cp: 10 }]]]) });
+  const tree = await buildChapterTree(
+    { rootLine: "", side: "black", level: "beginner", profile: "pratica", budget: { maxDepth: 2, maxNodes: 50 } },
+    deps,
+  );
+  const d4 = childBySan(tree.root, "d4");
+  assert.equal(d4.games, 15);
+  assert.equal(d4.stopReason, "out_of_theory");
+  assert.equal(d4.children.length, 0);
+  const e4 = childBySan(tree.root, "e4");
+  assert.equal(e4.children[0]?.move?.san, "c5");
+});
+
+test("transposition: the second path to a position ends there and points at the first node", async () => {
+  // Branch A and B reach the same position only at ply 6 (after ...d5 / ...e6
+  // respectively); at ply 5 Black's pawns still differ (e6 vs d5).
+  const a = ["d4", "Nf6", "c4", "e6", "Nf3"];
+  const b = ["d4", "Nf6", "Nf3", "d5", "c4"];
+  const xd = new Map<string, ChapterXdPosition>([
+    [keyAfter([]), xdPosition([], [
+      { san: "d4", games: 600, white: 250, draws: 200, black: 150 },
+      { san: "Nf3", games: 400, white: 160, draws: 140, black: 100 },
+    ])],
+    [keyAfter(["d4"]), xdPosition(["d4"], [
+      { san: "Nf6", games: 400, white: 150, draws: 140, black: 110 },
+      { san: "d5", games: 200, white: 80, draws: 70, black: 50 },
+    ])],
+    [keyAfter(["d4", "Nf6"]), xdPosition(["d4", "Nf6"], [
+      { san: "c4", games: 260, white: 100, draws: 90, black: 70 },
+      { san: "Nf3", games: 140, white: 50, draws: 50, black: 40 },
+    ])],
+    [keyAfter(["d4", "Nf6", "c4"]), xdPosition(["d4", "Nf6", "c4"], [
+      { san: "e6", games: 180, white: 70, draws: 60, black: 50 },
+      { san: "d5", games: 80, white: 30, draws: 30, black: 20 },
+    ])],
+    [keyAfter(["d4", "Nf6", "Nf3"]), xdPosition(["d4", "Nf6", "Nf3"], [
+      { san: "d5", games: 100, white: 35, draws: 35, black: 30 },
+      { san: "e6", games: 40, white: 15, draws: 15, black: 10 },
+    ])],
+    [keyAfter(["d4", "Nf6", "c4", "e6"]), xdPosition(["d4", "Nf6", "c4", "e6"], [
+      { san: "Nf3", games: 120, white: 45, draws: 45, black: 30 },
+      { san: "Nc3", games: 60, white: 25, draws: 20, black: 15 },
+    ])],
+    [keyAfter(["d4", "Nf6", "Nf3", "d5"]), xdPosition(["d4", "Nf6", "Nf3", "d5"], [
+      { san: "c4", games: 70, white: 25, draws: 25, black: 20 },
+      { san: "Nc3", games: 30, white: 12, draws: 10, black: 8 },
+    ])],
+    [keyAfter(a), xdPosition(a, [
+      { san: "d5", games: 90, white: 30, draws: 35, black: 25 },
+      { san: "c6", games: 30, white: 12, draws: 10, black: 8 },
+    ])],
+    [keyAfter(b), xdPosition(b, [
+      { san: "e6", games: 50, white: 18, draws: 17, black: 15 },
+      { san: "c6", games: 20, white: 8, draws: 7, black: 5 },
+    ])],
+  ]);
+  const sfCalls: string[] = [];
+  const maiaCalls: string[] = [];
+  const deps = makeDeps({
+    xd,
+    sfCalls,
+    maiaCalls,
+    sfBySeq: sfMap([
+      [["d4"], [{ san: "Nf6", cp: 20 }, { san: "d5", cp: 0 }]],
+      [["d4", "Nf6", "c4"], [{ san: "e6", cp: 10 }, { san: "d5", cp: 0 }]],
+      [["d4", "Nf6", "Nf3"], [{ san: "d5", cp: 10 }, { san: "e6", cp: 0 }]],
+      [a, [{ san: "d5", cp: 10 }, { san: "c6", cp: 0 }]],
+      [b, [{ san: "e6", cp: 10 }, { san: "c6", cp: 0 }]],
+    ]),
+  });
+  const tree = await buildChapterTree(
+    { rootLine: "", side: "black", level: "beginner", profile: "pratica", budget: { maxDepth: 6, maxNodes: 250 } },
+    deps,
+  );
+
+  const first = pathBySans(tree.root, ["d4", "Nf6", "c4", "e6", "Nf3", "d5"]);
+  const second = pathBySans(tree.root, ["d4", "Nf6", "Nf3", "d5", "c4", "e6"]);
+  assert.equal(first.key, second.key);
+  assert.equal(first.transposesTo, null);
+  assert.equal(first.stopReason, "max_depth");
+  assert.equal(second.transposesTo, first.id);
+  assert.equal(second.transposesToKey, first.key);
+  assert.equal(second.stopReason, "transposition");
+  assert.equal(second.children.length, 0);
+  assert.equal(tree.stats.transpositions, 1);
+
+  // Evaluations are cached by bookKey: the transposed position is evaluated once.
+  assert.equal(sfCalls.filter((k) => k === first.key).length, 1);
+  assert.equal(maiaCalls.filter((k) => k === first.key).length, 1);
+});
+
+test("output is a plain JSON tree (no bigint / class instances)", async () => {
+  const tree = await buildChapterTree(baseInput({ budget: { maxDepth: 1, maxNodes: 10 } }), leningradDeps());
+  const roundTripped = JSON.parse(JSON.stringify(tree)) as ChapterTree;
+  assert.equal(roundTripped.root.key, tree.root.key);
+  assert.equal(roundTripped.root.children[0].move?.san, "Bg5");
+  assert.equal(roundTripped.stats.nodes, tree.stats.nodes);
+});
+
+test("each profile picks a different move in the same position (solida / pratica / armadilha)", async () => {
+  // After 1.e4 e5, White to move. Engine order Nf3 > Bc4 > f4 > Qh5, database
+  // score the other way round: a wider concession admits a more practical move.
+  const seq = ["e4", "e5"];
+  const xd = new Map<string, ChapterXdPosition>([
+    [keyAfter(seq), xdPosition(seq, [
+      { san: "Nf3", games: 100, white: 45, draws: 24, black: 31 },
+      { san: "Bc4", games: 100, white: 55, draws: 16, black: 29 },
+      { san: "f4", games: 100, white: 65, draws: 10, black: 25 },
+      { san: "Qh5", games: 100, white: 75, draws: 10, black: 15 },
+    ])],
+  ]);
+  const sfBySeq = sfMap([[seq, [
+    { san: "Nf3", cp: 30 },
+    { san: "Bc4", cp: -10 },
+    { san: "f4", cp: -50 },
+    { san: "Qh5", cp: -90 },
+  ]]]);
+  const pick = async (profile: BuildChapterTreeInput["profile"]) => {
+    const tree = await buildChapterTree(
+      { rootLine: "1.e4 e5", side: "white", level: "beginner", profile, budget: { maxDepth: 1, maxNodes: 10 } },
+      makeDeps({ xd, sfBySeq }),
+    );
+    return tree.root.children[0]?.move?.san;
+  };
+  assert.equal(await pick("solida"), "Nf3");
+  assert.equal(await pick("pratica"), "Bc4");
+  assert.equal(await pick("armadilha"), "f4");
+});
+
+test("practical score needs a sample: one lucky game does not beat a well-tested move", async () => {
+  const seq = ["e4", "e5"];
+  const xd = new Map<string, ChapterXdPosition>([
+    [keyAfter(seq), xdPosition(seq, [
+      { san: "Nf3", games: 500, white: 230, draws: 90, black: 180 },
+      { san: "Bc4", games: 1, white: 1, draws: 0, black: 0 },
+    ])],
+  ]);
+  const sfBySeq = sfMap([[seq, [{ san: "Nf3", cp: 30 }, { san: "Bc4", cp: 20 }]]]);
+  const input: BuildChapterTreeInput = {
+    rootLine: "1.e4 e5", side: "white", level: "beginner", profile: "pratica", budget: { maxDepth: 1, maxNodes: 10 },
+  };
+  const sampled = await buildChapterTree(input, makeDeps({ xd, sfBySeq }));
+  assert.equal(sampled.root.children[0]?.move?.san, "Nf3");
+  assert.equal(sampled.minPracticalGames, 10);
+  assert.equal(sampled.root.children[0]?.practicalScore, 0.55);
+  // Without the minimum sample the 1-game 100% move would win.
+  const raw = await buildChapterTree({ ...input, minPracticalGames: 0 }, makeDeps({ xd, sfBySeq }));
+  assert.equal(raw.root.children[0]?.move?.san, "Bc4");
+
+  assert.equal(practicalScore(undefined, "white", 10), null);
+  assert.equal(practicalScore({ games: 9, white: 9, draws: 0, black: 0 }, "white", 10), null);
+  assert.equal(practicalScore({ games: 4, white: 0, draws: 2, black: 2 }, "black", 0), 0.75);
+});
+
+test("a Stockfish failure leaves that node without an eval instead of aborting the chapter", async () => {
+  const bg5 = keyAfter([...ROOT_SEQ, "Bg5"]);
+  const e3 = keyAfter([...ROOT_SEQ, "e3"]);
+  const tree = await buildChapterTree(
+    baseInput({ budget: { maxDepth: 2, maxNodes: 50 } }),
+    leningradDeps({ failStockfishAt: new Set([bg5, e3]) }),
+  );
+  const bg5Node = childBySan(tree.root, "Bg5");
+  assert.equal(bg5Node.stockfish, null);
+  assert.ok(bg5Node.maia);
+  // Our turn without candidates: the line ends there, explained.
+  assert.equal(bg5Node.stopReason, "no_our_move");
+  assert.equal(bg5Node.children.length, 0);
+  assert.equal(childBySan(tree.root, "Bf4").children[0]?.move?.san, "d6");
+});
+
+test("cancelling the build rejects instead of returning a partial tree", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(buildChapterTree(baseInput({ signal: controller.signal }), leningradDeps()));
+});
+
+test("Maia receives the move history (oldest first, current position last)", async () => {
+  const maiaHistories: string[][] = [];
+  await buildChapterTree(baseInput({ budget: { maxDepth: 1, maxNodes: 10 } }), leningradDeps({ maiaHistories }));
+  const rootFen = fenAfter(ROOT_SEQ);
+  const rootHistory = maiaHistories.find((fens) => fens[fens.length - 1] === rootFen);
+  assert.ok(rootHistory);
+  assert.equal(rootHistory.length, HISTORY_LENGTH);
+  assert.equal(rootHistory[HISTORY_LENGTH - 2], fenAfter(ROOT_SEQ.slice(0, -1)));
+
+  const bg5Fen = fenAfter([...ROOT_SEQ, "Bg5"]);
+  const bg5History = maiaHistories.find((fens) => fens[fens.length - 1] === bg5Fen);
+  assert.ok(bg5History);
+  assert.equal(bg5History.length, HISTORY_LENGTH);
+  assert.equal(bg5History[HISTORY_LENGTH - 2], rootFen);
+});
+
+test("a FEN root is accepted and rejects invalid lines and budgets", async () => {
+  const fen = fenAfter(ROOT_SEQ);
+  const tree = await buildChapterTree(baseInput({ rootLine: fen, budget: { maxDepth: 1, maxNodes: 10 } }), leningradDeps());
+  assert.equal(tree.rootKey, keyAfter(ROOT_SEQ));
+  assert.deepEqual(tree.rootMoves, []);
+  assert.deepEqual(tree.root.children.map((c) => c.move?.san), ["Bg5", "Bf4", "e3", "g3"]);
+
+  await assert.rejects(buildChapterTree(baseInput({ rootLine: "1.d4 Ke7 2.Qxh7" }), leningradDeps()), /Invalid move/);
+  await assert.rejects(buildChapterTree(baseInput({ budget: { maxDepth: -1 } }), leningradDeps()), /maxDepth/);
+  await assert.rejects(buildChapterTree(baseInput({ budget: { maxNodes: 0 } }), leningradDeps()), /maxNodes/);
+});
+
+test("mate scores decode from White's pawns", () => {
+  assert.equal(mateFromWhitePawns(9990), 1);
+  assert.equal(mateFromWhitePawns(-9980), -2);
+  assert.equal(mateFromWhitePawns(3.5), null);
+});
