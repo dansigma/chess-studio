@@ -4,6 +4,7 @@
 // panel) and a dedicated Maia worker.
 import { MaiaClient } from "@/src/engine/maia/maia-client";
 import { ReviewEnginePool } from "@/src/engine/review-pool";
+import { REVIEW_WORKER_URL, StockfishEngine } from "@/src/engine/stockfish-client";
 import { fetchXdMoves } from "@/src/lib/xd-database/explorer";
 import { buildChapterTree } from "./chapter-tree";
 import type { BuildChapterTreeInput, ChapterTree, ChapterTreeDeps, ChapterXdPosition } from "./types";
@@ -31,7 +32,13 @@ export function createXdSource(fetchImpl?: typeof fetch): ChapterTreeDeps["xd"] 
 export function createBrowserChapterTreeDeps(
   options: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
 ): { deps: ChapterTreeDeps; dispose: () => void } {
-  const pool = new ReviewEnginePool({ size: 1, isCancelled: () => options.signal?.aborted ?? false });
+  // `showWdl` is off by default in `StockfishEngine`; traps need native WDL for
+  // expected score (otherwise they fall back to `whiteWinChance`).
+  const pool = new ReviewEnginePool({
+    size: 1,
+    isCancelled: () => options.signal?.aborted ?? false,
+    createClient: () => new StockfishEngine("lite", { workerUrl: REVIEW_WORKER_URL, showWdl: true }),
+  });
   const maia = new MaiaClient();
   const dispose = () => {
     pool.dispose();
