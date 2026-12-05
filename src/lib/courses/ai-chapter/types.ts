@@ -53,7 +53,11 @@ export const DEFAULT_CHAPTER_TREE_BUDGET = { maxDepth: 12, maxNodes: 250 } as co
 
 /** Minimum opponent expected-score loss (0..1) for a move to qualify as a trap. */
 export const DEFAULT_TRAP_LOSS_THRESHOLD = ERROR_REGRET_THRESHOLD;
-/** Maximum plies in a trap's refutation line (after the trap move itself). */
+/**
+ * Maximum plies in a trap's refutation line (after the trap move itself). The
+ * same for every profile: the profile decides which traps enter the chapter,
+ * not how far a refutation must go to show the gain.
+ */
 export const DEFAULT_MAX_REFUTATION_PLIES = 6;
 /**
  * Trap candidates collected before ranking, as a multiple of the chapter cap:
@@ -78,7 +82,8 @@ export type TrapProfileConfig = {
 };
 
 /**
- * Profile-specific trap selection defaults. All profiles require at least
+ * Profile-specific trap selection defaults (initial SIG-1668 values, not yet
+ * calibrated on real chapters; tune them here). All profiles require at least
  * `ERROR_REGRET_THRESHOLD` (0.10) expected-score loss so a trap is always a
  * genuine blunder; `solida` keeps only frequent traps and fewer branches, while
  * `armadilha` admits rarer human mistakes and a higher chapter cap.

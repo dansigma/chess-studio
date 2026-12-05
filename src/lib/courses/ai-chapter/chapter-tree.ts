@@ -639,7 +639,7 @@ export async function buildChapterTree(
       ) {
         child.stopReason = null;
         const childHistory = [...item.history, child.fen].slice(-HISTORY_LENGTH);
-        await buildRefutation(child, childHistory, ourMaterialDiff(parentNode.fen, side), lineExpectedScoreStm(childBest, ourTurn).score);
+        await buildRefutation(child, childHistory, ourMaterialDiff(parentNode.fen, side), lineExpectedScoreStm(childBest, child.turn).score);
       }
     }
 
@@ -659,6 +659,7 @@ export async function buildChapterTree(
 
     for (const candidate of maiaCandidates) {
       signal.throwIfAborted();
+      if (candidates.length >= candidatePool) break;
       // Fast reject: a move in the parent's MultiPV that does not lose enough
       // expected score needs no evaluation of the position after it.
       const multiPvLine = sfLineByUci.get(candidate.uci);
@@ -681,11 +682,11 @@ export async function buildChapterTree(
         bestLine,
         parentNode.turn,
         afterSf.lines[0],
-        ourTurn,
+        turnOf(afterFen),
       );
       if (expectedScoreLoss < trapConfig.minExpectedScoreLoss) continue;
       // Baseline for the refutation stop rules (our expected score after the trap).
-      const afterOur = lineExpectedScoreStm(afterSf.lines[0], ourTurn);
+      const afterOur = lineExpectedScoreStm(afterSf.lines[0], turnOf(afterFen));
 
       candidates.push({
         order: candidates.length,
