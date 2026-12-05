@@ -14,6 +14,7 @@ import { expectedScore } from "@/src/lib/prep/opponent-model";
 import {
   COURSE_PROFILE_TRAP_CONFIG,
   DEFAULT_MAX_REFUTATION_PLIES,
+  LEVEL_MAIA_ELO,
   type ChapterProfile,
   type ChapterStockfishLine,
   type ChapterTrapEvalSource,
@@ -42,6 +43,32 @@ export function lineExpectedScoreStm(
     score: turn === "w" ? whiteEs : 1 - whiteEs,
     source: "cp_fallback",
   };
+}
+
+/**
+ * Expected-score loss (0..1) of an opponent move against the best move at the
+ * same position. `best` is the opponent position's best line (opponent to
+ * move); `played` is either another line of that MultiPV (same side to move)
+ * or the best line of the position after the move (our side to move).
+ *
+ * Both sides of the comparison always use the same source: native WDL when
+ * both lines carry it, otherwise the `whiteWinChance` fallback for both. Mixing
+ * a WDL score with a cp-derived one would compare two different scales and can
+ * invent (or hide) a 0.10 loss.
+ */
+export function opponentMoveLoss(
+  best: Pick<ChapterStockfishLine, "whitePawns" | "wdl">,
+  bestTurn: "w" | "b",
+  played: Pick<ChapterStockfishLine, "whitePawns" | "wdl">,
+  playedTurn: "w" | "b",
+): { loss: number; source: ChapterTrapEvalSource } {
+  const bothWdl = Boolean(best.wdl && played.wdl);
+  const strip = <T extends Pick<ChapterStockfishLine, "whitePawns" | "wdl">>(line: T) =>
+    bothWdl ? line : { whitePawns: line.whitePawns, wdl: null };
+  const bestEs = lineExpectedScoreStm(strip(best), bestTurn).score;
+  const playedStm = lineExpectedScoreStm(strip(played), playedTurn).score;
+  const playedEs = playedTurn === bestTurn ? playedStm : 1 - playedStm;
+  return { loss: Math.max(0, bestEs - playedEs), source: bothWdl ? "wdl" : "cp_fallback" };
 }
 
 /** Expected score in [0, 1] from our course side's perspective. */
@@ -97,9 +124,12 @@ export function resolveTrapConfig(
   }
 
   const maiaMinElo = MAIA_ELOS[0];
-  const maiaFloorApplied = level === "beginner";
+  // Beginner (u1600) and intermediate (1600-2000) are both clamped to the
+  // lowest browser Maia Elo, so part (or all) of the audience is weaker than the
+  // model and their blunder probabilities are underestimated.
+  const maiaFloorApplied = level === "beginner" || level === "intermediate";
   const maiaFloorNote = maiaFloorApplied
-    ? `Browser Maia has a minimum Elo of ${maiaMinElo}; for beginner (u1600) audiences, trap move probabilities may be underestimated.`
+    ? `Browser Maia has a minimum Elo of ${maiaMinElo}; for ${LEVEL_MAIA_ELO[level].label} audiences, trap move probabilities may be underestimated.`
     : null;
 
   return {

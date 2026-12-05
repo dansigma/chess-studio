@@ -13,10 +13,14 @@
 // - Traps (SIG-1668): after the main tree is built, each expanded opponent-to-move
 //   main node is checked for moves that Maia plays often at the audience's level
 //   and that lose at least the expected-score threshold according to Stockfish
-//   (native WDL via `expectedScore`, with `whiteWinChance` fallback). Each trap
-//   is marked `role: "trap"` and carries a Stockfish refutation (`role: "refutation"`)
-//   until material is cleanly won, the evaluation stabilizes in a quiet position,
-//   or the refutation ply cap is reached.
+//   (native WDL via `expectedScore`, with `whiteWinChance` fallback). Popular
+//   main-line moves that qualify are marked `role: "trap"` in place (the main
+//   line below is their refutation). Other qualifying moves are ranked by
+//   relevance (reach x Maia probability x loss) and the best ones are added as
+//   `role: "trap"` nodes within the profile limits, each with a Stockfish
+//   refutation (`role: "refutation"`) until material is cleanly won, the
+//   evaluation stabilizes in a quiet position, or the refutation ply cap is
+//   reached.
 // - A line ends when the budget runs out, the position leaves theory (small
 //   sample), the game is over, or a move transposes into a position already in
 //   the tree (compared by `bookKey`); a transposing node is a leaf that stores
@@ -24,7 +28,7 @@
 // - Every node stores games and share, results, the Stockfish eval with its
 //   principal variation and WDL, and Maia's move probabilities. Stockfish, Maia
 //   and XD results are cached by `bookKey` (in-flight requests included).
-import { Chess } from "chess.js";
+import { Chess, type Move } from "chess.js";
 import { bookKey } from "@/src/chess/opening-book";
 import { sanMovesFromPgn } from "@/src/chess/pgn-clean";
 import type { PositionEval } from "@/src/chess/review-engine";
@@ -42,6 +46,7 @@ import {
   DEFAULT_REFUTATION_STABILITY_ES,
   DEFAULT_STOCKFISH_DEPTH,
   DEFAULT_STOCKFISH_LINES,
+  TRAP_CANDIDATE_POOL_FACTOR,
   LEVEL_MAIA_ELO,
   type BuildChapterTreeInput,
   type ChapterMaiaEval,
@@ -56,10 +61,17 @@ import {
   type ChapterXdPosition,
   type CourseLevelMaia,
 } from "./types";
-import { isTacticalMove, lineExpectedScoreStm, ourExpectedScore, ourMaterialDiff, resolveTrapConfig } from "./traps";
+import {
+  isTacticalMove,
+  lineExpectedScoreStm,
+  opponentMoveLoss,
+  ourExpectedScore,
+  ourMaterialDiff,
+  resolveTrapConfig,
+} from "./traps";
 
 export * from "./types";
-export { lineExpectedScoreStm, ourExpectedScore, ourMaterialDiff } from "./traps";
+export { lineExpectedScoreStm, opponentMoveLoss, ourExpectedScore, ourMaterialDiff } from "./traps";
 
 /** Scores at or beyond this many pawns are mate scores (see `scoreNumber`). */
 const MATE_PAWNS = 900;
@@ -551,116 +563,209 @@ export async function buildChapterTree(
     }
   }
 
-  let trapCount = 0;
-  if (trapConfig.maxPerChapter > 0 && trapConfig.maxPerPosition > 0) {
-    for (const item of queue) {
-      if (trapCount >= trapConfig.maxPerChapter || createdCount >= maxNodes) break;
-      signal.throwIfAborted();
-      const parentNode = item.node;
-      if (parentNode.isOurTurn || parentNode.stopReason !== null) continue;
-      if (!parentNode.stockfish || parentNode.stockfish.lines.length === 0) continue;
-      if (!parentNode.maia || parentNode.maia.moves.length === 0) continue;
+  // Trap selection runs in three steps:
+  //  1. Popular blunders: a main-line opponent move (already in the tree from
+  //     XD) that Maia plays often enough and that loses the threshold is marked
+  //     `role: "trap"` in place. Its refutation is the main line below it (our
+  //     chosen reply), so it adds no nodes and does not consume the trap caps.
+  //  2. Collect: walk expanded opponent-to-move main nodes in BFS order and
+  //     evaluate Maia candidates that are not in the tree yet. Collection stops
+  //     once `TRAP_CANDIDATE_POOL_FACTOR * maxPerChapter` traps qualified, which
+  //     bounds engine work on large trees.
+  //  3. Build: rank the qualified candidates by relevance (how often the
+  //     position is reached x how often Maia plays the move x how much it
+  //     loses) and add the best ones within the per-position, per-chapter and
+  //     node-budget limits, each with its refutation line.
+  type TrapCandidate = {
+    order: number;
+    item: QueueItem;
+    parentNode: ChapterTreeNode;
+    maiaProb: number;
+    legalMove: Move;
+    afterFen: string;
+    afterKey: string;
+    afterSf: ChapterStockfishEval;
+    afterOurEs: number;
+    expectedScoreLoss: number;
+    evalSource: ChapterTrapEvalSource;
+    xdRow: ChapterXdMove | undefined;
+    relevance: number;
+  };
 
-      const parentBoard = new Chess(parentNode.fen);
-      const legalByUci = new Map(parentBoard.moves({ verbose: true }).map((m) => [m.lan, m]));
-      const existingChildUcis = new Set(parentNode.children.map((c) => c.move?.uci).filter((u): u is string => Boolean(u)));
-      const sfLineByUci = new Map(parentNode.stockfish.lines.map((l) => [l.uci, l]));
-      const bestOpp = lineExpectedScoreStm(parentNode.stockfish.lines[0], parentNode.turn);
-      const parentPosition = await getXd(parentNode.fen, parentNode.key);
-      const xdByUci = new Map(parentPosition.moves.map((m) => [m.uci, m]));
+  const candidates: TrapCandidate[] = [];
+  const candidatePool = trapConfig.maxPerChapter * TRAP_CANDIDATE_POOL_FACTOR;
+  for (const item of queue) {
+    signal.throwIfAborted();
+    const parentNode = item.node;
+    if (parentNode.isOurTurn || parentNode.stopReason !== null) continue;
+    if (!parentNode.stockfish || parentNode.stockfish.lines.length === 0) continue;
+    if (!parentNode.maia || parentNode.maia.moves.length === 0) continue;
 
-      const maiaCandidates = [...parentNode.maia.moves]
-        .filter((m) => m.prob >= trapConfig.minMaiaProb && legalByUci.has(m.uci) && !existingChildUcis.has(m.uci))
-        .sort((a, b) => b.prob - a.prob || a.san.localeCompare(b.san));
+    const bestLine = parentNode.stockfish.lines[0];
+    const maiaByUci = new Map(parentNode.maia.moves.map((m) => [m.uci, m.prob]));
+    const sfLineByUci = new Map(parentNode.stockfish.lines.map((l) => [l.uci, l]));
 
-      let trapsHere = 0;
-      for (const candidate of maiaCandidates) {
-        if (trapsHere >= trapConfig.maxPerPosition || trapCount >= trapConfig.maxPerChapter || createdCount >= maxNodes) {
-          break;
-        }
-        signal.throwIfAborted();
-
-        // Fast reject: if the move is already in the parent's MultiPV and does
-        // not lose enough expected score, skip evaluating the child position.
-        const multiPvLine = sfLineByUci.get(candidate.uci);
-        if (multiPvLine) {
-          const candidateEs = lineExpectedScoreStm(multiPvLine, parentNode.turn);
-          if (bestOpp.score - candidateEs.score < trapConfig.minExpectedScoreLoss) {
-            continue;
-          }
-        }
-
-        const legalMove = legalByUci.get(candidate.uci)!;
-        const afterFen = legalMove.after;
-        const afterKey = keyHexOf(afterFen);
-        const afterBoard = new Chess(afterFen);
-        const afterLegal = afterBoard.moves({ verbose: true });
-        if (afterBoard.isGameOver() || afterLegal.length === 0) continue;
-
-        const isTransposition = seen.has(afterKey);
-        // Non-transposing traps need budget for at least the trap node + its immediate refutation move.
-        if (!isTransposition && createdCount + 2 > maxNodes) continue;
-
-        const afterSf = await getStockfish(afterFen, afterKey, afterLegal.length);
-        if (!afterSf || afterSf.lines.length === 0) continue;
-
-        const afterBest = afterSf.lines[0];
-        const afterOur = lineExpectedScoreStm(afterBest, ourTurn);
-        const expectedScoreLoss = Math.max(0, bestOpp.score - (1 - afterOur.score));
-        if (expectedScoreLoss < trapConfig.minExpectedScoreLoss) continue;
-
-        const evalSource: ChapterTrapEvalSource =
-          bestOpp.source === "wdl" && afterOur.source === "wdl" ? "wdl" : "cp_fallback";
-        const trapHistory = [...item.history, afterFen].slice(-HISTORY_LENGTH);
-        const afterMaia = await getMaia(trapHistory, afterKey);
-        const xdRow = xdByUci.get(legalMove.lan);
-        const trapGames = xdRow?.games ?? 0;
-
-        const trapNode: ChapterTreeNode = {
-          id: `n${createdCount++}`,
-          role: "trap",
-          fen: afterFen,
-          key: afterKey,
-          ply: parentNode.ply + 1,
-          turn: turnOf(afterFen),
-          isOurTurn: turnOf(afterFen) === ourTurn,
-          move: { uci: legalMove.lan, san: legalMove.san, by: "opponent" },
-          trap: {
-            maiaProb: candidate.prob,
-            expectedScoreLoss,
-            evalSource,
-            refutationMove: { uci: afterBest.uci, san: afterBest.san },
-          },
-          games: trapGames,
-          share: parentNode.games > 0 ? trapGames / parentNode.games : 0,
-          rootShare: rootGames > 0 ? trapGames / rootGames : 0,
-          results: { white: xdRow?.white ?? 0, draws: xdRow?.draws ?? 0, black: xdRow?.black ?? 0 },
-          stockfish: afterSf,
-          maia: afterMaia,
-          practicalScore: null,
-          transposesTo: null,
-          transposesToKey: null,
-          stopReason: null,
-          children: [],
-        };
-        parentNode.children.push(trapNode);
-        existingChildUcis.add(candidate.uci);
-        trapCount += 1;
-        trapsHere += 1;
-
-        const targetId = seen.get(afterKey);
-        if (targetId !== undefined) {
-          trapNode.transposesTo = targetId;
-          trapNode.transposesToKey = afterKey;
-          trapNode.stopReason = "transposition";
-          continue;
-        }
-        seen.set(afterKey, trapNode.id);
-
-        const baselineMaterialOur = ourMaterialDiff(parentNode.fen, side);
-        await buildRefutation(trapNode, trapHistory, baselineMaterialOur, afterOur.score);
+    // Step 1: popular blunders already on the main line.
+    for (const child of [...parentNode.children]) {
+      if (child.role !== "main" || !child.move) continue;
+      const prob = maiaByUci.get(child.move.uci) ?? 0;
+      if (prob < trapConfig.minMaiaProb) continue;
+      const childBest = child.stockfish?.lines[0];
+      if (!childBest) continue;
+      // Prefer the parent's own MultiPV line for the move (same search as the
+      // best line, so the comparison is like for like); otherwise use the eval
+      // of the position after it.
+      const multiPvLine = sfLineByUci.get(child.move.uci);
+      const { loss, source } = multiPvLine
+        ? opponentMoveLoss(bestLine, parentNode.turn, multiPvLine, parentNode.turn)
+        : opponentMoveLoss(bestLine, parentNode.turn, childBest, child.turn);
+      if (loss < trapConfig.minExpectedScoreLoss) continue;
+      const reply = child.children.find((c) => c.role === "main" && c.move?.by === "our")?.move ?? null;
+      child.role = "trap";
+      child.trap = {
+        maiaProb: prob,
+        expectedScoreLoss: loss,
+        evalSource: source,
+        refutationMove: reply ? { uci: reply.uci, san: reply.san } : { uci: childBest.uci, san: childBest.san },
+        popular: true,
+        relevance: Math.max(parentNode.rootShare, 0) * prob * loss,
+      };
+      // A popular trap whose main line ended right there (sample, depth) still
+      // gets its refutation line, budget permitting.
+      if (
+        child.children.length === 0 &&
+        (child.stopReason === "out_of_theory" || child.stopReason === "max_depth" || child.stopReason === "no_our_move") &&
+        createdCount < maxNodes
+      ) {
+        child.stopReason = null;
+        const childHistory = [...item.history, child.fen].slice(-HISTORY_LENGTH);
+        await buildRefutation(child, childHistory, ourMaterialDiff(parentNode.fen, side), lineExpectedScoreStm(childBest, ourTurn).score);
       }
     }
+
+    // Step 2: collect trap candidates that are not in the tree yet.
+    if (trapConfig.maxPerChapter === 0 || trapConfig.maxPerPosition === 0) continue;
+    if (candidates.length >= candidatePool) continue;
+
+    const parentBoard = new Chess(parentNode.fen);
+    const legalByUci = new Map(parentBoard.moves({ verbose: true }).map((m) => [m.lan, m]));
+    const existingChildUcis = new Set(parentNode.children.map((c) => c.move?.uci).filter((u): u is string => Boolean(u)));
+    const parentPosition = await getXd(parentNode.fen, parentNode.key);
+    const xdByUci = new Map(parentPosition.moves.map((m) => [m.uci, m]));
+
+    const maiaCandidates = [...parentNode.maia.moves]
+      .filter((m) => m.prob >= trapConfig.minMaiaProb && legalByUci.has(m.uci) && !existingChildUcis.has(m.uci))
+      .sort((a, b) => b.prob - a.prob || a.san.localeCompare(b.san));
+
+    for (const candidate of maiaCandidates) {
+      signal.throwIfAborted();
+      // Fast reject: a move in the parent's MultiPV that does not lose enough
+      // expected score needs no evaluation of the position after it.
+      const multiPvLine = sfLineByUci.get(candidate.uci);
+      if (multiPvLine) {
+        const { loss } = opponentMoveLoss(bestLine, parentNode.turn, multiPvLine, parentNode.turn);
+        if (loss < trapConfig.minExpectedScoreLoss) continue;
+      }
+
+      const legalMove = legalByUci.get(candidate.uci)!;
+      const afterFen = legalMove.after;
+      const afterKey = keyHexOf(afterFen);
+      const afterBoard = new Chess(afterFen);
+      const afterLegal = afterBoard.moves({ verbose: true });
+      if (afterBoard.isGameOver() || afterLegal.length === 0) continue;
+
+      const afterSf = await getStockfish(afterFen, afterKey, afterLegal.length);
+      if (!afterSf || afterSf.lines.length === 0) continue;
+
+      const { loss: expectedScoreLoss, source: evalSource } = opponentMoveLoss(
+        bestLine,
+        parentNode.turn,
+        afterSf.lines[0],
+        ourTurn,
+      );
+      if (expectedScoreLoss < trapConfig.minExpectedScoreLoss) continue;
+      // Baseline for the refutation stop rules (our expected score after the trap).
+      const afterOur = lineExpectedScoreStm(afterSf.lines[0], ourTurn);
+
+      candidates.push({
+        order: candidates.length,
+        item,
+        parentNode,
+        maiaProb: candidate.prob,
+        legalMove,
+        afterFen,
+        afterKey,
+        afterSf,
+        afterOurEs: afterOur.score,
+        expectedScoreLoss,
+        evalSource,
+        xdRow: xdByUci.get(legalMove.lan),
+        relevance: Math.max(parentNode.rootShare, 0) * candidate.prob * expectedScoreLoss,
+      });
+    }
+  }
+
+  // Step 3: build the most relevant traps (ties keep BFS order).
+  candidates.sort((a, b) => b.relevance - a.relevance || a.order - b.order);
+  let trapCount = 0;
+  const trapsAt = new Map<string, number>();
+  for (const c of candidates) {
+    if (trapCount >= trapConfig.maxPerChapter || createdCount >= maxNodes) break;
+    signal.throwIfAborted();
+    const here = trapsAt.get(c.parentNode.id) ?? 0;
+    if (here >= trapConfig.maxPerPosition) continue;
+    const isTransposition = seen.has(c.afterKey);
+    // A non-transposing trap needs budget for the trap node and its first refuting move.
+    if (!isTransposition && createdCount + 2 > maxNodes) continue;
+
+    const trapHistory = [...c.item.history, c.afterFen].slice(-HISTORY_LENGTH);
+    const afterMaia = await getMaia(trapHistory, c.afterKey);
+    const trapGames = c.xdRow?.games ?? 0;
+    const refutation = c.afterSf.lines[0];
+
+    const trapNode: ChapterTreeNode = {
+      id: `n${createdCount++}`,
+      role: "trap",
+      fen: c.afterFen,
+      key: c.afterKey,
+      ply: c.parentNode.ply + 1,
+      turn: turnOf(c.afterFen),
+      isOurTurn: turnOf(c.afterFen) === ourTurn,
+      move: { uci: c.legalMove.lan, san: c.legalMove.san, by: "opponent" },
+      trap: {
+        maiaProb: c.maiaProb,
+        expectedScoreLoss: c.expectedScoreLoss,
+        evalSource: c.evalSource,
+        refutationMove: { uci: refutation.uci, san: refutation.san },
+        popular: false,
+        relevance: c.relevance,
+      },
+      games: trapGames,
+      share: c.parentNode.games > 0 ? trapGames / c.parentNode.games : 0,
+      rootShare: rootGames > 0 ? trapGames / rootGames : 0,
+      results: { white: c.xdRow?.white ?? 0, draws: c.xdRow?.draws ?? 0, black: c.xdRow?.black ?? 0 },
+      stockfish: c.afterSf,
+      maia: afterMaia,
+      practicalScore: null,
+      transposesTo: null,
+      transposesToKey: null,
+      stopReason: null,
+      children: [],
+    };
+    c.parentNode.children.push(trapNode);
+    trapCount += 1;
+    trapsAt.set(c.parentNode.id, here + 1);
+
+    const targetId = seen.get(c.afterKey);
+    if (targetId !== undefined) {
+      trapNode.transposesTo = targetId;
+      trapNode.transposesToKey = c.afterKey;
+      trapNode.stopReason = "transposition";
+      continue;
+    }
+    seen.set(c.afterKey, trapNode.id);
+
+    await buildRefutation(trapNode, trapHistory, ourMaterialDiff(c.parentNode.fen, side), c.afterOurEs);
   }
 
   const flat = flattenChapterTree(root);
@@ -688,6 +793,7 @@ export async function buildChapterTree(
       leaves: flat.filter((n) => n.children.length === 0).length,
       transpositions: flat.filter((n) => n.transposesTo !== null).length,
       traps: flat.filter((n) => n.role === "trap").length,
+      popularTraps: flat.filter((n) => n.trap?.popular === true).length,
       refutationNodes: flat.filter((n) => n.role === "refutation").length,
       stockfishEvaluations: stockfishCache.size,
       maiaEvaluations: maiaCache.size,

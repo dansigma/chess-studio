@@ -55,6 +55,12 @@ export const DEFAULT_CHAPTER_TREE_BUDGET = { maxDepth: 12, maxNodes: 250 } as co
 export const DEFAULT_TRAP_LOSS_THRESHOLD = ERROR_REGRET_THRESHOLD;
 /** Maximum plies in a trap's refutation line (after the trap move itself). */
 export const DEFAULT_MAX_REFUTATION_PLIES = 6;
+/**
+ * Trap candidates collected before ranking, as a multiple of the chapter cap:
+ * bounds the extra Stockfish work on large trees while still letting a more
+ * relevant trap deeper in the tree beat a weak one near the root.
+ */
+export const TRAP_CANDIDATE_POOL_FACTOR = 3;
 /** Clean material gain (points: P=1, N/B=3, R=5, Q=9) that ends a refutation early. */
 export const DEFAULT_REFUTATION_MATERIAL_GAIN = 2;
 /** Expected-score delta (0..1) within which a quiet refutation position is considered stable. */
@@ -177,6 +183,14 @@ export type ChapterTrapInfo = {
   evalSource: ChapterTrapEvalSource;
   /** Our immediate refuting move against this trap. */
   refutationMove: { uci: string; san: string };
+  /**
+   * True for a popular database move already on the main line (its refutation
+   * is the main line below it, no extra nodes, not counted in the trap caps);
+   * false for a trap branch added from Maia.
+   */
+  popular: boolean;
+  /** Ranking score: parent `rootShare` x `maiaProb` x `expectedScoreLoss`. */
+  relevance: number;
 };
 
 export type ChapterStopReason =
@@ -235,7 +249,7 @@ export type ChapterTrapMetadata = {
   maxRefutationPlies: number;
   /** Minimum Elo supported by browser Maia (`MAIA_ELOS[0]`, 1800). */
   maiaMinElo: number;
-  /** True when the course audience is below `maiaMinElo`, so trap probabilities may be underestimated. */
+  /** True when the course audience band reaches below `maiaMinElo` (beginner, intermediate), so trap probabilities may be underestimated. */
   maiaFloorApplied: boolean;
   /** Human-readable note when `maiaFloorApplied` is true; null otherwise. */
   maiaFloorNote: string | null;
@@ -266,7 +280,10 @@ export type ChapterTree = {
     nodes: number;
     leaves: number;
     transpositions: number;
+    /** All `role: "trap"` nodes, popular ones included. */
     traps: number;
+    /** Popular main-line moves marked as traps in place. */
+    popularTraps: number;
     refutationNodes: number;
     stockfishEvaluations: number;
     maiaEvaluations: number;

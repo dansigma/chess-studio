@@ -12,6 +12,7 @@ import {
   flattenChapterTree,
   lineExpectedScoreStm,
   maiaEloForLevel,
+  opponentMoveLoss,
   mateFromWhitePawns,
   practicalScore,
   type BuildChapterTreeInput,
@@ -863,7 +864,7 @@ test("profiles and limits cap traps per position and per chapter", async () => {
   assert.deepEqual(capped.root.children.filter((c) => c.role === "trap").map((c) => c.move?.san), ["Qh5"]);
 });
 
-test("browser Maia 1800 Elo floor limitation is recorded in the JSON for beginner level", async () => {
+test("browser Maia 1800 Elo floor limitation is recorded in the JSON for beginner and intermediate levels", async () => {
   const beginner = await buildChapterTree(
     baseInput({ level: "beginner", budget: { maxDepth: 1, maxNodes: 20 } }),
     leningradDeps(),
@@ -872,6 +873,13 @@ test("browser Maia 1800 Elo floor limitation is recorded in the JSON for beginne
   assert.equal(beginner.traps.maiaFloorApplied, true);
   assert.ok(beginner.traps.maiaFloorNote?.includes("1800"));
   assert.ok(beginner.traps.maiaFloorNote?.includes("underestimated"));
+
+  const intermediate = await buildChapterTree(
+    baseInput({ level: "intermediate", budget: { maxDepth: 1, maxNodes: 20 } }),
+    leningradDeps(),
+  );
+  assert.equal(intermediate.traps.maiaFloorApplied, true);
+  assert.ok(intermediate.traps.maiaFloorNote?.includes("1600-2000"));
 
   const advanced = await buildChapterTree(
     baseInput({ level: "advanced", budget: { maxDepth: 1, maxNodes: 20 } }),
@@ -915,4 +923,117 @@ test("trap transposing into an existing position stops as transposition and reus
   assert.equal(transposedRef.transposesTo, mainTarget.id);
   assert.equal(transposedRef.transposesToKey, mainTarget.key);
   assert.equal(sfCalls.filter((k) => k === mainTarget.key).length, 1);
+});
+
+test("loss compares like with like: WDL only when both lines have it, else whiteWinChance for both", () => {
+  // Same position, both WDL: 0.60 - 0.40 = 0.20.
+  const both = opponentMoveLoss(
+    { whitePawns: 0.2, wdl: [400, 400, 200] }, "w",
+    { whitePawns: -0.5, wdl: [200, 400, 400] }, "w",
+  );
+  assert.equal(both.source, "wdl");
+  assert.ok(Math.abs(both.loss - 0.2) < 1e-9);
+
+  // Best line has WDL but the played line does not: both fall back to cp, so
+  // equal cp means no loss (mixing scales would have invented one).
+  const mixed = opponentMoveLoss(
+    { whitePawns: 0.2, wdl: [400, 400, 200] }, "w",
+    { whitePawns: 0.2, wdl: null }, "b",
+  );
+  assert.equal(mixed.source, "cp_fallback");
+  assert.ok(mixed.loss < 1e-9);
+});
+
+test("a popular main-line blunder is marked as a trap in place, refuted by the main line, outside the caps", async () => {
+  const root = ["e4", "e5"];
+  const ke2 = [...root, "Ke2"];
+  const xd = new Map<string, ChapterXdPosition>([
+    [keyAfter(root), xdPosition(root, [
+      { san: "Nf3", games: 500, white: 220, draws: 160, black: 120 },
+      { san: "Ke2", games: 100, white: 25, draws: 25, black: 50 },
+    ])],
+    [keyAfter(ke2), xdPosition(ke2, [{ san: "Nc6", games: 60, white: 15, draws: 15, black: 30 }])],
+  ]);
+  const sfBySeq = sfMap([
+    [root, [
+      { san: "Nf3", cp: 20, wdl: [400, 400, 200] },
+      { san: "Ke2", cp: -150, wdl: [100, 400, 500] },
+    ]],
+    [ke2, [{ san: "Nc6", cp: 150, wdl: [500, 400, 100] }]],
+  ]);
+  const maiaBySeq = maiaMap([
+    [root, [{ san: "Nf3", prob: 0.6 }, { san: "Ke2", prob: 0.1 }]],
+  ]);
+  const tree = await buildChapterTree(
+    {
+      rootLine: "1.e4 e5", side: "black", level: "intermediate", profile: "pratica",
+      budget: { maxDepth: 2, maxNodes: 50 }, traps: { maxPerChapter: 0 },
+    },
+    makeDeps({ xd, sfBySeq, maiaBySeq }),
+  );
+
+  assert.equal(childBySan(tree.root, "Nf3").role, "main");
+  const trap = childBySan(tree.root, "Ke2");
+  assert.equal(trap.role, "trap");
+  assert.equal(trap.games, 100);
+  assert.ok(trap.trap);
+  assert.equal(trap.trap.popular, true);
+  assert.equal(trap.trap.maiaProb, 0.1);
+  assert.equal(trap.trap.evalSource, "wdl");
+  assert.ok(Math.abs(trap.trap.expectedScoreLoss - 0.3) < 1e-9);
+  // The refutation is our main-line reply, which keeps role "main".
+  assert.deepEqual(trap.trap.refutationMove, { uci: "b8c6", san: "Nc6" });
+  assert.equal(childBySan(trap, "Nc6").role, "main");
+  assert.equal(tree.stats.traps, 1);
+  assert.equal(tree.stats.popularTraps, 1);
+  assert.equal(tree.stats.refutationNodes, 0);
+
+  // When the main line ends at the blunder (depth budget), the refutation is
+  // still played out below it.
+  const shallow = await buildChapterTree(
+    { rootLine: "1.e4 e5", side: "black", level: "intermediate", profile: "pratica", budget: { maxDepth: 1, maxNodes: 50 } },
+    makeDeps({ xd, sfBySeq, maiaBySeq }),
+  );
+  const shallowTrap = childBySan(shallow.root, "Ke2");
+  assert.equal(shallowTrap.role, "trap");
+  assert.equal(childBySan(shallowTrap, "Nc6").role, "refutation");
+  assert.ok(shallow.stats.refutationNodes >= 1);
+});
+
+test("traps are ranked by relevance (reach x Maia probability x loss), not by BFS order", async () => {
+  const root = ["e4", "e5"];
+  const nf3 = [...root, "Nf3"];
+  const nc6 = [...nf3, "Nc6"];
+  const xd = new Map<string, ChapterXdPosition>([
+    [keyAfter(root), xdPosition(root, [{ san: "Nf3", games: 500, white: 220, draws: 160, black: 120 }])],
+    [keyAfter(nf3), xdPosition(nf3, [{ san: "Nc6", games: 400, white: 170, draws: 130, black: 100 }])],
+    [keyAfter(nc6), xdPosition(nc6, [{ san: "Bc4", games: 300, white: 130, draws: 100, black: 70 }])],
+  ]);
+  const sfBySeq = sfMap([
+    [root, [{ san: "Nf3", cp: 20, wdl: [400, 400, 200] }]],
+    [nf3, [{ san: "Nc6", cp: -20, wdl: [200, 400, 400] }]],
+    [nc6, [{ san: "Bc4", cp: 20, wdl: [400, 400, 200] }]],
+    // Root trap 2.Na3: loss 0.35, Maia 0.04, reach 1 -> relevance 0.014.
+    [[...root, "Na3"], [{ san: "Nf6", cp: 150, wdl: [600, 300, 100] }]],
+    // Deeper trap 3.Ke2: loss 0.50, Maia 0.30, reach 0.8 -> relevance 0.12.
+    [[...nc6, "Ke2"], [{ san: "Nf6", cp: 400, wdl: [850, 100, 50] }]],
+  ]);
+  const maiaBySeq = maiaMap([
+    [root, [{ san: "Nf3", prob: 0.6 }, { san: "Na3", prob: 0.04 }]],
+    [nc6, [{ san: "Bc4", prob: 0.5 }, { san: "Ke2", prob: 0.3 }]],
+  ]);
+  const run = (traps?: BuildChapterTreeInput["traps"]) =>
+    buildChapterTree(
+      { rootLine: "1.e4 e5", side: "black", level: "intermediate", profile: "armadilha", budget: { maxDepth: 3, maxNodes: 100 }, traps },
+      makeDeps({ xd, sfBySeq, maiaBySeq }),
+    );
+
+  const all = await run();
+  const trapSans = flattenChapterTree(all.root).filter((n) => n.role === "trap").map((n) => n.move?.san);
+  assert.deepEqual(trapSans.sort(), ["Ke2", "Na3"]);
+
+  const one = await run({ maxPerChapter: 1 });
+  const only = flattenChapterTree(one.root).filter((n) => n.role === "trap");
+  assert.deepEqual(only.map((n) => n.move?.san), ["Ke2"]);
+  assert.ok(Math.abs((only[0].trap?.relevance ?? 0) - 0.8 * 0.3 * 0.5) < 1e-9);
 });
