@@ -75,7 +75,8 @@ export function mateFromWhitePawns(whitePawns: number): number | null {
 
 /**
  * Expected score for our side from a database move row, or null when the move
- * has fewer than `minGames` games (never below one).
+ * was never played or has fewer than `minGames` games. `minGames: 0` disables
+ * the sample rule (any played move is scored).
  */
 export function practicalScore(
   move: Pick<ChapterXdMove, "games" | "white" | "draws" | "black"> | undefined,
@@ -216,7 +217,9 @@ export async function buildChapterTree(
   }
 
   function getMaia(fens: readonly string[], key: string): Promise<ChapterMaiaEval | null> {
-    // Keyed by position: a transposition reuses the evaluation of the first path.
+    // Keyed by position (bookKey), as the issue asks: a transposition reuses the
+    // evaluation computed with the first path's history. Transposing nodes are
+    // leaves that point at that first node, so the approximation stays local.
     return cached(maiaCache, key, async () => {
       const fen = fens[fens.length - 1];
       const raw: MaiaResult | null = await softly(() =>
@@ -343,7 +346,13 @@ export async function buildChapterTree(
     const byUci = new Map(position.moves.filter((m) => legalByUci.has(m.uci)).map((m) => [m.uci, m]));
 
     if (node.isOurTurn) {
-      const lines = node.stockfish?.lines ?? [];
+      if (!node.stockfish) {
+        // Our move must come from the engine (concession), so without an eval
+        // the line ends here, flagged apart from "no candidate in concession".
+        node.stopReason = "no_engine_eval";
+        continue;
+      }
+      const lines = node.stockfish.lines;
       const sign = side === "white" ? 1 : -1;
       const bestCp = Math.max(...lines.map((line) => line.whitePawns * sign * 100));
       const candidates = lines

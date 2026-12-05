@@ -489,8 +489,8 @@ test("a Stockfish failure leaves that node without an eval instead of aborting t
   const bg5Node = childBySan(tree.root, "Bg5");
   assert.equal(bg5Node.stockfish, null);
   assert.ok(bg5Node.maia);
-  // Our turn without candidates: the line ends there, explained.
-  assert.equal(bg5Node.stopReason, "no_our_move");
+  // Our turn without an engine eval: the line ends there, explained.
+  assert.equal(bg5Node.stopReason, "no_engine_eval");
   assert.equal(bg5Node.children.length, 0);
   assert.equal(childBySan(tree.root, "Bf4").children[0]?.move?.san, "d6");
 });

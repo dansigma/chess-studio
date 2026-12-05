@@ -112,7 +112,8 @@ export type ChapterStopReason =
   | "out_of_theory"
   | "below_share_threshold"
   | "transposition"
-  | "no_our_move";
+  | "no_our_move"
+  | "no_engine_eval";
 
 export type ChapterTreeNode = {
   id: string;
@@ -133,6 +134,7 @@ export type ChapterTreeNode = {
   rootShare: number;
   results: ChapterResultCounts;
   stockfish: ChapterStockfishEval | null;
+  /** Cached by position: on a transposing leaf it comes from the first path's history. */
   maia: ChapterMaiaEval | null;
   /** On our move: the practical score that chose it (our side, 0..1), or null when unscored. */
   practicalScore: number | null;
