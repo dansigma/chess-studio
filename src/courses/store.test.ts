@@ -388,6 +388,8 @@ it("SIG-1680: hydrate drops orphan legacy progress and keeps current-course prog
   );
   await hydrateProgress(null);
   assert.deepEqual(loadProgress(), { kept });
+  // Signed out, the browser copy is cleaned right away too.
+  assert.deepEqual(JSON.parse(readRawCache(COURSE_PROGRESS_KEY) ?? "{}"), { kept });
   resetCourseProgressState();
 });
 

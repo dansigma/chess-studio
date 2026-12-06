@@ -355,6 +355,11 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
   }
   if (!userId) {
     progressCache = local;
+    // SIG-1680: signed out, no later merge rewrites the browser copy, so
+    // drop the orphans from storage right away.
+    if (owned && Object.keys(local).length !== Object.keys(stored).length) {
+      writeLocalProgress(local);
+    }
     return loadProgress();
   }
   const supabase = createBrowserSupabase();
