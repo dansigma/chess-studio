@@ -62,9 +62,9 @@ import {
   type CourseLevelMaia,
 } from "./types";
 import {
+  assessPracticalTrap,
   isTacticalMove,
   lineExpectedScoreStm,
-  opponentMoveLoss,
   ourExpectedScore,
   ourMaterialDiff,
   resolveTrapConfig,
@@ -637,10 +637,12 @@ export async function buildChapterTree(
       // best line, so the comparison is like for like); otherwise use the eval
       // of the position after it.
       const multiPvLine = sfLineByUci.get(child.move.uci);
-      const { loss, source } = multiPvLine
-        ? opponentMoveLoss(bestLine, parentNode.turn, multiPvLine, parentNode.turn)
-        : opponentMoveLoss(bestLine, parentNode.turn, childBest, child.turn);
-      if (loss < trapConfig.minExpectedScoreLoss) continue;
+      const trap = assessPracticalTrap(
+        prob, trapConfig, bestLine, parentNode.turn, multiPvLine ?? childBest,
+        multiPvLine ? parentNode.turn : child.turn,
+      );
+      if (!trap) continue;
+      const { loss, source } = trap;
       const reply = child.children.find((c) => c.role === "main" && c.move?.by === "our")?.move ?? null;
       child.role = "trap";
       trapsFoundCount += 1;
@@ -686,10 +688,9 @@ export async function buildChapterTree(
       // Fast reject: a move in the parent's MultiPV that does not lose enough
       // expected score needs no evaluation of the position after it.
       const multiPvLine = sfLineByUci.get(candidate.uci);
-      if (multiPvLine) {
-        const { loss } = opponentMoveLoss(bestLine, parentNode.turn, multiPvLine, parentNode.turn);
-        if (loss < trapConfig.minExpectedScoreLoss) continue;
-      }
+      if (multiPvLine && !assessPracticalTrap(
+        candidate.prob, trapConfig, bestLine, parentNode.turn, multiPvLine, parentNode.turn,
+      )) continue;
 
       const legalMove = legalByUci.get(candidate.uci)!;
       const afterFen = legalMove.after;
@@ -702,13 +703,16 @@ export async function buildChapterTree(
       emitProgress();
       if (!afterSf || afterSf.lines.length === 0) continue;
 
-      const { loss: expectedScoreLoss, source: evalSource } = opponentMoveLoss(
+      const trap = assessPracticalTrap(
+        candidate.prob,
+        trapConfig,
         bestLine,
         parentNode.turn,
         afterSf.lines[0],
         turnOf(afterFen),
       );
-      if (expectedScoreLoss < trapConfig.minExpectedScoreLoss) continue;
+      if (!trap) continue;
+      const { loss: expectedScoreLoss, source: evalSource } = trap;
       // Baseline for the refutation stop rules (our expected score after the trap).
       const afterOur = lineExpectedScoreStm(afterSf.lines[0], turnOf(afterFen));
 

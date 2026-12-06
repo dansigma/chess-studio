@@ -24,6 +24,12 @@ type PackInput = {
   facts?: PositionFacts;
   threats?: readonly ThreatSet[];
   engineLines?: readonly EngineLine[];
+  maia?: {
+    elo: number;
+    /** Set when the student's band is below the lowest Elo browser Maia supports. */
+    floorNote?: string | null;
+    moves: readonly { san: string; prob: number; trapLine?: EngineLine }[];
+  };
   lichess?: ExplorerResponse;
   xd?: ExplorerResponse;
   xdGames?: readonly ExplorerGameRow[];
@@ -149,6 +155,25 @@ function boardList(chess: Chess | undefined) {
   return { toMove: chess.turn() === "w" ? "white" : "black", white: list(sides.w), black: list(sides.b) };
 }
 
+/**
+ * Maia's probability as a ready-to-cite phrase in words (idea from the Tinsel
+ * candidate), so the model never turns the number into a share of games.
+ */
+const MAIA_WORDS = [
+  { min: 0.5, "pt-br": "muito provável", en: "very likely" },
+  { min: 0.25, "pt-br": "provável", en: "likely" },
+  { min: 0.1, "pt-br": "plausível", en: "plausible" },
+  { min: 0.05, "pt-br": "possível", en: "possible" },
+  { min: 0, "pt-br": "pouco comum", en: "uncommon" },
+] as const;
+
+function maiaText(san: string, prob: number, locale: SiteLocale) {
+  const words = (MAIA_WORDS.find(({ min }) => prob >= min) ?? MAIA_WORDS[MAIA_WORDS.length - 1])[locale];
+  return locale === "pt-br"
+    ? `Para jogadores deste nível, o modelo Maia estima ${san} como ${words}`
+    : `For players at this level, the Maia model rates ${san} as ${words}`;
+}
+
 export function buildPositionPack(input: PackInput) {
   const { fen, level = DEFAULT_ASK_MASTER_LEVEL, locale = "en", opening, facts, threats, lichess, xd, xdGames, engineLines } = input;
   let chess: Chess | undefined;
@@ -158,6 +183,19 @@ export function buildPositionPack(input: PackInput) {
     // Keep the submitted position and history even when board data is unavailable.
   }
 
+  // Trap refutations follow the three search lines, so engine[0] stays the
+  // position's evaluation and the audit's line check can verify them.
+  const lines = engineLines?.slice(0, 3) ?? [];
+  const maia = input.maia && {
+    elo: input.maia.elo,
+    ...(input.maia.floorNote ? { floorNote: input.maia.floorNote } : {}),
+    moves: input.maia.moves.slice(0, 3).map(({ san, prob, trapLine }) => {
+      const text = maiaText(san, prob, locale);
+      if (!trapLine) return { san, text };
+      if (!lines.includes(trapLine)) lines.push(trapLine);
+      return { san, text, trap: true as const };
+    }),
+  };
   const pack = {
     fen,
     board: boardList(chess),
@@ -169,8 +207,9 @@ export function buildPositionPack(input: PackInput) {
     ...(input.character ? { character: input.character } : {}),
     facts: facts?.valid ? boardFacts(facts, lastMoveChanges(chess, input)) : undefined,
     threats: threatRows(chess, threats),
-    engine: chess && engineLines?.length
-      ? engineLines.slice(0, 3).map((line) => ({
+    maia,
+    engine: chess && lines.length
+      ? lines.map((line) => ({
         san: line.pvSan,
         eval: formatScore(line, chess.turn()).replace("M", "#"),
       }))
@@ -203,6 +242,11 @@ export function buildPositionPack(input: PackInput) {
     while (detail?.length && overBudget()) detail.pop();
   }
   if (pack.character && overBudget()) delete pack.character;
+  if (pack.maia && overBudget()) {
+    pack.maia = undefined;
+    // Without the trap marks, an appended refutation would read as a fourth engine line.
+    pack.engine = pack.engine?.slice(0, Math.min(3, engineLines?.length ?? 0));
+  }
   // Protect the useful position data even for unusually long imported games.
   while (pack.moves.length && overBudget()) {
     pack.moves.splice(0, Math.ceil(pack.moves.length / 4));
