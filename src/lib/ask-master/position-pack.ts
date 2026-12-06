@@ -155,6 +155,21 @@ function boardList(chess: Chess | undefined) {
   return { toMove: chess.turn() === "w" ? "white" : "black", white: list(sides.w), black: list(sides.b) };
 }
 
+/**
+ * Maia's probability as a ready-to-cite phrase in words (idea from the Tinsel
+ * candidate), so the model never turns the number into a share of games.
+ */
+function maiaText(san: string, prob: number, locale: SiteLocale) {
+  const words = prob >= 0.5 ? ["muito provável", "very likely"]
+    : prob >= 0.25 ? ["provável", "likely"]
+    : prob >= 0.1 ? ["plausível", "plausible"]
+    : prob >= 0.05 ? ["possível", "possible"]
+    : ["pouco comum", "uncommon"];
+  return locale === "pt-br"
+    ? `Para jogadores deste nível, o modelo Maia estima ${san} como ${words[0]}`
+    : `For players at this level, the Maia model rates ${san} as ${words[1]}`;
+}
+
 export function buildPositionPack(input: PackInput) {
   const { fen, level = DEFAULT_ASK_MASTER_LEVEL, locale = "en", opening, facts, threats, lichess, xd, xdGames, engineLines } = input;
   let chess: Chess | undefined;
@@ -168,11 +183,11 @@ export function buildPositionPack(input: PackInput) {
   const maia = input.maia && {
     elo: input.maia.elo,
     ...(input.maia.floorNote ? { floorNote: input.maia.floorNote } : {}),
-    moves: input.maia.moves.slice(0, 3).map(({ san, prob: raw, trapLine }) => {
-      const prob = Math.round(raw * 100) / 100;
-      if (!trapLine) return { san, prob };
+    moves: input.maia.moves.slice(0, 3).map(({ san, prob, trapLine }) => {
+      const text = maiaText(san, prob, locale);
+      if (!trapLine) return { san, text };
       if (!lines.includes(trapLine)) lines.push(trapLine);
-      return { san, prob, trap: true as const };
+      return { san, text, trap: true as const };
     }),
   };
   const pack = {

@@ -123,6 +123,14 @@ test("requests Lichess data for the selected level and records it in the pack", 
   assert.equal(requests.length, 3);
 });
 
+/** Maia moves without their worded text, which position-pack tests cover. */
+function maiaMoves(pack: Awaited<ReturnType<typeof collectPositionPack>>) {
+  return pack.maia?.moves.map(({ text, ...move }) => {
+    assert.match(text, /Maia model rates/);
+    return move;
+  });
+}
+
 function respondingEngine(replyScore: number | undefined) {
   const calls: string[] = [];
   const line = (depth: number, multipv: number, scoreCp: number, pvUci: string[], pvSan: string[]): EngineLine =>
@@ -161,8 +169,8 @@ test("collects the top three Maia moves and audits refutations from both engine 
     },
   });
   assert.deepEqual(engine.calls, [START_FEN, new Chess().move("f4").after]);
-  assert.deepEqual(pack.maia, { elo: 2200, moves: [
-    { san: "f4", prob: 0.4, trap: true }, { san: "Nf3", prob: 0.2, trap: true }, { san: "d4", prob: 0.15 },
+  assert.deepEqual({ ...pack.maia, moves: maiaMoves(pack) }, { elo: 2200, moves: [
+    { san: "f4", trap: true }, { san: "Nf3", trap: true }, { san: "d4" },
   ] });
   assert.equal(pack.engine?.[0].san[0], "e4");
   assert.deepEqual(pack.engine?.[3], { san: ["f4", "e5", "fxe5"], eval: "-3.50" });
@@ -180,7 +188,7 @@ test("requires both Maia probability and engine loss to mark a trap", async (t) 
       return { chances: null, moves: [{ uci: "f2f4", prob: 0.7 }, { uci: "g1f3", prob: 0.04 }] };
     },
   });
-  assert.deepEqual(pack.maia?.moves, [{ san: "f4", prob: 0.7 }, { san: "Nf3", prob: 0.04 }]);
+  assert.deepEqual(maiaMoves(pack), [{ san: "f4" }, { san: "Nf3" }]);
   assert.equal(pack.engine?.length, 3);
 });
 
@@ -216,7 +224,7 @@ test("deadlines bound Maia and the extra engine searches", async (t) => {
   await new Promise<void>((resolve) => setImmediate(resolve));
   t.mock.timers.tick(4000);
   const pack = await slowReply;
-  assert.deepEqual(pack.maia?.moves, [{ san: "f4", prob: 0.4 }, { san: "Nf3", prob: 0.2, trap: true }]);
+  assert.deepEqual(maiaMoves(pack), [{ san: "f4" }, { san: "Nf3", trap: true }]);
   assert.equal(pack.engine?.length, 3);
 });
 
@@ -230,8 +238,8 @@ test("keeps at most the practical profile's traps per position and notes the Mai
   });
   // Nf3 loses in MultiPV and f4 after its reply search; the limit of two skips a3's search.
   assert.deepEqual(engine.calls, [START_FEN, new Chess().move("f4").after]);
-  assert.deepEqual(pack.maia?.moves, [
-    { san: "f4", prob: 0.4, trap: true }, { san: "Nf3", prob: 0.3, trap: true }, { san: "a3", prob: 0.2 },
+  assert.deepEqual(maiaMoves(pack), [
+    { san: "f4", trap: true }, { san: "Nf3", trap: true }, { san: "a3" },
   ]);
   assert.match(pack.maia?.floorNote ?? "", /minimum Elo of 1800/);
 });
