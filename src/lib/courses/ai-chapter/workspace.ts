@@ -203,6 +203,10 @@ export function indexedDbEvalCacheStore(): EvalCacheStore | null {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
+    // A failed open is retried on the next call instead of staying cached.
+    connection.catch(() => {
+      connection = undefined;
+    });
     return connection;
   };
   const run = async <T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest): Promise<T | undefined> => {
@@ -246,7 +250,8 @@ export function withPersistentEvalCache(
     const hit = await store.get<T>(key).catch(() => undefined);
     if (hit !== undefined && hit !== null) return hit;
     const result = await load();
-    if (result !== null && result !== undefined) await store.set(key, result).catch(() => undefined);
+    // Best-effort write, off the evaluation path.
+    if (result !== null && result !== undefined) void store.set(key, result).catch(() => undefined);
     return result;
   };
   return {

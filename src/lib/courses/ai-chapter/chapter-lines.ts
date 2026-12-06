@@ -389,9 +389,13 @@ export function buildChapterLines(
   // 1. Main line first
   // 2. Non-trap opponent deviations by frequency (rootShare desc, games desc)
   // 3. Trap lines by trap relevance desc (then rootShare desc, games desc)
+  // Display rank: main, deviations, traps.
+  const displayRank = (line: RawLine) => {
+    if (line.isMain) return 0;
+    return line.trapIndex < 0 ? 1 : 2;
+  };
   rawLines.sort((a, b) => {
-    const rank = (line: RawLine) => (line.isMain ? 0 : line.trapIndex < 0 ? 1 : 2);
-    const rDiff = rank(a) - rank(b);
+    const rDiff = displayRank(a) - displayRank(b);
     if (rDiff !== 0) return rDiff;
     if (a.trapIndex >= 0 && b.trapIndex >= 0) {
       return (
@@ -412,10 +416,15 @@ export function buildChapterLines(
   // per-chapter trap limit), then deviations by frequency, and keeps the
   // display order above. Traps listed last would otherwise be the first lines
   // cut on a busy tree.
-  const pickRank = (line: RawLine) => (line.isMain ? 0 : line.trapIndex >= 0 ? 1 : 2);
+  // Pick rank: main, traps, deviations; ties keep the display order.
+  const pickRank = (line: RawLine) => {
+    if (line.isMain) return 0;
+    return line.trapIndex >= 0 ? 1 : 2;
+  };
+  const displayIndex = new Map(rawLines.map((line, index) => [line, index]));
   const picked = new Set(
     [...rawLines]
-      .sort((x, y) => pickRank(x) - pickRank(y) || rawLines.indexOf(x) - rawLines.indexOf(y))
+      .sort((x, y) => pickRank(x) - pickRank(y) || displayIndex.get(x)! - displayIndex.get(y)!)
       .slice(0, maxLines),
   );
   const capped = rawLines.filter((line) => picked.has(line));

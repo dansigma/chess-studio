@@ -163,6 +163,20 @@ function mergePartComments(parts: readonly AiChapterPartState[]): Record<string,
   return merged;
 }
 
+/** First course that still exists: the saved workspace's, then the requested one, then the first. */
+function pickInitialCourseId(
+  courses: readonly Course[],
+  requestedId: string | undefined,
+  workspace: AiChapterWorkspace | null | undefined,
+): string {
+  const exists = (id: string | undefined): id is string =>
+    Boolean(id) && courses.some((c) => c.id === id);
+  const savedId = workspace?.course.mode === "existing" ? workspace.course.courseId : undefined;
+  if (exists(savedId)) return savedId;
+  if (exists(requestedId)) return requestedId;
+  return courses[0]?.id ?? "";
+}
+
 export function AiChapterGeneratorView({
   initialCourses,
   initialCourseId,
@@ -179,12 +193,7 @@ export function AiChapterGeneratorView({
   const locale = useStudioStore((state) => state.settings.locale);
   const [courses, setCourses] = useState<Course[]>(initialCourses);
 
-  const defaultExistingId =
-    initialWorkspace?.course.mode === "existing"
-      ? initialWorkspace.course.courseId
-      : initialCourseId && initialCourses.some((c) => c.id === initialCourseId)
-        ? initialCourseId
-        : initialCourses[0]?.id ?? "";
+  const defaultExistingId = pickInitialCourseId(initialCourses, initialCourseId, initialWorkspace);
 
   const [courseMode, setCourseMode] = useState<"existing" | "new">(
     initialWorkspace?.course.mode ?? (initialCourses.length > 0 ? "existing" : "new"),

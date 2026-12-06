@@ -205,13 +205,18 @@ export async function buildChapterTree(
   let createdCount = 0;
   let trapsFoundCount = 0;
   let currentStage: "tree" | "traps" = "tree";
+  // Progress is observational: a throwing listener never breaks the build.
   const emitProgress = () => {
-    input.onProgress?.({
-      stage: currentStage,
-      positionsEvaluated: stockfishCache.size,
-      trapsFound: trapsFoundCount,
-      nodesCreated: createdCount,
-    });
+    try {
+      input.onProgress?.({
+        stage: currentStage,
+        positionsEvaluated: stockfishCache.size,
+        trapsFound: trapsFoundCount,
+        nodesCreated: createdCount,
+      });
+    } catch {
+      // ignore listener errors
+    }
   };
   emitProgress();
 

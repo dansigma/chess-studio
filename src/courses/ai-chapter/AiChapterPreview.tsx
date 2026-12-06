@@ -221,7 +221,7 @@ export function AiChapterPreview({
                 {tCourseAdmin(locale, "course.admin.ai.linesHeading")}
               </h3>
               <span className="text-caption text-studio-muted">
-                {tCourseAdmin(locale, "course.admin.ai.linesCount", {
+                {tCourseAdmin(locale, lines.length === 1 ? "course.admin.ai.linesCount.one" : "course.admin.ai.linesCount.other", {
                   count: formatInteger(locale, lines.length),
                   cap: formatInteger(locale, lineCap),
                 })}
