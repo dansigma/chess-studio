@@ -180,7 +180,8 @@ export type ChapterPackTrap = {
 };
 
 export type ChapterPackTransposition = {
-  nodeId: string;
+  /** Target node id; null only when the size budget dropped the target (the `line` remains). */
+  nodeId: string | null;
   /** Readable SAN line from root to the target node (or `"root"`). */
   line: string;
 };
@@ -1110,9 +1111,10 @@ function enforceBudget<T extends { context: ChapterPackContext; nodes: ChapterPa
     for (const node of lowPriorityFirst()) {
       if (target.meta.budget.actualBytes <= maxBytes) return;
       if (node.role === "trap" || !node.eval?.pv) continue;
-      const meta = nodeMeta.get(node.id);
-      if (!meta?.stockfish) continue;
-      const shorter = formatSanLine(meta.fen, meta.stockfish.principalVariation, DEFAULT_TRIMMED_PV_PLIES);
+      // Each space-separated token of a formatted line is one ply ("5.Bg5",
+      // "Ne4", "6.Nxe4"), so the pack's own string can be shortened without
+      // the engine data (which split parts do not carry).
+      const shorter = node.eval.pv.split(" ").slice(0, DEFAULT_TRIMMED_PV_PLIES).join(" ");
       if (shorter.length < node.eval.pv.length) {
         node.eval.pv = shorter;
         droppedFields.add("eval.pv(shortened)");
@@ -1204,8 +1206,12 @@ function enforceBudget<T extends { context: ChapterPackContext; nodes: ChapterPa
   // Stage 6 (last resort): prune lowest-priority leaf nodes until under budget (never dropping the first node).
   while (target.meta.budget.actualBytes > maxBytes && target.nodes.length > 1) {
     const parentIds = new Set(target.nodes.map((n) => n.parentId).filter((id): id is string => id !== null));
-    const leaves = target.nodes
-      .filter((n, idx) => idx > 0 && !parentIds.has(n.id))
+    // Keep transposition targets while any other leaf can go, so
+    // `transposesTo.nodeId` keeps pointing at a node in the pack.
+    const referenced = new Set(target.nodes.map((n) => n.transposesTo?.nodeId).filter((id): id is string => Boolean(id)));
+    const allLeaves = target.nodes.filter((n, idx) => idx > 0 && !parentIds.has(n.id));
+    const freeLeaves = allLeaves.filter((n) => !referenced.has(n.id));
+    const leaves = (freeLeaves.length > 0 ? freeLeaves : allLeaves)
       .sort((a, b) => {
         const ma = nodeMeta.get(a.id);
         const mb = nodeMeta.get(b.id);
@@ -1220,6 +1226,10 @@ function enforceBudget<T extends { context: ChapterPackContext; nodes: ChapterPa
     const idx = target.nodes.indexOf(victim);
     if (idx < 0) break;
     target.nodes.splice(idx, 1);
+    // A dropped target leaves its readable `line` on the transposing node.
+    for (const node of target.nodes) {
+      if (node.transposesTo?.nodeId === victim.id) node.transposesTo = { ...node.transposesTo, nodeId: null };
+    }
     droppedNodes += 1;
     updateMeta();
   }
@@ -1570,7 +1580,9 @@ export function splitChapterPack(
   // alternative when it fits, else one per trunk position, else merge
   // adjacent trunk positions (smallest combined subtree first).
   type BranchItem = { branchPoint: ChapterPackNode; branchRoot: ChapterPackNode; size: number };
-  const items: BranchItem[] = branchRoots.map((b) => ({ ...b, size: collectSubtree(b.branchRoot).length }));
+  const subtreeSize = (start: ChapterPackNode): number =>
+    1 + (childrenByParent.get(start.id) ?? []).reduce((sum, child) => sum + subtreeSize(child), 0);
+  const items: BranchItem[] = branchRoots.map((b) => ({ ...b, size: subtreeSize(b.branchRoot) }));
   const maxBranches = maxParts - 1;
   let groups: BranchItem[][] = items.map((item) => [item]);
   if (groups.length > maxBranches) {
@@ -1580,7 +1592,9 @@ export function splitChapterPack(
       list.push(item);
       byPoint.set(item.branchPoint.id, list);
     }
-    groups = [...byPoint.values()];
+    groups = [...byPoint.values()].sort(
+      (a, b) => spine.indexOf(a[0].branchPoint) - spine.indexOf(b[0].branchPoint),
+    );
     const sizeOf = (group: BranchItem[]) => group.reduce((sum, item) => sum + item.size, 0);
     while (groups.length > maxBranches) {
       let best = 0;
