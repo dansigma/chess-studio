@@ -531,7 +531,7 @@ function falseEvalSentencesFor(body: string, position: AnswerPosition, context: 
 
 /** The position an illegal line was meant to start from, for its legal-moves hint. */
 function illegalLineStartFen(raw: string, position: AnswerPosition): string {
-  const first = /^\s*(\d+)(\.{3}|\u2026|\.)/.exec(raw);
+  const first = /^\s*(\d+)(\.{3}|\.)/.exec(raw.replace(/\u2026/g, "..."));
   if (!first) return position.currentFen;
   const ply = (Number(first[1]) - 1) * 2 + (first[2] === "." ? 0 : 1);
   if (ply === fenPly(position.currentFen)) return position.currentFen;
