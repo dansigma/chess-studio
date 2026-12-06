@@ -13,7 +13,7 @@ const position: ImagePosition = {
   plausible: true,
   orientation: "white",
 };
-const recognizePositionImage = mock.fn(async (_file: Blob): Promise<ImagePosition | null> => position);
+const recognizePositionImage = mock.fn<(file: Blob) => Promise<ImagePosition | null>>(async () => position);
 class UnreadablePositionImage extends Error {}
 mock.module("@/src/chess/image-to-fen", {
   namedExports: { recognizePositionImage, UnreadablePositionImage, warmUpImageScan: () => undefined },
@@ -104,4 +104,17 @@ test("Escape closes only the top dialog", () => {
   assert.equal(onOuterClose.mock.callCount(), 0);
   fireEvent.keyDown(window, { key: "Escape" });
   assert.equal(onOuterClose.mock.callCount(), 1);
+});
+
+test("a runtime failure can retry the same file", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  recognizePositionImage.mock.mockImplementationOnce(async () => { throw new Error("model unavailable"); });
+  const { onApply, page } = mount();
+  pickImage();
+  assert.match((await page.findByRole("alert")).textContent ?? "", /Could not read the image/);
+  assert.equal(onApply.mock.callCount(), 0);
+  assert.equal(logged.mock.callCount(), 1);
+  fireEvent.click(page.getByRole("button", { name: "Try again" }));
+  await waitFor(() => assert.equal(onApply.mock.callCount(), 1));
+  assert.equal(recognizePositionImage.mock.calls[0].arguments[0], recognizePositionImage.mock.calls[1].arguments[0]);
 });
