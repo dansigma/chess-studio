@@ -46,6 +46,13 @@ const nextConfig: NextConfig = {
         headers: isolation,
       },
       {
+        // SIG-1679: the board-recognition model. No Cache-Control here (same
+        // reason as /engine above: a rule-level header would also mark 404s
+        // immutable); public/_headers sets immutable caching on Workers.
+        source: "/models/:path*",
+        headers: [{ key: "Cross-Origin-Resource-Policy", value: "same-origin" }],
+      },
+      {
         source: "/engine/:path*.wasm",
         headers: [
           { key: "Content-Type", value: "application/wasm" },

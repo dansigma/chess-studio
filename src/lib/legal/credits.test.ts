@@ -38,7 +38,7 @@ test("v2 manifest (no sources) credits only Lichess, CC0, no CC BY-SA claim", ()
 
 test("the deployed manifest renders", () => {
   const rows = creditRows("en");
-  assert.deepEqual(rows.map((r) => r.id), ["engine", "plentychess", "maia", "explorer", "book", "catalog", "puzzles", "xd-database", "players"]);
+  assert.deepEqual(rows.map((r) => r.id), ["engine", "plentychess", "maia", "explorer", "book", "fenshot", "catalog", "puzzles", "xd-database", "players"]);
 });
 
 test("v3-shaped manifest lists all sources and the CC BY-SA statement", () => {

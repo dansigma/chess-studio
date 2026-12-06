@@ -27,3 +27,9 @@
 /flags/*
   Cross-Origin-Resource-Policy: same-origin
   Cache-Control: public, max-age=86400
+
+# Board-recognition model (SIG-1679). The name carries the version
+# (chess-tiles-v2.onnx): ship a new model under a NEW name, never overwrite.
+/models/*
+  Cross-Origin-Resource-Policy: same-origin
+  Cache-Control: public, max-age=31536000, immutable
