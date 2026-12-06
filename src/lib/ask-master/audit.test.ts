@@ -357,6 +357,13 @@ test("illegal line reasons list the legal moves of the intended position for reg
   assert.match(audit.illegalLineReasons[0], /^1\.e5 is illegal here; legal moves here: .*e4/);
   assert.equal(stripFalse(body, audit), "Develop a knight.");
 
+  // A multi-move line that breaks later lists the moves of the failing position.
+  const later = auditAnswer("Try [[1.e4 e5 2.Bh6]] here.", [], replayAnswerPosition(new Chess().fen(), undefined));
+  const afterE5 = new Chess();
+  afterE5.move("e4");
+  afterE5.move("e5");
+  assert.equal(later.illegalLineReasons[0], `1.e4 e5 2.Bh6 is illegal here; legal moves here: ${afterE5.moves().join(", ")}`);
+
   // The line starts from an earlier position in the replayed line, so the
   // hint lists that position's moves (d4 is legal there), not the current one's.
   const afterC4 = replayAnswerPosition(new Chess().move("c4").after, { moves: ["c4"] });

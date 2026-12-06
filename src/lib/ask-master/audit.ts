@@ -539,6 +539,31 @@ function illegalLineStartFen(raw: string, position: AnswerPosition): string {
   return startFen && fenPly(startFen) === ply ? startFen : position.currentFen;
 }
 
+/**
+ * The position where an illegal line first breaks: replay its moves from the
+ * position it was meant to start from and stop at the first move that is not
+ * legal, so the hint lists the moves of that exact position.
+ */
+function illegalLineFailureFen(raw: string, position: AnswerPosition): string {
+  const startFen = illegalLineStartFen(raw, position);
+  let chess: Chess;
+  try {
+    chess = new Chess(startFen);
+  } catch {
+    return startFen;
+  }
+  const tokens = raw.replace(/\u2026/g, "...").replace(/\d+\.(?:\.\.)?/g, " ").split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    const before = chess.fen();
+    try {
+      chess.move(token.replace(/[!?]+$/, ""));
+    } catch {
+      return before;
+    }
+  }
+  return startFen;
+}
+
 export function auditAnswer(body: string, claims: Claim[], position: AnswerPosition, context?: unknown) {
   const allClaims = [...claims, ...proseClaims(body, position)];
   const seen = new Set<string>();
@@ -554,7 +579,7 @@ export function auditAnswer(body: string, claims: Claim[], position: AnswerPosit
   // The regeneration reason for an illegal line lists the legal moves of the
   // position it was meant for (up to 40), so the second attempt can pick one.
   const illegalLineReasons = illegalLines.map((raw) =>
-    `${raw} is illegal here${legalMovesHint(illegalLineStartFen(raw, position))}`);
+    `${raw} is illegal here${legalMovesHint(illegalLineFailureFen(raw, position))}`);
   const unverifiedLines = offEngineLines(body, position, context);
   const falseEvalSentences = falseEvalSentencesFor(body, position, context);
   return {
