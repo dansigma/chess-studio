@@ -1036,9 +1036,13 @@ function playerNameMatches(cited: string, database: string): boolean {
   const aliases = [database, surname];
   if (rest.length) aliases.push(`${rest.join(" ")} ${first}`);
   const foldedAliases = aliases.map(fold);
-  // Sentence-initial citation cues can look like another proper-name word.
-  const name = fold(cited);
-  return foldedAliases.includes(name) || foldedAliases.includes(name.replace(/^(?:see|consider|study|veja|consulte|estude) /, ""));
+  return foldedAliases.includes(fold(cited));
+}
+
+/** The White side may carry capitalised lead-in words ("See", "Na partida de"), so try each word suffix. */
+function whiteNameMatches(cited: string, database: string): boolean {
+  const words = cited.trim().split(/\s+/);
+  return words.some((_, start) => playerNameMatches(words.slice(start).join(" "), database));
 }
 
 function checkModelGames(comment: string, node: ChapterPackNode): CommentIssue[] {
@@ -1056,12 +1060,14 @@ function checkModelGames(comment: string, node: ChapterPackNode): CommentIssue[]
     // With an ASCII separator, an internal surname hyphen looks identical.
     const splits = [...names.matchAll(separator === "–" ? /–/g : /-/g)];
     if (!node.games?.some((game) => game.year === Number(year) && splits.some(({ index }) =>
-      playerNameMatches(names.slice(0, index), game.white) &&
+      whiteNameMatches(names.slice(0, index), game.white) &&
       playerNameMatches(names.slice(index + 1), game.black)
     ))) {
       issues.push({
         kind: "game",
-        message: `model game "${citation[0]}" is absent from this node's Base XD games`,
+        message: `model game "${citation[0]}" is absent from this node's Base XD games (${node.games?.length
+          ? `available: ${node.games.map((game) => `${game.white}–${game.black}, ${game.year}`).join("; ")}`
+          : "this node has none: cite no game here"})`,
       });
     }
   }
