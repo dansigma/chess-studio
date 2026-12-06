@@ -178,8 +178,9 @@ test("builds localized ready-to-cite popularity sentences with a small-sample wa
   };
 
   const ptPack = buildPositionPack({ fen: START_FEN, sanLine: [], locale: "pt-br", lichess, xd });
-  assert.equal(ptPack.lichess?.[0].smallSample, undefined);
-  assert.equal(ptPack.lichess?.[0].text, "e4 aparece em cerca de 70% das partidas no Lichess (35 partidas)");
+  // 50 games at the position: the share is approximate, so even the popular move warns.
+  assert.equal(ptPack.lichess?.[0].smallSample, true);
+  assert.equal(ptPack.lichess?.[0].text, "e4 aparece em cerca de 70% das partidas no Lichess (35 partidas) — amostra pequena");
   assert.equal(ptPack.lichess?.[1].smallSample, true);
   assert.equal(ptPack.lichess?.[1].text, "d4 aparece em cerca de 30% das partidas no Lichess (15 partidas) — amostra pequena");
   assert.equal(ptPack.xd?.[0].smallSample, undefined);
