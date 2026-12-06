@@ -297,6 +297,15 @@ export type ChapterTree = {
   root: ChapterTreeNode;
 };
 
+export type ChapterTreeStage = "tree" | "traps";
+
+export type ChapterTreeProgress = {
+  stage: ChapterTreeStage;
+  positionsEvaluated: number;
+  trapsFound: number;
+  nodesCreated: number;
+};
+
 export type BuildChapterTreeInput = {
   /** Root line as SAN moves (e.g. "1.d4 f5 2.c4 Nf6 3.Nc3 g6 4.Nf3 Bg7") or a FEN. */
   rootLine: string;
@@ -317,4 +326,6 @@ export type BuildChapterTreeInput = {
   stockfishLines?: number;
   maiaLines?: number;
   signal?: AbortSignal;
+  /** Optional observational progress callback (never alters tree output). */
+  onProgress?: (progress: ChapterTreeProgress) => void;
 };
