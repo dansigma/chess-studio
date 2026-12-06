@@ -5,6 +5,7 @@ import { MaiaClient } from "@/src/engine/maia/maia-client";
 import { acquire } from "@/src/engine/shared-engine";
 import { scoreNumber, type EngineBuild, type EngineLine } from "@/src/engine/stockfish-client";
 import type { SiteLocale } from "@/src/i18n/locale";
+import type { CourseLevel } from "@/src/courses/types";
 import type { AskMasterLevel } from "@/src/lib/ask-master/level";
 import { loadLineOpeningCharacter } from "@/src/lib/ask-master/opening-character";
 import { buildPositionPack } from "@/src/lib/ask-master/position-pack";
@@ -27,11 +28,11 @@ const TRAP_TIMEOUT_MS = 2500;
 /** A single trap move is searched shallower than the main lines to fit its budget. */
 const TRAP_DEPTH = 14;
 const TRAP_SETTLE_MS = 1200;
-const COURSE_LEVEL = {
+const COURSE_LEVEL: Readonly<Record<AskMasterLevel, CourseLevel>> = {
   u1600: "beginner",
   "1600-2000": "intermediate",
   "2000+": "advanced",
-} as const;
+};
 
 // Keep the model warm across questions, including when its first load outlasts the pack deadline.
 const maiaClient = new MaiaClient();

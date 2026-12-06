@@ -220,3 +220,18 @@ test("packs Maia moves with worded model estimates and moves trap refutations in
   const overBudget = buildPositionPack({ fen: START_FEN, sanLine: ["e4".repeat(POSITION_PACK_BYTES)], maia });
   assert.equal("maia" in overBudget ? overBudget.maia : undefined, undefined);
 });
+
+test("dropping maia over budget also drops the trap refutations it appended to engine", () => {
+  const line = (san: string[], scoreCp: number) =>
+    ({ depth: 18, multipv: 1, scoreCp, mate: null, pvUci: [], pvSan: san, bound: null });
+  // The long history is trimmed only after maia, so maia is dropped first.
+  const pack = buildPositionPack({
+    fen: START_FEN,
+    sanLine: Array(4000).fill("Nf3"),
+    engineLines: [line(["e4"], 25)],
+    maia: { elo: 1800, moves: [{ san: "f4", prob: 0.3, trapLine: line(["f4", "e5"], -350) }] },
+  });
+  assert.ok("engine" in pack && pack.earlierMovesOmitted);
+  assert.equal(pack.maia, undefined);
+  assert.deepEqual(pack.engine?.map(({ san }) => san), [["e4"]]);
+});

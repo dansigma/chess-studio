@@ -159,15 +159,19 @@ function boardList(chess: Chess | undefined) {
  * Maia's probability as a ready-to-cite phrase in words (idea from the Tinsel
  * candidate), so the model never turns the number into a share of games.
  */
+const MAIA_WORDS = [
+  { min: 0.5, "pt-br": "muito provável", en: "very likely" },
+  { min: 0.25, "pt-br": "provável", en: "likely" },
+  { min: 0.1, "pt-br": "plausível", en: "plausible" },
+  { min: 0.05, "pt-br": "possível", en: "possible" },
+  { min: 0, "pt-br": "pouco comum", en: "uncommon" },
+] as const;
+
 function maiaText(san: string, prob: number, locale: SiteLocale) {
-  const words = prob >= 0.5 ? ["muito provável", "very likely"]
-    : prob >= 0.25 ? ["provável", "likely"]
-    : prob >= 0.1 ? ["plausível", "plausible"]
-    : prob >= 0.05 ? ["possível", "possible"]
-    : ["pouco comum", "uncommon"];
+  const words = (MAIA_WORDS.find(({ min }) => prob >= min) ?? MAIA_WORDS[MAIA_WORDS.length - 1])[locale];
   return locale === "pt-br"
-    ? `Para jogadores deste nível, o modelo Maia estima ${san} como ${words[0]}`
-    : `For players at this level, the Maia model rates ${san} as ${words[1]}`;
+    ? `Para jogadores deste nível, o modelo Maia estima ${san} como ${words}`
+    : `For players at this level, the Maia model rates ${san} as ${words}`;
 }
 
 export function buildPositionPack(input: PackInput) {
@@ -179,6 +183,8 @@ export function buildPositionPack(input: PackInput) {
     // Keep the submitted position and history even when board data is unavailable.
   }
 
+  // Trap refutations follow the three search lines, so engine[0] stays the
+  // position's evaluation and the audit's line check can verify them.
   const lines = engineLines?.slice(0, 3) ?? [];
   const maia = input.maia && {
     elo: input.maia.elo,
@@ -236,8 +242,11 @@ export function buildPositionPack(input: PackInput) {
     while (detail?.length && overBudget()) detail.pop();
   }
   if (pack.character && overBudget()) delete pack.character;
-  // The trap's refutation stays in engine, where the line check verifies it.
-  if (pack.maia && overBudget()) pack.maia = undefined;
+  if (pack.maia && overBudget()) {
+    pack.maia = undefined;
+    // Without the trap marks, an appended refutation would read as a fourth engine line.
+    pack.engine = pack.engine?.slice(0, Math.min(3, engineLines?.length ?? 0));
+  }
   // Protect the useful position data even for unusually long imported games.
   while (pack.moves.length && overBudget()) {
     pack.moves.splice(0, Math.ceil(pack.moves.length / 4));
