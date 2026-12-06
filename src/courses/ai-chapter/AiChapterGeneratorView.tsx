@@ -837,20 +837,25 @@ export function AiChapterGeneratorView({
 
   function handleExportReport() {
     if (!tree) return;
-    const report = buildChapterReportExport({
-      tree,
-      comments,
-      courseId: activeCourseConfig?.mode === "existing" ? activeCourseConfig.courseId : null,
-      courseTitle: activeCourseConfig?.title ?? null,
-      language: effectiveLanguage,
-      chapterTitle: chapterTitle.trim() || rootLine.trim(),
-      budgetPreset: budgetConfig,
-      packMaxBytes: pack?.meta.budget.maxBytes ?? null,
-      metrics: runMetrics,
-      validationReport,
-    });
-    const slug = slugify(chapterTitle.trim() || rootLine.trim() || "ai-chapter");
-    downloadTextFile(`${slug || "ai-chapter"}-report.json`, JSON.stringify(report, null, 2));
+    setErrorText(null);
+    try {
+      const report = buildChapterReportExport({
+        tree,
+        comments,
+        courseId: activeCourseConfig?.mode === "existing" ? activeCourseConfig.courseId : null,
+        courseTitle: activeCourseConfig?.title ?? null,
+        language: effectiveLanguage,
+        chapterTitle: chapterTitle.trim() || rootLine.trim(),
+        budgetPreset: budgetConfig,
+        packMaxBytes: pack?.meta.budget.maxBytes ?? null,
+        metrics: runMetrics,
+        validationReport,
+      });
+      const slug = slugify(chapterTitle.trim() || rootLine.trim() || "ai-chapter");
+      downloadTextFile(`${slug || "ai-chapter"}-report.json`, JSON.stringify(report, null, 2));
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : String(err));
+    }
   }
 
   async function commitAddToCourse() {

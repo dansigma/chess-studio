@@ -254,7 +254,7 @@ function replayFromStart(report) {
     for (const san of context.rootMoves) {
       const parentFen = board.fen();
       const played = playSan(board, san);
-      if (!played) break;
+      if (!played) throw new Error(`Invalid report export: root move ${String(san)} is not playable`);
       prefixKeys.add(`${positionKey(parentFen)}|${played}`);
     }
   } else if (typeof context.startFen === "string" && context.startFen.trim()) {
@@ -298,7 +298,8 @@ export function collectGenerated(report) {
       const parentKey = positionKey(parentFen);
       const played = entry.uci ? playUci(board, entry.uci) : null;
       const san = played ?? playSan(board, entry.san);
-      if (!san) continue;
+      // A skipped move would pair every later move with the wrong position.
+      if (!san) throw new Error(`Invalid report export: move ${String(entry.label ?? entry.san)} (${String(entry.nodeId)}) is not playable`);
       const key = `${parentKey}|${san}`;
       if (entry.nodeId && !nodeKeys.has(entry.nodeId)) nodeKeys.set(entry.nodeId, key);
       if (!moves.has(key)) {
