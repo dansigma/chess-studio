@@ -80,6 +80,7 @@ public/engine/plentychess/*.wasm
 # Maia: generated ONNX Runtime assets and local model exports
 /public/engine/maia/ort/
 *.onnx
+!public/models/chess-tiles-v2.onnx
 *.pt
 
 # Python tooling bytecode

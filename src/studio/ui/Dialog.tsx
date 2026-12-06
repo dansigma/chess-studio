@@ -32,25 +32,37 @@ export function Dialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const locale = useStudioStore((state) => state.settings.locale);
+  const onCloseRef = useRef(onClose);
   useDialogFocus(dialogRef, true, getReturnFocus);
 
   useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
-        if (dialogs[dialogs.length - 1] !== dialogRef.current) return;
-        // An open autocomplete list (or similar popover) defers Escape to
-        // itself: it closes the list first, and the dialog only on a second press.
-        if (dialogRef.current?.querySelector("[data-escape-defer]")) {
-          return;
-        }
-        event.stopPropagation();
-        onClose();
+      if (event.key !== "Escape") {
+        return;
       }
+      // Nested dialogs (SIG-1679: image import inside the position dialogs) each
+      // listen on window; stopPropagation does not stop listeners on the same
+      // target, so only the topmost (last in the DOM) dialog reacts.
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogs.length > 0 && dialogs[dialogs.length - 1] !== dialogRef.current) {
+        return;
+      }
+      // An open autocomplete list (or similar popover) defers Escape to
+      // itself: it closes the list first, and the dialog only on a second press.
+      if (document.querySelector("[data-escape-defer]")) {
+        return;
+      }
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      onCloseRef.current();
     }
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, []);
 
   return (
     <div

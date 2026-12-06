@@ -96,6 +96,32 @@ test("paste skips inputs and reads the clipboard image elsewhere in the dialog",
   await waitFor(() => assert.equal(onApply.mock.callCount(), 1));
 });
 
+test("paste reads a screenshot exposed only through clipboard items", async () => {
+  const { onApply, page } = mount();
+  const image = file();
+  const clipboardData = { files: [], items: [{ kind: "file", type: "image/png", getAsFile: () => image }] };
+  const picker = page.getByRole("button", { name: "Choose image" });
+  picker.focus();
+  const paste = createEvent.paste(picker, { clipboardData });
+  fireEvent(picker, paste);
+  assert.equal(paste.defaultPrevented, true);
+  await waitFor(() => assert.equal(onApply.mock.callCount(), 1));
+  assert.equal(recognizePositionImage.mock.calls[0].arguments[0], image);
+});
+
+test("cancel during a read closes the dialog and discards the result", async () => {
+  let finish: (value: ImagePosition) => void = () => {};
+  recognizePositionImage.mock.mockImplementation(() => new Promise<ImagePosition>((resolve) => { finish = resolve; }));
+  const { onApply, page } = mount();
+  pickImage();
+  await page.findByRole("status");
+  fireEvent.click(page.getByRole("button", { name: "Cancel" }));
+  assert.ok(!page.queryByRole("dialog"));
+  finish(position);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(onApply.mock.callCount(), 0);
+});
+
 test("Escape closes only the top dialog", () => {
   const { onOuterClose, page } = mount({ nested: true });
   fireEvent.keyDown(window, { key: "Escape" });

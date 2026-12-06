@@ -20,6 +20,21 @@ type State =
 
 const editable = 'input, textarea, [contenteditable]:not([contenteditable="false"])';
 
+/** First image on the clipboard: some browsers expose a pasted screenshot only
+ *  through `items`, not `files`. */
+function clipboardImage(data: DataTransfer | null): File | undefined {
+  if (!data) return undefined;
+  const file = Array.from(data.files ?? []).find((candidate) => candidate.type.startsWith("image/"));
+  if (file) return file;
+  for (const item of Array.from(data.items ?? [])) {
+    if (item.kind === "file" && item.type.startsWith("image/")) {
+      const fromItem = item.getAsFile();
+      if (fromItem) return fromItem;
+    }
+  }
+  return undefined;
+}
+
 export default function ImportPositionDialog({
   locale,
   onApply,
@@ -32,6 +47,7 @@ export default function ImportPositionDialog({
   boardRef?: RefObject<HTMLElement | null>;
 }) {
   const [state, setState] = useState<State>({ kind: "idle" });
+  const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const active = useRef(false);
@@ -97,7 +113,7 @@ export default function ImportPositionDialog({
       if (surface.current?.closest('[role="dialog"]') !== dialogs[dialogs.length - 1]) return;
       if (document.activeElement?.closest(editable) ||
           (event.target instanceof window.Element && event.target.closest(editable))) return;
-      const image = Array.from(event.clipboardData?.files ?? []).find((file) => file.type.startsWith("image/"));
+      const image = clipboardImage(event.clipboardData);
       if (!image) return;
       event.preventDefault();
       void read(image);
@@ -122,18 +138,29 @@ export default function ImportPositionDialog({
       fullScreenOnMobile
       closeButtonClassName="max-md:size-11"
       getReturnFocus={getReturnFocus}
-      footer={state.kind === "review" && (
+      footer={state.kind === "review" ? (
         <Button className="min-h-11" variant="primary" onClick={() => apply(state.position)}>
           {tPanels(locale, "panels.setup.importImageApplyAnyway")}
         </Button>
-      )}
+      ) : state.kind === "reading" ? (
+        <Button className="min-h-11" onClick={onClose}>
+          {tPanels(locale, "panels.board.cancel")}
+        </Button>
+      ) : null}
     >
       <div
         ref={surface}
         className="space-y-3"
-        onDragOver={(event) => event.preventDefault()}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!dragging) setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        }}
         onDrop={(event) => {
           event.preventDefault();
+          setDragging(false);
           void read(event.dataTransfer.files[0]);
         }}
       >
@@ -166,7 +193,7 @@ export default function ImportPositionDialog({
               role="button"
               tabIndex={0}
               aria-label={choose}
-              className="cursor-pointer rounded-lg border border-dashed border-studio-border-strong p-4 text-center hover:bg-studio-hover"
+              className={`cursor-pointer rounded-lg border border-dashed p-4 text-center hover:bg-studio-hover ${dragging ? "border-studio-accent bg-studio-hover" : "border-studio-border-strong"}`}
               onClick={() => input.current?.click()}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {

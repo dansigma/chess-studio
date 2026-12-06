@@ -72,6 +72,28 @@ test("Dialog caps height as a flex column with pinned header/footer and scrollin
   }
 });
 
+// SIG-1679: a dialog nested inside another (the image-import dialog opens
+// inside the position dialogs) owns Escape; the outer dialog stays open.
+test("Escape in nested dialogs closes only the topmost one", () => {
+  let outerClosed = 0;
+  let innerClosed = 0;
+  try {
+    render(
+      <Dialog title="Outer" onClose={() => { outerClosed += 1; }}>
+        <Dialog title="Inner" onClose={() => { innerClosed += 1; }}>
+          inner-marker
+        </Dialog>
+      </Dialog>,
+    );
+    assert.equal(screen.getAllByRole("dialog").length, 2);
+    fireEvent.keyDown(window, { key: "Escape" });
+    assert.equal(innerClosed, 1);
+    assert.equal(outerClosed, 0);
+  } finally {
+    cleanup();
+  }
+});
+
 // SIG-1510: "Add to database" opens above the Library's mobile preview sheet.
 test("the sheet below a sibling dialog leaves Shift+Tab to the dialog", () => {
   try {
