@@ -177,6 +177,22 @@ test("completeChat surfaces OpenAI-compatible usage and provider cost", async ()
   assert.equal(parseProviderUsage({ usage: { prompt_tokens: "many", total_tokens: -1 } })?.promptTokens, null);
 });
 
+test("streamChat logs the provider's HTTP error detail and keeps the generic 503", async (t) => {
+  const errors: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => { errors.push(args); });
+  const response = await streamChat(
+    { baseUrl: "https://provider.test/v1", apiKey: "k", model: "x" },
+    { conversationId: "be637361-9949-46af-a7ee-05aa6914da73", messages: [{ role: "user", content: "hi" }], signal: new AbortController().signal },
+    async () => new Response(JSON.stringify({ error: { message: "model `x` not found" } }), { status: 404 }),
+  );
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "upstream" });
+  assert.equal(errors.length, 1);
+  const logged = errors[0].map(String).join(" ");
+  assert.match(logged, /HTTP 404/);
+  assert.match(logged, /model `x` not found/);
+});
+
 test("providerErrorDetail falls back to raw text and truncates long bodies", async () => {
   assert.equal(await providerErrorDetail(new Response("Bad Request", { status: 400 })), "Bad Request");
   const long = await providerErrorDetail(new Response("x".repeat(500), { status: 400 }));

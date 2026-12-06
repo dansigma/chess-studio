@@ -70,11 +70,15 @@
 import { Chess, DEFAULT_POSITION } from "chess.js";
 import { fenPly, parseAnswer, type AnswerPosition } from "@/src/lib/ask-master/answer-lines";
 import { claimTruth, proseClaims, type Claim } from "@/src/lib/ask-master/audit";
+import {
+  checkEvalSentence,
+  legalMovesHint,
+  type EvalAssessment,
+  type EvalColour,
+} from "@/src/lib/ask-master/eval-check";
 import type {
   ChapterPack,
   ChapterPackContext,
-  ChapterPackEvalBucket,
-  ChapterPackEvalFavor,
   ChapterPackNode,
 } from "./chapter-pack";
 import type { RegenerationTarget } from "./comments-prompt";
@@ -429,21 +433,6 @@ function legalSanSet(fen: string | null): Set<string> {
     return new Set(chess.moves().map(sanKey));
   } catch {
     return new Set();
-  }
-}
-
-const LEGAL_HINT_MAX_MOVES = 40;
-
-/** Legal moves from `fen`, listed in the error so the LLM can pick a real move. */
-function legalMovesHint(fen: string | null): string {
-  if (!fen) return "";
-  try {
-    const moves = new Chess(fen).moves();
-    if (moves.length === 0) return "";
-    const listed = moves.slice(0, LEGAL_HINT_MAX_MOVES).join(", ");
-    return `; legal moves here: ${listed}${moves.length > LEGAL_HINT_MAX_MOVES ? ", ..." : ""}`;
-  } catch {
-    return "";
   }
 }
 
@@ -885,30 +874,9 @@ function checkPositionalClaims(
 // 5. Evaluation consistency
 // ---------------------------------------------------------------------------
 
-const EVAL_FUTURE_RE = /\[\[|\b\d+\.{1,3}\s*[KQRBN]?[a-h]?x?[a-h][1-8]|\b(?:apos|depois|seguido|em seguida|entao|after|then|followed|if|would|could|might|se\s+(?:as\s+)?(?:brancas|pretas|jogar\w*|tomar\w*|capturar\w*)|seria|poderia|ficaria|deixaria)\b/i;
-const EVAL_NEGATION_RE = /(?:\b(?:not|no|never|far\s+from|hardly|nao|longe\s+de|nunca|sem)\b[^.,;:\n]{0,20})$/i;
-
-const WINNING_EVAL_RE = /\b(?:is\s+(?:completely\s+)?winning|winning\s+(?:position|advantage|endgame)|winning\s+for\s+(?:us|white|black|the\s+opponent)|decisive\s+advantage|crushing\s+advantage|completely\s+lost|lost\s+position|posicao\s+(?:completamente\s+)?ganha|esta\s+(?:completamente\s+)?ganh[oa]|(?:esta|estao|estamos)\s+ganhando|are\s+(?:completely\s+)?winning|vantagem\s+decisiva|posicao\s+(?:completamente\s+)?perdida|esta\s+(?:completamente\s+)?perdid[oa]|ganh[oa]\s+para\s+(?:nos|as\s+brancas|as\s+pretas|o\s+adversario))\b/i;
-
-const EQUAL_EVAL_RE = /\b(?:position\s+is\s+(?:roughly\s+|completely\s+)?equal|is\s+(?:roughly\s+|completely\s+)?equal|equal\s+position|completely\s+equal|roughly\s+equal|even\s+position|balanced\s+position|equality|igualdade|posicao\s+(?:totalmente\s+)?igual|esta\s+(?:totalmente\s+)?igual|posicao\s+equilibrada|equilibrio\s+total)\b/i;
-
-const ADVANTAGE_EVAL_RE = /\b(?:small|slight|clear|big|large)\s+(?:advantage|edge)|\b(?:is|are|stands?)\s+(?:slightly\s+|clearly\s+)?better\b|(?:pequena|ligeira|leve|clara|grande)\s+vantagem|vantagem\s+(?:clara|pequena)|(?:esta|estao|fica|ficam)\s+(?:um\s+pouco\s+|claramente\s+)?melhor(?:es)?\b/i;
-
-// Who the sentence gives the evaluation to: relative words first ("for us",
-// "gives us"), then a named colour as the beneficiary ("gives White",
-// "for Black") or as the subject that has the edge ("White is better",
-// "as brancas têm vantagem"). Sentences that name no side return null.
-function inferClaimedFavor(sentence: string, ourSide: "white" | "black"): ChapterPackEvalFavor | null {
-  const colour = (word: string): ChapterPackEvalFavor =>
-    (/^(?:white|brancas)$/i.test(word) ? "white" : "black") === ourSide ? "us" : "opponent";
-  if (/\b(?:for\s+us|gives?\s+us|we\s+(?:have|keep|get|are)|para\s+nos|nos\s+da|temos|ficamos|estamos)\b/i.test(sentence)) return "us";
-  if (/\b(?:for\s+the\s+opponent|gives?\s+the\s+opponent|the\s+opponent\s+(?:has|keeps|gets|is)|para\s+o\s+adversario|o\s+adversario\s+(?:tem|fica|esta))\b/i.test(sentence)) return "opponent";
-  const beneficiary = /\b(?:for|gives?|to)\s+(white|black)\b|\b(?:para|a)s?\s+(brancas|pretas)\b/i.exec(sentence);
-  if (beneficiary) return colour(beneficiary[1] ?? beneficiary[2]);
-  const subject = /\b(white|black)\s+(?:has|have|keeps|gets|is|stands)\b|\bas\s+(brancas|pretas)\s+(?:tem|ficam|estao|mantem)\b/i.exec(sentence);
-  if (subject) return colour(subject[1] ?? subject[2]);
-  return null;
-}
+// Evaluation words, the claimed-favour inference, and the future/negation
+// skips live in `src/lib/ask-master/eval-check.ts` (shared with Ask the
+// Master, SIG-1676); the repertoire side is the reference for "us"/"opponent".
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -922,62 +890,30 @@ function checkEvalConsistency(
   if (!node.eval) return [];
   const issues: CommentIssue[] = [];
   const folded = foldText(comment);
-  const currentMovePattern = node.move?.label
-    ? new RegExp(`(?:\\b(?:after|apos|depois\\s+de|with|com)\\s+)?\\b${escapeRegExp(node.move.label.replace(/\u2026/g, "..."))}`, "gi")
-    : null;
 
   const sentences = folded.split(/(?<=[.!?])\s+|\n+/);
-  const bucket: ChapterPackEvalBucket = node.eval.bucket;
+  const ourSide: EvalColour = context.side;
+  const assessment: EvalAssessment = {
+    bucket: node.eval.bucket,
+    favor: node.eval.favor === "equal" ? "equal" : node.eval.favor === "us" ? ourSide : ourSide === "white" ? "black" : "white",
+  };
 
   for (const sentence of sentences) {
-    const forFuture = currentMovePattern ? sentence.replace(currentMovePattern, " ") : sentence;
-    if (EVAL_FUTURE_RE.test(forFuture)) continue;
-
-    const winMatch = WINNING_EVAL_RE.exec(sentence);
-    if (winMatch && !EVAL_NEGATION_RE.test(sentence.slice(0, winMatch.index))) {
-      if (bucket === "equal" || bucket === "small_advantage") {
-        issues.push({
-          kind: "eval",
-          message: `calls the position winning ("${winMatch[0]}"), but Stockfish says ${node.eval.label}`,
-        });
-      } else {
-        const claimedFavor = inferClaimedFavor(sentence, context.side);
-        if (claimedFavor && node.eval.favor !== "equal" && claimedFavor !== node.eval.favor) {
-          issues.push({
-            kind: "eval",
-            message: `attributes the winning evaluation to the wrong side; Stockfish says ${node.eval.label}`,
-          });
-        }
-      }
-      continue;
-    }
-
-    const advMatch = ADVANTAGE_EVAL_RE.exec(sentence);
-    if (advMatch && !EVAL_NEGATION_RE.test(sentence.slice(0, advMatch.index))) {
-      const claimedFavor = inferClaimedFavor(sentence, context.side);
-      if (bucket === "equal" && /\b(?:clear|big|large|clearly)\b|clara|grande|claramente/i.test(advMatch[0])) {
-        issues.push({
-          kind: "eval",
-          message: `claims a clear advantage ("${advMatch[0]}"), but Stockfish says ${node.eval.label}`,
-        });
-      } else if (claimedFavor && node.eval.favor !== "equal" && claimedFavor !== node.eval.favor) {
-        issues.push({
-          kind: "eval",
-          message: `gives the advantage to the wrong side ("${advMatch[0]}"); Stockfish says ${node.eval.label}`,
-        });
-      }
-      continue;
-    }
-
-    const eqMatch = EQUAL_EVAL_RE.exec(sentence);
-    if (eqMatch && !EVAL_NEGATION_RE.test(sentence.slice(0, eqMatch.index))) {
-      if (bucket === "winning" || bucket === "clear_advantage") {
-        issues.push({
-          kind: "eval",
-          message: `calls the position equal ("${eqMatch[0]}"), but Stockfish says ${node.eval.label}`,
-        });
-      }
-    }
+    const issue = checkEvalSentence(sentence, assessment, {
+      referenceSide: ourSide,
+      ...(node.move?.label ? { currentMoveLabel: node.move.label } : {}),
+    });
+    if (!issue) continue;
+    const message = issue.code === "winning"
+      ? `calls the position winning ("${issue.phrase}"), but Stockfish says ${node.eval.label}`
+      : issue.code === "winning_wrong_side"
+        ? `attributes the winning evaluation to the wrong side; Stockfish says ${node.eval.label}`
+        : issue.code === "clear_advantage"
+          ? `claims a clear advantage ("${issue.phrase}"), but Stockfish says ${node.eval.label}`
+          : issue.code === "advantage_wrong_side"
+            ? `gives the advantage to the wrong side ("${issue.phrase}"); Stockfish says ${node.eval.label}`
+            : `calls the position equal ("${issue.phrase}"), but Stockfish says ${node.eval.label}`;
+    issues.push({ kind: "eval", message });
   }
 
   return issues;

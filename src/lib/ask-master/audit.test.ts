@@ -256,3 +256,129 @@ test("reads defends, pins, hanging, pawn traits and outposts from en and pt-br p
   const hypothetical = proseClaims("If White plays Rd1, the knight on c6 would attack e4.", ruy);
   assert.deepEqual(hypothetical.filter((c) => c.type === "attacks"), []);
 });
+
+const evalContext = (evalStr: string) => ({ engine: [{ san: ["e4"], eval: evalStr }], lichess: [], xd: [] });
+
+test("fails evaluation words that contradict the first engine line, in en and pt-br, for each band and side", () => {
+  const position = replayAnswerPosition(DEFAULT_POSITION, undefined);
+  // [engine eval (White's POV), sentence, shouldFail]
+  const cases: Array<[string, string, boolean]> = [
+    // Equal band (+0.10): winning/lost and clear advantage fail.
+    ["+0.10", "White is winning.", true],
+    ["+0.10", "Black is completely lost.", true],
+    ["+0.10", "As brancas estão ganhando.", true],
+    ["+0.10", "As pretas estão perdidas.", true],
+    ["+0.10", "White has a clear advantage.", true],
+    ["+0.10", "As pretas têm uma vantagem clara.", true],
+    ["+0.10", "The position is equal.", false],
+    ["+0.10", "A posição está igual.", false],
+    ["+0.10", "White is slightly better.", false],
+    // Small advantage for White (+0.80).
+    ["+0.80", "White is winning.", true],
+    ["+0.80", "As brancas estão ganhando.", true],
+    ["+0.80", "Black is slightly better.", true],
+    ["+0.80", "As pretas estão melhores.", true],
+    ["+0.80", "White has a small advantage.", false],
+    ["+0.80", "As brancas têm uma pequena vantagem.", false],
+    ["+0.80", "The position is equal.", false],
+    ["+0.80", "There is a small advantage.", false],
+    // Clear advantage for White (+1.80): equal and wrong-side claims fail.
+    ["+1.80", "The position is equal.", true],
+    ["+1.80", "A posição está igual.", true],
+    ["+1.80", "Black has a clear advantage.", true],
+    ["+1.80", "As pretas têm vantagem clara.", true],
+    ["+1.80", "Black is winning.", true],
+    ["+1.80", "White has a clear advantage.", false],
+    ["+1.80", "As brancas têm uma vantagem clara.", false],
+    ["+1.80", "White is winning.", false],
+    // Winning for White (+3.20).
+    ["+3.20", "White is winning.", false],
+    ["+3.20", "As brancas estão ganhando.", false],
+    ["+3.20", "Black is completely lost.", false],
+    ["+3.20", "As pretas estão completamente perdidas.", false],
+    ["+3.20", "The position is winning.", false],
+    ["+3.20", "Black is winning.", true],
+    ["+3.20", "White is completely lost.", true],
+    ["+3.20", "As pretas estão ganhando.", true],
+    ["+3.20", "As brancas estão perdidas.", true],
+    ["+3.20", "The position is equal.", true],
+    // Winning for Black (-3.20, White to move).
+    ["-3.20", "Black is winning.", false],
+    ["-3.20", "As pretas estão ganhando.", false],
+    ["-3.20", "White is completely lost.", false],
+    ["-3.20", "Black has a clear advantage.", false],
+    ["-3.20", "White is winning.", true],
+    ["-3.20", "As brancas estão ganhando.", true],
+    ["-3.20", "White has a clear advantage.", true],
+    // Small advantage for Black (-0.80).
+    ["-0.80", "Black is winning.", true],
+    ["-0.80", "Black is slightly better.", false],
+    ["-0.80", "White is slightly better.", true],
+    ["-0.80", "As pretas têm uma pequena vantagem.", false],
+    ["-0.80", "As brancas têm uma pequena vantagem.", true],
+    // Forced mate for Black.
+    ["-#2", "Black is winning.", false],
+    ["-#2", "The position is equal.", true],
+  ];
+  for (const [evalStr, sentence, shouldFail] of cases) {
+    const audit = auditAnswer(sentence, [], position, evalContext(evalStr));
+    assert.equal(audit.falseEvalSentences.length > 0, shouldFail, `${evalStr}: ${sentence} -> ${JSON.stringify(audit.falseEvalSentences)}`);
+    assert.equal(audit.ok, !shouldFail, `${evalStr}: ${sentence}`);
+    if (shouldFail) {
+      assert.equal(audit.falseEvalSentences[0].sentence, sentence);
+      assert.match(audit.falseEvalSentences[0].reason, new RegExp(evalStr.replace(/[+#]/g, "\\$&")));
+    }
+  }
+});
+
+test("does not fail evaluation words without an engine eval, or in future, hypothetical, and negated sentences", () => {
+  const position = replayAnswerPosition(DEFAULT_POSITION, undefined);
+  assert.deepEqual(auditAnswer("White is winning.", [], position).falseEvalSentences, []);
+  assert.deepEqual(auditAnswer("White is winning.", [], position, { engine: [] }).falseEvalSentences, []);
+  assert.deepEqual(auditAnswer("If White plays e4, White is winning.", [], position, evalContext("+0.10")).falseEvalSentences, []);
+  assert.deepEqual(auditAnswer("After 1.e4, White is winning.", [], position, evalContext("+0.10")).falseEvalSentences, []);
+  assert.deepEqual(auditAnswer("White is not winning at the moment.", [], position, evalContext("+3.20")).falseEvalSentences, []);
+});
+
+test("relative evaluation words resolve to the side to move", () => {
+  // Black to move, winning for White: "we are winning" claims Black, so it fails.
+  const blackToMove = replayAnswerPosition("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", undefined);
+  assert.equal(auditAnswer("We are winning.", [], blackToMove, evalContext("+3.20")).ok, false);
+  assert.equal(auditAnswer("We are winning.", [], blackToMove, evalContext("-3.20")).ok, true);
+  assert.equal(auditAnswer("Estamos ganhando.", [], blackToMove, evalContext("-3.20")).ok, true);
+  assert.equal(auditAnswer("Estamos ganhando.", [], blackToMove, evalContext("+3.20")).ok, false);
+});
+
+test("strips sentences with false evaluation words, keeping the rest of the answer", () => {
+  const position = replayAnswerPosition(DEFAULT_POSITION, undefined);
+  const body = "White is winning. Develop a knight. As brancas estão ganhando. Controle o centro.";
+  const audit = auditAnswer(body, [], position, evalContext("+0.10"));
+  assert.equal(audit.falseEvalSentences.length, 2);
+  assert.equal(stripFalse(body, audit), "Develop a knight. Controle o centro.");
+});
+
+test("illegal line reasons list the legal moves of the intended position for regeneration", () => {
+  const position = replayAnswerPosition(DEFAULT_POSITION, undefined);
+  const body = "Try [[1.e5]] here. Develop a knight.";
+  const audit = auditAnswer(body, [], position);
+  assert.deepEqual(audit.illegalLines, ["1.e5"]);
+  assert.equal(audit.illegalLineReasons.length, 1);
+  assert.match(audit.illegalLineReasons[0], /^1\.e5 is illegal here; legal moves here: .*e4/);
+  assert.equal(stripFalse(body, audit), "Develop a knight.");
+
+  // A multi-move line that breaks later lists the moves of the failing position.
+  const later = auditAnswer("Try [[1.e4 e5 2.Bh6]] here.", [], replayAnswerPosition(new Chess().fen(), undefined));
+  const afterE5 = new Chess();
+  afterE5.move("e4");
+  afterE5.move("e5");
+  assert.equal(later.illegalLineReasons[0], `1.e4 e5 2.Bh6 is illegal here; legal moves here: ${afterE5.moves().join(", ")}`);
+
+  // The line starts from an earlier position in the replayed line, so the
+  // hint lists that position's moves (d4 is legal there), not the current one's.
+  const afterC4 = replayAnswerPosition(new Chess().move("c4").after, { moves: ["c4"] });
+  const historical = auditAnswer("Try [[1.d5]] here.", [], afterC4);
+  assert.deepEqual(historical.illegalLines, ["1.d5"]);
+  const listed = historical.illegalLineReasons[0].replace(/^1\.d5 is illegal here; legal moves here: /, "").split(", ");
+  assert.ok(listed.includes("d4"), historical.illegalLineReasons[0]);
+  assert.ok(!listed.includes("d5"), historical.illegalLineReasons[0]);
+});

@@ -2,6 +2,20 @@ import { Chess, DEFAULT_POSITION } from "chess.js";
 import { computePositionFacts, computeThreats, computeThreatsToMove } from "../../chess/facts/index";
 import type { PawnKind } from "../../chess/facts/types";
 import { fenPly, parseAnswer, type AnswerPosition } from "./answer-lines";
+import {
+  checkEvalSentence,
+  engineEvalAssessment,
+  legalMovesHint,
+  sideToMoveFromFen,
+  type EngineEvalAssessment,
+  type EvalSentenceIssue,
+} from "./eval-check";
+
+// Shared with the AI-chapter checker (SIG-1676): evaluation words, the
+// claimed-favour inference, and the legal-moves hint for illegal lines.
+export { legalMovesHint };
+export { inferClaimedFavor, inferClaimedFavorColour } from "./eval-check";
+export type { EvalAssessment, EvalBucket, EvalColour, EvalFavor, EvalSentenceIssue } from "./eval-check";
 
 const claimTypes = ["attacks", "defends", "pins", "hanging", "threatens"] as const;
 const pawnKinds = ["isolated", "doubled", "passed", "backward"] as const satisfies readonly PawnKind[];
@@ -466,6 +480,90 @@ export function offEngineLines(body: string, position: AnswerPosition, context: 
   });
 }
 
+export type FalseEvalSentence = {
+  /** The offending sentence, as written in the answer. */
+  sentence: string;
+  /** Why it contradicts the first engine line, for the regeneration call. */
+  reason: string;
+};
+
+function formatEvalReason(issue: EvalSentenceIssue, assessment: EngineEvalAssessment): string {
+  const engineSays = `the engine's first line evaluates ${assessment.eval} (from White's perspective)`;
+  switch (issue.code) {
+    case "winning":
+      return issue.losing
+        ? `calls the position lost ("${issue.phrase}"), but ${engineSays}`
+        : `calls the position winning ("${issue.phrase}"), but ${engineSays}`;
+    case "winning_wrong_side":
+      return issue.losing
+        ? `attributes the lost evaluation to the wrong side ("${issue.phrase}"); ${engineSays}`
+        : `attributes the winning evaluation to the wrong side ("${issue.phrase}"); ${engineSays}`;
+    case "clear_advantage":
+      return `claims a clear advantage ("${issue.phrase}"), but ${engineSays}`;
+    case "advantage_wrong_side":
+      return `gives the advantage to the wrong side ("${issue.phrase}"); ${engineSays}`;
+    case "equal":
+      return `calls the position equal ("${issue.phrase}"), but ${engineSays}`;
+  }
+}
+
+/**
+ * Sentences whose evaluation words contradict the pack's first engine line
+ * (SIG-1676). The reference side for relative words ("we"/"nós") is the side
+ * to move; explicit colours name themselves. No engine eval, no failures.
+ */
+function falseEvalSentencesFor(body: string, position: AnswerPosition, context: unknown): FalseEvalSentence[] {
+  const assessment = engineEvalAssessment(context);
+  if (!assessment) return [];
+  const referenceSide = sideToMoveFromFen(position.currentFen);
+  const failures: FalseEvalSentence[] = [];
+  const seen = new Set<string>();
+  for (const sentence of sentencesOf(body)) {
+    const issue = checkEvalSentence(sentence, assessment, { referenceSide });
+    if (!issue) continue;
+    const trimmed = sentence.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    failures.push({ sentence: trimmed, reason: formatEvalReason(issue, assessment) });
+  }
+  return failures;
+}
+
+/** The position an illegal line was meant to start from, for its legal-moves hint. */
+function illegalLineStartFen(raw: string, position: AnswerPosition): string {
+  const first = /^\s*(\d+)(\.{3}|\.)/.exec(raw.replace(/\u2026/g, "..."));
+  if (!first) return position.currentFen;
+  const ply = (Number(first[1]) - 1) * 2 + (first[2] === "." ? 0 : 1);
+  if (ply === fenPly(position.currentFen)) return position.currentFen;
+  const startFen = position.lineFens[ply - position.lineStartPly];
+  return startFen && fenPly(startFen) === ply ? startFen : position.currentFen;
+}
+
+/**
+ * The position where an illegal line first breaks: replay its moves from the
+ * position it was meant to start from and stop at the first move that is not
+ * legal, so the hint lists the moves of that exact position.
+ */
+function illegalLineFailureFen(raw: string, position: AnswerPosition): string {
+  const startFen = illegalLineStartFen(raw, position);
+  let chess: Chess;
+  try {
+    chess = new Chess(startFen);
+  } catch {
+    return startFen;
+  }
+  const tokens = raw.replace(/\u2026/g, "...").replace(/\d+\.(?:\.\.)?/g, " ").split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    const before = chess.fen();
+    try {
+      chess.move(token.replace(/[!?]+$/, ""));
+    } catch {
+      return before;
+    }
+  }
+  return startFen;
+}
+
 export function auditAnswer(body: string, claims: Claim[], position: AnswerPosition, context?: unknown) {
   const allClaims = [...claims, ...proseClaims(body, position)];
   const seen = new Set<string>();
@@ -478,10 +576,15 @@ export function auditAnswer(body: string, claims: Claim[], position: AnswerPosit
   });
   const illegalLines = parseAnswer(body, position).flatMap((segment) =>
     segment.type === "invalid-line" ? [segment.raw] : []);
+  // The regeneration reason for an illegal line lists the legal moves of the
+  // position it was meant for (up to 40), so the second attempt can pick one.
+  const illegalLineReasons = illegalLines.map((raw) =>
+    `${raw} is illegal here${legalMovesHint(illegalLineFailureFen(raw, position))}`);
   const unverifiedLines = offEngineLines(body, position, context);
+  const falseEvalSentences = falseEvalSentencesFor(body, position, context);
   return {
-    ok: falseClaims.length === 0 && illegalLines.length === 0 && unverifiedLines.length === 0,
-    falseClaims, illegalLines, unverifiedLines,
+    ok: falseClaims.length === 0 && illegalLines.length === 0 && unverifiedLines.length === 0 && falseEvalSentences.length === 0,
+    falseClaims, illegalLines, illegalLineReasons, unverifiedLines, falseEvalSentences,
   };
 }
 
@@ -524,7 +627,7 @@ function mentionsClaim(sentence: string, claim: Claim): boolean {
   }
 }
 
-export function stripFalse(body: string, { falseClaims, illegalLines, unverifiedLines = [] }: ReturnType<typeof auditAnswer>): string {
+export function stripFalse(body: string, { falseClaims, illegalLines, unverifiedLines = [], falseEvalSentences = [] }: ReturnType<typeof auditAnswer>): string {
   const lines = /\[\[([\s\S]*?)\]\]/g;
   // A line that leaves the engine keeps the moves that follow it; with none, its sentence goes.
   const kept = new Map(unverifiedLines.flatMap(({ raw, keep }) => keep ? [[raw, keep]] : []));
@@ -532,12 +635,13 @@ export function stripFalse(body: string, { falseClaims, illegalLines, unverified
   const illegal = illegalLines.map((raw) => `[[${raw}]]`);
   const revised = body.replace(lines, (line, raw: string) => kept.has(raw) ? `[[${kept.get(raw)}]]` : line);
   const withoutIllegal = (text: string) => text.replace(lines, (line, raw: string) => illegalLines.includes(raw) ? "" : line);
-  if (!falseClaims.length && !dropped.length && !illegal.length) return revised.trim();
+  if (!falseClaims.length && !dropped.length && !illegal.length && !falseEvalSentences.length) return revised.trim();
 
   // An illegal line takes its sentence too, unless a legal line is left there: removing only
   // the line would leave "the engine gives  as best".
   return withoutIllegal(dropSentences(revised, (sentence, original) =>
     falseClaims.some(({ claim }) => mentionsClaim(sentence, claim)) ||
+    falseEvalSentences.some(({ sentence: failed }) => fold(original.trim()) === fold(failed.trim())) ||
     dropped.some((line) => original.includes(line)) ||
     (illegal.some((line) => original.includes(line)) && !/\[\[[\s\S]*?\]\]/.test(withoutIllegal(original)))))
     .replace(/[^\S\n]+$/gm, "").trim();

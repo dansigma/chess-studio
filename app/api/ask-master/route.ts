@@ -133,8 +133,8 @@ export async function POST(request: Request): Promise<Response> {
             { role: "assistant", content: draft },
             {
               role: "user",
-              content: `Rewrite your full answer in the same language and format. Correct or remove these false claims and replace or omit the illegal or unverified lines. Unverified lines do not follow any engine line: use the engine lines from the position data instead.${copied ? " Also rewrite any copied style-example run in your own words, without borrowing phrasing from the examples." : ""} Include the complete <claims> block for the revised answer. Audit data: ${JSON.stringify({
-                falseClaims: audit.falseClaims, illegalLines: audit.illegalLines, unverifiedLines: audit.unverifiedLines,
+              content: `Rewrite your full answer in the same language and format. Correct or remove these false claims and false evaluation sentences and replace or omit the illegal or unverified lines. Unverified lines do not follow any engine line: use the engine lines from the position data instead. Illegal line reasons list the legal moves of the position where each line breaks; pick from those moves.${copied ? " Also rewrite any copied style-example run in your own words, without borrowing phrasing from the examples." : ""} Include the complete <claims> block for the revised answer. Audit data: ${JSON.stringify({
+                falseClaims: audit.falseClaims, falseEvalSentences: audit.falseEvalSentences, illegalLines: audit.illegalLineReasons, unverifiedLines: audit.unverifiedLines,
                 ...(copied ? { copiedExample: `copies ${copied.wordCount} consecutive words from a style example ("${copied.matchedPhrase}")` } : {}),
               })}`,
             },
