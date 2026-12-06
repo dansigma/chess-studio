@@ -46,6 +46,12 @@ const nextConfig: NextConfig = {
         headers: isolation,
       },
       {
+        // Generated static runtime files are versioned by their ORT directory,
+        // like the immutable /engine/* assets served by Workers.
+        source: "/engine/maia/ort/:version/ort-wasm-simd-threaded.:ext(mjs|wasm)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         source: "/models/:path*",
         headers: [
           { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
