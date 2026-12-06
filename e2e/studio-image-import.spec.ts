@@ -9,7 +9,7 @@ for (const [boardTheme, pieceSet] of [
   ["green", "merida"],
   ["blue", "alpha"],
 ]) {
-  test(`image import round-trip with ${boardTheme} / ${pieceSet}`, async ({ page }) => {
+  test(`image import round-trip with ${boardTheme} / ${pieceSet}`, async ({ page }, testInfo) => {
     await page.addInitScript(({ boardTheme, pieceSet }) => {
       localStorage.setItem("studio-clone-settings", JSON.stringify({ locale: "en", boardTheme, pieceSet }));
     }, { boardTheme, pieceSet });
@@ -53,7 +53,21 @@ for (const [boardTheme, pieceSet] of [
       buffer: screenshot,
     });
 
-    await expect(fen).toHaveValue(original, { timeout: 15_000 });
+    const review = dialog.getByRole("button", { name: "Apply anyway" });
+    const error = dialog.getByRole("alert");
+    await expect.poll(async () => {
+      if (await error.isVisible()) return await error.innerText();
+      if (await review.isVisible()) return "ready for review";
+      if (!(await dialog.isVisible())) return "applied automatically";
+      return "reading";
+    }, { timeout: 15_000 }).toMatch(/^(ready for review|applied automatically)$/);
+
+    if (await review.isVisible()) {
+      const confidence = await dialog.getByText(/^Minimum confidence/).innerText();
+      testInfo.annotations.push({ type: "review", description: confidence });
+      await review.click();
+    }
+    await expect(fen).toHaveValue(original);
     await expect(dialog).toHaveCount(0);
     await expect(board).toBeFocused();
     expect(assetMethods.length).toBeGreaterThan(0);
