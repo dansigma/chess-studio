@@ -76,8 +76,9 @@ function buildSystemPrompt(context: ChapterPackContext, mode: "write" | "regener
     // Level & position factors reused from Ask the Master
     `Audience level guidance (${askMasterLevel}, ignore any mention of Lichess rating bands since this chapter uses Base XD): ${LEVEL_INSTRUCTIONS[askMasterLevel]}`,
     POSITION_FACTORS,
-    ...(context.maiaFloorNote ? [`Note on trap probabilities: ${context.maiaFloorNote}`] : []),
-    ...(context.characterNote ? [`Opening character guidance: ${context.characterNote}`] : []),
+    // The notes stay in the data block (the pack comes from the request body),
+    // so the system prompt only points at them.
+    "Follow the guidance notes in the pack context when present: `popularitySource.citationNote`, `maiaFloorNote` (trap probabilities may be underestimated for this audience), and `characterNote` (how to read the opening character).",
     ...languageRules,
     // Structured output contract
     mode === "write"

@@ -259,8 +259,10 @@ export async function completeChat(
       method: "POST",
       headers: buildProviderHeaders(config.apiKey, { userAgent }),
       body: JSON.stringify({
-        ...(responseFormat ? { response_format: responseFormat } : {}),
         ...config.options,
+        // The caller's explicit format wins over env request options: the
+        // chapter writer parses JSON and must get JSON mode.
+        ...(responseFormat ? { response_format: responseFormat } : {}),
         model: config.model,
         messages,
         stream: false,

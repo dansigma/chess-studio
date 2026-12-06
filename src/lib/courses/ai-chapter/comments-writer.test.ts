@@ -244,7 +244,10 @@ test("prompt includes level adaptation, language rules, citation rule, trap and 
   assert.match(ptSystem, /trap nodes/);
   assert.match(ptSystem, /refutation/);
   assert.match(ptSystem, /why we choose THIS move instead of the more obvious alternative/);
-  assert.match(ptSystem, /Maia floor 1800 note/);
+  assert.match(ptSystem, /maiaFloorNote/);
+  // Notes from the request body are data, never interpolated into the system prompt.
+  assert.doesNotMatch(ptSystem, /Maia floor 1800 note/);
+  assert.ok(ptMessages.some((m) => m.role === "user" && m.content.includes("Maia floor 1800 note")));
   // Pedagogical rules merged from the bake-off.
   assert.match(ptSystem, /results\.smallSample/);
   assert.match(ptSystem, /Never present a Maia probability/);
@@ -360,7 +363,8 @@ test("small chapters (<= 60 nodes) use a single LLM call", async () => {
   };
 
   const result = await writeChapterComments(pack, {
-    config: TEST_CONFIG,
+    // An env-provided response_format must not override the JSON mode the writer needs.
+    config: { ...TEST_CONFIG, options: { response_format: { type: "text" } } },
     fetchProvider: fakeFetch,
   });
 

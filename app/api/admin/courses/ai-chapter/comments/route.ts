@@ -61,7 +61,11 @@ function isValidContext(value: unknown): value is ChapterPackContext {
   if (value.side !== "white" && value.side !== "black") return false;
   if (value.level !== "beginner" && value.level !== "intermediate" && value.level !== "advanced") return false;
   if (value.language !== "pt-br" && value.language !== "en") return false;
-  if (typeof value.eloLabel !== "string") return false;
+  // Interpolated into the system prompt, so only the known labels are allowed.
+  if (value.eloLabel !== "u1600" && value.eloLabel !== "1600-2000" && value.eloLabel !== "2000+") return false;
+  // Used by `splitChapterPack` and the prompt data.
+  if (!Array.isArray(value.rootMoves) || !value.rootMoves.every((m) => typeof m === "string")) return false;
+  if (!isRecord(value.popularitySource) || typeof value.popularitySource.citationNote !== "string") return false;
   return true;
 }
 
@@ -73,8 +77,12 @@ const NODE_PATH = /^(?:[a-h][1-8][a-h][1-8][qrbn]?\/)*[a-h][1-8][a-h][1-8][qrbn]
  * parent is its path prefix, and non-root nodes carry a move label. Chess
  * facts pass through as prompt data.
  */
+/** Upper bounds that keep one request to a bounded number of LLM calls. */
+const MAX_PARTS = 16;
+const MAX_PACK_NODES = 1000;
+
 function isValidNodes(value: unknown): value is ChapterPackNode[] {
-  if (!Array.isArray(value) || value.length === 0) return false;
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_PACK_NODES) return false;
   const seen = new Set<string>();
   for (const item of value) {
     if (!isRecord(item)) return false;
@@ -138,9 +146,9 @@ function parseBody(raw: unknown): { ok: true; value: ParsedRequest } | { ok: fal
     }
     if (
       raw.maxParts !== undefined &&
-      (!Number.isInteger(raw.maxParts) || (raw.maxParts as number) < 2)
+      (!Number.isInteger(raw.maxParts) || (raw.maxParts as number) < 2 || (raw.maxParts as number) > MAX_PARTS)
     ) {
-      return { ok: false, message: "maxParts must be an integer >= 2" };
+      return { ok: false, message: `maxParts must be an integer from 2 to ${MAX_PARTS}` };
     }
     return {
       ok: true,
