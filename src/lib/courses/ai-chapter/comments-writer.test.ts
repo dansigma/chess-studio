@@ -14,6 +14,7 @@ import {
   mapCourseLevelToAskMasterLevel,
 } from "./comments-prompt.ts";
 import {
+  chapterSessionId,
   courseChapterProviderConfig,
   regenerateNodeComments,
   SINGLE_CALL_NODE_THRESHOLD,
@@ -522,4 +523,24 @@ test("regeneration sends targets with errors and neighbouring comments, returnin
   assert.deepEqual(rejected.comments, {});
   assert.equal(rejected.part.status, "error");
   assert.equal(rejected.part.error.code, "unknown_nodes");
+});
+
+test("every provider call carries x-opencode-session; the chapter session is stable per chapter", async () => {
+  const pack = makePack();
+  const sessionId = chapterSessionId(pack.context);
+  assert.match(sessionId, /^ai-chapter-[0-9a-f]{16}$/);
+  assert.equal(chapterSessionId({ ...pack.context }), sessionId);
+  assert.notEqual(chapterSessionId({ ...pack.context, rootLine: `${pack.context.rootLine} a6` }), sessionId);
+
+  const sessions: Array<string | null> = [];
+  const fakeFetch: typeof fetch = async (_url, init) => {
+    sessions.push(new Headers(init?.headers).get("x-opencode-session"));
+    const out = Object.fromEntries(pack.nodes.map((n) => [n.id, `Comentário para ${n.id}`]));
+    return completionJson(JSON.stringify(out));
+  };
+  await writeChapterComments(pack, { config: TEST_CONFIG, fetchProvider: fakeFetch, sessionId });
+  await writeChapterComments(pack, { config: TEST_CONFIG, fetchProvider: fakeFetch });
+  assert.equal(sessions[0], sessionId);
+  assert.ok(sessions[1], "a random session is sent when none is given");
+  assert.notEqual(sessions[1], sessionId);
 });

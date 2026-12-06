@@ -14,6 +14,7 @@ import type { ChatMessage } from "@/src/lib/ask-master/prompt";
 import {
   splitChapterPack,
   type ChapterPack,
+  type ChapterPackContext,
   type ChapterPackPart,
 } from "./chapter-pack";
 import {
@@ -255,7 +256,31 @@ export type WriterCallOptions = {
   styleExamples?: readonly CourseCommentExample[];
   /** Include the author style guide in the system prompt (default true). */
   includeStyleGuide?: boolean;
+  /** Provider session shared by every call for one chapter (see `chapterSessionId`). */
+  sessionId?: string;
 };
+
+function fnv1a32(input: string, seed: number): number {
+  let hash = seed >>> 0;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+/**
+ * Stable provider session id for one chapter (language, side, root line), so
+ * the trunk, branch and regeneration calls of a chapter share the provider's
+ * session and prompt cache. Holds no user data.
+ */
+export function chapterSessionId(
+  context: Pick<ChapterPackContext, "language" | "side" | "rootLine">,
+): string {
+  const key = `${context.language}|${context.side}|${context.rootLine}`;
+  const hex = (n: number) => n.toString(16).padStart(8, "0");
+  return `ai-chapter-${hex(fnv1a32(key, 0x811c9dc5))}${hex(fnv1a32(key, 0x050c5d1f))}`;
+}
 
 function partStyleMeta(selected: readonly PromptStyleExample[]): { styleExamples?: string[] } {
   return selected.length > 0 ? { styleExamples: selected.map((ex) => ex.text) } : {};
@@ -280,6 +305,7 @@ async function runPartCall(
       responseFormat: JSON_RESPONSE_FORMAT,
       timeoutMs: options.timeoutMs ?? DEFAULT_COMPLETE_CHAT_TIMEOUT_MS,
       userAgent: "xadrez-digital-ai-chapter/1.0",
+      ...(options.sessionId ? { sessionId: options.sessionId } : {}),
     },
     options.fetchProvider ?? fetch,
   );
