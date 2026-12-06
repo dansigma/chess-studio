@@ -21,6 +21,10 @@ import { parseArgs } from "node:util";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const RESULT_TOKENS = new Set(["1-0", "0-1", "1/2-1/2", "½-½", "*"]);
+// "?" and "??" (not "!?" / "?!") and their NAGs $2 / $4 mark a mistake in the
+// reference; a mistake by the opponent is how a human chapter flags a trap.
+const MISTAKE_SUFFIX = /(^|[^!?])\?{1,2}$/;
+const MISTAKE_NAGS = new Set([2, 4]);
 
 /** Position identity: board, side to move, castling, en-passant (FEN fields 1-4). */
 export function positionKey(fen) {
@@ -122,8 +126,10 @@ function tokenizePgn(text) {
       continue;
     }
     if (ch === "$") {
+      const start = i + 1;
       i += 1;
       while (i < text.length && /[0-9]/.test(text[i])) i += 1;
+      tokens.push({ type: "nag", value: Number(text.slice(start, i)) });
       continue;
     }
     let end = i;
@@ -136,10 +142,10 @@ function tokenizePgn(text) {
       continue;
     }
     // Strip a leading move number: "1.d4", "1.", "1...Nf6", or a bare "...".
-    const numbered = /^(?:\d+(?:\.|\.\.\.))?(.*)$/.exec(word);
+    const numbered = /^(?:\d+\.(?:\.\.)?)?(.*)$/.exec(word);
     const san = numbered ? numbered[1] : word;
     if (!san || san === "...") continue;
-    tokens.push({ type: "san", san });
+    tokens.push({ type: "san", san, marked: MISTAKE_SUFFIX.test(san) });
   }
   return tokens;
 }
@@ -158,6 +164,7 @@ export function parseReferencePgn(text) {
   let lastParentFen = null;
   let pendingFen = null;
   let gameTouched = false;
+  let lastKey = null;
 
   const resetBoard = (fen) => {
     board = new Chess(fen ?? START_FEN);
@@ -181,6 +188,10 @@ export function parseReferencePgn(text) {
       resetBoard(null);
       continue;
     }
+    if (token.type === "nag") {
+      if (lastKey && MISTAKE_NAGS.has(token.value)) moves.get(lastKey).marked = true;
+      continue;
+    }
     if (token.type === "open") {
       stack.push({ fen: board.fen(), lastParentFen });
       const branchFen = lastParentFen ?? board.fen();
@@ -201,6 +212,7 @@ export function parseReferencePgn(text) {
     const parentFen = board.fen();
     const parentKey = positionKey(parentFen);
     const played = playSan(board, token.san);
+    lastKey = null;
     if (!played) continue;
     const key = `${parentKey}|${played}`;
     if (!moves.has(key)) {
@@ -209,10 +221,14 @@ export function parseReferencePgn(text) {
         san: played,
         label: moveLabel(parentFen, played),
         parentKey,
+        childKey: positionKey(board.fen()),
         ply: plyOfFen(parentFen),
         by: parentFen.split(" ")[1] === "b" ? "black" : "white",
+        marked: false,
       });
     }
+    if (token.marked) moves.get(key).marked = true;
+    lastKey = key;
     lastParentFen = parentFen;
   }
   if (gameTouched) games += 1;
@@ -294,7 +310,11 @@ export function collectGenerated(report) {
       }
     }
   }
-  return { moves, nodeKeys, prefixKeys, commentedNodes, side: report.context.side ?? null };
+  return {
+    moves, nodeKeys, prefixKeys, commentedNodes,
+    rootKey: positionKey(rootFen),
+    side: report.context.side ?? null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -418,7 +438,8 @@ function renderReportSection({ name, report, reference, seed, sampleSize }) {
   const metrics = report.metrics ?? null;
   const opponentName = collected.side === "black" ? "White" : "Black";
 
-  const refOnly = [...reference.moves.values()]
+  const scoped = scopeReference(reference, collected.rootKey);
+  const refOnly = [...scoped.values()]
     .filter((move) => !collected.moves.has(move.key) && !collected.prefixKeys.has(move.key))
     .sort(byPlyThenLabel);
   const genOnly = [...collected.moves.values()]
@@ -428,6 +449,19 @@ function renderReportSection({ name, report, reference, seed, sampleSize }) {
   const deviations = [...collected.moves.values()]
     .filter((move) => move.by === "opponent" && move.role === "deviation")
     .sort(byPlyThenLabel);
+
+  const trapKeys = new Set(
+    (Array.isArray(report.traps) ? report.traps : []).map((trap) => collected.nodeKeys.get(trap.nodeId)).filter(Boolean),
+  );
+  const refMistakeRows = [...scoped.values()]
+    .filter((move) => move.marked)
+    .sort(byPlyThenLabel)
+    .map((move) => [
+      move.label,
+      move.by,
+      trapKeys.has(move.key) ? "yes" : "no",
+      collected.moves.has(move.key) ? "yes" : "no",
+    ]);
 
   const trapRows = (Array.isArray(report.traps) ? report.traps : []).map((trap) => {
     const trapKey = collected.nodeKeys.get(trap.nodeId);
@@ -509,6 +543,14 @@ function renderReportSection({ name, report, reference, seed, sampleSize }) {
   );
 
   sections.push(
+    `### Mistakes marked in the reference (${refMistakeRows.length})`,
+    "Moves the reference annotates with ? / ?? (or $2 / $4) after the root. An opponent mistake there is usually a trap.",
+    refMistakeRows.length
+      ? table(["Move", "By", "Generated as trap?", "In generated chapter?"], refMistakeRows)
+      : "_none_",
+  );
+
+  sections.push(
     `### In the reference only (${refOnly.length})`,
     refOnly.length ? refOnly.map((m) => `- ${m.label}`).join("\n") : "_none_",
   );
@@ -532,6 +574,35 @@ function renderReportSection({ name, report, reference, seed, sampleSize }) {
   );
 
   return sections.join("\n\n");
+}
+
+/**
+ * Reference moves reachable from the chapter root (by position, so
+ * transpositions count). Falls back to the whole reference when the root
+ * position never occurs in it.
+ */
+export function scopeReference(reference, rootKey) {
+  const byParent = new Map();
+  for (const move of reference.moves.values()) {
+    const list = byParent.get(move.parentKey) ?? [];
+    list.push(move);
+    byParent.set(move.parentKey, list);
+  }
+  if (!byParent.has(rootKey)) return reference.moves;
+  const scoped = new Map();
+  const seen = new Set([rootKey]);
+  const queue = [rootKey];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    for (const move of byParent.get(current) ?? []) {
+      scoped.set(move.key, move);
+      if (!seen.has(move.childKey)) {
+        seen.add(move.childKey);
+        queue.push(move.childKey);
+      }
+    }
+  }
+  return scoped;
 }
 
 /**

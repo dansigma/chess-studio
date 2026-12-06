@@ -177,6 +177,34 @@ test("buildMarkdown reports deviations, traps, reference-only and generated-only
   assert.ok(markdown.split("\n").some((line) => line.includes("Generated \\| branch comment.")));
 });
 
+test("reference mistakes marked ? / ?? / $2 / $4 are listed and matched to generated traps", () => {
+  const reference = parseReferencePgn(
+    "1.d4 f5 2.c4 Nf6 3.Nc3 g6 4.Nf3 Bg7 5.Bf4 e6 6.Ne5? {SENTINEL} d6 (6...O-O 7.e4 $2) *\n\n" +
+      "1.d4 f5 2.c4 Nf6 3.Nc3 g6 4.Nf3 Bg7 5.e3!? e6 6.Bd3 $4 *\n\n" +
+      "1.e4?? e5 *",
+  );
+  const marked = [...reference.moves.values()].filter((m) => m.marked).map((m) => m.label).sort();
+  assert.deepEqual(marked, ["1.e4", "6.Bd3", "6.Ne5", "7.e4"]);
+  assert.ok(!reference.moves.get([...reference.moves.keys()].find((k) => k.endsWith("|e3"))).marked, "!? is not a mistake");
+
+  const markdown = buildMarkdown({ generated: [{ name: "u1600.json", report: syntheticReport() }], reference });
+  assert.match(markdown, /Mistakes marked in the reference \(3\)/, "moves outside the chapter root are left out");
+  assert.match(markdown, /\| 6\.Ne5 \| white \| yes \| yes \|/);
+  assert.match(markdown, /\| 7\.e4 \| white \| no \| no \|/);
+  assert.ok(!markdown.includes("1.e4"));
+  assert.ok(!markdown.includes("SENTINEL"));
+});
+
+test("reference-only moves are scoped to positions reachable from the chapter root", () => {
+  const reference = parseReferencePgn(
+    "1.d4 f5 2.Nf3 Nf6 3.c4 g6 4.Nc3 Bg7 5.Bg5 e6 *\n\n1.e4 e5 2.Nf3 Nc6 *",
+  );
+  const markdown = buildMarkdown({ generated: [{ name: "u1600.json", report: syntheticReport() }], reference });
+  // 2.Nf3 move order transposes into the root; only post-root moves count.
+  assert.match(markdown, /In the reference only \(0\)/);
+  assert.ok(!markdown.includes("Nc6"));
+});
+
 test("sampleComments is deterministic, capped and stratified across trunk, deviations and traps", () => {
   const nodes = new Map();
   const add = (id, role) => nodes.set(id, { nodeId: id, label: id, role, comment: `Comment ${id}` });

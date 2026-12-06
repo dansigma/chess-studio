@@ -75,6 +75,9 @@ Examples to verify against the generated trap list and the reference (moves only
 | 2000+ | TODO | TODO | TODO |
 
 - Trap list with Maia % and eval loss per level: TODO (from the compare script's trap tables)
+- Reference mistakes: the compare script lists every reference move marked `?` / `??`
+  (or `$2` / `$4`) after the root, and whether we generated it as a trap. Opponent
+  mistakes we miss there are the main trap-coverage gap: TODO
 - Maia floor note: browser Maia starts at Elo 1800, so u1600 (and 1600–2000) trap
   probabilities are likely underestimated — see `LEVEL_MAIA_ELO` in
   `src/lib/courses/ai-chapter/types.ts`. Consider whether trap coverage at u1600 is meaningful.
@@ -141,6 +144,7 @@ Current values at the time of writing (the export JSON repeats the exact values 
 | Refutation length (`maxRefutationPlies`) | Max plies shown after a trap move | 6 | `DEFAULT_MAX_REFUTATION_PLIES` |
 | Budget (medium preset) | Depth / nodes / exported lines cap | 12 / 180 / 20 | `CHAPTER_BUDGET_PRESETS.medium` |
 | Concession (pratica) | Max centipawn loss accepted for our reply | 60 cp | `COURSE_PROFILE_CONCESSION_CP.pratica` |
+| Engine settings | Stockfish depth / MultiPV, Maia candidate moves | 18 / 5, 5 | `DEFAULT_STOCKFISH_DEPTH` / `DEFAULT_STOCKFISH_LINES`, `DEFAULT_MAIA_LINES` |
 
 Tuning decisions after seeing coverage above (which knob, which direction, why): TODO
 
