@@ -14,7 +14,7 @@ import {
 } from "../lib/local-cache";
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isCourseAccessTier, isCourseColor, isCourseId, isCourseStatus, isCourseTheme, isMissingSchemaError, parseChapters, toCourse } from "./catalog";
 import { recordCompletion, shouldRecordCompletion } from "./enrollment";
-import { mergeProgress } from "./progress";
+import { dropOrphanLegacyProgress, mergeProgress } from "./progress";
 import { exclusiveMoveKeys, mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
 import { addActivityDay } from "./community/streak.ts";
 import { notifyCourseProgress, readLocalCourseMoves, syncCourseMoves, uploadCourseMoves, writeLocalCourseMoves, type CourseMoves } from "./move-store";
@@ -335,7 +335,11 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
   // the anonymous trial (or legacy) and stays mergeable; marked foreign
   // data is dropped on sight so no later hydrate can adopt it.
   const owned = isCourseProgressOwnedBy(userId);
-  const local = owned ? stored : {};
+  // SIG-1680: drop orphan legacy entries (no courseId — the removed built-in
+  // demo course) up front, so they are neither kept in the cache nor merged
+  // into `toUpload` and sent back to the account on sign-in. A later
+  // `writeLocalProgress` then removes them from the browser copy for good.
+  const local = owned ? dropOrphanLegacyProgress(stored) : {};
   if (accountUserId !== userId) {
     generation += 1;
     progressCache = local;
@@ -351,6 +355,11 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
   }
   if (!userId) {
     progressCache = local;
+    // SIG-1680: signed out, no later merge rewrites the browser copy, so
+    // drop the orphans from storage right away.
+    if (owned && Object.keys(local).length !== Object.keys(stored).length) {
+      writeLocalProgress(local);
+    }
     return loadProgress();
   }
   const supabase = createBrowserSupabase();
@@ -398,7 +407,10 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
       updatedAt: row.updated_at,
     };
   }
-  const { merged, toUpload } = mergeProgress(local, remote);
+  // SIG-1680: remote orphans (rows with a null course_id) are dropped too,
+  // so they never reach the merged result written back to the local cache.
+  // Nothing is deleted in the database from the client.
+  const { merged, toUpload } = mergeProgress(local, dropOrphanLegacyProgress(remote));
   const ids = Object.keys(toUpload);
   let uploadFailed = false;
   if (ids.length > 0) {

@@ -32,7 +32,7 @@ test("paused lines count nothing, but a shared move still counts through an acti
 
 test("a learned line not yet split into moves counts as one; migrated and paused ones do not", () => {
   const progress = {
-    legacy: { step: 0, learned: true, reviewDueAt: "2026-12-01T00:00:00Z" },
+    legacy: { step: 0, learned: true, courseId: "11111111-1111-4111-8111-111111111111", reviewDueAt: "2026-12-01T00:00:00Z" },
     later: { step: 0, learned: true, reviewDueAt: "2026-12-30T00:00:00Z" },
     unlearned: { step: 0, learned: false, reviewDueAt: "2026-12-01T00:00:00Z" },
     migrated: { step: 0, learned: true, reviewDueAt: "2026-12-01T00:00:00Z" },
@@ -44,6 +44,15 @@ test("a learned line not yet split into moves counts as one; migrated and paused
     linePauses: { paused: { paused: true, changedAt: "2026-12-02T00:00:00Z" } },
   };
   assert.equal(totalDueMoves(progress, { one: data }, NOW), 1);
+});
+
+test("SIG-1680: a legacy line without a courseId (removed built-in course) is not counted", () => {
+  const orphan = { step: 0, learned: true, reviewDueAt: "2026-12-01T00:00:00Z" };
+  const current = { ...orphan, courseId: "11111111-1111-4111-8111-111111111111" };
+  // Only Caro-Kann progress left: nothing due, so the header badge stays hidden.
+  assert.equal(totalDueMoves({ "advance-c3": orphan }, {}, NOW), 0);
+  // The same legacy schedule on a current course still counts as today.
+  assert.equal(totalDueMoves({ "advance-c3": orphan, kept: current }, {}, NOW), 1);
 });
 
 test("no progress means nothing due", () => {

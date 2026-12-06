@@ -1,7 +1,7 @@
 import { DEFAULT_CATALOG_FIELDS } from "./catalog-fields.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CUSTOM_COURSES_KEY, readRawCache, writeRawCache } from "../lib/local-cache.ts";
+import { COURSE_PROGRESS_KEY, CUSTOM_COURSES_KEY, readRawCache, writeRawCache } from "../lib/local-cache.ts";
 import { prepareCourseMoves } from "./move-progress.ts";
 import {
   hydrateProgress,
@@ -365,6 +365,33 @@ it("shows the new move schedule right after a save, before the account write end
   resetCourseProgressState();
 });
 
+
+it("SIG-1680: hydrate drops orphan legacy progress and keeps current-course progress", async () => {
+  resetStorage();
+  resetCourseProgressState();
+  const kept = {
+    step: 2,
+    learned: true,
+    courseId: DRAFT_A,
+    reviewLevel: 1,
+    reviewDueAt: "2026-12-01T00:00:00Z",
+    lastReviewedAt: null,
+    updatedAt: "2026-12-01T00:00:00Z",
+  };
+  writeRawCache(
+    COURSE_PROGRESS_KEY,
+    JSON.stringify({
+      // Removed built-in Caro-Kann demo course: no courseId anywhere.
+      "advance-c3": { step: 3, learned: true, reviewDueAt: "2026-12-01T00:00:00Z" },
+      kept,
+    }),
+  );
+  await hydrateProgress(null);
+  assert.deepEqual(loadProgress(), { kept });
+  // Signed out, the browser copy is cleaned right away too.
+  assert.deepEqual(JSON.parse(readRawCache(COURSE_PROGRESS_KEY) ?? "{}"), { kept });
+  resetCourseProgressState();
+});
 
 it("restores a pause and resume from browser progress after reloading", async () => {
   resetStorage();
