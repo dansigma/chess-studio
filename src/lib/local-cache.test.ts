@@ -53,8 +53,11 @@ installWindow();
 const USER_A = { id: "user-a", email: "a@example.com" };
 const USER_B = { id: "user-b", email: "b@example.com" };
 
-const TRIAL = { v1: { step: 3, learned: false } };
-const A_PROGRESS = { v9: { step: 5, learned: true } };
+// SIG-1680: real progress on a current course always carries a courseId;
+// entries without one are orphans from the removed built-in course and are
+// dropped by hydrateProgress, so the fixtures below carry one.
+const TRIAL = { v1: { step: 3, learned: false, courseId: "11111111-1111-4111-8111-111111111111" } };
+const A_PROGRESS = { v9: { step: 5, learned: true, courseId: "22222222-2222-4222-8222-222222222222" } };
 
 async function resetAll(): Promise<void> {
   storage.clear();

@@ -5,6 +5,27 @@ export type ProgressMergeResult = {
   toUpload: Record<string, VariationProgress>;
 };
 
+/**
+ * SIG-1680: a legacy entry without `courseId` is an orphan. Only built-in
+ * courses were ever saved without a course id (their `course_progress`
+ * rows carry a null `course_id`), and no built-in courses exist anymore —
+ * the removed Caro-Kann demo course left such entries behind. Orphans must
+ * not be counted as due reviews, re-uploaded on sign-in, or kept in the
+ * browser cache. Progress on current courses always carries `courseId`
+ * (see `saveVariationProgress`), so it is untouched.
+ */
+export function dropOrphanLegacyProgress(
+  progress: Readonly<Record<string, VariationProgress | undefined>>,
+): Record<string, VariationProgress> {
+  const kept: Record<string, VariationProgress> = {};
+  for (const [id, entry] of Object.entries(progress)) {
+    if (entry?.courseId) {
+      kept[id] = entry;
+    }
+  }
+  return kept;
+}
+
 export function mergeProgress(
   local: Record<string, VariationProgress>,
   remote: Record<string, VariationProgress>,

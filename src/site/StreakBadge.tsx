@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { COURSE_PROGRESS_KEY, isCourseProgressOwnedBy, readJsonCache } from "@/src/lib/local-cache";
 import { COURSE_PROGRESS_EVENT, readLocalCourseMoves } from "@/src/courses/move-store";
+import { dropOrphanLegacyProgress } from "@/src/courses/progress";
 import { allActivityDays, currentStreak } from "@/src/courses/community/streak";
 import type { VariationProgress } from "@/src/courses/types";
 import { tCommunity } from "@/src/i18n/course-community-strings";
@@ -23,7 +24,9 @@ export function StreakBadge({ locale, userId }: { locale: SiteLocale; userId: st
         return;
       }
       const progress = readJsonCache<Record<string, VariationProgress>>(COURSE_PROGRESS_KEY, {});
-      setStreak(currentStreak(allActivityDays(readLocalCourseMoves(), progress), new Date()));
+      // SIG-1680: activity timestamps of orphan legacy lines (removed
+      // built-in course) must not feed the streak either.
+      setStreak(currentStreak(allActivityDays(readLocalCourseMoves(), dropOrphanLegacyProgress(progress)), new Date()));
     }
     refresh();
     window.addEventListener(COURSE_PROGRESS_EVENT, refresh);

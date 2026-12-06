@@ -1,6 +1,42 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mergeProgress } from "./progress.ts";
+import { dropOrphanLegacyProgress, mergeProgress } from "./progress.ts";
+
+describe("dropOrphanLegacyProgress (SIG-1680)", () => {
+  it("keeps entries with a courseId and drops orphans without one", () => {
+    const progress = {
+      orphan: { step: 3, learned: true, reviewDueAt: "2026-12-01T00:00:00Z" },
+      emptyCourse: { step: 1, learned: false, courseId: "" },
+      current: { step: 2, learned: true, courseId: "course-a" },
+      missing: undefined,
+    };
+    assert.deepEqual(dropOrphanLegacyProgress(progress), {
+      current: { step: 2, learned: true, courseId: "course-a" },
+    });
+    // The input is not mutated.
+    assert.deepEqual(Object.keys(progress).sort(), ["current", "emptyCourse", "missing", "orphan"]);
+  });
+
+  it("a filtered local orphan does not enter toUpload or merged on sign-in", () => {
+    const local = dropOrphanLegacyProgress({
+      "advance-c3": { step: 3, learned: true },
+      kept: { step: 1, learned: false, courseId: "course-a" },
+    });
+    const { merged, toUpload } = mergeProgress(local, {});
+    assert.deepEqual(merged, { kept: { step: 1, learned: false, courseId: "course-a" } });
+    assert.deepEqual(toUpload, { kept: { step: 1, learned: false, courseId: "course-a" } });
+  });
+
+  it("a filtered remote orphan does not reach the merged cache copy", () => {
+    const remote = dropOrphanLegacyProgress({
+      "advance-c3": { step: 3, learned: true },
+      kept: { step: 2, learned: true, courseId: "course-a" },
+    });
+    const { merged, toUpload } = mergeProgress({}, remote);
+    assert.deepEqual(merged, { kept: { step: 2, learned: true, courseId: "course-a" } });
+    assert.deepEqual(toUpload, {});
+  });
+});
 
 describe("mergeProgress", () => {
   it("keeps an only-local entry in merged and toUpload", () => {

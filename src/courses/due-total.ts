@@ -1,4 +1,5 @@
 import type { CourseMoves } from "./move-store.ts";
+import { dropOrphanLegacyProgress } from "./progress.ts";
 import type { VariationProgress } from "./types.ts";
 
 /**
@@ -42,8 +43,10 @@ export function totalDueMoves(
     }
     total += keys.size;
   }
-  for (const [lineId, line] of Object.entries(progress)) {
-    if (line?.learned && !migrated.has(lineId) && !paused.has(lineId) && isDue(line.reviewDueAt)) {
+  // SIG-1680: legacy entries without a courseId belong to the removed
+  // built-in demo course, so they never count here (or anywhere else).
+  for (const [lineId, line] of Object.entries(dropOrphanLegacyProgress(progress))) {
+    if (line.learned && !migrated.has(lineId) && !paused.has(lineId) && isDue(line.reviewDueAt)) {
       total += 1;
     }
   }

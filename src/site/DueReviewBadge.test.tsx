@@ -46,6 +46,17 @@ test("reads singular and Portuguese, and follows the progress event", () => {
   assert.equal(container.innerHTML, "");
 });
 
+test("SIG-1680: legacy progress without a courseId (removed course) shows no badge", () => {
+  window.localStorage.setItem(
+    "xd-course-progress",
+    JSON.stringify({
+      "advance-c3": { step: 3, learned: true, reviewDueAt: "2020-01-01T00:00:00Z" },
+    }),
+  );
+  const { container } = render(<DueReviewBadge locale="en" userId={null} />);
+  assert.equal(container.innerHTML, "");
+});
+
 test("ignores progress that belongs to another account", () => {
   seed({ k1: due });
   window.localStorage.setItem("xd-course-progress:owner", "someone-else");
