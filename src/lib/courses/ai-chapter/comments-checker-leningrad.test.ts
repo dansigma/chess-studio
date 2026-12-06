@@ -93,3 +93,25 @@ test("Leningrad pack: minimal comments are full sentences and pass the checker",
     assert.match(text, /7\.\.\.d6 8\.Qa4\+ c6 9\.Nxc6 bxc6/);
   }
 });
+
+test("minimal comment for a rare move with an under-1% share passes the checker", async () => {
+  for (const language of ["en", "pt-br"] as const) {
+    const pack = await buildChapterPack(tree, { language });
+    const node = structuredClone(pack.nodes.find((n) => n.id === "c1g5/f6e4/c3e4/f5e4/f3d2")!);
+    const under = language === "en" ? "under 1%" : "menos de 1%";
+    node.popularity = {
+      ...node.popularity!,
+      games: 3,
+      gamesText: language === "en" ? "3 games" : "3 partidas",
+      sharePct: 0,
+      shareText: under,
+      text: language === "en" ? `${under} of the database games (3 games)` : `${under} das partidas da base (3 partidas)`,
+    };
+    delete node.results;
+    const rare = { ...pack, nodes: pack.nodes.map((n) => (n.id === node.id ? node : n)) };
+    const minimal = buildMinimalComment(node, rare.context);
+    assert.match(minimal, new RegExp(under, "i"));
+    const result = checkNodeComment(rare, node, minimal);
+    assert.equal(result.ok, true, `${language}: ${minimal} -> ${JSON.stringify(result.issues)}`);
+  }
+});

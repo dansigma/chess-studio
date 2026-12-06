@@ -546,7 +546,8 @@ function checkCitedMoves(
       maskedForBare.slice(seq.end);
 
     const segments = parseAnswer(`[[${seq.raw}]]`, pos.answerPosition);
-    const isLegalHere = segments.length === 1 && segments[0].type === "line";
+    const isLegalHere = segments.some((segment) => segment.type === "line") &&
+      !segments.some((segment) => segment.type === "invalid-line");
     if (isLegalHere) continue;
 
     const parsed = parseLineTokens(seq.raw);
@@ -1187,9 +1188,10 @@ export async function validateAndRepairChapterComments(
         status: "flagged",
         needsReview: true,
         initialErrors,
-        errors: regenResult.error
-          ? [...initialErrors, `regeneration failed: ${regenResult.error}`]
-          : initialErrors,
+        errors: [
+          ...initialErrors,
+          `regeneration failed: ${regenResult.error ?? "unknown error"}; replaced with the minimal comment`,
+        ],
       };
       continue;
     }
@@ -1213,7 +1215,10 @@ export async function validateAndRepairChapterComments(
         status: "flagged",
         needsReview: true,
         initialErrors,
-        errors: recheck.issues.map((i) => i.message),
+        errors: [
+          ...recheck.issues.map((i) => i.message),
+          "regenerated comment failed again; replaced with the minimal comment",
+        ],
       };
     }
   }
@@ -1235,15 +1240,20 @@ export async function validateAndRepairChapterComments(
  * Convenience helper for the admin UI (step 6/7) to wire `validateAndRepairChapterComments`
  * directly to `POST /api/admin/courses/ai-chapter/comments`.
  */
+/** Client-side limit, above the route's 180 s provider timeout. */
+export const ROUTE_REGENERATE_TIMEOUT_MS = 240_000;
+
 export function createRouteRegenerator(
   endpoint = "/api/admin/courses/ai-chapter/comments",
   fetchFn: typeof fetch = fetch,
+  timeoutMs = ROUTE_REGENERATE_TIMEOUT_MS,
 ): RegenerateBatchFn {
   return async (input) => {
     const response = await fetchFn(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
       return {
@@ -1252,11 +1262,16 @@ export function createRouteRegenerator(
         error: `HTTP ${response.status}`,
       };
     }
-    const data = (await response.json()) as {
+    let data: {
       ok?: boolean;
       comments?: Record<string, string>;
       part?: { status?: string; error?: { message?: string } };
     };
+    try {
+      data = await response.json();
+    } catch {
+      return { ok: false, comments: {}, error: "Regeneration returned invalid JSON" };
+    }
     if (!data.ok || !data.comments || typeof data.comments !== "object") {
       return {
         ok: false,
