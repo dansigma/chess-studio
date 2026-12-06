@@ -161,7 +161,14 @@ export default function ImportPositionDialog({
         onDrop={(event) => {
           event.preventDefault();
           setDragging(false);
-          void read(event.dataTransfer.files[0]);
+          const dropped = event.dataTransfer.files[0];
+          if (!dropped) return;
+          // Same filter as paste: a PDF or text file is not an image to decode.
+          if (!dropped.type.startsWith("image/")) {
+            setState({ kind: "error", reason: "unreadable", file: dropped });
+            return;
+          }
+          void read(dropped);
         }}
       >
         <input

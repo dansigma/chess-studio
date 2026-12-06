@@ -120,6 +120,7 @@ registerHooks({
       const base = new URL(specifier, context.parentURL);
       // fenshot publishes its ESM with extensionless relative JS imports.
       if (context.parentURL.includes("/node_modules/@scoriiu/fenshot/dist/") &&
+          !/\.[cm]?js$/.test(base.pathname) && !existsSync(fileURLToPath(base)) &&
           existsSync(fileURLToPath(base) + ".js")) {
         return nextResolve(base.href + ".js", context);
       }

@@ -8,6 +8,7 @@ export function scanToPosition(scan: BoardScanResult) {
   const { placement, orientation } = resolveOrientation(scan.placement);
   return {
     fen: buildSetupFen(parseSetupFen(placementToFen(placement, "w"))),
+    /** Weakest square's probability, 0..1 (fenshot `minConfidence`). */
     confidence: scan.minConfidence,
     reliable: scan.reliable && scan.plausible,
     plausible: scan.plausible,
@@ -49,6 +50,8 @@ function discardRecognizer(attempt: Promise<Recognizer>) {
   if (recognizer === attempt) {
     recognizer = undefined;
     warmed = undefined;
+    // A later failure (session/model) may have left ORT unusable too: refetch next time.
+    runtimeReady = false;
   }
 }
 

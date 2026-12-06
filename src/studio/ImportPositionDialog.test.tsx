@@ -122,6 +122,15 @@ test("cancel during a read closes the dialog and discards the result", async () 
   assert.equal(onApply.mock.callCount(), 0);
 });
 
+test("dropping a non-image file reports it as unreadable without reading", async () => {
+  const { onApply, page } = mount();
+  const pdf = new File(["%PDF"], "book.pdf", { type: "application/pdf" });
+  fireEvent.drop(page.getByRole("button", { name: "Choose image" }), { dataTransfer: { files: [pdf] } });
+  assert.match((await page.findByRole("alert")).textContent ?? "", /Could not open this image/);
+  assert.equal(recognizePositionImage.mock.callCount(), 0);
+  assert.equal(onApply.mock.callCount(), 0);
+});
+
 test("Escape closes only the top dialog", () => {
   const { onOuterClose, page } = mount({ nested: true });
   fireEvent.keyDown(window, { key: "Escape" });
