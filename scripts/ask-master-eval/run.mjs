@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { computePositionFacts, computeThreats, computeThreatsToMove } from "../../src/chess/facts/index.ts";
+import { COMMENT_EXAMPLE_KINDS, selectStyleExamplesForPosition } from "../../src/lib/courses/ai-chapter/style-examples.ts";
 import { buildPositionPack } from "../../src/lib/ask-master/position-pack.ts";
 import { buildMessages } from "../../src/lib/ask-master/prompt.ts";
 import { askMasterProviderConfig, parseRequestOptions } from "../../src/lib/ask-master/provider.ts";
@@ -19,7 +20,7 @@ function buildContext(item, openings) {
   const { fen, level, sanLine = [], engineLines, lichess, xd, xdGames } = item;
   const lineFens = replayItem(item);
   return buildPositionPack({
-    fen, level, sanLine, startFen: lineFens[0], engineLines, lichess, xd, xdGames,
+    fen, level, locale: item.locale, sanLine, startFen: lineFens[0], engineLines, lichess, xd, xdGames,
     opening: resolveLineOpening(lineFens, openings) ?? xd?.opening ?? lichess?.opening,
     facts: computePositionFacts(fen),
     threats: [computeThreatsToMove(fen), computeThreats(fen)],
@@ -58,8 +59,33 @@ async function timedComplete(config, model, messages, fetchProvider, options) {
   }
 }
 
+/** Validate a local style-examples export (the harness never reads Supabase). */
+export function parseStyleExamplesJson(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("ASK_MASTER_EVAL_STYLE_EXAMPLES não é JSON válido.");
+  }
+  if (!Array.isArray(parsed)) throw new Error("ASK_MASTER_EVAL_STYLE_EXAMPLES deve ser um array de exemplos.");
+  return parsed.flatMap((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const { id, language, kind, side, text, sourceRef } = entry;
+    if (language !== "pt-br" && language !== "en") return [];
+    if (!COMMENT_EXAMPLE_KINDS.includes(kind)) return [];
+    if (side !== "white" && side !== "black") return [];
+    if (typeof text !== "string" || !text.trim()) return [];
+    return [{
+      ...(typeof id === "string" ? { id } : {}),
+      language, kind, side, text: text.trim(),
+      ...(typeof sourceRef === "string" ? { sourceRef } : {}),
+    }];
+  });
+}
+
 export async function runEvaluation({
   input, outDir, config, judgeModel = config.model, judgeOptions = config.options, fetchProvider = fetch, onPosition,
+  styleExamples = [],
 }) {
   const source = await readFile(input, "utf8");
   const items = parseJsonl(source, input);
@@ -78,9 +104,14 @@ export async function runEvaluation({
   };
   for (const item of items) {
     const context = buildContext(item, openings);
-    const messages = buildMessages({ ...item, context, history: [] });
+    const selectedStyleExamples = item.intent === "explain" && styleExamples.length
+      ? selectStyleExamplesForPosition({ fen: item.fen, language: item.locale, examples: styleExamples })
+      : [];
+    const messages = buildMessages({ ...item, context, history: [], styleExamples: selectedStyleExamples });
     const answer = await timedComplete(config, config.model, messages, fetchProvider, config.options);
-    const score = answer.error ? null : scoreAnswer(answer.text, item.fen, context);
+    const score = answer.error ? null : scoreAnswer(
+      answer.text, item.fen, context, selectedStyleExamples.map((example) => example.text),
+    );
     const judge = score
       ? await timedComplete(config, judgeModel, buildJudgeMessages(item, score.body), fetchProvider, judgeOptions)
       : null;
@@ -93,6 +124,7 @@ export async function runEvaluation({
       answerMs: answer.ms, judgeMs: judge?.ms ?? null,
       error: answer.error ?? null,
       judgeError,
+      styleExampleCount: selectedStyleExamples.length,
       score, judgement,
     };
     report.positions.push(row);
@@ -111,10 +143,15 @@ async function main(args) {
   } });
   const config = askMasterProviderConfig();
   if (!config) throw new Error("Defina ASK_MASTER_BASE_URL, ASK_MASTER_MODEL e ASK_MASTER_API_KEY.");
+  const styleExamplesPath = process.env.ASK_MASTER_EVAL_STYLE_EXAMPLES?.trim();
+  const styleExamples = styleExamplesPath
+    ? parseStyleExamplesJson(await readFile(styleExamplesPath, "utf8"))
+    : [];
   const report = await runEvaluation({
     input: values.input,
     outDir: values.out,
     config,
+    styleExamples,
     judgeModel: process.env.ASK_MASTER_EVAL_JUDGE_MODEL?.trim() || config.model,
     // The judge reuses the answer options unless its own are set, even when it keeps the same model.
     ...(process.env.ASK_MASTER_EVAL_JUDGE_OPTIONS?.trim()

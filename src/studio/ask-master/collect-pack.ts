@@ -2,6 +2,7 @@ import { Chess } from "chess.js";
 import { computePositionFacts, computeThreats, computeThreatsToMove } from "@/src/chess/facts/index";
 import { acquire } from "@/src/engine/shared-engine";
 import type { EngineBuild, EngineLine } from "@/src/engine/stockfish-client";
+import type { SiteLocale } from "@/src/i18n/locale";
 import type { AskMasterLevel } from "@/src/lib/ask-master/level";
 import { loadLineOpeningCharacter } from "@/src/lib/ask-master/opening-character";
 import { buildPositionPack } from "@/src/lib/ask-master/position-pack";
@@ -24,6 +25,7 @@ export type PackPosition = {
   engineBuild: EngineBuild;
   engineThreads: number;
   level: AskMasterLevel;
+  locale?: SiteLocale;
 };
 
 async function withDeadline<T>(parent: AbortSignal, load: (signal: AbortSignal) => Promise<T>) {
@@ -106,7 +108,7 @@ export async function collectPositionPack(
   signal: AbortSignal,
   acquireEngine = acquire,
 ) {
-  const { fen, sanLine, lineFens, level } = position;
+  const { fen, sanLine, lineFens, level, locale } = position;
   const [catalogOpening, engineLines, lichess, xd, xdGames] = await Promise.all([
     withDeadline(signal, async (sourceSignal) => {
       const catalog = await loadCatalog();
@@ -120,7 +122,7 @@ export async function collectPositionPack(
   ]);
   signal.throwIfAborted();
   const pack = buildPositionPack({
-    fen, sanLine, level, startFen: lineFens[0], opening: catalogOpening?.opening ?? xd?.opening ?? lichess?.opening,
+    fen, sanLine, level, locale, startFen: lineFens[0], opening: catalogOpening?.opening ?? xd?.opening ?? lichess?.opening,
     character: catalogOpening?.character,
     facts: computePositionFacts(fen),
     threats: [computeThreatsToMove(fen), computeThreats(fen)],

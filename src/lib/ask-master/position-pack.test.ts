@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { computePositionFacts, computeThreatsToMove } from "../../chess/facts/index";
 import { START_FEN } from "../../chess/tree";
 import type { ExplorerGameRow, ExplorerResponse } from "../explorer-types";
-import { buildPositionPack, POSITION_PACK_BYTES } from "./position-pack";
+import { buildPositionPack, POSITION_PACK_BYTES, SMALL_SAMPLE_GAMES } from "./position-pack";
 
 const pinnedFen = "r1bqkbnr/ppp2ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3";
 const xdGame: ExplorerGameRow = {
@@ -45,9 +45,21 @@ test("packs verified facts, White engine evaluations, SAN and source outcomes", 
   assert.deepEqual(pack.engine, [{ san: ["a6", "Ba4"], eval: "+0.40" }, { san: ["Nf6"], eval: "#3" }]);
   const best = new Chess(pinnedFen).moves({ verbose: true }).at(-1)!;
   assert.deepEqual(pack.lichess?.[0], {
-    san: best.san, games: lichess.moves.at(-1)?.games, whitePct: 40, drawPct: 20, blackPct: 40,
+    san: best.san,
+    games: lichess.moves.at(-1)?.games,
+    whitePct: 40,
+    drawPct: 20,
+    blackPct: 40,
+    text: `${best.san} is played in 6% of games on Lichess (about 350 games)`,
   });
-  assert.deepEqual(pack.xd, pack.lichess);
+  assert.deepEqual(pack.xd?.[0], {
+    san: best.san,
+    games: lichess.moves.at(-1)?.games,
+    whitePct: 40,
+    drawPct: 20,
+    blackPct: 40,
+    text: `${best.san} is played in 6% of games in Base XD (about 350 games)`,
+  });
   assert.equal(pack.xdGames?.length, 8);
   assert.deepEqual(pack.xdGames?.[0], {
     id: "95", white: "José", black: "Marie", whiteRating: 2450, blackRating: 2380,
@@ -135,4 +147,50 @@ test("lists who attacks a loose piece, names the moving piece of a threat, and s
   assert.deepEqual(pack.facts!.hanging, [{ piece: "e4", attackers: ["Nf6"], defenders: [] }]);
   assert.deepEqual(pack.threats, [{ kind: "hanging-capture", by: "b", san: "Nxe4", piece: "Nf6", targets: ["e4"] }]);
   assert.equal(pack.facts!.weakSquares.some(({ square }) => square === "a5"), false);
+});
+
+test("builds localized ready-to-cite popularity sentences with a small-sample warning", () => {
+  const lichess: ExplorerResponse = {
+    fen: START_FEN,
+    source: "lichess",
+    opening: null,
+    games: [],
+    white: 22,
+    draws: 10,
+    black: 18,
+    moves: [
+      { uci: "e2e4", san: "e4", games: SMALL_SAMPLE_GAMES + 5, white: 16, draws: 7, black: 12, averageRating: null },
+      { uci: "d2d4", san: "d4", games: 15, white: 6, draws: 3, black: 6, averageRating: null },
+    ],
+  };
+  const xd: ExplorerResponse = {
+    fen: START_FEN,
+    source: "xadrez-digital",
+    opening: null,
+    games: [],
+    white: 500,
+    draws: 300,
+    black: 200,
+    moves: [
+      { uci: "e2e4", san: "e4", games: 980, white: 490, draws: 294, black: 196, averageRating: null },
+      { uci: "c2c4", san: "c4", games: 20, white: 10, draws: 6, black: 4, averageRating: null },
+    ],
+  };
+
+  const ptPack = buildPositionPack({ fen: START_FEN, sanLine: [], locale: "pt-br", lichess, xd });
+  // 50 games at the position: the share is approximate, so even the popular move warns.
+  assert.equal(ptPack.lichess?.[0].smallSample, true);
+  assert.equal(ptPack.lichess?.[0].text, "e4 aparece em cerca de 70% das partidas no Lichess (35 partidas) — amostra pequena");
+  assert.equal(ptPack.lichess?.[1].smallSample, true);
+  assert.equal(ptPack.lichess?.[1].text, "d4 aparece em cerca de 30% das partidas no Lichess (15 partidas) — amostra pequena");
+  assert.equal(ptPack.xd?.[0].smallSample, undefined);
+  assert.equal(ptPack.xd?.[0].text, "e4 aparece em 98% das partidas na Base XD (cerca de 980 partidas)");
+  assert.equal(ptPack.xd?.[1].smallSample, true);
+  assert.equal(ptPack.xd?.[1].text, "c4 aparece em 2% das partidas na Base XD (20 partidas) — amostra pequena");
+
+  const enPack = buildPositionPack({ fen: START_FEN, sanLine: [], locale: "en", lichess, xd });
+  assert.equal(enPack.lichess?.[1].smallSample, true);
+  assert.equal(enPack.lichess?.[1].text, "d4 is played in about 30% of games on Lichess (15 games) — small sample");
+  assert.equal(enPack.xd?.[0].smallSample, undefined);
+  assert.equal(enPack.xd?.[0].text, "e4 is played in 98% of games in Base XD (about 980 games)");
 });

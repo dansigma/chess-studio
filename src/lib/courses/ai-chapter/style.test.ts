@@ -25,6 +25,7 @@ import {
 import {
   DEFAULT_STYLE_EXAMPLES_MAX_BYTES,
   selectStyleExamplesForPart,
+  selectStyleExamplesForPosition,
   type CourseCommentExample,
 } from "./style-examples.ts";
 import { getCourseStyleGuide } from "./style-guide.ts";
@@ -387,6 +388,38 @@ test("selectStyleExamplesForPart is deterministic, language-filtered, kind-match
   assert.ok(tight.length < first.length);
 });
 
+test("ask-master guide keeps the course voice without repertoire framing (SIG-1675)", () => {
+  assert.match(getCourseStyleGuide("en"), /our move's comment/);
+  const enMaster = getCourseStyleGuide("en", "ask-master");
+  assert.match(enMaster, /the side to move/);
+  assert.doesNotMatch(enMaster, /our move|leaf node|main repertoire choices/);
+  assert.ok(enMaster.includes("Idea before description:"));
+
+  const ptMaster = getCourseStyleGuide("pt-br", "ask-master");
+  assert.match(ptMaster, /o lado que joga/);
+  assert.doesNotMatch(ptMaster, /nosso lance|nó folha|escolhas principais do repertório/);
+  assert.ok(ptMaster.includes("Ideia antes da descrição:"));
+});
+
+test("selectStyleExamplesForPosition is deterministic per position, language-filtered, and budgeted (SIG-1675)", () => {
+  const bank = makeSyntheticExampleBank();
+  const fen = "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3";
+  const first = selectStyleExamplesForPosition({ fen, language: "pt-br", examples: bank });
+  // Move counters do not change the position; bank order must not matter either.
+  const second = selectStyleExamplesForPosition({
+    fen: "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 9",
+    language: "pt-br",
+    examples: [...bank].reverse(),
+  });
+  assert.deepEqual(first, second);
+  assert.ok(first.length >= 1 && first.length <= 5, `expected 1..5 examples, got ${first.length}`);
+  for (const ex of first) {
+    assert.ok(bank.some((b) => b.language === "pt-br" && b.text === ex.text));
+  }
+  assert.ok(Buffer.byteLength(JSON.stringify(first), "utf8") <= DEFAULT_STYLE_EXAMPLES_MAX_BYTES);
+  assert.deepEqual(selectStyleExamplesForPosition({ fen, language: "en", examples: [] }), []);
+});
+
 // ---------------------------------------------------------------------------
 // 3. Prompt includes style guide and separate <style-examples> data block
 // ---------------------------------------------------------------------------
@@ -534,4 +567,17 @@ test("checkNodeComment and validateAndRepairChapterComments reject copied phrasi
   assert.equal(repaired.report.regenerated, 1);
   assert.equal(repaired.report.flagged, 0);
   assert.equal(repaired.flaggedNodeIds.length, 0);
+});
+
+test("every Ask the Master style-guide replacement still matches the course guide", async () => {
+  const { ASK_MASTER_LINE_REPLACEMENTS, ASK_MASTER_TEXT_REPLACEMENTS, getCourseStyleGuide } = await import("./style-guide.ts");
+  for (const language of ["en", "pt-br"] as const) {
+    const guide = getCourseStyleGuide(language);
+    for (const [prefix] of ASK_MASTER_LINE_REPLACEMENTS[language]) {
+      assert.ok(guide.split("\n").some((line) => line.startsWith(prefix)), `${language} line prefix drifted: ${prefix}`);
+    }
+    for (const [from] of ASK_MASTER_TEXT_REPLACEMENTS[language]) {
+      assert.ok(guide.includes(from), `${language} text drifted: ${from}`);
+    }
+  }
 });
