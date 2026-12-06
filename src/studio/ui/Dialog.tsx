@@ -15,6 +15,7 @@ export function Dialog({
   hint,
   width = "w-[28rem]",
   fullScreenOnMobile = false,
+  closeButtonClassName,
   children,
 }: {
   title: ReactNode;
@@ -23,6 +24,7 @@ export function Dialog({
   hint?: ReactNode;
   width?: string;
   fullScreenOnMobile?: boolean;
+  closeButtonClassName?: string;
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -33,9 +35,11 @@ export function Dialog({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+        if (dialogs[dialogs.length - 1] !== dialogRef.current) return;
         // An open autocomplete list (or similar popover) defers Escape to
         // itself: it closes the list first, and the dialog only on a second press.
-        if (document.querySelector("[data-escape-defer]")) {
+        if (dialogRef.current?.querySelector("[data-escape-defer]")) {
           return;
         }
         event.stopPropagation();
@@ -61,7 +65,7 @@ export function Dialog({
       >
         <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-1 pt-3.5">
           <h2 id={titleId} className="text-title font-semibold text-studio-fg">{title}</h2>
-          <IconButton label={tStudioChrome(locale, "chrome.dialog.close")} shortcut="Esc" onClick={onClose}>
+          <IconButton label={tStudioChrome(locale, "chrome.dialog.close")} shortcut="Esc" className={closeButtonClassName} onClick={onClose}>
             <X size={14} />
           </IconButton>
         </div>

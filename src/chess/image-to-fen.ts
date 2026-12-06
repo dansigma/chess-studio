@@ -1,7 +1,7 @@
 "use client";
 
 import { placementToFen, resolveOrientation, type BoardScanResult, type Recognizer } from "@scoriiu/fenshot";
-import { dependencies } from "../../package.json";
+import packageJson from "../../package.json" with { type: "json" };
 import { buildSetupFen, parseSetupFen } from "./setup-fen";
 
 export function scanToPosition(scan: BoardScanResult) {
@@ -19,6 +19,7 @@ export type ImagePosition = ReturnType<typeof scanToPosition>;
 
 let recognizer: Promise<Recognizer> | undefined;
 let warmed: Promise<void> | undefined;
+let runtimeReady = false;
 
 function getRecognizer() {
   return recognizer ??= (async () => {
@@ -26,11 +27,21 @@ function getRecognizer() {
     const ort = await import("onnxruntime-web/wasm");
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.proxy = false;
-    const runtime = `${location.origin}/engine/maia/ort/${dependencies["onnxruntime-web"]}/ort-wasm-simd-threaded`;
-    return createRecognizer({
-      modelUrl: "/models/chess-tiles-v2.onnx",
-      wasmPaths: { mjs: `${runtime}.mjs`, wasm: `${runtime}.wasm` },
-    });
+    const runtime = `${location.origin}/engine/maia/ort/${packageJson.dependencies["onnxruntime-web"]}/ort-wasm-simd-threaded`;
+    const wasmPaths = { mjs: `${runtime}.mjs`, wasm: `${runtime}.wasm` };
+
+    if (!runtimeReady) {
+      // ORT remembers a backend initialization failure for the life of the page.
+      // Fill the HTTP cache before starting it so failed downloads can be retried.
+      await Promise.all(Object.values(wasmPaths).map(async (url) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Could not load ${url} (HTTP ${response.status})`);
+        await response.arrayBuffer();
+      }));
+      runtimeReady = true;
+    }
+
+    return createRecognizer({ modelUrl: "/models/chess-tiles-v2.onnx", wasmPaths });
   })();
 }
 
