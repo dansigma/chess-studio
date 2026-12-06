@@ -109,13 +109,15 @@ function makeLargePack(): ChapterPack {
     });
     let parentId = branchRootId;
     for (let i = 1; i <= 30; i += 1) {
-      const id = `${parentId}/n${i}`;
+      // Synthetic but well-formed UCI path segments (the route checks the id shape).
+      const uci = `h${(i % 8) + 1}h${((i + 1) % 8) + 1}`;
+      const id = `${parentId}/${uci}`;
       nodes.push({
         id,
         parentId,
         ply: 2 + i,
         role: "main",
-        move: { san: "Nf3", uci: `n${i}`, moveNumber: 2 + Math.floor(i / 2), by: i % 2 === 1 ? "our" : "opponent", label: `2.Nf3` },
+        move: { san: "Nf3", uci, moveNumber: 2 + Math.floor(i / 2), by: i % 2 === 1 ? "our" : "opponent", label: `2.Nf3` },
       });
       parentId = id;
     }
@@ -216,6 +218,10 @@ test("rejects invalid request bodies with 400", async () => {
     { mode: "unknown" },
     { mode: "chapter", pack: { kind: "wrong" } },
     { mode: "chapter", pack: { ...pack, nodes: [] } },
+    // Node ids must be UCI paths whose parent is their prefix, under a "root" node.
+    { mode: "chapter", pack: { ...pack, nodes: pack.nodes.filter((n) => n.id !== "root") } },
+    { mode: "chapter", pack: { ...pack, nodes: pack.nodes.map((n) => (n.id === "e2e4/e7e5" ? { ...n, id: "e2e4/xx" } : n)) } },
+    { mode: "chapter", pack: { ...pack, nodes: pack.nodes.map((n) => (n.id === "e2e4/c7c5" ? { ...n, parentId: "root" } : n)) } },
     { mode: "part", part: { kind: "trunk", partId: "", context: pack.context, nodes: pack.nodes } },
     { mode: "regenerate", pack, targets: [] },
     { mode: "regenerate", pack, targets: [{ nodeId: "does-not-exist", error: "bad" }] },

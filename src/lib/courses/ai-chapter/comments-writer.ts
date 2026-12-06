@@ -25,6 +25,8 @@ import {
 
 /** Chapters with at most this many nodes are written in a single LLM call. */
 export const SINGLE_CALL_NODE_THRESHOLD = 60;
+/** Default part budget, as a multiple of the pack's own budget (see `writeChapterComments`). */
+const PART_BUDGET_HEADROOM = 2;
 
 export const JSON_RESPONSE_FORMAT = { type: "json_object" } as const;
 
@@ -329,8 +331,11 @@ export async function writeChapterComments(
     };
   }
 
+  // The pack already fits its budget; a part adds only the context and the
+  // trunk summary. Give parts headroom (unless the caller sets a budget) so
+  // the split never trims a node, which would leave it without a comment.
   const split = splitChapterPack(pack, {
-    ...(options.maxPartBytes !== undefined ? { maxPartBytes: options.maxPartBytes } : {}),
+    maxPartBytes: options.maxPartBytes ?? pack.meta.budget.maxBytes * PART_BUDGET_HEADROOM,
     ...(options.maxParts !== undefined ? { maxParts: options.maxParts } : {}),
   });
 

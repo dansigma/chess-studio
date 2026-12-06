@@ -245,6 +245,12 @@ test("prompt includes level adaptation, language rules, citation rule, trap and 
   assert.match(ptSystem, /refutation/);
   assert.match(ptSystem, /why we choose THIS move instead of the more obvious alternative/);
   assert.match(ptSystem, /Maia floor 1800 note/);
+  // Pedagogical rules merged from the bake-off.
+  assert.match(ptSystem, /results\.smallSample/);
+  assert.match(ptSystem, /Never present a Maia probability/);
+  assert.match(ptSystem, /Any line you show must come from the pack/);
+  assert.match(ptSystem, /why the main continuation is preferred/);
+  assert.match(ptSystem, /about 4–6 sentences/);
 
   const enPack = makePack({ language: "en", level: "advanced" });
   const enMessages = buildChapterCommentsMessages({

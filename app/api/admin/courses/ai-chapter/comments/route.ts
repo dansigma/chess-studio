@@ -65,6 +65,14 @@ function isValidContext(value: unknown): value is ChapterPackContext {
   return true;
 }
 
+/** A pack node id: "root" or the UCI move path from the end of the root line. */
+const NODE_PATH = /^(?:[a-h][1-8][a-h][1-8][qrbn]?\/)*[a-h][1-8][a-h][1-8][qrbn]?$/;
+
+/**
+ * Structural check of pack nodes: ids are "root" or UCI paths, each id's
+ * parent is its path prefix, and non-root nodes carry a move label. Chess
+ * facts pass through as prompt data.
+ */
 function isValidNodes(value: unknown): value is ChapterPackNode[] {
   if (!Array.isArray(value) || value.length === 0) return false;
   const seen = new Set<string>();
@@ -75,6 +83,14 @@ function isValidNodes(value: unknown): value is ChapterPackNode[] {
     seen.add(item.id);
     if (item.parentId !== null && typeof item.parentId !== "string") return false;
     if (item.role !== "main" && item.role !== "alternative" && item.role !== "trap") return false;
+    if (item.id === "root") {
+      if (item.parentId !== null) return false;
+    } else {
+      const slash = item.id.lastIndexOf("/");
+      if (!NODE_PATH.test(item.id)) return false;
+      if (item.parentId !== (slash < 0 ? "root" : item.id.slice(0, slash))) return false;
+      if (!isRecord(item.move) || typeof item.move.label !== "string" || !item.move.label) return false;
+    }
   }
   return true;
 }
@@ -84,8 +100,11 @@ function isValidChapterPack(value: unknown): value is ChapterPack {
   if (value.kind !== "ai-chapter-pack" || value.version !== CHAPTER_PACK_VERSION) return false;
   if (!isValidContext(value.context)) return false;
   if (!isValidNodes(value.nodes)) return false;
-  // A chapter pack must contain a root node so `splitChapterPack` can always walk the spine.
-  if (!value.nodes.some((n) => n.parentId === null)) return false;
+  // A whole pack has its root and every parent present, so `splitChapterPack`
+  // can always walk the spine.
+  const ids = new Set(value.nodes.map((n) => n.id));
+  if (!ids.has("root")) return false;
+  if (!value.nodes.every((n) => n.parentId === null || ids.has(n.parentId))) return false;
   if (!isRecord(value.meta) || !isRecord(value.meta.budget) || typeof value.meta.budget.maxBytes !== "number") {
     return false;
   }
