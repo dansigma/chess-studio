@@ -98,13 +98,18 @@ export async function POST(request: Request): Promise<Response> {
   const positionKey = fen ? conversationPositionKey(fen) : null;
   // SIG-1675: course voice excerpts for "explain" only, read server-side with
   // the service-role client (the table stays admin-only) and failing soft.
-  const styleExamples = input.intent === "explain" && fen
-    ? selectStyleExamplesForPosition({
-      fen,
-      language: input.locale,
-      examples: await loadCourseCommentExamples(service, input.locale),
-    })
-    : [];
+  let styleExamples: ReturnType<typeof selectStyleExamplesForPosition> = [];
+  if (input.intent === "explain" && fen) {
+    try {
+      styleExamples = selectStyleExamplesForPosition({
+        fen,
+        language: input.locale,
+        examples: await loadCourseCommentExamples(service, input.locale),
+      });
+    } catch (error) {
+      console.error("ask-master: style examples skipped", error);
+    }
+  }
   const styleExampleTexts = styleExamples.map((example) => example.text);
   const messages = buildMessages({ ...input, styleExamples });
   const verifyClaims = async (draft: string, signal: AbortSignal, elapsedMs: number): Promise<string> => {

@@ -568,3 +568,16 @@ test("checkNodeComment and validateAndRepairChapterComments reject copied phrasi
   assert.equal(repaired.report.flagged, 0);
   assert.equal(repaired.flaggedNodeIds.length, 0);
 });
+
+test("every Ask the Master style-guide replacement still matches the course guide", async () => {
+  const { ASK_MASTER_LINE_REPLACEMENTS, ASK_MASTER_TEXT_REPLACEMENTS, getCourseStyleGuide } = await import("./style-guide.ts");
+  for (const language of ["en", "pt-br"] as const) {
+    const guide = getCourseStyleGuide(language);
+    for (const [prefix] of ASK_MASTER_LINE_REPLACEMENTS[language]) {
+      assert.ok(guide.split("\n").some((line) => line.startsWith(prefix)), `${language} line prefix drifted: ${prefix}`);
+    }
+    for (const [from] of ASK_MASTER_TEXT_REPLACEMENTS[language]) {
+      assert.ok(guide.includes(from), `${language} text drifted: ${from}`);
+    }
+  }
+});

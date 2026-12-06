@@ -685,5 +685,7 @@ export function stripUnknownGames(body: string, context: unknown): string {
  *  draft's own spelling by `findCopiedExampleRun`, so it matches verbatim. */
 export function stripCopiedExampleRun(body: string, matchedPhrase: string): string {
   if (!matchedPhrase || !body.includes(matchedPhrase)) return body;
-  return dropSentences(body, (_sentence, original) => original.includes(matchedPhrase));
+  const stripped = dropSentences(body, (_sentence, original) => original.includes(matchedPhrase));
+  // Never answer with nothing: a fully copied answer is kept rather than blanked.
+  return stripped.trim() ? stripped : body;
 }

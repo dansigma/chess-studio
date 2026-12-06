@@ -4,7 +4,7 @@ import { structureChanges } from "../../chess/facts/structure";
 import type { PositionFacts, ThreatSet } from "../../chess/facts/types";
 import { formatScore, type EngineLine } from "../../engine/stockfish-client";
 import type { SiteLocale } from "../../i18n/locale";
-import { formatGameCount, formatShare } from "../courses/ai-chapter/chapter-pack";
+import { formatGameCount, formatShare, SMALL_SAMPLE_PARENT_GAMES } from "../courses/ai-chapter/chapter-pack";
 import type { ExplorerGameRow, ExplorerResponse } from "../explorer-types";
 import { DEFAULT_ASK_MASTER_LEVEL, type AskMasterLevel } from "./level";
 import type { OpeningCharacter } from "./opening-character";
@@ -94,7 +94,9 @@ function explorerRows(
     const moveSan = san.get(row.uci)!;
     const gamesText = formatGameCount(row.games, locale);
     const { shareText } = formatShare(parentGames > 0 ? row.games / parentGames : 0, parentGames, locale);
-    const smallSample = row.games < SMALL_SAMPLE_GAMES;
+    // Warn whenever the share is approximate (thin parent sample, as in
+    // formatShare) or the move itself was seen in few games.
+    const smallSample = row.games < SMALL_SAMPLE_GAMES || parentGames < SMALL_SAMPLE_PARENT_GAMES;
     const text = locale === "pt-br"
       ? `${moveSan} aparece em ${shareText} das partidas ${sourceLabel} (${gamesText})${smallSample ? " — amostra pequena" : ""}`
       : `${moveSan} is played in ${shareText} of games ${sourceLabel} (${gamesText})${smallSample ? " — small sample" : ""}`;
