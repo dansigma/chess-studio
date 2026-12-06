@@ -2,19 +2,15 @@
 // position evaluation cache for the AI chapter generator. No database tables.
 
 import { bookKey } from "@/src/chess/opening-book";
-import type { PositionEval } from "@/src/chess/review-engine";
 import type { CourseColor, CourseLanguage, CourseLevel } from "@/src/courses/types";
-import type { MaiaResult } from "@/src/engine/maia/protocol";
 import type { ChapterBudgetPresetId } from "./chapter-lines";
 import type { ChapterPack, ChapterPackPart } from "./chapter-pack";
 import type { ChapterValidationReport } from "./comments-checker";
-import type { ChapterProfile, ChapterTree, ChapterTreeDeps, ChapterXdPosition } from "./types";
+import type { ChapterProfile, ChapterTree, ChapterTreeDeps } from "./types";
 
 export const AI_CHAPTER_WORKSPACE_VERSION = 1 as const;
 const WORKSPACE_PREFIX = "chess-studio:ai-chapter:ws:v1:";
 const LATEST_KEY_STORAGE = "chess-studio:ai-chapter:ws:latest";
-const EVAL_CACHE_STORAGE = "chess-studio:ai-chapter:eval-cache:v1";
-const MAX_EVAL_CACHE_ENTRIES = 250;
 
 export type AiChapterPipelineStage =
   | "idle"
@@ -181,57 +177,52 @@ export function clearWorkspace(key: string, storage: StorageLike | null = defaul
 // Persistent browser evaluation cache (Stockfish, Maia, Base XD)
 // ---------------------------------------------------------------------------
 
-type EvalCachePayload = {
-  version: 1;
-  xd: Record<string, ChapterXdPosition>;
-  stockfish: Record<string, PositionEval>;
-  maia: Record<string, MaiaResult>;
+/**
+ * Async key-value store for engine and database results. The browser default
+ * is IndexedDB: unlike localStorage it has room for every position of a large
+ * tree and writes one record per result instead of rewriting a single blob.
+ */
+export type EvalCacheStore = {
+  get<T>(key: string): Promise<T | undefined>;
+  set<T>(key: string, value: T): Promise<void>;
 };
 
-function emptyEvalCache(): EvalCachePayload {
-  return { version: 1, xd: {}, stockfish: {}, maia: {} };
-}
+const EVAL_CACHE_DB = "chess-studio-ai-chapter";
+const EVAL_CACHE_DB_STORE = "evaluations";
 
-function readEvalCache(storage: StorageLike | null): EvalCachePayload {
-  if (!storage) return emptyEvalCache();
-  try {
-    const raw = storage.getItem(EVAL_CACHE_STORAGE);
-    if (!raw) return emptyEvalCache();
-    const parsed = JSON.parse(raw) as unknown;
-    if (!isRecord(parsed) || parsed.version !== 1) return emptyEvalCache();
-    return {
-      version: 1,
-      xd: isRecord(parsed.xd) ? (parsed.xd as Record<string, ChapterXdPosition>) : {},
-      stockfish: isRecord(parsed.stockfish) ? (parsed.stockfish as Record<string, PositionEval>) : {},
-      maia: isRecord(parsed.maia) ? (parsed.maia as Record<string, MaiaResult>) : {},
-    };
-  } catch {
-    return emptyEvalCache();
-  }
-}
-
-function trimBucket<T>(bucket: Record<string, T>, maxEntries: number): Record<string, T> {
-  const keys = Object.keys(bucket);
-  if (keys.length <= maxEntries) return bucket;
-  const keep = keys.slice(keys.length - maxEntries);
-  const next: Record<string, T> = {};
-  for (const k of keep) next[k] = bucket[k];
-  return next;
-}
-
-function writeEvalCache(storage: StorageLike | null, payload: EvalCachePayload): void {
-  if (!storage) return;
-  try {
-    const bounded: EvalCachePayload = {
-      version: 1,
-      xd: trimBucket(payload.xd, MAX_EVAL_CACHE_ENTRIES),
-      stockfish: trimBucket(payload.stockfish, MAX_EVAL_CACHE_ENTRIES),
-      maia: trimBucket(payload.maia, MAX_EVAL_CACHE_ENTRIES),
-    };
-    storage.setItem(EVAL_CACHE_STORAGE, JSON.stringify(bounded));
-  } catch {
-    // Quota exceeded or private mode: ignore so tree building continues normally.
-  }
+/** IndexedDB-backed store; null when IndexedDB is unavailable. Every failure reads as a miss. */
+export function indexedDbEvalCacheStore(): EvalCacheStore | null {
+  if (typeof indexedDB === "undefined") return null;
+  let connection: Promise<IDBDatabase> | undefined;
+  const open = () => {
+    connection ??= new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(EVAL_CACHE_DB, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(EVAL_CACHE_DB_STORE);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return connection;
+  };
+  const run = async <T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest): Promise<T | undefined> => {
+    try {
+      const db = await open();
+      return await new Promise<T | undefined>((resolve, reject) => {
+        const transaction = db.transaction(EVAL_CACHE_DB_STORE, mode);
+        const request = action(transaction.objectStore(EVAL_CACHE_DB_STORE));
+        transaction.oncomplete = () => resolve(request.result as T | undefined);
+        transaction.onabort = () => reject(transaction.error);
+        transaction.onerror = () => reject(transaction.error);
+      });
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    get: <T>(key: string) => run<T>("readonly", (store) => store.get(key)),
+    set: async <T>(key: string, value: T) => {
+      await run("readwrite", (store) => store.put(value, key));
+    },
+  };
 }
 
 function fenBookKeyHex(fen: string): string {
@@ -241,46 +232,29 @@ function fenBookKeyHex(fen: string): string {
 /**
  * Wraps `ChapterTreeDeps` with a best-effort persistent browser cache so
  * reloading mid-tree-build reuses previously computed Stockfish, Maia, and XD
- * evaluations.
+ * evaluations. Maia keys include the move history and both ratings, because
+ * the model reads the history. A failing store never breaks tree building.
  */
 export function withPersistentEvalCache(
   deps: ChapterTreeDeps,
-  storage: StorageLike | null = defaultStorage(),
+  store: EvalCacheStore | null = indexedDbEvalCacheStore(),
 ): ChapterTreeDeps {
-  const cache = readEvalCache(storage);
-
+  if (!store) return deps;
+  const cached = async <T>(key: string, load: () => Promise<T>): Promise<T> => {
+    const hit = await store.get<T>(key).catch(() => undefined);
+    if (hit !== undefined && hit !== null) return hit;
+    const result = await load();
+    if (result !== null && result !== undefined) await store.set(key, result).catch(() => undefined);
+    return result;
+  };
   return {
-    xd: async (fen, signal) => {
-      const k = fenBookKeyHex(fen);
-      const hit = cache.xd[k];
-      if (hit) return hit;
-      const result = await deps.xd(fen, signal);
-      cache.xd[k] = result;
-      writeEvalCache(storage, cache);
-      return result;
-    },
-    stockfish: async (fen, request) => {
-      const k = `${fenBookKeyHex(fen)}:d${request.depth}:m${request.multiPv}`;
-      const hit = cache.stockfish[k];
-      if (hit) return hit;
-      const result = await deps.stockfish(fen, request);
-      if (result) {
-        cache.stockfish[k] = result;
-        writeEvalCache(storage, cache);
-      }
-      return result;
-    },
-    maia: async (fens, request) => {
-      const fen = fens[fens.length - 1];
-      const k = `${fenBookKeyHex(fen)}:e${request.elo}:l${request.lines}`;
-      const hit = cache.maia[k];
-      if (hit) return hit;
-      const result = await deps.maia(fens, request);
-      if (result) {
-        cache.maia[k] = result;
-        writeEvalCache(storage, cache);
-      }
-      return result;
-    },
+    xd: (fen, signal) => cached(`v1:xd:${fenBookKeyHex(fen)}`, () => deps.xd(fen, signal)),
+    stockfish: (fen, request) =>
+      cached(`v1:sf:${fenBookKeyHex(fen)}:d${request.depth}:m${request.multiPv}`, () => deps.stockfish(fen, request)),
+    maia: (fens, request) =>
+      cached(
+        `v1:maia:${fens.map(fenBookKeyHex).join(",")}:e${request.elo}:o${request.oppoElo}:l${request.lines}`,
+        () => deps.maia(fens, request),
+      ),
   };
 }

@@ -280,6 +280,8 @@ test("buildChapterLines repeats trunk comments in every line and respects maxLin
     chapterTitle: "Leningrad Dutch",
   });
   assert.equal(lines.length, 2);
+  // The cap keeps the trap over the deviations, and the main line stays first.
+  assert.deepEqual(lines.map((line) => line.title), ["5.g3 O-O 6.Bg2", "Trap: 5.e4?"]);
   for (const line of lines) {
     assert.ok(line.pgn.includes("Shared root comment for every line."), `line ${line.title} should repeat root comment`);
   }

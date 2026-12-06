@@ -12,6 +12,7 @@ import {
   withPersistentEvalCache,
   workspaceStorageKey,
   type AiChapterWorkspace,
+  type EvalCacheStore,
   type StorageLike,
 } from "./workspace.ts";
 import type { ChapterTreeDeps, ChapterXdPosition } from "./types.ts";
@@ -112,8 +113,18 @@ test("deserializeWorkspace rejects corrupt or wrong-version payloads and storage
   assert.doesNotThrow(() => clearWorkspace(ws.key, bad));
 });
 
+function memoryEvalStore(): EvalCacheStore {
+  const map = new Map<string, unknown>();
+  return {
+    get: async <T>(key: string) => map.get(key) as T | undefined,
+    set: async <T>(key: string, value: T) => {
+      map.set(key, value);
+    },
+  };
+}
+
 test("withPersistentEvalCache serves cached Stockfish, Maia and XD results across calls", async () => {
-  const storage = memoryStorage();
+  const storage = memoryEvalStore();
   const fen = new Chess().fen();
   const signal = new AbortController().signal;
   let xdCalls = 0;
@@ -154,4 +165,36 @@ test("withPersistentEvalCache serves cached Stockfish, Maia and XD results acros
   assert.equal(xdCalls, 1);
   assert.equal(sfCalls, 1);
   assert.equal(maiaCalls, 1);
+});
+
+test("withPersistentEvalCache keys Maia by move history and keeps working when the store fails", async () => {
+  const fen = new Chess().fen();
+  const after = new Chess();
+  after.move("e4");
+  const signal = new AbortController().signal;
+  let maiaCalls = 0;
+  const deps: ChapterTreeDeps = {
+    xd: async () => ({ total: 1, white: 1, draws: 0, black: 0, moves: [] }),
+    stockfish: async () => null,
+    maia: async () => {
+      maiaCalls += 1;
+      return { moves: [{ uci: "e7e5", prob: 0.5 }], chances: { white: 0.4, draw: 0.3, black: 0.3 } };
+    },
+  };
+  const cached = withPersistentEvalCache(deps, memoryEvalStore());
+  await cached.maia([fen, after.fen()], { elo: 1800, oppoElo: 1800, lines: 5, signal });
+  await cached.maia([after.fen()], { elo: 1800, oppoElo: 1800, lines: 5, signal });
+  assert.equal(maiaCalls, 2);
+
+  const broken: EvalCacheStore = {
+    get: async () => {
+      throw new Error("blocked");
+    },
+    set: async () => {
+      throw new Error("quota");
+    },
+  };
+  const resilient = withPersistentEvalCache(deps, broken);
+  const result = await resilient.maia([fen], { elo: 1800, oppoElo: 1800, lines: 5, signal });
+  assert.equal(result?.moves[0].uci, "e7e5");
 });

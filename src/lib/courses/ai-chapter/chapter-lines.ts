@@ -408,7 +408,17 @@ export function buildChapterLines(
     );
   });
 
-  const capped = rawLines.slice(0, maxLines);
+  // The cap picks the main line, then the traps (already bounded by the tree's
+  // per-chapter trap limit), then deviations by frequency, and keeps the
+  // display order above. Traps listed last would otherwise be the first lines
+  // cut on a busy tree.
+  const pickRank = (line: RawLine) => (line.isMain ? 0 : line.trapIndex >= 0 ? 1 : 2);
+  const picked = new Set(
+    [...rawLines]
+      .sort((x, y) => pickRank(x) - pickRank(y) || rawLines.indexOf(x) - rawLines.indexOf(y))
+      .slice(0, maxLines),
+  );
+  const capped = rawLines.filter((line) => picked.has(line));
 
   return capped.map((line, index) => {
     const leaf = line.path[line.path.length - 1];
