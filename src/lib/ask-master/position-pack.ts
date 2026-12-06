@@ -4,18 +4,20 @@ import { structureChanges } from "../../chess/facts/structure";
 import type { PositionFacts, ThreatSet } from "../../chess/facts/types";
 import { formatScore, type EngineLine } from "../../engine/stockfish-client";
 import type { SiteLocale } from "../../i18n/locale";
+import { formatGameCount, formatShare } from "../courses/ai-chapter/chapter-pack";
 import type { ExplorerGameRow, ExplorerResponse } from "../explorer-types";
 import { DEFAULT_ASK_MASTER_LEVEL, type AskMasterLevel } from "./level";
 import type { OpeningCharacter } from "./opening-character";
 
 export const POSITION_PACK_BYTES = 15 * 1024;
+/** Fewer than this many games for a move marks its statistics as a small sample. */
+export const SMALL_SAMPLE_GAMES = 30;
 
 type PackInput = {
   fen: string;
   sanLine: readonly string[];
   level?: AskMasterLevel;
-  /** Language of the ready-to-cite popularity sentences (defaults to English). */
-  language?: SiteLocale;
+  locale?: SiteLocale;
   startFen?: string;
   opening?: { eco: string; name: string } | null;
   character?: OpeningCharacter | null;
@@ -73,18 +75,39 @@ function boardFacts(facts: PositionFacts, changes: ReturnType<typeof lastMoveCha
   };
 }
 
-function explorerRows(chess: Chess | undefined, source?: ExplorerResponse) {
+function explorerRows(
+  chess: Chess | undefined,
+  source: ExplorerResponse | undefined,
+  locale: SiteLocale,
+) {
   if (!chess || !source || source.notice) return undefined;
   const san = new Map(chess.moves({ verbose: true }).map((move) => [move.lan, move.san]));
-  return source.moves.filter((row) => row.games > 0 && san.has(row.uci))
-    .sort((a, b) => b.games - a.games)
-    .map((row) => ({
-      san: san.get(row.uci)!,
+  const legal = source.moves.filter((row) => row.games > 0 && san.has(row.uci))
+    .sort((a, b) => b.games - a.games);
+  const movesTotal = legal.reduce((sum, row) => sum + row.games, 0);
+  const parentGames = Math.max(source.total ?? (source.white + source.draws + source.black), movesTotal);
+  const sourceLabel = source.source === "lichess"
+    ? (locale === "pt-br" ? "no Lichess" : "on Lichess")
+    : (locale === "pt-br" ? "na Base XD" : "in Base XD");
+
+  return legal.map((row) => {
+    const moveSan = san.get(row.uci)!;
+    const gamesText = formatGameCount(row.games, locale);
+    const { shareText } = formatShare(parentGames > 0 ? row.games / parentGames : 0, parentGames, locale);
+    const smallSample = row.games < SMALL_SAMPLE_GAMES;
+    const text = locale === "pt-br"
+      ? `${moveSan} aparece em ${shareText} das partidas ${sourceLabel} (${gamesText})${smallSample ? " — amostra pequena" : ""}`
+      : `${moveSan} is played in ${shareText} of games ${sourceLabel} (${gamesText})${smallSample ? " — small sample" : ""}`;
+    return {
+      san: moveSan,
       games: row.games,
       whitePct: Math.round(row.white * 100 / row.games),
       drawPct: Math.round(row.draws * 100 / row.games),
       blackPct: Math.round(row.black * 100 / row.games),
-    }));
+      ...(smallSample ? { smallSample: true as const } : {}),
+      text,
+    };
+  });
 }
 
 function threatRows(chess: Chess | undefined, threats?: readonly ThreatSet[]) {
@@ -124,109 +147,14 @@ function boardList(chess: Chess | undefined) {
   return { toMove: chess.turn() === "w" ? "white" : "black", white: list(sides.w), black: list(sides.b) };
 }
 
-/** Below this many games at the position, a database share is only a rough guide. */
-export const POSITION_POPULARITY_SMALL_SAMPLE_GAMES = 100;
-
-export type PositionPackPopularityEntry = {
-  /** SAN of the most-played move in this database. */
-  move: string;
-  games: number;
-  /** Ready-to-cite sentence in the answer language; reuse as written, never rebuild the numbers. */
-  text: string;
-  /** True when the position's sample in this database is below `POSITION_POPULARITY_SMALL_SAMPLE_GAMES`. */
-  smallSample?: true;
-};
-
-export type PositionPackPopularity = {
-  lichess?: PositionPackPopularityEntry;
-  xd?: PositionPackPopularityEntry;
-};
-
-function formatPopularityInteger(value: number, language: SiteLocale): string {
-  const separator = language === "pt-br" ? "." : ",";
-  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, separator);
-}
-
-/** Game-count phrasing mirroring the chapter pack (`formatGameCount`). */
-function formatPopularityGames(games: number, language: SiteLocale): string {
-  const unit = language === "pt-br" ? (games === 1 ? "partida" : "partidas") : (games === 1 ? "game" : "games");
-  const approx = language === "pt-br" ? "cerca de" : "about";
-  if (games < 100) return `${games} ${unit}`;
-  if (games < 1_000) return `${approx} ${formatPopularityInteger(Math.round(games / 10) * 10, language)} ${unit}`;
-  if (games < 10_000) return `${approx} ${formatPopularityInteger(Math.round(games / 100) * 100, language)} ${unit}`;
-  return `${approx} ${formatPopularityInteger(Math.round(games / 1_000) * 1_000, language)} ${unit}`;
-}
-
-/** Share phrasing mirroring the chapter pack (`formatShare`): exact above the small-sample floor, nearest 5% below it. */
-function formatPopularityShare(share: number, sample: number, language: SiteLocale): string {
-  const pct = share * 100;
-  if (pct < 0.5) return language === "pt-br" ? "menos de 1%" : "under 1%";
-  if (sample < POSITION_POPULARITY_SMALL_SAMPLE_GAMES) {
-    if (share >= 0.995) return "100%";
-    if (pct < 2.5) return language === "pt-br" ? "menos de 5%" : "under 5%";
-    const rounded = Math.min(95, Math.max(5, Math.round(pct / 5) * 5));
-    return language === "pt-br" ? `cerca de ${rounded}%` : `about ${rounded}%`;
-  }
-  return `${Math.round(pct)}%`;
-}
-
-type PopularityRow = { san: string; games: number };
-
-function popularityEntry(
-  source: "lichess" | "xd",
-  response: ExplorerResponse | undefined,
-  rows: PopularityRow[] | undefined,
-  language: SiteLocale,
-): PositionPackPopularityEntry | undefined {
-  const top = rows?.[0];
-  if (!response || response.notice || !top || top.games <= 0) return undefined;
-  const reported = response.total ?? response.white + response.draws + response.black;
-  const rowGames = rows.reduce((sum, row) => sum + row.games, 0);
-  const sample = reported > 0 && reported >= top.games ? reported : Math.max(rowGames, top.games);
-  if (sample <= 0) return undefined;
-  const smallSample = sample < POSITION_POPULARITY_SMALL_SAMPLE_GAMES;
-  const shareText = formatPopularityShare(top.games / sample, sample, language);
-  const gamesText = formatPopularityGames(top.games, language);
-  const text = language === "pt-br"
-    ? `${top.san} é o lance mais jogado ${source === "lichess" ? "na base do Lichess" : "na base do Xadrez Digital"}: ${shareText} das partidas da base (${gamesText})${smallSample ? " — amostra pequena, trate a porcentagem como uma referência aproximada" : ""}.`
-    : `${top.san} is the most played move ${source === "lichess" ? "in the Lichess database" : "in the Xadrez Digital database"}: ${shareText} of the database games (${gamesText})${smallSample ? " — small sample, so treat the share as a rough guide" : ""}.`;
-  return {
-    move: top.san,
-    games: top.games,
-    text,
-    ...(smallSample ? { smallSample: true as const } : {}),
-  };
-}
-
-/** Ready-to-cite most-played-move sentences for Lichess and XD, so the model never builds numbers itself. */
-function buildPopularity(
-  language: SiteLocale,
-  lichess: ExplorerResponse | undefined,
-  xd: ExplorerResponse | undefined,
-  lichessRows: PopularityRow[] | undefined,
-  xdRows: PopularityRow[] | undefined,
-): PositionPackPopularity | undefined {
-  const lichessEntry = popularityEntry("lichess", lichess, lichessRows, language);
-  const xdEntry = popularityEntry("xd", xd, xdRows, language);
-  if (!lichessEntry && !xdEntry) return undefined;
-  return {
-    ...(lichessEntry ? { lichess: lichessEntry } : {}),
-    ...(xdEntry ? { xd: xdEntry } : {}),
-  };
-}
-
 export function buildPositionPack(input: PackInput) {
-  const { fen, level = DEFAULT_ASK_MASTER_LEVEL, opening, facts, threats, lichess, xd, xdGames, engineLines } = input;
+  const { fen, level = DEFAULT_ASK_MASTER_LEVEL, locale = "en", opening, facts, threats, lichess, xd, xdGames, engineLines } = input;
   let chess: Chess | undefined;
   try {
     chess = new Chess(fen);
   } catch {
     // Keep the submitted position and history even when board data is unavailable.
   }
-
-  const lichessRows = explorerRows(chess, lichess);
-  const xdRows = explorerRows(chess, xd);
-  const popularity = buildPopularity(input.language ?? "en", lichess, xd, lichessRows, xdRows);
 
   const pack = {
     fen,
@@ -237,7 +165,6 @@ export function buildPositionPack(input: PackInput) {
     earlierMovesOmitted: undefined as number | undefined,
     opening: opening ?? undefined,
     ...(input.character ? { character: input.character } : {}),
-    ...(popularity ? { popularity } : {}),
     facts: facts?.valid ? boardFacts(facts, lastMoveChanges(chess, input)) : undefined,
     threats: threatRows(chess, threats),
     engine: chess && engineLines?.length
@@ -246,8 +173,8 @@ export function buildPositionPack(input: PackInput) {
         eval: formatScore(line, chess.turn()).replace("M", "#"),
       }))
       : undefined,
-    lichess: lichessRows,
-    xd: xdRows,
+    lichess: explorerRows(chess, lichess, locale),
+    xd: explorerRows(chess, xd, locale),
     xdGames: xdGames?.slice(0, 8).map((game) => ({
       id: game.id,
       white: game.whiteName,
@@ -274,7 +201,6 @@ export function buildPositionPack(input: PackInput) {
     while (detail?.length && overBudget()) detail.pop();
   }
   if (pack.character && overBudget()) delete pack.character;
-  if (pack.popularity && overBudget()) delete pack.popularity;
   // Protect the useful position data even for unusually long imported games.
   while (pack.moves.length && overBudget()) {
     pack.moves.splice(0, Math.ceil(pack.moves.length / 4));

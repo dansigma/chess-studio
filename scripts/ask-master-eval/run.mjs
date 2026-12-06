@@ -20,7 +20,7 @@ function buildContext(item, openings) {
   const { fen, level, sanLine = [], engineLines, lichess, xd, xdGames } = item;
   const lineFens = replayItem(item);
   return buildPositionPack({
-    fen, level, language: item.locale, sanLine, startFen: lineFens[0], engineLines, lichess, xd, xdGames,
+    fen, level, locale: item.locale, sanLine, startFen: lineFens[0], engineLines, lichess, xd, xdGames,
     opening: resolveLineOpening(lineFens, openings) ?? xd?.opening ?? lichess?.opening,
     facts: computePositionFacts(fen),
     threats: [computeThreatsToMove(fen), computeThreats(fen)],
