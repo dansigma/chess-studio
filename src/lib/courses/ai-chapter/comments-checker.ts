@@ -90,7 +90,7 @@ export const MAX_REGENERATION_ERROR_CHARS = 2_000;
 export { DEFAULT_COPY_NGRAM_WORDS } from "./style-examples";
 import { DEFAULT_COPY_NGRAM_WORDS } from "./style-examples";
 
-export type CommentIssueKind = "move" | "number" | "claim" | "eval" | "missing" | "copy";
+export type CommentIssueKind = "move" | "number" | "claim" | "eval" | "missing" | "copy" | "game";
 
 export type CheckCommentOptions = {
   /** Style example texts sent in the LLM call for this node/part (used for n-gram copy detection). */
@@ -1018,6 +1018,56 @@ function checkExampleCopy(
 // 6. Pure single-node & full-chapter check APIs
 // ---------------------------------------------------------------------------
 
+// Model-game citations join two proper names directly. A spaced dash in
+// ordinary prose or a year range is outside the citation grammar.
+const NAME_WORD = String.raw`\p{Lu}[\p{L}\p{M}'’]*(?:-\p{L}[\p{L}\p{M}'’]*)*\.?`;
+const NAME_PARTICLE = "(?:da|de|del|della|dos|du|van|von|der|den|le|la)";
+const PLAYER_NAME = String.raw`(?:${NAME_PARTICLE} +){0,3}${NAME_WORD}(?:[ ,]+(?:${NAME_PARTICLE} +){0,3}${NAME_WORD}){0,6}`;
+const GAME_CITATION = new RegExp(
+  String.raw`(?<![\p{L}\p{M}\d])(?<white>${PLAYER_NAME})(?<separator>[–-])(?<black>${PLAYER_NAME}),\s*(?<year>\d{4})(?!\d)`,
+  "gu",
+);
+
+function playerNameMatches(cited: string, database: string): boolean {
+  const fold = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[’]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
+  const [first, ...rest] = database.split(",").map((part) => part.trim());
+  const surname = rest.length ? first : first.split(/\s+/).at(-1)!;
+  const aliases = [database, surname];
+  if (rest.length) aliases.push(`${rest.join(" ")} ${first}`);
+  const foldedAliases = aliases.map(fold);
+  // Sentence-initial citation cues can look like another proper-name word.
+  const name = fold(cited);
+  return foldedAliases.includes(name) || foldedAliases.includes(name.replace(/^(?:see|consider|study|veja|consulte|estude) /, ""));
+}
+
+function checkModelGames(comment: string, node: ChapterPackNode): CommentIssue[] {
+  const citations = [...comment.matchAll(GAME_CITATION)];
+  const issues: CommentIssue[] = [];
+  if (citations.length > 1) {
+    issues.push({ kind: "game", message: "cite at most one model game in this comment" });
+  }
+  if (/\{\{\s*game:/i.test(comment)) {
+    issues.push({ kind: "game", message: "use a plain-text model game citation in White–Black, year format" });
+  }
+  for (const citation of citations) {
+    const { white, black, separator, year } = citation.groups!;
+    const names = `${white}${separator}${black}`;
+    // With an ASCII separator, an internal surname hyphen looks identical.
+    const splits = [...names.matchAll(separator === "–" ? /–/g : /-/g)];
+    if (!node.games?.some((game) => game.year === Number(year) && splits.some(({ index }) =>
+      playerNameMatches(names.slice(0, index), game.white) &&
+      playerNameMatches(names.slice(index + 1), game.black)
+    ))) {
+      issues.push({
+        kind: "game",
+        message: `model game "${citation[0]}" is absent from this node's Base XD games`,
+      });
+    }
+  }
+  return issues;
+}
+
 /**
  * Purely validate a single node's comment against its `ChapterPackNode`,
  * `ChapterPackContext`, and replayed board position.
@@ -1047,6 +1097,7 @@ export function checkNodeComment(
     issues.push(...checkPositionalClaims(trimmed, pos, node, pack.context.language));
   }
   issues.push(...checkCitedNumbers(trimmed, node));
+  issues.push(...checkModelGames(trimmed, node));
   issues.push(...checkEvalConsistency(trimmed, node, pack.context));
   issues.push(...checkExampleCopy(trimmed, options));
 

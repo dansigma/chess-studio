@@ -5,7 +5,7 @@
 import { MaiaClient } from "@/src/engine/maia/maia-client";
 import { ReviewEnginePool } from "@/src/engine/review-pool";
 import { REVIEW_WORKER_URL, StockfishEngine } from "@/src/engine/stockfish-client";
-import { fetchXdMoves } from "@/src/lib/xd-database/explorer";
+import { fetchXdGames, fetchXdMoves } from "@/src/lib/xd-database/explorer";
 import { buildChapterTree } from "./chapter-tree";
 import type { BuildChapterTreeInput, ChapterTree, ChapterTreeDeps, ChapterXdPosition } from "./types";
 import { withPersistentEvalCache } from "./workspace";
@@ -48,6 +48,7 @@ export function createBrowserChapterTreeDeps(
   return {
     deps: {
       xd: createXdSource(options.fetchImpl),
+      xdGames: async (fen, signal) => (await fetchXdGames(fen, {}, signal, options.fetchImpl)).games,
       stockfish: (fen, request) =>
         pool.analyze(fen, {
           depth: request.depth,

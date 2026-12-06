@@ -128,6 +128,7 @@ test("withPersistentEvalCache serves cached Stockfish, Maia and XD results acros
   const fen = new Chess().fen();
   const signal = new AbortController().signal;
   let xdCalls = 0;
+  let xdGamesCalls = 0;
   let sfCalls = 0;
   let maiaCalls = 0;
 
@@ -135,6 +136,10 @@ test("withPersistentEvalCache serves cached Stockfish, Maia and XD results acros
     xd: async (): Promise<ChapterXdPosition> => {
       xdCalls += 1;
       return { total: 100, white: 40, draws: 30, black: 30, moves: [] };
+    },
+    xdGames: async () => {
+      xdGamesCalls += 1;
+      return [];
     },
     stockfish: async () => {
       sfCalls += 1;
@@ -148,6 +153,7 @@ test("withPersistentEvalCache serves cached Stockfish, Maia and XD results acros
 
   const first = withPersistentEvalCache(baseDeps, storage);
   await first.xd(fen, signal);
+  await first.xdGames!(fen, signal);
   await first.stockfish(fen, { depth: 18, multiPv: 5, legalMoves: 20, signal });
   await first.maia([fen], { elo: 1800, oppoElo: 1800, lines: 5, signal });
   assert.equal(xdCalls, 1);
@@ -157,6 +163,8 @@ test("withPersistentEvalCache serves cached Stockfish, Maia and XD results acros
   // Second instance simulating a page reload using the same storage: zero underlying calls.
   const reloaded = withPersistentEvalCache(baseDeps, storage);
   const xdHit = await reloaded.xd(fen, signal);
+  assert.deepEqual(await reloaded.xdGames!(fen, signal), []);
+  assert.equal(xdGamesCalls, 1);
   const sfHit = await reloaded.stockfish(fen, { depth: 18, multiPv: 5, legalMoves: 20, signal });
   const maiaHit = await reloaded.maia([fen], { elo: 1800, oppoElo: 1800, lines: 5, signal });
   assert.equal(xdHit.total, 100);

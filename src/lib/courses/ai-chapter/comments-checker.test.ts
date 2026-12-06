@@ -620,3 +620,50 @@ test("validateAndRepairChapterComments: skips regenerate call when every node pa
   assert.equal(result.report.flagged, 0);
   assert.deepEqual(result.flaggedNodeIds, []);
 });
+
+test("model-game citations accept Base XD names and reject games absent from the current node", () => {
+  const pack = makeFixturePack("en");
+  const [root, child] = pack.nodes;
+  root.games = [{
+    id: "1",
+    white: "Carlsen, Magnus",
+    black: "Vachier-Lagrave, Maxime",
+    year: 2019,
+    event: "Test tournament",
+    result: "draw",
+  }];
+
+  for (const citation of [
+    "Carlsen–Vachier-Lagrave, 2019",
+    "See Carlsen-Vachier-Lagrave, 2019",
+    "Magnus Carlsen–Maxime Vachier-Lagrave, 2019",
+    "Carlsen, Magnus–Vachier-Lagrave, Maxime, 2019",
+  ]) {
+    assert.equal(checkNodeComment(pack, root, citation).ok, true, citation);
+  }
+
+  for (const citation of [
+    "Carlsen–Vachier-Lagrave, 2020",
+    "Vachier-Lagrave–Carlsen, 2019",
+    "Unknown–Player, 2019",
+    "{{game:1}}",
+    "Carlsen–Vachier-Lagrave, 2019; Carlsen–Vachier-Lagrave, 2019",
+  ]) {
+    assert.ok(checkNodeComment(pack, root, citation).issues.some((issue) => issue.kind === "game"), citation);
+  }
+  assert.ok(checkNodeComment(pack, child, "Carlsen–Vachier-Lagrave, 2019")
+    .issues.some((issue) => issue.kind === "game"));
+  assert.equal(checkNodeComment(pack, child, "Opening plans – Middlegame ideas, 2019–2020.").ok, true);
+});
+
+test("an unsupported model game is sent to comment regeneration", async () => {
+  const pack = makeFixturePack("en");
+  const initial = Object.fromEntries(pack.nodes.map((node) => [node.id, buildMinimalComment(node, pack.context)]));
+  initial.root = "See Carlsen–Caruana, 2019.";
+  const result = await validateAndRepairChapterComments(pack, initial, async ({ targets }) => {
+    assert.deepEqual(targets.map((target) => target.nodeId), ["root"]);
+    assert.match(targets[0].error, /absent from this node's Base XD games/);
+    return { ok: true, comments: { root: "Watch for the central pawn break." } };
+  });
+  assert.equal(result.comments.root, "Watch for the central pawn break.");
+});
