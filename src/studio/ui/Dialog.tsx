@@ -16,6 +16,7 @@ export function Dialog({
   width = "w-[28rem]",
   fullScreenOnMobile = false,
   closeButtonClassName,
+  getReturnFocus,
   children,
 }: {
   title: ReactNode;
@@ -25,12 +26,13 @@ export function Dialog({
   width?: string;
   fullScreenOnMobile?: boolean;
   closeButtonClassName?: string;
+  getReturnFocus?: () => HTMLElement | null;
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const locale = useStudioStore((state) => state.settings.locale);
-  useDialogFocus(dialogRef);
+  useDialogFocus(dialogRef, true, getReturnFocus);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {

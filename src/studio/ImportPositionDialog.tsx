@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
   recognizePositionImage,
@@ -24,15 +24,18 @@ export default function ImportPositionDialog({
   locale,
   onApply,
   onClose,
+  boardRef,
 }: {
   locale: SiteLocale;
   onApply: (position: ImagePosition) => void;
   onClose: () => void;
+  boardRef?: RefObject<HTMLElement | null>;
 }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const input = useRef<HTMLInputElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const active = useRef(false);
+  const applied = useRef(false);
   const reading = useRef(false);
   const thumbnail = useRef<string | null>(null);
 
@@ -44,6 +47,13 @@ export default function ImportPositionDialog({
       if (thumbnail.current) URL.revokeObjectURL(thumbnail.current);
     };
   }, []);
+
+  const getReturnFocus = useCallback(() => applied.current ? boardRef?.current ?? null : null, [boardRef]);
+
+  const apply = useCallback((position: ImagePosition) => {
+    applied.current = true;
+    onApply(position);
+  }, [onApply]);
 
   const read = useCallback(async (file: File | undefined) => {
     if (!file || reading.current) return;
@@ -73,13 +83,13 @@ export default function ImportPositionDialog({
     if (!position) {
       setState({ kind: "error", reason: "noBoard", file });
     } else if (position.reliable) {
-      onApply(position);
+      apply(position);
     } else {
       const url = URL.createObjectURL(file);
       thumbnail.current = url;
       setState({ kind: "review", position, thumbnail: url });
     }
-  }, [onApply]);
+  }, [apply]);
 
   useEffect(() => {
     function onPaste(event: ClipboardEvent) {
@@ -111,8 +121,9 @@ export default function ImportPositionDialog({
       width="w-[30rem]"
       fullScreenOnMobile
       closeButtonClassName="max-md:size-11"
+      getReturnFocus={getReturnFocus}
       footer={state.kind === "review" && (
-        <Button className="min-h-11" variant="primary" onClick={() => onApply(state.position)}>
+        <Button className="min-h-11" variant="primary" onClick={() => apply(state.position)}>
           {tPanels(locale, "panels.setup.importImageApplyAnyway")}
         </Button>
       )}

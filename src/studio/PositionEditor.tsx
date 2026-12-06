@@ -123,8 +123,6 @@ export function PositionEditor({
     onChange(fen);
     setBlackImageFen(orientation === "black" ? fen : null);
     setImportOpen(false);
-    // Let the modal restore its previous focus before moving to the board.
-    requestAnimationFrame(() => boardRef.current?.focus());
   }, [onChange]);
 
   const [tool, setTool] = useState<Tool>("cursor");
@@ -395,7 +393,7 @@ export function PositionEditor({
       )}
       {imageImport && importOpen && (
         <Suspense fallback={null}>
-          <ImportPositionDialog locale={locale} onApply={applyImage} onClose={closeImport} />
+          <ImportPositionDialog locale={locale} onApply={applyImage} onClose={closeImport} boardRef={boardRef} />
         </Suspense>
       )}
       {error ? (
