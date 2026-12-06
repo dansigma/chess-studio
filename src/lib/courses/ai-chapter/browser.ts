@@ -8,6 +8,7 @@ import { REVIEW_WORKER_URL, StockfishEngine } from "@/src/engine/stockfish-clien
 import { fetchXdMoves } from "@/src/lib/xd-database/explorer";
 import { buildChapterTree } from "./chapter-tree";
 import type { BuildChapterTreeInput, ChapterTree, ChapterTreeDeps, ChapterXdPosition } from "./types";
+import { withPersistentEvalCache } from "./workspace";
 
 const STOCKFISH_TIMEOUT_MS = 20_000;
 
@@ -66,12 +67,13 @@ export function createBrowserChapterTreeDeps(
 /** Builds one chapter tree with dedicated workers, disposed when it ends. */
 export async function buildBrowserChapterTree(
   input: BuildChapterTreeInput,
-  options: { fetchImpl?: typeof fetch } = {},
+  options: { fetchImpl?: typeof fetch; usePersistentCache?: boolean } = {},
 ): Promise<ChapterTree> {
   const { deps, dispose } = createBrowserChapterTreeDeps({ signal: input.signal, fetchImpl: options.fetchImpl });
+  const activeDeps = options.usePersistentCache === false ? deps : withPersistentEvalCache(deps);
   input.signal?.addEventListener("abort", dispose, { once: true });
   try {
-    return await buildChapterTree(input, deps);
+    return await buildChapterTree(input, activeDeps);
   } finally {
     input.signal?.removeEventListener("abort", dispose);
     dispose();

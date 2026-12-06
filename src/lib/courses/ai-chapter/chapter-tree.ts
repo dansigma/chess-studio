@@ -202,6 +202,24 @@ export async function buildChapterTree(
   const stockfishCache = new Map<string, Promise<ChapterStockfishEval | null>>();
   const maiaCache = new Map<string, Promise<ChapterMaiaEval | null>>();
 
+  let createdCount = 0;
+  let trapsFoundCount = 0;
+  let currentStage: "tree" | "traps" = "tree";
+  // Progress is observational: a throwing listener never breaks the build.
+  const emitProgress = () => {
+    try {
+      input.onProgress?.({
+        stage: currentStage,
+        positionsEvaluated: stockfishCache.size,
+        trapsFound: trapsFoundCount,
+        nodesCreated: createdCount,
+      });
+    } catch {
+      // ignore listener errors
+    }
+  };
+  emitProgress();
+
   /** A failed engine call leaves the node without that evaluation, unless the build was cancelled. */
   async function softly<T>(load: () => Promise<T | null>): Promise<T | null> {
     try {
@@ -275,7 +293,6 @@ export async function buildChapterTree(
   const rootPosition = await getXd(start.fen, rootKey);
   const rootGames = rootPosition.total;
 
-  let createdCount = 0;
   const root: ChapterTreeNode = {
     id: `n${createdCount++}`,
     role: "main",
@@ -297,6 +314,7 @@ export async function buildChapterTree(
     stopReason: null,
     children: [],
   };
+  emitProgress();
 
   const seen = new Map<string, string>([[rootKey, root.id]]);
   type QueueItem = { node: ChapterTreeNode; history: string[] };
@@ -331,6 +349,7 @@ export async function buildChapterTree(
       children: [],
     };
     parent.node.children.push(node);
+    emitProgress();
     const targetId = seen.get(key);
     if (targetId !== undefined) {
       node.transposesTo = targetId;
@@ -592,6 +611,8 @@ export async function buildChapterTree(
     relevance: number;
   };
 
+  currentStage = "traps";
+  emitProgress();
   const candidates: TrapCandidate[] = [];
   const candidatePool = trapConfig.maxPerChapter * TRAP_CANDIDATE_POOL_FACTOR;
   for (const item of queue) {
@@ -622,6 +643,7 @@ export async function buildChapterTree(
       if (loss < trapConfig.minExpectedScoreLoss) continue;
       const reply = child.children.find((c) => c.role === "main" && c.move?.by === "our")?.move ?? null;
       child.role = "trap";
+      trapsFoundCount += 1;
       child.trap = {
         maiaProb: prob,
         expectedScoreLoss: loss,
@@ -630,6 +652,7 @@ export async function buildChapterTree(
         popular: true,
         relevance: Math.max(parentNode.rootShare, 0) * prob * loss,
       };
+      emitProgress();
       // A popular trap whose main line ended right there (sample, depth) still
       // gets its refutation line, budget permitting.
       if (
@@ -676,6 +699,7 @@ export async function buildChapterTree(
       if (afterBoard.isGameOver() || afterLegal.length === 0) continue;
 
       const afterSf = await getStockfish(afterFen, afterKey, afterLegal.length);
+      emitProgress();
       if (!afterSf || afterSf.lines.length === 0) continue;
 
       const { loss: expectedScoreLoss, source: evalSource } = opponentMoveLoss(
@@ -755,7 +779,9 @@ export async function buildChapterTree(
     };
     c.parentNode.children.push(trapNode);
     trapCount += 1;
+    trapsFoundCount += 1;
     trapsAt.set(c.parentNode.id, here + 1);
+    emitProgress();
 
     const targetId = seen.get(c.afterKey);
     if (targetId !== undefined) {

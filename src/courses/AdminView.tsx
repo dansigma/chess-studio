@@ -45,6 +45,26 @@ import type { CourseAdminMessage } from "@/src/i18n/course-admin-strings";
 import { exercisePgn } from "./exercise";
 import { pgnStudentColor } from "./studio-bridge";
 import type { Course, CourseStatus } from "./types";
+import type { SiteLocale } from "@/src/i18n/locale";
+
+export function AiChapterEntryButton({
+  isAdmin,
+  disabled,
+  locale,
+  onClick,
+}: {
+  isAdmin: boolean;
+  disabled?: boolean;
+  locale: SiteLocale;
+  onClick: () => void;
+}) {
+  if (!isAdmin) return null;
+  return (
+    <Button variant="ghost" disabled={disabled} onClick={onClick}>
+      {tCourseAdmin(locale, "course.admin.ai.entry")}
+    </Button>
+  );
+}
 
 const TAB_LABEL_KEY = {
   info: "course.admin.tab.info",
@@ -452,18 +472,29 @@ export function AdminView({
 
   const courseList = (
     <section className="min-w-0 space-y-4">
-      <Button
-        disabled={saving}
-        onClick={() => guardUnsaved(() => {
-          if (initialCourse || courseLoadFailed) {
-            router.push("/courses/admin");
-          } else {
-            loadDraft(emptyCourse());
-          }
-        })}
-      >
-        {tCourseAdmin(locale, "course.admin.newCourse")}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          disabled={saving}
+          onClick={() => guardUnsaved(() => {
+            if (initialCourse || courseLoadFailed) {
+              router.push("/courses/admin");
+            } else {
+              loadDraft(emptyCourse());
+            }
+          })}
+        >
+          {tCourseAdmin(locale, "course.admin.newCourse")}
+        </Button>
+        <AiChapterEntryButton
+          isAdmin={isAdmin}
+          disabled={saving}
+          locale={locale}
+          onClick={() => guardUnsaved(() => {
+            const target = initialCourse?.id ? `/courses/admin/ai-chapter?course=${encodeURIComponent(initialCourse.id)}` : "/courses/admin/ai-chapter";
+            router.push(target);
+          })}
+        />
+      </div>
       {isAdmin ? (
         <AdminCourseTable
           courses={courses}

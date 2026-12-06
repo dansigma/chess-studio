@@ -1037,3 +1037,50 @@ test("traps are ranked by relevance (reach x Maia probability x loss), not by BF
   assert.deepEqual(only.map((n) => n.move?.san), ["Ke2"]);
   assert.ok(Math.abs((only[0].trap?.relevance ?? 0) - 0.8 * 0.3 * 0.5) < 1e-9);
 });
+
+test("onProgress reports tree and traps stages without changing the built tree", async () => {
+  const root = ["e4", "e5"];
+  const nf3 = [...root, "Nf3"];
+  const xd = new Map<string, ChapterXdPosition>([
+    [keyAfter(root), xdPosition(root, [{ san: "Nf3", games: 500, white: 220, draws: 160, black: 120 }])],
+    [keyAfter(nf3), xdPosition(nf3, [{ san: "Nc6", games: 400, white: 170, draws: 130, black: 100 }])],
+  ]);
+  const sfBySeq = sfMap([
+    [root, [{ san: "Nf3", cp: 20, wdl: [400, 400, 200] }]],
+    [nf3, [{ san: "Nc6", cp: -20, wdl: [200, 400, 400] }]],
+    [[...root, "Na3"], [{ san: "Nf6", cp: 200, wdl: [700, 200, 100] }]],
+  ]);
+  const maiaBySeq = maiaMap([
+    [root, [{ san: "Nf3", prob: 0.6 }, { san: "Na3", prob: 0.1 }]],
+  ]);
+
+  const events: Array<{ stage: string; positionsEvaluated: number; trapsFound: number; nodesCreated: number }> = [];
+  const withProgress = await buildChapterTree(
+    {
+      rootLine: "1.e4 e5",
+      side: "black",
+      level: "intermediate",
+      profile: "pratica",
+      budget: { maxDepth: 2, maxNodes: 50 },
+      onProgress: (p) => events.push({ ...p }),
+    },
+    makeDeps({ xd, sfBySeq, maiaBySeq }),
+  );
+  const withoutProgress = await buildChapterTree(
+    {
+      rootLine: "1.e4 e5",
+      side: "black",
+      level: "intermediate",
+      profile: "pratica",
+      budget: { maxDepth: 2, maxNodes: 50 },
+    },
+    makeDeps({ xd, sfBySeq, maiaBySeq }),
+  );
+
+  assert.deepEqual(withProgress, withoutProgress);
+  assert.ok(events.some((e) => e.stage === "tree"), "should report tree stage");
+  assert.ok(events.some((e) => e.stage === "traps"), "should report traps stage");
+  const last = events[events.length - 1];
+  assert.ok(last.positionsEvaluated >= 1);
+  assert.equal(last.trapsFound, 1);
+});
