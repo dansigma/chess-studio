@@ -46,6 +46,13 @@ const nextConfig: NextConfig = {
         headers: isolation,
       },
       {
+        source: "/models/:path*",
+        headers: [
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
+      {
         source: "/engine/:path*.wasm",
         headers: [
           { key: "Content-Type", value: "application/wasm" },

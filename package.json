@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@mliebelt/pgn-parser": "^1.4.19",
+    "@scoriiu/fenshot": "0.1.6",
     "@supabase/server": "^1.9.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.3",

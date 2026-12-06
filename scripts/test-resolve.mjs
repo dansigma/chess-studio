@@ -118,6 +118,11 @@ registerHooks({
     }
     if ((specifier.startsWith("./") || specifier.startsWith("../")) && context.parentURL?.startsWith("file:")) {
       const base = new URL(specifier, context.parentURL);
+      // fenshot publishes its ESM with extensionless relative JS imports.
+      if (context.parentURL.includes("/node_modules/@scoriiu/fenshot/dist/") &&
+          existsSync(fileURLToPath(base) + ".js")) {
+        return nextResolve(base.href + ".js", context);
+      }
       // Only step in when node could not find the file by itself: turning an
       // already-resolvable specifier into a file: URL breaks CJS require().
       if (!existsSync(fileURLToPath(base))) {

@@ -7,7 +7,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 /** A piece of text, optionally a link. */
 export type CreditSegment = string | { text: string; href: string };
 
-export type CreditRow = { id: "engine" | "plentychess" | "maia" | "explorer" | "book" | "catalog" | "puzzles" | "xd-database" | "players"; label: string; segments: CreditSegment[] };
+export type CreditRow = { id: "fenshot" | "engine" | "plentychess" | "maia" | "explorer" | "book" | "catalog" | "puzzles" | "xd-database" | "players"; label: string; segments: CreditSegment[] };
 
 export const LICENSE_URLS = {
   cc0: "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -189,6 +189,8 @@ type Copy = {
   engine: string;
   explorer: string;
   book: string;
+  fenshot: string;
+  fenshotBefore: string;
   catalog: string;
   puzzles: string;
   engineBefore: string;
@@ -218,6 +220,8 @@ const COPY: Record<SiteLocale, Copy> = {
   en: {
     engine: "Engine",
     explorer: "Opening explorer",
+    fenshot: "Image import",
+    fenshotBefore: "Browser-based chessboard recognition by ",
     book: "Opening book (Game Review)",
     catalog: "Opening catalog",
     puzzles: "Puzzles",
@@ -245,6 +249,8 @@ const COPY: Record<SiteLocale, Copy> = {
   "pt-br": {
     engine: "Engine",
     explorer: "Explorador de aberturas",
+    fenshot: "Importação de imagem",
+    fenshotBefore: "Reconhecimento de tabuleiro no navegador com ",
     book: "Livro de aberturas (Revisão de partida)",
     catalog: "Catálogo de aberturas",
     puzzles: "Exercícios",
@@ -365,6 +371,17 @@ export function creditRows(locale: SiteLocale, manifest: BookManifestLike = OPEN
       segments: [copy.explorerBefore, { text: "Lichess", href: "https://lichess.org" }, copy.explorerAfter],
     },
     bookRow(locale, manifest),
+    {
+      id: "fenshot",
+      label: copy.fenshot,
+      segments: [
+        copy.fenshotBefore,
+        { text: "fenshot", href: "https://github.com/scoriiu/fenshot" },
+        " (",
+        { text: "MIT", href: "/models/LICENSE-fenshot.txt" },
+        ").",
+      ],
+    },
     {
       id: "catalog",
       label: copy.catalog,
