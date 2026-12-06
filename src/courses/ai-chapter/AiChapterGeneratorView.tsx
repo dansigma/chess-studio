@@ -98,7 +98,7 @@ const RUNNING_STAGES = new Set<AiChapterPipelineStage>(["tree", "traps", "writin
 type PartApiResponse = {
   ok?: boolean;
   comments?: Record<string, string>;
-  part?: { status?: string; error?: { message?: string } };
+  part?: { status?: string; error?: { message?: string }; styleExamples?: string[] };
   error?: string;
   message?: string;
 };
@@ -108,7 +108,9 @@ async function requestPartComments(
   trunkComments: Record<string, string> | undefined,
   signal: AbortSignal,
   fetchFn: typeof fetch,
-): Promise<{ ok: true; comments: Record<string, string> } | { ok: false; error: string }> {
+): Promise<
+  { ok: true; comments: Record<string, string>; styleExamples?: string[] } | { ok: false; error: string }
+> {
   try {
     const response = await fetchFn("/api/admin/courses/ai-chapter/comments", {
       method: "POST",
@@ -127,11 +129,28 @@ async function requestPartComments(
     if (!data.ok || !data.comments) {
       return { ok: false, error: data.part?.error?.message ?? data.message ?? data.error ?? "Part failed" };
     }
-    return { ok: true, comments: data.comments };
+    return {
+      ok: true,
+      comments: data.comments,
+      ...(data.part?.styleExamples?.length ? { styleExamples: data.part.styleExamples } : {}),
+    };
   } catch (err) {
     if (signal.aborted) throw err;
     return { ok: false, error: err instanceof Error ? err.message : "Network error" };
   }
+}
+
+/**
+ * The style examples each part was written with, keyed by node, so the copy
+ * check compares every comment with exactly the examples its writer saw.
+ */
+export function styleExamplesByNode(parts: readonly AiChapterPartState[]): Record<string, string[]> {
+  const byNode: Record<string, string[]> = {};
+  for (const part of parts) {
+    if (part.status !== "ok" || !part.styleExamples?.length) continue;
+    for (const nodeId of part.nodeIds) byNode[nodeId] = part.styleExamples;
+  }
+  return byNode;
 }
 
 function mergePartComments(parts: readonly AiChapterPartState[]): Record<string, string> {
@@ -357,6 +376,7 @@ export function AiChapterGeneratorView({
     activePack: ChapterPack,
     currentComments: Record<string, string>,
     signal: AbortSignal,
+    writtenParts: readonly AiChapterPartState[],
   ) {
     setStage("validation");
     const abortableFetch: typeof fetch = (input, init) => {
@@ -371,7 +391,9 @@ export function AiChapterGeneratorView({
       setStage("regeneration");
       return routeRegenerator(input);
     };
-    const validated = await validateAndRepairChapterComments(activePack, currentComments, wrappedRegenerator);
+    const validated = await validateAndRepairChapterComments(activePack, currentComments, wrappedRegenerator, {
+      styleExamplesByNode: styleExamplesByNode(writtenParts),
+    });
     signal.throwIfAborted();
     setComments(validated.comments);
     setValidationReport(validated.report);
@@ -493,7 +515,7 @@ export function AiChapterGeneratorView({
 
       const afterTrunkParts: AiChapterPartState[] = initialParts.map((p) =>
         p.partId === split.trunk.partId
-          ? { ...p, status: "ok", comments: trunkRes.comments, error: undefined }
+          ? { ...p, status: "ok", comments: trunkRes.comments, styleExamples: trunkRes.styleExamples, error: undefined }
           : { ...p, status: "running" },
       );
       setParts(afterTrunkParts);
@@ -507,7 +529,7 @@ export function AiChapterGeneratorView({
             current.map((p) =>
               p.partId === branch.partId
                 ? res.ok
-                  ? { ...p, status: "ok", comments: res.comments, error: undefined }
+                  ? { ...p, status: "ok", comments: res.comments, styleExamples: res.styleExamples, error: undefined }
                   : { ...p, status: "error", error: res.error }
                 : p,
             ),
@@ -522,7 +544,7 @@ export function AiChapterGeneratorView({
         const found = branchResults.find((r) => r.partId === p.partId);
         if (!found) return p;
         return found.res.ok
-          ? { ...p, status: "ok", comments: found.res.comments, error: undefined }
+          ? { ...p, status: "ok", comments: found.res.comments, styleExamples: found.res.styleExamples, error: undefined }
           : { ...p, status: "error", error: found.res.error };
       });
       setParts(finalParts);
@@ -536,7 +558,7 @@ export function AiChapterGeneratorView({
       }
 
       // 5. Validation + batch regeneration
-      await runValidation(builtPack, merged, signal);
+      await runValidation(builtPack, merged, signal, finalParts);
     } catch (err) {
       if (signal.aborted) {
         setStage("cancelled");
@@ -578,7 +600,7 @@ export function AiChapterGeneratorView({
       let nextParts: AiChapterPartState[] = parts.map((p) =>
         p.partId === partId
           ? res.ok
-            ? { ...p, status: "ok", comments: res.comments, error: undefined }
+            ? { ...p, status: "ok", comments: res.comments, styleExamples: res.styleExamples, error: undefined }
             : { ...p, status: "error", error: res.error }
           : p,
       );
@@ -602,7 +624,7 @@ export function AiChapterGeneratorView({
             const found = branchResults.find((r) => r.partId === p.partId);
             if (!found) return p;
             return found.res.ok
-              ? { ...p, status: "ok", comments: found.res.comments, error: undefined }
+              ? { ...p, status: "ok", comments: found.res.comments, styleExamples: found.res.styleExamples, error: undefined }
               : { ...p, status: "error", error: found.res.error };
           });
         }
@@ -613,7 +635,7 @@ export function AiChapterGeneratorView({
       setComments(merged);
 
       if (nextParts.every((p) => p.status === "ok")) {
-        await runValidation(pack, merged, signal);
+        await runValidation(pack, merged, signal, nextParts);
       } else {
         setStage("error");
       }
@@ -638,7 +660,7 @@ export function AiChapterGeneratorView({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      await runValidation(pack, comments, controller.signal);
+      await runValidation(pack, comments, controller.signal, parts);
     } catch (err) {
       if (controller.signal.aborted) {
         setStage("cancelled");

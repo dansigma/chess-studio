@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 const { AiChapterEntryButton } = await import("../AdminView.tsx");
-const { AiChapterGeneratorView } = await import("./AiChapterGeneratorView.tsx");
+const { AiChapterGeneratorView, styleExamplesByNode } = await import("./AiChapterGeneratorView.tsx");
 
 function makeCourse(overrides: Partial<Course> = {}): Course {
   return {
@@ -248,4 +248,15 @@ test("adding a chapter to a draft course saves directly without publish confirma
     assert.equal(savedPayloads.length, 1);
   });
   assert.equal(savedPayloads[0].chapters.length, 1);
+});
+
+test("styleExamplesByNode maps each written node to the examples its part was written with", () => {
+  const base = { label: "x", part: {} as never };
+  const byNode = styleExamplesByNode([
+    { ...base, partId: "trunk", kind: "trunk", nodeIds: ["root", "a"], status: "ok", styleExamples: ["ex one"] },
+    { ...base, partId: "b1", kind: "branch", nodeIds: ["b"], status: "ok", styleExamples: ["ex two"] },
+    { ...base, partId: "b2", kind: "branch", nodeIds: ["c"], status: "ok" },
+    { ...base, partId: "b3", kind: "branch", nodeIds: ["d"], status: "error", styleExamples: ["ex three"] },
+  ]);
+  assert.deepEqual(byNode, { root: ["ex one"], a: ["ex one"], b: ["ex two"] });
 });

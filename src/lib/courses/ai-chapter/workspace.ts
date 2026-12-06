@@ -34,6 +34,8 @@ export type AiChapterPartState = {
   status: AiChapterPartStatus;
   error?: string;
   comments?: Record<string, string>;
+  /** Style examples the route sent when writing this part (copy check input). */
+  styleExamples?: string[];
 };
 
 export type AiChapterCourseConfig =
