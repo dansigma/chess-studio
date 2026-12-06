@@ -2,7 +2,25 @@ import "server-only";
 import { answerStatus } from "./answer-status";
 import type { ChatMessage } from "./prompt";
 
-type ProviderConfig = { baseUrl: string; apiKey: string; model: string; options?: Record<string, unknown> };
+export type ProviderConfig = { baseUrl: string; apiKey: string; model: string; options?: Record<string, unknown> };
+
+export function providerCompletionsUrl(baseUrl: string): string {
+  return `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
+}
+
+export function buildProviderHeaders(
+  apiKey: string,
+  extra?: { userAgent?: string; sessionId?: string },
+): Record<string, string> {
+  return {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+    "User-Agent": extra?.userAgent ?? "xadrez-digital-ask-master/1.0",
+    ...(extra?.sessionId ? { "x-opencode-session": extra.sessionId } : {}),
+    "HTTP-Referer": "https://xadrez.digital",
+    "X-Title": "Xadrez Digital",
+  };
+}
 
 /**
  * Extra request-body fields for the provider, as a JSON object in
@@ -97,16 +115,9 @@ export async function streamChat(
   const firstByte = setTimeout(() => upstream.abort(), 60_000);
   const upstreamSignal = AbortSignal.any([upstream.signal, signal, AbortSignal.timeout(240_000)]);
   try {
-    const response = await fetchProvider(`${config.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+    const response = await fetchProvider(providerCompletionsUrl(config.baseUrl), {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        "Content-Type": "application/json",
-        "User-Agent": "xadrez-digital-ask-master/1.0",
-        "x-opencode-session": conversationId,
-        "HTTP-Referer": "https://xadrez.digital",
-        "X-Title": "Xadrez Digital",
-      },
+      headers: buildProviderHeaders(config.apiKey, { sessionId: conversationId }),
       body: JSON.stringify({ ...config.options, model: config.model, messages, stream: true }),
       signal: upstreamSignal,
       // Workers only accepts "follow" or "manual" here; "error" makes every
@@ -205,4 +216,99 @@ export async function streamChat(
     upstream.abort();
     return Response.json({ error: "upstream" }, { status: 503 });
   }
+}
+
+export type CompleteChatResult =
+  | { ok: true; content: string; finishReason: string | null }
+  | {
+      ok: false;
+      code: "upstream_http" | "upstream_network" | "upstream_timeout" | "upstream_invalid" | "upstream_empty";
+      status?: number;
+      message: string;
+    };
+
+export const DEFAULT_COMPLETE_CHAT_TIMEOUT_MS = 180_000;
+
+/**
+ * Non-streaming OpenAI-compatible chat completion helper shared by server-side
+ * JSON workflows (e.g. AI chapter comment generation).
+ */
+export async function completeChat(
+  config: ProviderConfig,
+  {
+    messages,
+    signal,
+    responseFormat,
+    timeoutMs = DEFAULT_COMPLETE_CHAT_TIMEOUT_MS,
+    userAgent = "xadrez-digital-ai-chapter/1.0",
+  }: {
+    messages: ChatMessage[];
+    signal?: AbortSignal;
+    responseFormat?: Record<string, unknown>;
+    timeoutMs?: number;
+    userAgent?: string;
+  },
+  fetchProvider: typeof fetch = fetch,
+): Promise<CompleteChatResult> {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+
+  let response: Response;
+  try {
+    response = await fetchProvider(providerCompletionsUrl(config.baseUrl), {
+      method: "POST",
+      headers: buildProviderHeaders(config.apiKey, { userAgent }),
+      body: JSON.stringify({
+        ...(responseFormat ? { response_format: responseFormat } : {}),
+        ...config.options,
+        model: config.model,
+        messages,
+        stream: false,
+      }),
+      signal: combinedSignal,
+      redirect: "manual",
+    });
+  } catch (cause) {
+    if (timeoutSignal.aborted) {
+      return { ok: false, code: "upstream_timeout", message: `Provider request timed out after ${timeoutMs}ms` };
+    }
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    return { ok: false, code: "upstream_network", message: `Provider request failed: ${detail}` };
+  }
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      code: "upstream_http",
+      status: response.status,
+      message: `Provider returned HTTP ${response.status}`,
+    };
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    return { ok: false, code: "upstream_invalid", message: "Provider returned non-JSON response body" };
+  }
+
+  if (typeof payload !== "object" || payload === null) {
+    return { ok: false, code: "upstream_invalid", message: "Provider returned unexpected payload" };
+  }
+  const errorObj = (payload as { error?: unknown }).error;
+  if (errorObj) {
+    const errMsg = typeof errorObj === "object" && errorObj !== null && typeof (errorObj as { message?: unknown }).message === "string"
+      ? (errorObj as { message: string }).message
+      : "Provider returned an error object";
+    return { ok: false, code: "upstream_http", message: errMsg };
+  }
+
+  const choice = (payload as { choices?: Array<{ message?: { content?: unknown }; finish_reason?: unknown }> }).choices?.[0];
+  const content = choice?.message?.content;
+  const finishReason = typeof choice?.finish_reason === "string" ? choice.finish_reason : null;
+  if (typeof content !== "string" || !content.trim()) {
+    return { ok: false, code: "upstream_empty", message: "Provider returned an empty completion" };
+  }
+
+  return { ok: true, content, finishReason };
 }

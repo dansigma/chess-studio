@@ -1,0 +1,465 @@
+// SIG-1670 (epic SIG-1666, step 4/7): server-side orchestrator that calls the
+// LLM to write AI chapter comments (single call for small chapters, trunk +
+// parallel branches for larger chapters, single-part retry, and checker-driven
+// batch regeneration) with strict JSON output validation.
+import "server-only";
+
+import {
+  completeChat,
+  DEFAULT_COMPLETE_CHAT_TIMEOUT_MS,
+  parseRequestOptions,
+  type ProviderConfig,
+} from "@/src/lib/ask-master/provider";
+import type { ChatMessage } from "@/src/lib/ask-master/prompt";
+import {
+  splitChapterPack,
+  type ChapterPack,
+  type ChapterPackPart,
+} from "./chapter-pack";
+import {
+  buildChapterCommentsMessages,
+  buildPartCommentsMessages,
+  buildRegenerateCommentsMessages,
+  type RegenerationTarget,
+} from "./comments-prompt";
+
+/** Chapters with at most this many nodes are written in a single LLM call. */
+export const SINGLE_CALL_NODE_THRESHOLD = 60;
+
+export const JSON_RESPONSE_FORMAT = { type: "json_object" } as const;
+
+export type ChapterCommentErrorCode =
+  | "upstream_http"
+  | "upstream_network"
+  | "upstream_timeout"
+  | "upstream_invalid"
+  | "upstream_empty"
+  | "invalid_json"
+  | "missing_nodes"
+  | "unknown_nodes"
+  | "invalid_comment"
+  | "trunk_failed";
+
+export type ChapterCommentError = {
+  code: ChapterCommentErrorCode;
+  message: string;
+  status?: number;
+  details?: {
+    missingIds?: string[];
+    unknownIds?: string[];
+    invalidIds?: string[];
+  };
+};
+
+export type ChapterCommentPartKind = "full" | "trunk" | "branch" | "regenerate";
+
+export type ChapterCommentPartResult =
+  | {
+      partId: string;
+      kind: ChapterCommentPartKind;
+      branchLabel?: string;
+      nodeIds: string[];
+      status: "ok";
+      comments: Record<string, string>;
+    }
+  | {
+      partId: string;
+      kind: ChapterCommentPartKind;
+      branchLabel?: string;
+      nodeIds: string[];
+      status: "error";
+      error: ChapterCommentError;
+    };
+
+export type WriteChapterCommentsResult = {
+  ok: boolean;
+  mode: "chapter";
+  strategy: "single" | "split";
+  model: string;
+  comments: Record<string, string>;
+  parts: ChapterCommentPartResult[];
+};
+
+export type WritePartCommentsResult = {
+  ok: boolean;
+  mode: "part";
+  model: string;
+  comments: Record<string, string>;
+  part: ChapterCommentPartResult;
+};
+
+export type RegenerateCommentsResult = {
+  ok: boolean;
+  mode: "regenerate";
+  model: string;
+  comments: Record<string, string>;
+  part: ChapterCommentPartResult;
+};
+
+/**
+ * Resolve the LLM provider config for AI chapter comment generation.
+ * Supports optional `COURSE_CHAPTER_*` overrides (e.g. a stronger model) and
+ * falls back to `ASK_MASTER_*` when unset.
+ */
+export function courseChapterProviderConfig(
+  env: Record<string, string | undefined> = process.env,
+): ProviderConfig | null {
+  const baseUrl = env.COURSE_CHAPTER_BASE_URL?.trim() || env.ASK_MASTER_BASE_URL?.trim();
+  const apiKey = env.COURSE_CHAPTER_API_KEY?.trim() || env.ASK_MASTER_API_KEY?.trim();
+  const explicitModel = env.COURSE_CHAPTER_MODEL?.trim();
+  const model = explicitModel || env.ASK_MASTER_MODEL?.trim();
+  const hasExplicitOptions = env.COURSE_CHAPTER_REQUEST_OPTIONS !== undefined;
+  const rawOptions = hasExplicitOptions
+    ? env.COURSE_CHAPTER_REQUEST_OPTIONS
+    : explicitModel
+      ? undefined
+      : env.ASK_MASTER_REQUEST_OPTIONS;
+  const options = parseRequestOptions(
+    rawOptions,
+    hasExplicitOptions ? "COURSE_CHAPTER_REQUEST_OPTIONS" : "ASK_MASTER_REQUEST_OPTIONS",
+  );
+  return baseUrl && apiKey && model
+    ? { baseUrl, apiKey, model, ...(options ? { options } : {}) }
+    : null;
+}
+
+function stripOuterJsonFence(raw: string): string {
+  const trimmed = raw.trim();
+  const match = /^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i.exec(trimmed);
+  return match ? match[1].trim() : trimmed;
+}
+
+export type ValidateCommentsResult =
+  | { ok: true; comments: Record<string, string> }
+  | { ok: false; error: ChapterCommentError };
+
+/**
+ * Strictly validate an LLM JSON response against the exact set of expected
+ * node IDs. Returns either all comments (trimmed, non-empty strings) or a
+ * structured error with no partial comments.
+ */
+export function validateCommentsOutput(
+  rawContent: string,
+  expectedIds: readonly string[],
+): ValidateCommentsResult {
+  const cleaned = stripOuterJsonFence(rawContent);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    return {
+      ok: false,
+      error: {
+        code: "invalid_json",
+        message: "Model output is not valid JSON",
+      },
+    };
+  }
+
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid_json",
+        message: "Model output must be a JSON object mapping nodeId to comment",
+      },
+    };
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const expectedSet = new Set(expectedIds);
+  const missingIds: string[] = [];
+  const unknownIds: string[] = [];
+  const invalidIds: string[] = [];
+
+  for (const key of Object.keys(record)) {
+    if (!expectedSet.has(key)) {
+      unknownIds.push(key);
+    }
+  }
+
+  const comments: Record<string, string> = {};
+  for (const id of expectedIds) {
+    if (!Object.prototype.hasOwnProperty.call(record, id)) {
+      missingIds.push(id);
+      continue;
+    }
+    const value = record[id];
+    if (typeof value !== "string" || value.trim().length === 0) {
+      invalidIds.push(id);
+      continue;
+    }
+    comments[id] = value.trim();
+  }
+
+  if (missingIds.length > 0) {
+    return {
+      ok: false,
+      error: {
+        code: "missing_nodes",
+        message: `Model output is missing ${missingIds.length} requested node(s)`,
+        details: {
+          missingIds,
+          ...(unknownIds.length > 0 ? { unknownIds } : {}),
+          ...(invalidIds.length > 0 ? { invalidIds } : {}),
+        },
+      },
+    };
+  }
+
+  if (unknownIds.length > 0) {
+    return {
+      ok: false,
+      error: {
+        code: "unknown_nodes",
+        message: `Model output contains ${unknownIds.length} unexpected node id(s)`,
+        details: {
+          unknownIds,
+          ...(invalidIds.length > 0 ? { invalidIds } : {}),
+        },
+      },
+    };
+  }
+
+  if (invalidIds.length > 0) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid_comment",
+        message: `Model output has empty or non-string comments for ${invalidIds.length} node(s)`,
+        details: { invalidIds },
+      },
+    };
+  }
+
+  return { ok: true, comments };
+}
+
+export type WriterCallOptions = {
+  config: ProviderConfig;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  fetchProvider?: typeof fetch;
+};
+
+async function runPartCall(
+  partMeta: { partId: string; kind: ChapterCommentPartKind; branchLabel?: string; nodeIds: string[] },
+  messages: ChatMessage[],
+  options: WriterCallOptions,
+): Promise<ChapterCommentPartResult> {
+  const completion = await completeChat(
+    options.config,
+    {
+      messages,
+      signal: options.signal,
+      responseFormat: JSON_RESPONSE_FORMAT,
+      timeoutMs: options.timeoutMs ?? DEFAULT_COMPLETE_CHAT_TIMEOUT_MS,
+      userAgent: "xadrez-digital-ai-chapter/1.0",
+    },
+    options.fetchProvider ?? fetch,
+  );
+
+  if (!completion.ok) {
+    return {
+      ...partMeta,
+      status: "error",
+      error: {
+        code: completion.code,
+        message: completion.message,
+        ...(completion.status !== undefined ? { status: completion.status } : {}),
+      },
+    };
+  }
+
+  const validated = validateCommentsOutput(completion.content, partMeta.nodeIds);
+  if (!validated.ok) {
+    return {
+      ...partMeta,
+      status: "error",
+      error: validated.error,
+    };
+  }
+
+  return {
+    ...partMeta,
+    status: "ok",
+    comments: validated.comments,
+  };
+}
+
+export type WriteChapterCommentsOptions = WriterCallOptions & {
+  singleCallThreshold?: number;
+  maxPartBytes?: number;
+  maxParts?: number;
+};
+
+/**
+ * Write comments for a full `ChapterPack`:
+ * - `pack.nodes.length <= singleCallThreshold` (default 60): one LLM call.
+ * - Larger chapters: splits into `trunk` + `branches` via `splitChapterPack`,
+ *   writes `trunk` first, then runs all `branches` in parallel with each
+ *   branch carrying `trunkSummary` and the trunk's comments. One failing branch
+ *   does not fail the others.
+ */
+export async function writeChapterComments(
+  pack: ChapterPack,
+  options: WriteChapterCommentsOptions,
+): Promise<WriteChapterCommentsResult> {
+  const threshold = options.singleCallThreshold ?? SINGLE_CALL_NODE_THRESHOLD;
+
+  if (pack.nodes.length <= threshold) {
+    const nodeIds = pack.nodes.map((n) => n.id);
+    const messages = buildChapterCommentsMessages({
+      kind: "full",
+      context: pack.context,
+      nodes: pack.nodes,
+    });
+    const partResult = await runPartCall(
+      { partId: "full", kind: "full", nodeIds },
+      messages,
+      options,
+    );
+    return {
+      ok: partResult.status === "ok",
+      mode: "chapter",
+      strategy: "single",
+      model: options.config.model,
+      comments: partResult.status === "ok" ? partResult.comments : {},
+      parts: [partResult],
+    };
+  }
+
+  const split = splitChapterPack(pack, {
+    ...(options.maxPartBytes !== undefined ? { maxPartBytes: options.maxPartBytes } : {}),
+    ...(options.maxParts !== undefined ? { maxParts: options.maxParts } : {}),
+  });
+
+  const trunkMessages = buildPartCommentsMessages(split.trunk);
+  const trunkResult = await runPartCall(
+    {
+      partId: split.trunk.partId,
+      kind: "trunk",
+      nodeIds: split.trunk.nodes.map((n) => n.id),
+    },
+    trunkMessages,
+    options,
+  );
+
+  if (trunkResult.status === "error") {
+    const skippedBranches: ChapterCommentPartResult[] = split.branches.map((branch) => ({
+      partId: branch.partId,
+      kind: "branch",
+      ...(branch.branchLabel ? { branchLabel: branch.branchLabel } : {}),
+      nodeIds: branch.nodes.map((n) => n.id),
+      status: "error",
+      error: {
+        code: "trunk_failed",
+        message: "Skipped because the trunk part failed; retry the trunk first.",
+      },
+    }));
+    return {
+      ok: false,
+      mode: "chapter",
+      strategy: "split",
+      model: options.config.model,
+      comments: {},
+      parts: [trunkResult, ...skippedBranches],
+    };
+  }
+
+  const branchResults = await Promise.all(
+    split.branches.map((branch) => {
+      const messages = buildPartCommentsMessages(branch, trunkResult.comments);
+      return runPartCall(
+        {
+          partId: branch.partId,
+          kind: "branch",
+          ...(branch.branchLabel ? { branchLabel: branch.branchLabel } : {}),
+          nodeIds: branch.nodes.map((n) => n.id),
+        },
+        messages,
+        options,
+      );
+    }),
+  );
+
+  const parts: ChapterCommentPartResult[] = [trunkResult, ...branchResults];
+  const comments: Record<string, string> = { ...trunkResult.comments };
+  for (const branchResult of branchResults) {
+    if (branchResult.status === "ok") {
+      Object.assign(comments, branchResult.comments);
+    }
+  }
+
+  return {
+    ok: parts.every((p) => p.status === "ok"),
+    mode: "chapter",
+    strategy: "split",
+    model: options.config.model,
+    comments,
+    parts,
+  };
+}
+
+/**
+ * Write comments for a single `ChapterPackPart` (trunk or branch), enabling
+ * client-driven part-by-part execution or targeted retries of failed parts.
+ */
+export async function writePartComments(
+  part: ChapterPackPart,
+  options: WriterCallOptions & { trunkComments?: Readonly<Record<string, string>> },
+): Promise<WritePartCommentsResult> {
+  const messages = buildPartCommentsMessages(part, options.trunkComments);
+  const partResult = await runPartCall(
+    {
+      partId: part.partId,
+      kind: part.kind,
+      ...(part.branchLabel ? { branchLabel: part.branchLabel } : {}),
+      nodeIds: part.nodes.map((n) => n.id),
+    },
+    messages,
+    options,
+  );
+
+  return {
+    ok: partResult.status === "ok",
+    mode: "part",
+    model: options.config.model,
+    comments: partResult.status === "ok" ? partResult.comments : {},
+    part: partResult,
+  };
+}
+
+/**
+ * Batch-regenerate comments for a specific list of nodes flagged by the step
+ * 5/7 checker. Sends all targets in a single LLM call with neighbouring
+ * comments as context and returns ONLY the requested target node IDs.
+ */
+export async function regenerateNodeComments(
+  input: {
+    pack: ChapterPack;
+    targets: readonly RegenerationTarget[];
+    existingComments?: Readonly<Record<string, string>>;
+  },
+  options: WriterCallOptions,
+): Promise<RegenerateCommentsResult> {
+  const targetIds = input.targets.map((t) => t.nodeId);
+  const messages = buildRegenerateCommentsMessages(input);
+  const partResult = await runPartCall(
+    {
+      partId: "regenerate",
+      kind: "regenerate",
+      nodeIds: targetIds,
+    },
+    messages,
+    options,
+  );
+
+  return {
+    ok: partResult.status === "ok",
+    mode: "regenerate",
+    model: options.config.model,
+    comments: partResult.status === "ok" ? partResult.comments : {},
+    part: partResult,
+  };
+}
