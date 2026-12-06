@@ -194,3 +194,23 @@ test("builds localized ready-to-cite popularity sentences with a small-sample wa
   assert.equal(enPack.xd?.[0].smallSample, undefined);
   assert.equal(enPack.xd?.[0].text, "e4 is played in 98% of games in Base XD (about 980 games)");
 });
+
+test("packs Maia moves with rounded model estimates and moves trap refutations into engine lines", () => {
+  const best = { depth: 18, multipv: 1, scoreCp: 25, mate: null, pvUci: ["e2e4"], pvSan: ["e4"], bound: null };
+  const trapLine = { depth: 14, multipv: 1, scoreCp: -350, mate: null, pvUci: ["f2f4", "e7e5"], pvSan: ["f4", "e5"], bound: null };
+  const maia = {
+    elo: 1800,
+    floorNote: "Browser Maia has a minimum Elo of 1800.",
+    moves: [{ san: "e4", prob: 0.4213 }, { san: "f4", prob: 0.1987, trapLine }],
+  };
+  const pack = buildPositionPack({ fen: START_FEN, sanLine: [], engineLines: [best], maia });
+  assert.deepEqual(pack.maia, {
+    elo: 1800,
+    floorNote: "Browser Maia has a minimum Elo of 1800.",
+    moves: [{ san: "e4", prob: 0.42 }, { san: "f4", prob: 0.2, trap: true }],
+  });
+  assert.deepEqual(pack.engine?.map(({ san }) => san), [["e4"], ["f4", "e5"]]);
+
+  const overBudget = buildPositionPack({ fen: START_FEN, sanLine: ["e4".repeat(POSITION_PACK_BYTES)], maia });
+  assert.equal("maia" in overBudget ? overBudget.maia : undefined, undefined);
+});

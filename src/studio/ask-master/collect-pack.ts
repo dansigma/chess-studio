@@ -22,6 +22,11 @@ const MIN_PARTIAL_DEPTH = 10;
 const DEPTH = 18;
 const MULTI_PV = 3;
 const MAIA_LINES = 3;
+/** Budget for checking Maia's moves, counted from when the engine and Maia answer. */
+const TRAP_TIMEOUT_MS = 2500;
+/** A single trap move is searched shallower than the main lines to fit its budget. */
+const TRAP_DEPTH = 14;
+const TRAP_SETTLE_MS = 1200;
 const COURSE_LEVEL = {
   u1600: "beginner",
   "1600-2000": "intermediate",
@@ -41,13 +46,17 @@ export type PackPosition = {
   locale?: SiteLocale;
 };
 
-async function withDeadline<T>(parent: AbortSignal, load: (signal: AbortSignal) => Promise<T>) {
+async function withDeadline<T>(
+  parent: AbortSignal,
+  load: (signal: AbortSignal) => Promise<T>,
+  timeoutMs = SOURCE_TIMEOUT_MS,
+) {
   if (parent.aborted) return undefined;
 
   const controller = new AbortController();
   const abort = () => controller.abort();
   parent.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(abort, SOURCE_TIMEOUT_MS);
+  const timer = setTimeout(abort, timeoutMs);
   try {
     const cancelled = new Promise<undefined>((resolve) => {
       controller.signal.addEventListener("abort", () => resolve(undefined), { once: true });
@@ -67,6 +76,7 @@ async function collectEngine(
   acquireEngine: typeof acquire,
   depth = DEPTH,
   multiPv = MULTI_PV,
+  settleMs = ENGINE_SETTLE_MS,
 ) {
   if (signal.aborted) return undefined;
   const chess = new Chess(fen);
@@ -80,7 +90,7 @@ async function collectEngine(
     return await new Promise<EngineLine[] | undefined>((resolve, reject) => {
       // Lines from the last complete MultiPV set, used when depth 18 takes too long.
       let partial: EngineLine[] | undefined;
-      settle = setTimeout(() => resolve(partial), ENGINE_SETTLE_MS);
+      settle = setTimeout(() => resolve(partial), settleMs);
       abort = () => resolve(undefined);
       signal.addEventListener("abort", abort, { once: true });
       let started = false;
@@ -144,19 +154,25 @@ async function collectTraps(
   const bestEval = trapEval(best, turn);
   const replyTurn = turn === "w" ? "b" : "w";
 
+  const full = () => traps.size >= config.maxPerPosition;
+  // Rare moves cannot be traps, so they never cost an engine search.
   const needsReply = maia.moves.filter(({ move, prob }) => {
+    if (prob < config.minMaiaProb) return false;
     const existing = lines.find((line) => line.pvUci[0] === move.lan);
     if (!existing) return true;
     if (!assessPracticalTrap(prob, config, bestEval, turn, trapEval(existing, turn), turn)) return false;
     if (existing.pvSan.length < 2) return true;
-    traps.set(move.san, existing);
+    if (!full()) traps.set(move.san, existing);
     return false;
   });
 
   // Preserve evidence already in MultiPV even if a single-move search times out.
+  // Maia's moves are sorted by probability, so the limit keeps the likeliest traps.
   for (const { move, prob } of needsReply) {
-    if (signal.aborted) break;
-    const replies = await collectEngine({ ...position, fen: move.after }, signal, acquireEngine, best.depth, 1);
+    if (signal.aborted || full()) break;
+    const replies = await collectEngine(
+      { ...position, fen: move.after }, signal, acquireEngine, Math.min(best.depth, TRAP_DEPTH), 1, TRAP_SETTLE_MS,
+    );
     const reply = replies?.[0];
     if (!reply || signal.aborted) continue;
     if (assessPracticalTrap(prob, config, bestEval, turn, trapEval(reply, replyTurn), replyTurn)) {
@@ -201,10 +217,9 @@ export async function collectPositionPack(
     withDeadline(signal, (sourceSignal) => fetchXdMoves(fen, sourceSignal)),
     withDeadline(signal, (sourceSignal) => fetchXdGames(fen, {}, sourceSignal)),
     maiaSource,
-    withDeadline(signal, async (sourceSignal) => {
-      const [lines, prediction] = await Promise.all([engineSource, maiaSource]);
-      if (lines?.length && prediction) await collectTraps(position, sourceSignal, acquireEngine, lines, prediction, traps);
-    }),
+    Promise.all([engineSource, maiaSource]).then(([lines, prediction]) => lines?.length && prediction
+      ? withDeadline(signal, (sourceSignal) => collectTraps(position, sourceSignal, acquireEngine, lines, prediction, traps), TRAP_TIMEOUT_MS)
+      : undefined),
   ]);
   signal.throwIfAborted();
   const pack = buildPositionPack({
@@ -215,6 +230,7 @@ export async function collectPositionPack(
     engineLines, lichess, xd, xdGames: xdGames?.games,
     maia: prediction && {
       elo: prediction.elo,
+      floorNote: resolveTrapConfig("pratica", COURSE_LEVEL[level]).maiaFloorNote,
       moves: prediction.moves.map(({ move, prob }) => ({ san: move.san, prob, trapLine: traps.get(move.san) })),
     },
   });

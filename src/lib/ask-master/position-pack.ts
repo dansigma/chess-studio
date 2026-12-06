@@ -26,6 +26,8 @@ type PackInput = {
   engineLines?: readonly EngineLine[];
   maia?: {
     elo: number;
+    /** Set when the student's band is below the lowest Elo browser Maia supports. */
+    floorNote?: string | null;
     moves: readonly { san: string; prob: number; trapLine?: EngineLine }[];
   };
   lichess?: ExplorerResponse;
@@ -165,7 +167,9 @@ export function buildPositionPack(input: PackInput) {
   const lines = engineLines?.slice(0, 3) ?? [];
   const maia = input.maia && {
     elo: input.maia.elo,
-    moves: input.maia.moves.slice(0, 3).map(({ san, prob, trapLine }) => {
+    ...(input.maia.floorNote ? { floorNote: input.maia.floorNote } : {}),
+    moves: input.maia.moves.slice(0, 3).map(({ san, prob: raw, trapLine }) => {
+      const prob = Math.round(raw * 100) / 100;
       if (!trapLine) return { san, prob };
       if (!lines.includes(trapLine)) lines.push(trapLine);
       return { san, prob, trap: true as const };
@@ -217,6 +221,8 @@ export function buildPositionPack(input: PackInput) {
     while (detail?.length && overBudget()) detail.pop();
   }
   if (pack.character && overBudget()) delete pack.character;
+  // The trap's refutation stays in engine, where the line check verifies it.
+  if (pack.maia && overBudget()) pack.maia = undefined;
   // Protect the useful position data even for unusually long imported games.
   while (pack.moves.length && overBudget()) {
     pack.moves.splice(0, Math.ceil(pack.moves.length / 4));

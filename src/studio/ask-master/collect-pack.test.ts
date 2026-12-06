@@ -194,7 +194,7 @@ test("failed Maia leaves the engine pack available", async (t) => {
   assert.equal(pack.engine?.length, 3);
 });
 
-test("the original deadline bounds both Maia and extra engine searches", async (t) => {
+test("deadlines bound Maia and the extra engine searches", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   const engine = respondingEngine(undefined);
@@ -218,4 +218,20 @@ test("the original deadline bounds both Maia and extra engine searches", async (
   const pack = await slowReply;
   assert.deepEqual(pack.maia?.moves, [{ san: "f4", prob: 0.4 }, { san: "Nf3", prob: 0.2, trap: true }]);
   assert.equal(pack.engine?.length, 3);
+});
+
+test("keeps at most the practical profile's traps per position and notes the Maia floor", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const engine = respondingEngine(350);
+  const pack = await collectPositionPack({ ...position, level: "u1600" }, new AbortController().signal, engine.acquire, {
+    async analyze() {
+      return { chances: null, moves: [{ uci: "f2f4", prob: 0.4 }, { uci: "g1f3", prob: 0.3 }, { uci: "a2a3", prob: 0.2 }] };
+    },
+  });
+  // Nf3 loses in MultiPV and f4 after its reply search; the limit of two skips a3's search.
+  assert.deepEqual(engine.calls, [START_FEN, new Chess().move("f4").after]);
+  assert.deepEqual(pack.maia?.moves, [
+    { san: "f4", prob: 0.4, trap: true }, { san: "Nf3", prob: 0.3, trap: true }, { san: "a3", prob: 0.2 },
+  ]);
+  assert.match(pack.maia?.floorNote ?? "", /minimum Elo of 1800/);
 });
