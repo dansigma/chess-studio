@@ -114,6 +114,9 @@ export async function streamChat(
   // for the first answer token.
   const firstByte = setTimeout(() => upstream.abort(), 60_000);
   const upstreamSignal = AbortSignal.any([upstream.signal, signal, AbortSignal.timeout(240_000)]);
+  // Set once the HTTP error detail below has been logged, so the outer catch
+  // does not log the same failure again without it.
+  let httpErrorLogged = false;
   try {
     const response = await fetchProvider(providerCompletionsUrl(config.baseUrl), {
       method: "POST",
@@ -127,7 +130,17 @@ export async function streamChat(
       redirect: "manual",
     });
 
-    if (!response.ok || !response.body) throw new Error("Upstream response failed");
+    if (!response.ok || !response.body) {
+      // Log the provider's own reason for an HTTP error (as `completeChat`
+      // does) for diagnosis; the user-facing response stays the generic 503.
+      const detail = response.ok ? "" : await providerErrorDetail(response);
+      console.error(
+        "ask-master: provider request failed",
+        `Upstream response failed (HTTP ${response.status})${detail ? `: ${detail}` : ""}`,
+      );
+      httpErrorLogged = true;
+      throw new Error("Upstream response failed");
+    }
     clearTimeout(firstByte);
     const deltas = textDeltas(response.body);
     // Without status frames (no verify) wait for the first delta, so an early
@@ -211,7 +224,9 @@ export async function streamChat(
       },
     });
   } catch (cause) {
-    console.error("ask-master: provider request failed", cause instanceof Error ? cause.message : cause);
+    if (!httpErrorLogged) {
+      console.error("ask-master: provider request failed", cause instanceof Error ? cause.message : cause);
+    }
     clearTimeout(firstByte);
     upstream.abort();
     return Response.json({ error: "upstream" }, { status: 503 });

@@ -132,11 +132,14 @@ for (const reason of ["user_limit", "site_limit", "error"]) {
   });
 }
 
-test("returns 503 when upstream rejects the request", async (t) => {
+test("returns 503 when upstream rejects the request, logging the provider's reason", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
   mockFetch(t, () => new Response("private upstream error", { status: 500 }));
   const response = await post();
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "upstream" });
+  assert.equal(log.mock.callCount(), 1);
+  assert.match(String(log.mock.calls[0].arguments[1]), /HTTP 500.*private upstream error/);
 });
 
 test("returns 503 when fetching upstream fails", async (t) => {
@@ -435,4 +438,48 @@ test("strips a false file claim when the draft already took longer than the repa
   assert.equal(await response.text(), statuses + "Controle o centro.");
   assert.equal(calls, 1);
   assert.equal(quotaRpc.mock.calls.some(({ arguments: [name] }) => name === "record_ask_master_model_request"), false);
+});
+
+const evalContext = { fen, moves: [], engine: [{ san: ["e4"], eval: "+0.10" }], lichess: [], xd: [] };
+
+test("sends failed evaluation sentences and legal-move reasons to the repair call", async (t) => {
+  state.server = { auth: { getUser: auth }, rpc: async () => ({ error: null }) };
+  quotaRpc.mock.mockImplementation((name) => name === "record_ask_master_model_request"
+    ? { data: true }
+    : { single: async () => ({ data: { allowed: true, reason: null, remaining: 3 } }) });
+  const draft = "White is winning. Develop a knight. [[1.e5]]";
+  const repair = "The position is equal. Develop a knight. [[1.e4]]";
+  let calls = 0;
+  mockFetch(t, async (_url, init) => {
+    calls++;
+    const { messages } = JSON.parse(String(init?.body));
+    if (messages.at(-1).role === "user" && messages.at(-2).role === "assistant") {
+      assert.equal(messages.at(-2).content, draft);
+      const auditData = messages.at(-1).content;
+      assert.match(auditData, /falseEvalSentences/);
+      assert.match(auditData, /White is winning\./);
+      assert.match(auditData, /\+0\.10/);
+      assert.match(auditData, /1\.e5 is illegal here; legal moves here:.*e4/);
+      return new Response(delta(repair) + "data: [DONE]\n\n");
+    }
+    return new Response(delta(draft) + "data: [DONE]\n\n");
+  });
+  const response = await post(JSON.stringify({ ...input, fen, context: evalContext }));
+  assert.equal(await response.text(), statuses + repair);
+  assert.equal(calls, 2);
+});
+
+test("strips failed evaluation sentences and illegal-line sentences when no repair is reserved", async (t) => {
+  state.server = { auth: { getUser: auth }, rpc: async () => ({ error: null }) };
+  quotaRpc.mock.mockImplementation((name) => name === "record_ask_master_model_request"
+    ? { data: false }
+    : { single: async () => ({ data: { allowed: true, reason: null, remaining: 3 } }) });
+  let calls = 0;
+  mockFetch(t, () => {
+    calls++;
+    return new Response(delta("White is winning. Develop a knight. [[1.e5]]") + "data: [DONE]\n\n");
+  });
+  const response = await post(JSON.stringify({ ...input, fen, context: evalContext }));
+  assert.equal(await response.text(), statuses + "Develop a knight.");
+  assert.equal(calls, 1);
 });
