@@ -18,6 +18,8 @@
 //    - Bare square names (`e4`, `d5`, `f7`) standing alone in prose are NOT
 //      checked as pawn moves because chess prose routinely references squares
 //      ("peão de d4", "outpost on d5").
+//    - Errors for an illegal move list the legal moves of the position it was
+//      meant for (node or parent), so the regeneration call can pick a real move.
 // 2. Cited numbers & rounding tolerance:
 //    - Percentages:
 //      - Labeled results (`26% de vitórias`, `34% draws`, `40% losses`, `score`)
@@ -43,17 +45,27 @@
 //      with `currentMoveLabel: node.move?.label` so citing the node's own move
 //      does not trigger the future-sentence skip, while genuinely future,
 //      hypothetical, or negated sentences are skipped to avoid false positives.
+//    - The node's own move used as a subject ("5.Bg5 pins our knight on f6") is
+//      rewritten as the piece on its destination square ("the bishop on g5")
+//      before the claims are read, so those claims are checked too.
 // 4. Evaluation consistency:
 //    - Checks unambiguous winning/equal evaluation statements in non-future,
 //      non-hypothetical sentences against `node.eval.bucket` and `node.eval.favor`:
 //      - Claiming "winning" when Stockfish says `equal` or `small_advantage` fails.
 //      - Claiming "equal" when Stockfish says `winning` or `clear_advantage` fails.
 //      - Reversing the winning side (us vs opponent / White vs Black) fails.
+//      - An advantage statement ("small advantage", "White is better", "as
+//        pretas têm vantagem") given to the wrong side fails; a "clear"/"big"
+//        advantage when Stockfish says `equal` fails. Sentences that name no
+//        side are not checked for the side.
 // 5. Regeneration & fallback:
 //    - All failing nodes are sent together in ONE batch call to `regenerateBatch`.
 //    - Each regenerated comment is re-checked once. Still-failing nodes (or all
 //      failing nodes if the batch call fails/throws) receive a minimal comment
-//      built strictly from pack data and are flagged `needsReview: true`.
+//      built strictly from pack data and are flagged `needsReview: true`. The
+//      minimal comment is written as full sentences ("The opponent plays 7.Ne5.
+//      ... Warning: this is the trap move. ... Refutation: ...") and itself
+//      passes the checker.
 
 import { Chess, DEFAULT_POSITION } from "chess.js";
 import { fenPly, parseAnswer, type AnswerPosition } from "@/src/lib/ask-master/answer-lines";
@@ -397,6 +409,31 @@ function legalSanSet(fen: string | null): Set<string> {
   }
 }
 
+const LEGAL_HINT_MAX_MOVES = 40;
+
+/** Legal moves from `fen`, listed in the error so the LLM can pick a real move. */
+function legalMovesHint(fen: string | null): string {
+  if (!fen) return "";
+  try {
+    const moves = new Chess(fen).moves();
+    if (moves.length === 0) return "";
+    const listed = moves.slice(0, LEGAL_HINT_MAX_MOVES).join(", ");
+    return `; legal moves here: ${listed}${moves.length > LEGAL_HINT_MAX_MOVES ? ", ..." : ""}`;
+  } catch {
+    return "";
+  }
+}
+
+/** The position a numbered sequence starts from, when it is the node's or its parent's. */
+function sequenceStartFen(raw: string, pos: ReplayedNodePosition): string | null {
+  const m = /^(\d+)(\.{3}|\u2026|\.)/.exec(raw);
+  if (!m) return null;
+  const ply = (Number(m[1]) - 1) * 2 + (m[2] === "." ? 0 : 1);
+  if (ply === fenPly(pos.fen)) return pos.fen;
+  if (pos.parentFen && ply === fenPly(pos.parentFen)) return pos.parentFen;
+  return null;
+}
+
 type ExtractedSequence = {
   raw: string;
   start: number;
@@ -520,7 +557,7 @@ function checkCitedMoves(
       reported.add(key);
       issues.push({
         kind: "move",
-        message: `${seq.raw} is illegal here (and not in any pack line)`,
+        message: `${seq.raw} is illegal here (and not in any pack line)${legalMovesHint(sequenceStartFen(seq.raw, pos))}`,
       });
     }
   }
@@ -540,7 +577,7 @@ function checkCitedMoves(
       reported.add(errKey);
       issues.push({
         kind: "move",
-        message: `${rawSan} is illegal here (and not in any pack line)`,
+        message: `${rawSan} is illegal here (and not in any pack line)${legalMovesHint(pos.fen)}`,
       });
     }
   }
@@ -768,12 +805,43 @@ function formatClaimError(claim: Claim, truth: string): string {
   }
 }
 
+const PIECE_NOUNS = {
+  en: { K: "king", Q: "queen", R: "rook", B: "bishop", N: "knight", P: "pawn" },
+  "pt-br": { K: "rei", Q: "dama", R: "torre", B: "bispo", N: "cavalo", P: "peão" },
+} as const;
+
+/**
+ * Comments often use the node's own move as the subject ("5.Bg5 pins our
+ * knight on f6"). The move has been played in the node position, so rewrite
+ * its label as the piece on its destination square ("the bishop on g5") and
+ * let the audit.ts patterns check the claim.
+ */
+function rewriteOwnMoveLabel(comment: string, node: ChapterPackNode, language: ChapterPackContext["language"]): string {
+  const label = node.move?.label;
+  const uci = node.id.split("/").at(-1) ?? "";
+  if (!label || !/^[a-h][1-8][a-h][1-8]/.test(uci)) return comment;
+  const san = label.replace(/^\d+\.(?:\.\.)?/, "");
+  if (/^O-O/.test(san)) return comment;
+  const letter = (/^[KQRBN]/.exec(san)?.[0] ?? "P") as keyof typeof PIECE_NOUNS.en;
+  const square = uci.slice(2, 4);
+  const phrase = language === "pt-br"
+    ? `${letter === "Q" || letter === "R" ? "a" : "o"} ${PIECE_NOUNS["pt-br"][letter]} em ${square}`
+    : `the ${PIECE_NOUNS.en[letter]} on ${square}`;
+  const variants = [label, label.replace("...", "\u2026")];
+  let out = comment;
+  for (const variant of variants) {
+    out = out.replace(new RegExp(`(?<![\\w.])${escapeRegExp(variant)}[!?]*(?![\\w])`, "g"), phrase);
+  }
+  return out;
+}
+
 function checkPositionalClaims(
   comment: string,
   pos: ReplayedNodePosition,
   node: ChapterPackNode,
+  language: ChapterPackContext["language"],
 ): CommentIssue[] {
-  const claims = proseClaims(comment, pos.answerPosition, {
+  const claims = proseClaims(rewriteOwnMoveLabel(comment, node, language), pos.answerPosition, {
     ...(node.move?.label ? { currentMoveLabel: node.move.label } : {}),
   });
   const issues: CommentIssue[] = [];
@@ -796,15 +864,25 @@ function checkPositionalClaims(
 const EVAL_FUTURE_RE = /\[\[|\b\d+\.{1,3}\s*[KQRBN]?[a-h]?x?[a-h][1-8]|\b(?:apos|depois|seguido|em seguida|entao|after|then|followed|if|would|could|might|se\s+(?:as\s+)?(?:brancas|pretas|jogar\w*|tomar\w*|capturar\w*)|seria|poderia|ficaria|deixaria)\b/i;
 const EVAL_NEGATION_RE = /(?:\b(?:not|no|never|far\s+from|hardly|nao|longe\s+de|nunca|sem)\b[^.,;:\n]{0,20})$/i;
 
-const WINNING_EVAL_RE = /\b(?:is\s+(?:completely\s+)?winning|winning\s+(?:position|advantage|endgame)|winning\s+for\s+(?:us|white|black|the\s+opponent)|decisive\s+advantage|crushing\s+advantage|completely\s+lost|lost\s+position|posicao\s+(?:completamente\s+)?ganha|esta\s+(?:completamente\s+)?ganh[oa]|vantagem\s+decisiva|posicao\s+(?:completamente\s+)?perdida|esta\s+(?:completamente\s+)?perdid[oa]|ganh[oa]\s+para\s+(?:nos|as\s+brancas|as\s+pretas|o\s+adversario))\b/i;
+const WINNING_EVAL_RE = /\b(?:is\s+(?:completely\s+)?winning|winning\s+(?:position|advantage|endgame)|winning\s+for\s+(?:us|white|black|the\s+opponent)|decisive\s+advantage|crushing\s+advantage|completely\s+lost|lost\s+position|posicao\s+(?:completamente\s+)?ganha|esta\s+(?:completamente\s+)?ganh[oa]|(?:esta|estao|estamos)\s+ganhando|are\s+(?:completely\s+)?winning|vantagem\s+decisiva|posicao\s+(?:completamente\s+)?perdida|esta\s+(?:completamente\s+)?perdid[oa]|ganh[oa]\s+para\s+(?:nos|as\s+brancas|as\s+pretas|o\s+adversario))\b/i;
 
 const EQUAL_EVAL_RE = /\b(?:position\s+is\s+(?:roughly\s+|completely\s+)?equal|is\s+(?:roughly\s+|completely\s+)?equal|equal\s+position|completely\s+equal|roughly\s+equal|even\s+position|balanced\s+position|equality|igualdade|posicao\s+(?:totalmente\s+)?igual|esta\s+(?:totalmente\s+)?igual|posicao\s+equilibrada|equilibrio\s+total)\b/i;
 
+const ADVANTAGE_EVAL_RE = /\b(?:small|slight|clear|big|large)\s+(?:advantage|edge)|\b(?:is|are|stands?)\s+(?:slightly\s+|clearly\s+)?better\b|(?:pequena|ligeira|leve|clara|grande)\s+vantagem|vantagem\s+(?:clara|pequena)|(?:esta|estao|fica|ficam)\s+(?:um\s+pouco\s+|claramente\s+)?melhor(?:es)?\b/i;
+
+// Who the sentence gives the evaluation to: relative words first ("for us",
+// "gives us"), then a named colour as the beneficiary ("gives White",
+// "for Black") or as the subject that has the edge ("White is better",
+// "as brancas têm vantagem"). Sentences that name no side return null.
 function inferClaimedFavor(sentence: string, ourSide: "white" | "black"): ChapterPackEvalFavor | null {
-  if (/\b(?:for\s+us|para\s+nos)\b/i.test(sentence)) return "us";
-  if (/\b(?:for\s+the\s+opponent|para\s+o\s+adversario)\b/i.test(sentence)) return "opponent";
-  if (/\b(?:for\s+white|para\s+as\s+brancas)\b/i.test(sentence)) return ourSide === "white" ? "us" : "opponent";
-  if (/\b(?:for\s+black|para\s+as\s+pretas)\b/i.test(sentence)) return ourSide === "black" ? "us" : "opponent";
+  const colour = (word: string): ChapterPackEvalFavor =>
+    (/^(?:white|brancas)$/i.test(word) ? "white" : "black") === ourSide ? "us" : "opponent";
+  if (/\b(?:for\s+us|gives?\s+us|we\s+(?:have|keep|get|are)|para\s+nos|nos\s+da|temos|ficamos|estamos)\b/i.test(sentence)) return "us";
+  if (/\b(?:for\s+the\s+opponent|gives?\s+the\s+opponent|the\s+opponent\s+(?:has|keeps|gets|is)|para\s+o\s+adversario|o\s+adversario\s+(?:tem|fica|esta))\b/i.test(sentence)) return "opponent";
+  const beneficiary = /\b(?:for|gives?|to)\s+(white|black)\b|\b(?:para|a)s?\s+(brancas|pretas)\b/i.exec(sentence);
+  if (beneficiary) return colour(beneficiary[1] ?? beneficiary[2]);
+  const subject = /\b(white|black)\s+(?:has|have|keeps|gets|is|stands)\b|\bas\s+(brancas|pretas)\s+(?:tem|ficam|estao|mantem)\b/i.exec(sentence);
+  if (subject) return colour(subject[1] ?? subject[2]);
   return null;
 }
 
@@ -846,6 +924,23 @@ function checkEvalConsistency(
             message: `attributes the winning evaluation to the wrong side; Stockfish says ${node.eval.label}`,
           });
         }
+      }
+      continue;
+    }
+
+    const advMatch = ADVANTAGE_EVAL_RE.exec(sentence);
+    if (advMatch && !EVAL_NEGATION_RE.test(sentence.slice(0, advMatch.index))) {
+      const claimedFavor = inferClaimedFavor(sentence, context.side);
+      if (bucket === "equal" && /\b(?:clear|big|large|clearly)\b|clara|grande|claramente/i.test(advMatch[0])) {
+        issues.push({
+          kind: "eval",
+          message: `claims a clear advantage ("${advMatch[0]}"), but Stockfish says ${node.eval.label}`,
+        });
+      } else if (claimedFavor && node.eval.favor !== "equal" && claimedFavor !== node.eval.favor) {
+        issues.push({
+          kind: "eval",
+          message: `gives the advantage to the wrong side ("${advMatch[0]}"); Stockfish says ${node.eval.label}`,
+        });
       }
       continue;
     }
@@ -893,7 +988,7 @@ export function checkNodeComment(
 
   if (pos) {
     issues.push(...checkCitedMoves(trimmed, pos, packLines));
-    issues.push(...checkPositionalClaims(trimmed, pos, node));
+    issues.push(...checkPositionalClaims(trimmed, pos, node, pack.context.language));
   }
   issues.push(...checkCitedNumbers(trimmed, node));
   issues.push(...checkEvalConsistency(trimmed, node, pack.context));
@@ -933,75 +1028,55 @@ export function buildMinimalComment(
   node: ChapterPackNode,
   context: ChapterPackContext,
 ): string {
-  const isPt = context.language === "pt-br";
+  const pt = context.language === "pt-br";
   const parts: string[] = [];
+  const say = (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+    parts.push(/[.!?]$/.test(capitalized) ? capitalized : `${capitalized}.`);
+  };
 
   if (!node.move) {
-    if (context.opening) {
-      parts.push(
-        isPt
-          ? `Posição inicial de ${context.opening.name} (${context.rootLine}).`
-          : `Starting position for ${context.opening.name} (${context.rootLine}).`,
-      );
+    const opening = context.opening;
+    if (pt) {
+      say(opening
+        ? `Posição inicial: ${opening.name} (${opening.eco}) após ${context.rootLine}`
+        : `Posição inicial após ${context.rootLine}`);
     } else {
-      parts.push(
-        isPt
-          ? `Posição inicial (${context.rootLine}).`
-          : `Starting position (${context.rootLine}).`,
-      );
+      say(opening
+        ? `Starting position: ${opening.name} (${opening.eco}) after ${context.rootLine}`
+        : `Starting position after ${context.rootLine}`);
     }
+  } else if (pt) {
+    say(node.move.by === "our" ? `Jogamos ${node.move.label}` : `O adversário joga ${node.move.label}`);
+    if (node.isRefutation) say("Este é o lance de refutação");
   } else {
-    parts.push(`${node.move.label}.`);
-  }
-
-  if (node.trap) {
-    parts.push(
-      isPt
-        ? `Lance de armadilha (estimativa Maia: ${node.trap.maiaProbText}); refutação: ${node.trap.refutation.line}.`
-        : `Trap move (Maia estimate: ${node.trap.maiaProbText}); refutation: ${node.trap.refutation.line}.`,
-    );
-  } else if (node.isRefutation) {
-    parts.push(isPt ? "Lance de refutação." : "Refutation move.");
+    say(node.move.by === "our" ? `We play ${node.move.label}` : `The opponent plays ${node.move.label}`);
+    if (node.isRefutation) say("This is the refuting move");
   }
 
   if (node.opening && node.move) {
-    parts.push(
-      isPt
-        ? `Abertura: ${node.opening.name} (${node.opening.eco}).`
-        : `Opening: ${node.opening.name} (${node.opening.eco}).`,
-    );
+    say(pt ? `Abertura: ${node.opening.name} (${node.opening.eco})` : `Opening: ${node.opening.name} (${node.opening.eco})`);
   }
-
-  if (node.popularity) {
-    parts.push(
-      isPt
-        ? `Popularidade: ${node.popularity.text}.`
-        : `Popularity: ${node.popularity.text}.`,
-    );
+  if (node.popularity?.text) say(node.popularity.text);
+  if (node.results?.text && !node.results.smallSample) say(node.results.text);
+  if (node.eval?.label) say(pt ? `Avaliação: ${node.eval.label}` : `Evaluation: ${node.eval.label}`);
+  if (node.trap) {
+    if (pt) {
+      if (!node.isRefutation) say("Cuidado: este é o lance da armadilha");
+      say(`Probabilidade estimada do Maia: ${node.trap.maiaProbText}`);
+      say(`Perda avaliada: ${node.trap.lossPct} pontos percentuais`);
+      say(`Refutação: ${node.trap.refutation.line}`);
+    } else {
+      if (!node.isRefutation) say("Warning: this is the trap move");
+      say(`Estimated Maia probability: ${node.trap.maiaProbText}`);
+      say(`Evaluated loss: ${node.trap.lossPct} percentage points`);
+      say(`Refutation: ${node.trap.refutation.line}`);
+    }
   }
-
-  if (node.results && !node.results.smallSample) {
-    parts.push(
-      isPt
-        ? `Resultados: ${node.results.text}.`
-        : `Results: ${node.results.text}.`,
-    );
-  }
-
-  if (node.eval) {
-    parts.push(
-      isPt
-        ? `Avaliação: ${node.eval.label}.`
-        : `Evaluation: ${node.eval.label}.`,
-    );
-  }
-
   if (node.transposesTo) {
-    parts.push(
-      isPt
-        ? `Transpõe para ${node.transposesTo.line}.`
-        : `Transposes to ${node.transposesTo.line}.`,
-    );
+    say(pt ? `Transpõe para ${node.transposesTo.line}` : `Transposes to ${node.transposesTo.line}`);
   }
 
   return parts.join(" ");
