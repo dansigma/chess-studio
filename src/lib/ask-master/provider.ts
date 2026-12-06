@@ -227,6 +227,34 @@ export type CompleteChatResult =
       message: string;
     };
 
+const PROVIDER_ERROR_DETAIL_MAX = 300;
+
+/**
+ * Short, single-line reason from a failed provider response (`error.message`
+ * when the body is JSON, else the raw text), so admins can see why a call was
+ * rejected. Never throws.
+ */
+export async function providerErrorDetail(response: Response): Promise<string> {
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return "";
+  }
+  let detail = text;
+  try {
+    const parsed = JSON.parse(text) as { error?: { message?: unknown } | string; message?: unknown };
+    let candidate: unknown = parsed.message;
+    if (typeof parsed.error === "string") candidate = parsed.error;
+    else if (parsed.error?.message !== undefined) candidate = parsed.error.message;
+    if (typeof candidate === "string" && candidate.trim()) detail = candidate;
+  } catch {
+    // not JSON: keep the raw text
+  }
+  detail = detail.replace(/\s+/g, " ").trim();
+  return detail.length > PROVIDER_ERROR_DETAIL_MAX ? `${detail.slice(0, PROVIDER_ERROR_DETAIL_MAX)}…` : detail;
+}
+
 export const DEFAULT_COMPLETE_CHAT_TIMEOUT_MS = 180_000;
 
 /**
@@ -253,16 +281,15 @@ export async function completeChat(
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 
-  let response: Response;
-  try {
-    response = await fetchProvider(providerCompletionsUrl(config.baseUrl), {
+  const send = (format: Record<string, unknown> | undefined) =>
+    fetchProvider(providerCompletionsUrl(config.baseUrl), {
       method: "POST",
       headers: buildProviderHeaders(config.apiKey, { userAgent }),
       body: JSON.stringify({
         ...config.options,
         // The caller's explicit format wins over env request options: the
         // chapter writer parses JSON and must get JSON mode.
-        ...(responseFormat ? { response_format: responseFormat } : {}),
+        ...(format ? { response_format: format } : {}),
         model: config.model,
         messages,
         stream: false,
@@ -270,6 +297,17 @@ export async function completeChat(
       signal: combinedSignal,
       redirect: "manual",
     });
+
+  let response: Response;
+  try {
+    response = await send(responseFormat);
+    // Some OpenAI-compatible providers/models reject `response_format` with a
+    // 400. The callers parse JSON from plain text too (fences stripped), so
+    // retry once without JSON mode before giving up.
+    if (response.status === 400 && responseFormat) {
+      await response.body?.cancel().catch(() => undefined);
+      response = await send(undefined);
+    }
   } catch (cause) {
     if (timeoutSignal.aborted) {
       return { ok: false, code: "upstream_timeout", message: `Provider request timed out after ${timeoutMs}ms` };
@@ -279,11 +317,12 @@ export async function completeChat(
   }
 
   if (!response.ok) {
+    const detail = await providerErrorDetail(response);
     return {
       ok: false,
       code: "upstream_http",
       status: response.status,
-      message: `Provider returned HTTP ${response.status}`,
+      message: `Provider returned HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
     };
   }
 

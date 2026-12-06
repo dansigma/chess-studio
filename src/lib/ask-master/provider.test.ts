@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { streamChat } from "./provider.ts";
+import { completeChat, providerErrorDetail, streamChat } from "./provider.ts";
 
 test("sends a streaming chat request to the configured provider", async () => {
   const messages = [{ role: "user" as const, content: "What is the plan?" }];
@@ -111,4 +111,43 @@ test("extra request options are merged into the body without overriding model, m
     },
   );
   assert.deepEqual(sent, { thinking: { type: "disabled" }, model: "m", messages: [], stream: true });
+});
+
+test("completeChat retries once without response_format when the provider rejects JSON mode with 400", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const fakeFetch = (async (_url: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    bodies.push(body);
+    if (body.response_format) {
+      return new Response(JSON.stringify({ error: { message: "response_format is not supported" } }), { status: 400 });
+    }
+    return Response.json({ choices: [{ message: { content: "{\"a\":\"ok\"}" }, finish_reason: "stop" }] });
+  }) as typeof fetch;
+  const result = await completeChat(
+    { baseUrl: "https://provider.test/v1", apiKey: "k", model: "m" },
+    { messages: [{ role: "user", content: "hi" }], responseFormat: { type: "json_object" } },
+    fakeFetch,
+  );
+  assert.deepEqual(result, { ok: true, content: "{\"a\":\"ok\"}", finishReason: "stop" });
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies[0].response_format, { type: "json_object" });
+  assert.equal("response_format" in bodies[1], false);
+});
+
+test("completeChat reports the provider's error message on HTTP errors", async () => {
+  const fakeFetch = (async () =>
+    new Response(JSON.stringify({ error: { message: "model `x` not found\n  check the id" } }), { status: 404 })) as typeof fetch;
+  const result = await completeChat(
+    { baseUrl: "https://provider.test/v1", apiKey: "k", model: "x" },
+    { messages: [{ role: "user", content: "hi" }], responseFormat: { type: "json_object" } },
+    fakeFetch,
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.ok === false && result.message, "Provider returned HTTP 404: model `x` not found check the id");
+});
+
+test("providerErrorDetail falls back to raw text and truncates long bodies", async () => {
+  assert.equal(await providerErrorDetail(new Response("Bad Request", { status: 400 })), "Bad Request");
+  const long = await providerErrorDetail(new Response("x".repeat(500), { status: 400 }));
+  assert.equal(long.length, 301);
 });
