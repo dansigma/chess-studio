@@ -269,22 +269,30 @@ export async function completeChat(
     responseFormat,
     timeoutMs = DEFAULT_COMPLETE_CHAT_TIMEOUT_MS,
     userAgent = "xadrez-digital-ai-chapter/1.0",
+    sessionId,
   }: {
     messages: ChatMessage[];
     signal?: AbortSignal;
     responseFormat?: Record<string, unknown>;
     timeoutMs?: number;
     userAgent?: string;
+    /**
+     * Sent as `x-opencode-session`. OpenCode Go rejects requests without it
+     * (HTTP 400); calls that share a session reuse the provider's prompt
+     * cache. A random id is used when none is given.
+     */
+    sessionId?: string;
   },
   fetchProvider: typeof fetch = fetch,
 ): Promise<CompleteChatResult> {
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 
+  const session = sessionId ?? crypto.randomUUID();
   const send = (format: Record<string, unknown> | undefined) =>
     fetchProvider(providerCompletionsUrl(config.baseUrl), {
       method: "POST",
-      headers: buildProviderHeaders(config.apiKey, { userAgent }),
+      headers: buildProviderHeaders(config.apiKey, { userAgent, sessionId: session }),
       body: JSON.stringify({
         ...config.options,
         // The caller's explicit format wins over env request options: the

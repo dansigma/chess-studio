@@ -13,6 +13,7 @@ import {
 } from "@/src/lib/courses/ai-chapter/chapter-pack";
 import type { RegenerationTarget } from "@/src/lib/courses/ai-chapter/comments-prompt";
 import {
+  chapterSessionId,
   courseChapterProviderConfig,
   regenerateNodeComments,
   writeChapterComments,
@@ -264,7 +265,11 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const input = parsed.value;
-  const language = input.mode === "part" ? input.part.context.language : input.pack.context.language;
+  const context = input.mode === "part" ? input.part.context : input.pack.context;
+  const language = context.language;
+  // One provider session per chapter: OpenCode Go requires it, and the parts
+  // of a chapter then share the provider's prompt cache.
+  const sessionId = chapterSessionId(context);
   const styleExamples = await loadCourseCommentExamples(supabase, language);
 
   if (input.mode === "chapter") {
@@ -272,6 +277,7 @@ export async function POST(request: Request): Promise<Response> {
       config,
       signal: request.signal,
       styleExamples,
+      sessionId,
       ...(input.maxPartBytes !== undefined ? { maxPartBytes: input.maxPartBytes } : {}),
       ...(input.maxParts !== undefined ? { maxParts: input.maxParts } : {}),
     });
@@ -284,6 +290,7 @@ export async function POST(request: Request): Promise<Response> {
       signal: request.signal,
       trunkComments: input.trunkComments,
       styleExamples,
+      sessionId,
     });
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   }
@@ -298,6 +305,7 @@ export async function POST(request: Request): Promise<Response> {
       config,
       signal: request.signal,
       styleExamples,
+      sessionId,
     },
   );
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
