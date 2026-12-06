@@ -55,6 +55,7 @@ export function AiChapterPreview({
   lineCap,
   orientation,
   locale,
+  readOnly = false,
 }: {
   tree: ChapterTree;
   comments: Readonly<Record<string, string>>;
@@ -64,6 +65,8 @@ export function AiChapterPreview({
   onChangeComment: (packId: string, comment: string) => void;
   onDeleteComment: (packId: string) => void;
   onDeleteBranch: (packId: string) => void;
+  /** True while the pipeline runs: comments and branches can't be edited. */
+  readOnly?: boolean;
   chapterTitle: string;
   onChangeChapterTitle: (title: string) => void;
   lines: readonly GeneratedChapterLine[];
@@ -132,6 +135,7 @@ export function AiChapterPreview({
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={readOnly}
                     onClick={() => onDeleteComment(activePackId)}
                   >
                     {tCourseAdmin(locale, "course.admin.ai.deleteComment")}
@@ -141,6 +145,7 @@ export function AiChapterPreview({
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={readOnly}
                     onClick={() => onDeleteBranch(activePackId)}
                   >
                     {tCourseAdmin(locale, "course.admin.ai.deleteBranch")}
@@ -152,6 +157,7 @@ export function AiChapterPreview({
               id="ai-chapter-node-comment"
               rows={5}
               value={selectedComment}
+              readOnly={readOnly}
               onChange={(event) => onChangeComment(activePackId, event.target.value)}
               placeholder={tCourseAdmin(locale, "course.admin.ai.commentPlaceholder")}
               className="w-full rounded-lg border border-studio-border bg-studio-chrome px-3 py-2 text-body text-studio-fg"

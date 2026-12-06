@@ -1217,6 +1217,7 @@ export function AiChapterGeneratorView({
               onChangeComment={handleChangeComment}
               onDeleteComment={handleDeleteComment}
               onDeleteBranch={handleDeleteBranch}
+              readOnly={isRunning}
               chapterTitle={chapterTitle}
               onChangeChapterTitle={setChapterTitle}
               lines={generatedLines}
