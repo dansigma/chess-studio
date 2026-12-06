@@ -174,6 +174,13 @@ export function parseReferencePgn(text) {
 
   for (const token of tokens) {
     if (token.type === "header") {
+      // A header after movetext starts a new game even without a result
+      // token (Lichess study exports end the movetext with no "*").
+      if (gameTouched) {
+        games += 1;
+        gameTouched = false;
+        resetBoard(null);
+      }
       if (token.name === "FEN" && token.value.trim()) pendingFen = token.value.trim();
       continue;
     }

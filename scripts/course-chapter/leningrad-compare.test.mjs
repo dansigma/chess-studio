@@ -195,6 +195,17 @@ test("reference mistakes marked ? / ?? / $2 / $4 are listed and matched to gener
   assert.ok(!markdown.includes("SENTINEL"));
 });
 
+test("games without a result token still start from the initial position at the next header", () => {
+  const reference = parseReferencePgn(
+    '[Event "A"]\n[Result "*"]\n\n1. d4 f5 2. c4 Nf6 3. Nc3 g6 4. Nf3 Bg7 5. Bg5\n\n' +
+      '[Event "B"]\n[Result "*"]\n\n1. d4 f5 2. c4 Nf6 3. Nc3 g6 4. Nf3 Bg7 5. e3\n',
+  );
+  assert.equal(reference.games, 2);
+  const labels = [...reference.moves.values()].map((m) => m.label);
+  assert.ok(labels.includes("5.Bg5"));
+  assert.ok(labels.includes("5.e3"));
+});
+
 test("reference-only moves are scoped to positions reachable from the chapter root", () => {
   const reference = parseReferencePgn(
     "1.d4 f5 2.Nf3 Nf6 3.c4 g6 4.Nc3 Bg7 5.Bg5 e6 *\n\n1.e4 e5 2.Nf3 Nc6 *",
