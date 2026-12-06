@@ -22,6 +22,12 @@ import {
   buildRegenerateCommentsMessages,
   type RegenerationTarget,
 } from "./comments-prompt";
+import {
+  selectStyleExamplesForPart,
+  type CourseCommentExample,
+  type PromptStyleExample,
+  type SelectStyleExamplesInput,
+} from "./style-examples";
 
 /** Chapters with at most this many nodes are written in a single LLM call. */
 export const SINGLE_CALL_NODE_THRESHOLD = 60;
@@ -61,6 +67,8 @@ export type ChapterCommentPartResult =
       kind: ChapterCommentPartKind;
       branchLabel?: string;
       nodeIds: string[];
+      /** Texts of the style examples sent in this part call (omitted when none were used). */
+      styleExamples?: string[];
       status: "ok";
       comments: Record<string, string>;
     }
@@ -69,6 +77,7 @@ export type ChapterCommentPartResult =
       kind: ChapterCommentPartKind;
       branchLabel?: string;
       nodeIds: string[];
+      styleExamples?: string[];
       status: "error";
       error: ChapterCommentError;
     };
@@ -242,10 +251,24 @@ export type WriterCallOptions = {
   signal?: AbortSignal;
   timeoutMs?: number;
   fetchProvider?: typeof fetch;
+  /** Optional pool of author style examples; 3–5 are selected deterministically per part. */
+  styleExamples?: readonly CourseCommentExample[];
+  /** Include the author style guide in the system prompt (default true). */
+  includeStyleGuide?: boolean;
 };
 
+function partStyleMeta(selected: readonly PromptStyleExample[]): { styleExamples?: string[] } {
+  return selected.length > 0 ? { styleExamples: selected.map((ex) => ex.text) } : {};
+}
+
 async function runPartCall(
-  partMeta: { partId: string; kind: ChapterCommentPartKind; branchLabel?: string; nodeIds: string[] },
+  partMeta: {
+    partId: string;
+    kind: ChapterCommentPartKind;
+    branchLabel?: string;
+    nodeIds: string[];
+    styleExamples?: string[];
+  },
   messages: ChatMessage[],
   options: WriterCallOptions,
 ): Promise<ChapterCommentPartResult> {
@@ -295,6 +318,18 @@ export type WriteChapterCommentsOptions = WriterCallOptions & {
   maxParts?: number;
 };
 
+/** Per-part style example selection shared by every write and regenerate flow. */
+function selectPartExamples(
+  examples: WriterCallOptions["styleExamples"],
+  partId: string,
+  context: SelectStyleExamplesInput["context"],
+  nodes: SelectStyleExamplesInput["nodes"],
+): PromptStyleExample[] {
+  return examples?.length
+    ? selectStyleExamplesForPart({ partId, context, nodes, examples })
+    : [];
+}
+
 /**
  * Write comments for a full `ChapterPack`:
  * - `pack.nodes.length <= singleCallThreshold` (default 60): one LLM call.
@@ -311,13 +346,16 @@ export async function writeChapterComments(
 
   if (pack.nodes.length <= threshold) {
     const nodeIds = pack.nodes.map((n) => n.id);
+    const selectedExamples = selectPartExamples(options.styleExamples, "full", pack.context, pack.nodes);
     const messages = buildChapterCommentsMessages({
       kind: "full",
       context: pack.context,
       nodes: pack.nodes,
+      styleExamples: selectedExamples,
+      includeStyleGuide: options.includeStyleGuide,
     });
     const partResult = await runPartCall(
-      { partId: "full", kind: "full", nodeIds },
+      { partId: "full", kind: "full", nodeIds, ...partStyleMeta(selectedExamples) },
       messages,
       options,
     );
@@ -339,12 +377,17 @@ export async function writeChapterComments(
     ...(options.maxParts !== undefined ? { maxParts: options.maxParts } : {}),
   });
 
-  const trunkMessages = buildPartCommentsMessages(split.trunk);
+  const trunkExamples = selectPartExamples(options.styleExamples, split.trunk.partId, split.trunk.context, split.trunk.nodes);
+  const trunkMessages = buildPartCommentsMessages(split.trunk, undefined, {
+    styleExamples: trunkExamples,
+    includeStyleGuide: options.includeStyleGuide,
+  });
   const trunkResult = await runPartCall(
     {
       partId: split.trunk.partId,
       kind: "trunk",
       nodeIds: split.trunk.nodes.map((n) => n.id),
+      ...partStyleMeta(trunkExamples),
     },
     trunkMessages,
     options,
@@ -374,13 +417,18 @@ export async function writeChapterComments(
 
   const branchResults = await Promise.all(
     split.branches.map((branch) => {
-      const messages = buildPartCommentsMessages(branch, trunkResult.comments);
+      const branchExamples = selectPartExamples(options.styleExamples, branch.partId, branch.context, branch.nodes);
+      const messages = buildPartCommentsMessages(branch, trunkResult.comments, {
+        styleExamples: branchExamples,
+        includeStyleGuide: options.includeStyleGuide,
+      });
       return runPartCall(
         {
           partId: branch.partId,
           kind: "branch",
           ...(branch.branchLabel ? { branchLabel: branch.branchLabel } : {}),
           nodeIds: branch.nodes.map((n) => n.id),
+          ...partStyleMeta(branchExamples),
         },
         messages,
         options,
@@ -414,13 +462,18 @@ export async function writePartComments(
   part: ChapterPackPart,
   options: WriterCallOptions & { trunkComments?: Readonly<Record<string, string>> },
 ): Promise<WritePartCommentsResult> {
-  const messages = buildPartCommentsMessages(part, options.trunkComments);
+  const selectedExamples = selectPartExamples(options.styleExamples, part.partId, part.context, part.nodes);
+  const messages = buildPartCommentsMessages(part, options.trunkComments, {
+    styleExamples: selectedExamples,
+    includeStyleGuide: options.includeStyleGuide,
+  });
   const partResult = await runPartCall(
     {
       partId: part.partId,
       kind: part.kind,
       ...(part.branchLabel ? { branchLabel: part.branchLabel } : {}),
       nodeIds: part.nodes.map((n) => n.id),
+      ...partStyleMeta(selectedExamples),
     },
     messages,
     options,
@@ -449,12 +502,20 @@ export async function regenerateNodeComments(
   options: WriterCallOptions,
 ): Promise<RegenerateCommentsResult> {
   const targetIds = input.targets.map((t) => t.nodeId);
-  const messages = buildRegenerateCommentsMessages(input);
+  const targetIdSet = new Set(targetIds);
+  const targetNodes = input.pack.nodes.filter((n) => targetIdSet.has(n.id));
+  const selectedExamples = selectPartExamples(options.styleExamples, "regenerate", input.pack.context, targetNodes.length > 0 ? targetNodes : input.pack.nodes);
+  const messages = buildRegenerateCommentsMessages({
+    ...input,
+    styleExamples: selectedExamples,
+    includeStyleGuide: options.includeStyleGuide,
+  });
   const partResult = await runPartCall(
     {
       partId: "regenerate",
       kind: "regenerate",
       nodeIds: targetIds,
+      ...partStyleMeta(selectedExamples),
     },
     messages,
     options,
