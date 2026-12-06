@@ -2,6 +2,16 @@ import type { CourseColor } from "@/src/courses/types";
 import type { ExplorerGameRow } from "@/src/lib/explorer-types";
 import type { ChapterModelGame, ChapterTreeNode } from "./types";
 
+/** Nodes that may cite a game; with one citation per comment this caps the chapter too. */
+export const MAX_MODEL_GAME_NODES = 5;
+/** Divergences guaranteed a slot before other main-line endings compete for the rest. */
+const RESERVED_DIVERGENCES = 2;
+
+/**
+ * Positions that get a model game: the root, the trunk's ending, the biggest
+ * divergences (positions with several main continuations), then the other
+ * main-line endings and divergences by number of games.
+ */
 export function selectModelGameNodes(root: ChapterTreeNode): ChapterTreeNode[] {
   const divergences: ChapterTreeNode[] = [];
   const endings: ChapterTreeNode[] = [];
@@ -25,10 +35,10 @@ export function selectModelGameNodes(root: ChapterTreeNode): ChapterTreeNode[] {
   return [...new Set([
     root,
     ...(endings.includes(mainEnding) ? [mainEnding] : []),
-    ...divergences.slice(0, 2),
+    ...divergences.slice(0, RESERVED_DIVERGENCES),
     ...endings,
     ...divergences,
-  ])].slice(0, 5);
+  ])].slice(0, MAX_MODEL_GAME_NODES);
 }
 
 /** "Carlsen, Magnus" cites as "Carlsen"; a name without a comma is cited whole. */

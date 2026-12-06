@@ -1018,21 +1018,60 @@ function checkExampleCopy(
 // 6. Pure single-node & full-chapter check APIs
 // ---------------------------------------------------------------------------
 
-// Model-game citations join two proper names directly. A spaced dash in
-// ordinary prose or a year range is outside the citation grammar.
-const NAME_WORD = String.raw`\p{Lu}[\p{L}\p{M}'’]*(?:-\p{L}[\p{L}\p{M}'’]*)*\.?`;
-const NAME_PARTICLE = "(?:da|de|del|della|dos|du|van|von|der|den|le|la)";
-const PLAYER_NAME = String.raw`(?:${NAME_PARTICLE} +){0,3}${NAME_WORD}(?:[ ,]+(?:${NAME_PARTICLE} +){0,3}${NAME_WORD}){0,6}`;
-const GAME_CITATION = new RegExp(
-  String.raw`(?<![\p{L}\p{M}\d])(?<white>${PLAYER_NAME})(?<separator>[–-])(?<black>${PLAYER_NAME}),\s*(?<year>\d{4})(?!\d)`,
-  "gu",
-);
+// Model-game citations join two proper names with a dash and end in ", year".
+// Extraction is linear: find each ", year", then read name words backwards from
+// it, so prose full of capitalised words or hyphens cannot cause backtracking.
+const NAME_TOKEN = /^(?:\p{Lu}[\p{L}\p{M}'’]*(?:-\p{L}[\p{L}\p{M}'’]*)*\.?|da|de|del|della|dos|du|van|von|der|den|le|la)$/u;
+const CITATION_YEAR = /,\s*(\d{4})(?!\d)/g;
+/** Longest name text considered before a year; real names are far shorter. */
+const MAX_CITATION_CHARS = 120;
+
+type GameCitation = { text: string; year: number; splits: { white: string; black: string }[] };
+
+/** Words of a name: capitalised words, surname particles, separated by spaces or commas. */
+function isPlayerName(text: string): boolean {
+  const words = text.split(/[\s,]+/).filter(Boolean);
+  return words.length > 0 && words.length <= 8 && words.every((word) => NAME_TOKEN.test(word))
+    && /\p{Lu}/u.test(text);
+}
+
+/** The run of name words that ends `text` (lead-in words are matched later by suffix). */
+function trailingName(text: string): string {
+  const parts = text.split(/([\s,]+)/);
+  let start = parts.length;
+  for (let i = parts.length - 1; i >= 0; i -= 2) {
+    if (!NAME_TOKEN.test(parts[i])) break;
+    start = i;
+  }
+  return parts.slice(start).join("");
+}
+
+function extractGameCitations(comment: string): GameCitation[] {
+  const citations: GameCitation[] = [];
+  for (const match of comment.matchAll(CITATION_YEAR)) {
+    const before = comment.slice(Math.max(0, match.index - MAX_CITATION_CHARS), match.index);
+    const splits: GameCitation["splits"] = [];
+    let text = "";
+    // With an ASCII separator, an internal surname hyphen looks identical, so try each dash.
+    for (const dash of before.matchAll(/\s?([–-])\s?/g)) {
+      // Spaces around the separator are tolerated only for the en dash ("Carlsen – Caruana").
+      if (dash[1] === "-" && dash[0].length > 1) continue;
+      const black = before.slice(dash.index + dash[0].length);
+      const white = trailingName(before.slice(0, dash.index));
+      if (!white || !/^\S/.test(black) || !isPlayerName(black)) continue;
+      splits.push({ white, black });
+      text ||= `${white}${dash[0]}${black}${match[0]}`;
+    }
+    if (splits.length) citations.push({ text, year: Number(match[1]), splits });
+  }
+  return citations;
+}
 
 function playerNameMatches(cited: string, database: string): boolean {
   const fold = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "")
     .replace(/[’]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
   const [first, ...rest] = database.split(",").map((part) => part.trim());
-  const surname = rest.length ? first : first.split(/\s+/).at(-1)!;
+  const surname = rest.length ? first : first.split(/\s+/).at(-1) ?? first;
   const aliases = [database, surname];
   if (rest.length) aliases.push(`${rest.join(" ")} ${first}`);
   const foldedAliases = aliases.map(fold);
@@ -1046,7 +1085,7 @@ function whiteNameMatches(cited: string, database: string): boolean {
 }
 
 function checkModelGames(comment: string, node: ChapterPackNode): CommentIssue[] {
-  const citations = [...comment.matchAll(GAME_CITATION)];
+  const citations = extractGameCitations(comment);
   const issues: CommentIssue[] = [];
   if (citations.length > 1) {
     issues.push({ kind: "game", message: "cite at most one model game in this comment" });
@@ -1055,18 +1094,13 @@ function checkModelGames(comment: string, node: ChapterPackNode): CommentIssue[]
     issues.push({ kind: "game", message: "use a plain-text model game citation in White–Black, year format" });
   }
   for (const citation of citations) {
-    const { white, black, separator, year } = citation.groups!;
-    const names = `${white}${separator}${black}`;
-    // With an ASCII separator, an internal surname hyphen looks identical.
-    const splits = [...names.matchAll(separator === "–" ? /–/g : /-/g)];
-    if (!node.games?.some((game) => game.year === Number(year) && splits.some(({ index }) =>
-      whiteNameMatches(names.slice(0, index), game.white) &&
-      playerNameMatches(names.slice(index + 1), game.black)
+    if (!node.games?.some((game) => game.year === citation.year && citation.splits.some(({ white, black }) =>
+      whiteNameMatches(white, game.white) && playerNameMatches(black, game.black)
     ))) {
       issues.push({
         kind: "game",
-        message: `model game "${citation[0]}" is absent from this node's Base XD games (${node.games?.length
-          ? `available: ${node.games.map((game) => `${game.white}–${game.black}, ${game.year}`).join("; ")}`
+        message: `model game "${citation.text}" is absent from this node's Base XD games (${node.games?.length
+          ? `available: ${node.games.map((game) => game.citation).join("; ")}`
           : "this node has none: cite no game here"})`,
       });
     }

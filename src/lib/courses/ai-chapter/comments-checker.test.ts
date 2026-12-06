@@ -640,6 +640,7 @@ test("model-game citations accept Base XD names and reject games absent from the
     "In Carlsen–Vachier-Lagrave, 2019 White doubled rooks.",
     "Na partida Carlsen–Vachier-Lagrave, 2019, as brancas dobraram as torres.",
     "Compare Magnus Carlsen–Vachier-Lagrave, 2019.",
+    "Carlsen – Vachier-Lagrave, 2019",
     "Magnus Carlsen–Maxime Vachier-Lagrave, 2019",
     "Carlsen, Magnus–Vachier-Lagrave, Maxime, 2019",
   ]) {
@@ -650,6 +651,7 @@ test("model-game citations accept Base XD names and reject games absent from the
     "Carlsen–Vachier-Lagrave, 2020",
     "Vachier-Lagrave–Carlsen, 2019",
     "Unknown–Player, 2019",
+    "Unknown – Player, 2019",
     "{{game:1}}",
     "Carlsen–Vachier-Lagrave, 2019; Carlsen–Vachier-Lagrave, 2019",
   ]) {
@@ -658,6 +660,12 @@ test("model-game citations accept Base XD names and reject games absent from the
   assert.ok(checkNodeComment(pack, child, "Carlsen–Vachier-Lagrave, 2019")
     .issues.some((issue) => issue.kind === "game"));
   assert.equal(checkNodeComment(pack, child, "Opening plans – Middlegame ideas, 2019–2020.").ok, true);
+  // Long runs of capitalised words or hyphens stay linear.
+  for (const prose of ["A-".repeat(5000), "Alpha Beta, Gamma de la Delta-Echo ".repeat(500), "Ab-Cd ".repeat(2000) + ", 2019"]) {
+    const started = performance.now();
+    checkNodeComment(pack, child, prose);
+    assert.ok(performance.now() - started < 1000, `slow on ${prose.slice(0, 20)}…`);
+  }
 });
 
 test("an unsupported model game is sent to comment regeneration", async () => {
