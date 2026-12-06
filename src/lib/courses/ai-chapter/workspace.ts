@@ -6,6 +6,7 @@ import type { CourseColor, CourseLanguage, CourseLevel } from "@/src/courses/typ
 import type { ChapterBudgetPresetId } from "./chapter-lines";
 import type { ChapterPack, ChapterPackPart } from "./chapter-pack";
 import type { ChapterValidationReport } from "./comments-checker";
+import type { ChapterRunMetrics } from "./run-metrics";
 import type { ChapterProfile, ChapterTree, ChapterTreeDeps } from "./types";
 
 export const AI_CHAPTER_WORKSPACE_VERSION = 1 as const;
@@ -70,6 +71,8 @@ export type AiChapterWorkspace = {
   parts: AiChapterPartState[];
   comments: Record<string, string>;
   validationReport: ChapterValidationReport | null;
+  /** SIG-1673 run metrics; optional so workspaces saved before it existed still load. */
+  runMetrics?: ChapterRunMetrics | null;
 };
 
 export type WorkspaceKeyInput = {

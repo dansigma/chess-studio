@@ -128,7 +128,7 @@ test("completeChat retries once without response_format when the provider reject
     { messages: [{ role: "user", content: "hi" }], responseFormat: { type: "json_object" } },
     fakeFetch,
   );
-  assert.deepEqual(result, { ok: true, content: "{\"a\":\"ok\"}", finishReason: "stop" });
+  assert.deepEqual(result, { ok: true, content: "{\"a\":\"ok\"}", finishReason: "stop", usage: null });
   assert.equal(bodies.length, 2);
   assert.deepEqual(bodies[0].response_format, { type: "json_object" });
   assert.equal("response_format" in bodies[1], false);
@@ -144,6 +144,37 @@ test("completeChat reports the provider's error message on HTTP errors", async (
   );
   assert.equal(result.ok, false);
   assert.equal(result.ok === false && result.message, "Provider returned HTTP 404: model `x` not found check the id");
+});
+
+test("completeChat surfaces OpenAI-compatible usage and provider cost", async () => {
+  const withUsage = (async () =>
+    Response.json({
+      choices: [{ message: { content: "{\"a\":\"ok\"}" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 },
+      cost: 0.0042,
+    })) as typeof fetch;
+  const result = await completeChat(
+    { baseUrl: "https://provider.test/v1", apiKey: "k", model: "m" },
+    { messages: [{ role: "user", content: "hi" }] },
+    withUsage,
+  );
+  assert.deepEqual(result.ok === true ? result.usage : null, {
+    promptTokens: 120,
+    completionTokens: 30,
+    totalTokens: 150,
+    cost: 0.0042,
+  });
+
+  // OpenRouter-style cost nested in usage, and total derived when absent.
+  const { parseProviderUsage } = await import("./provider.ts");
+  assert.deepEqual(parseProviderUsage({ usage: { input_tokens: 10, output_tokens: 5, cost: 0.001 } }), {
+    promptTokens: 10,
+    completionTokens: 5,
+    totalTokens: 15,
+    cost: 0.001,
+  });
+  assert.equal(parseProviderUsage({ choices: [] }), null);
+  assert.equal(parseProviderUsage({ usage: { prompt_tokens: "many", total_tokens: -1 } })?.promptTokens, null);
 });
 
 test("providerErrorDetail falls back to raw text and truncates long bodies", async () => {

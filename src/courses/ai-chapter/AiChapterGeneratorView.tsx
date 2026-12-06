@@ -35,6 +35,18 @@ import {
   validateAndRepairChapterComments,
   type ChapterValidationReport,
 } from "@/src/lib/courses/ai-chapter/comments-checker";
+import { buildChapterReportExport } from "@/src/lib/courses/ai-chapter/report-export";
+import {
+  emptyChapterRunMetrics,
+  finishChapterRunMetrics,
+  isChapterRunMetrics,
+  nowMs,
+  recordLlmCall,
+  recordStageMs,
+  recordValidationSummary,
+  type ChapterRunMetrics,
+  type LlmUsageInput,
+} from "@/src/lib/courses/ai-chapter/run-metrics";
 import type { ChapterProfile, ChapterTree } from "@/src/lib/courses/ai-chapter/types";
 import {
   AI_CHAPTER_WORKSPACE_VERSION,
@@ -98,7 +110,9 @@ const RUNNING_STAGES = new Set<AiChapterPipelineStage>(["tree", "traps", "writin
 type PartApiResponse = {
   ok?: boolean;
   comments?: Record<string, string>;
-  part?: { status?: string; error?: { message?: string }; styleExamples?: string[] };
+  model?: string;
+  usage?: LlmUsageInput;
+  part?: { status?: string; error?: { message?: string }; styleExamples?: string[]; usage?: LlmUsageInput };
   error?: string;
   message?: string;
 };
@@ -109,7 +123,8 @@ async function requestPartComments(
   signal: AbortSignal,
   fetchFn: typeof fetch,
 ): Promise<
-  { ok: true; comments: Record<string, string>; styleExamples?: string[] } | { ok: false; error: string }
+  | { ok: true; comments: Record<string, string>; styleExamples?: string[]; usage?: LlmUsageInput }
+  | { ok: false; error: string; usage?: LlmUsageInput }
 > {
   try {
     const response = await fetchFn("/api/admin/courses/ai-chapter/comments", {
@@ -123,15 +138,17 @@ async function requestPartComments(
       signal,
     });
     if (!response.ok) {
-      return { ok: false, error: `HTTP ${response.status}` };
+      return { ok: false, error: `HTTP ${response.status}`, usage: null };
     }
     const data = (await response.json()) as PartApiResponse;
+    const usage = data.usage ?? data.part?.usage ?? null;
     if (!data.ok || !data.comments) {
-      return { ok: false, error: data.part?.error?.message ?? data.message ?? data.error ?? "Part failed" };
+      return { ok: false, error: data.part?.error?.message ?? data.message ?? data.error ?? "Part failed", usage };
     }
     return {
       ok: true,
       comments: data.comments,
+      usage,
       ...(data.part?.styleExamples?.length ? { styleExamples: data.part.styleExamples } : {}),
     };
   } catch (err) {
@@ -230,6 +247,27 @@ export function AiChapterGeneratorView({
   );
   const [chapterTitle, setChapterTitle] = useState<string>(initialWorkspace?.chapterTitle ?? "");
   const [selectedPackId, setSelectedPackId] = useState<string>("root");
+  const [runMetrics, setRunMetrics] = useState<ChapterRunMetrics | null>(
+    initialWorkspace?.runMetrics && isChapterRunMetrics(initialWorkspace.runMetrics)
+      ? initialWorkspace.runMetrics
+      : null,
+  );
+  const runMetricsRef = useRef<ChapterRunMetrics | null>(
+    initialWorkspace?.runMetrics && isChapterRunMetrics(initialWorkspace.runMetrics)
+      ? initialWorkspace.runMetrics
+      : null,
+  );
+
+  function applyMetrics(next: ChapterRunMetrics | null) {
+    runMetricsRef.current = next;
+    setRunMetrics(next);
+  }
+
+  function updateMetrics(update: (current: ChapterRunMetrics) => ChapterRunMetrics) {
+    const next = update(runMetricsRef.current ?? emptyChapterRunMetrics(null));
+    runMetricsRef.current = next;
+    setRunMetrics(next);
+  }
 
   const [restoredNotice, setRestoredNotice] = useState<boolean>(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -314,6 +352,7 @@ export function AiChapterGeneratorView({
       setParts(saved.parts);
       setComments(saved.comments);
       setValidationReport(saved.validationReport);
+      applyMetrics(isChapterRunMetrics(saved.runMetrics) ? saved.runMetrics : null);
       setPositionsEvaluated(saved.tree?.stats.stockfishEvaluations ?? 0);
       setTrapsFound(saved.tree?.stats.traps ?? 0);
       setStage(RUNNING_STAGES.has(saved.stage) ? "cancelled" : saved.stage);
@@ -343,6 +382,7 @@ export function AiChapterGeneratorView({
       parts,
       comments,
       validationReport,
+      runMetrics,
     };
     saveWorkspace(ws);
   }, [
@@ -358,6 +398,7 @@ export function AiChapterGeneratorView({
     parts,
     comments,
     validationReport,
+    runMetrics,
   ]);
 
   // Cleanup any in-flight generation on unmount.
@@ -388,6 +429,9 @@ export function AiChapterGeneratorView({
     writtenParts: readonly AiChapterPartState[],
   ) {
     setStage("validation");
+    const validationStart = nowMs();
+    let regenerationMs = 0;
+    let regenerationAttempted = false;
     const abortableFetch: typeof fetch = (input, init) => {
       const mergedSignal = init?.signal
         ? AbortSignal.any([init.signal, signal])
@@ -398,12 +442,24 @@ export function AiChapterGeneratorView({
     const wrappedRegenerator: typeof routeRegenerator = async (input) => {
       signal.throwIfAborted();
       setStage("regeneration");
-      return routeRegenerator(input);
+      regenerationAttempted = true;
+      const regenerationStart = nowMs();
+      const result = await routeRegenerator(input);
+      regenerationMs += nowMs() - regenerationStart;
+      updateMetrics((m) => recordLlmCall(m, result.usage ?? null));
+      return result;
     };
     const validated = await validateAndRepairChapterComments(activePack, currentComments, wrappedRegenerator, {
       styleExamplesByNode: styleExamplesByNode(writtenParts),
     });
     signal.throwIfAborted();
+    const totalValidationMs = nowMs() - validationStart;
+    updateMetrics((m) => {
+      let next = recordStageMs(m, "validation", Math.max(0, totalValidationMs - regenerationMs));
+      if (regenerationAttempted) next = recordStageMs(next, "regeneration", regenerationMs);
+      next = recordValidationSummary(next, validated.report);
+      return finishChapterRunMetrics(next, new Date().toISOString());
+    });
     setComments(validated.comments);
     setValidationReport(validated.report);
     setStage("ready");
@@ -441,6 +497,10 @@ export function AiChapterGeneratorView({
     setComments({});
     setValidationReport(null);
     setSelectedPackId("root");
+    applyMetrics(emptyChapterRunMetrics(new Date().toISOString()));
+
+    const buildStart = nowMs();
+    let trapsStartAt: number | null = null;
 
     try {
       // 1 & 2. Move tree + traps (browser workers + Base XD + persistent eval cache)
@@ -453,6 +513,9 @@ export function AiChapterGeneratorView({
           budget: { maxDepth: budgetConfig.maxDepth, maxNodes: budgetConfig.maxNodes },
           signal,
           onProgress: (progress) => {
+            if (progress.stage === "traps" && trapsStartAt === null) {
+              trapsStartAt = nowMs();
+            }
             setStage(progress.stage);
             setPositionsEvaluated(progress.positionsEvaluated);
             setTrapsFound(progress.trapsFound);
@@ -461,11 +524,17 @@ export function AiChapterGeneratorView({
         { fetchImpl: fetchFn },
       );
       signal.throwIfAborted();
+      const buildEnd = nowMs();
+      const trapsStart = trapsStartAt ?? buildEnd;
+      updateMetrics((m) =>
+        recordStageMs(recordStageMs(m, "tree", trapsStart - buildStart, "set"), "traps", buildEnd - trapsStart, "set"),
+      );
       setTree(builtTree);
       setPositionsEvaluated(builtTree.stats.stockfishEvaluations);
       setTrapsFound(builtTree.stats.traps);
 
-      // 3. Chapter pack + split into trunk and branches
+      // 3. Chapter pack + split into trunk and branches (counted as writing time)
+      const writingStart = nowMs();
       let catalog: Awaited<ReturnType<typeof loadCatalog>> | undefined;
       try {
         catalog = await loadCatalog();
@@ -509,7 +578,9 @@ export function AiChapterGeneratorView({
       // 4a. Send trunk first
       const trunkRes = await requestPartComments(split.trunk, undefined, signal, fetchFn);
       signal.throwIfAborted();
+      updateMetrics((m) => recordLlmCall(m, trunkRes.usage ?? null));
       if (!trunkRes.ok) {
+        updateMetrics((m) => recordStageMs(m, "writing", nowMs() - writingStart));
         setParts((current) =>
           current.map((p) =>
             p.partId === split.trunk.partId
@@ -534,6 +605,7 @@ export function AiChapterGeneratorView({
       const branchResults = await Promise.all(
         split.branches.map(async (branch) => {
           const res = await requestPartComments(branch, trunkRes.comments, signal, fetchFn);
+          updateMetrics((m) => recordLlmCall(m, res.usage ?? null));
           setParts((current) =>
             current.map((p) =>
               p.partId === branch.partId
@@ -559,6 +631,7 @@ export function AiChapterGeneratorView({
       setParts(finalParts);
       const merged = mergePartComments(finalParts);
       setComments(merged);
+      updateMetrics((m) => recordStageMs(m, "writing", nowMs() - writingStart));
 
       const failedCount = finalParts.filter((p) => p.status === "error").length;
       if (failedCount > 0) {
@@ -596,6 +669,7 @@ export function AiChapterGeneratorView({
     const { signal } = controller;
 
     setStage("writing");
+    const retryStart = nowMs();
     setParts((current) =>
       current.map((p) => (p.partId === partId ? { ...p, status: "running", error: undefined } : p)),
     );
@@ -605,6 +679,7 @@ export function AiChapterGeneratorView({
       const trunkComments = target.kind === "branch" ? trunkPart?.comments : undefined;
       const res = await requestPartComments(target.part, trunkComments, signal, fetchFn);
       signal.throwIfAborted();
+      updateMetrics((m) => recordLlmCall(m, res.usage ?? null));
 
       let nextParts: AiChapterPartState[] = parts.map((p) =>
         p.partId === partId
@@ -623,10 +698,11 @@ export function AiChapterGeneratorView({
           );
           setParts(nextParts);
           const branchResults = await Promise.all(
-            pendingBranches.map(async (b) => ({
-              partId: b.partId,
-              res: await requestPartComments(b.part, res.comments, signal, fetchFn),
-            })),
+            pendingBranches.map(async (b) => {
+              const branchRes = await requestPartComments(b.part, res.comments, signal, fetchFn);
+              updateMetrics((m) => recordLlmCall(m, branchRes.usage ?? null));
+              return { partId: b.partId, res: branchRes };
+            }),
           );
           signal.throwIfAborted();
           nextParts = nextParts.map((p) => {
@@ -642,6 +718,7 @@ export function AiChapterGeneratorView({
       setParts(nextParts);
       const merged = { ...comments, ...mergePartComments(nextParts) };
       setComments(merged);
+      updateMetrics((m) => recordStageMs(m, "writing", nowMs() - retryStart));
 
       if (nextParts.every((p) => p.status === "ok")) {
         await runValidation(pack, merged, signal, nextParts);
@@ -692,6 +769,7 @@ export function AiChapterGeneratorView({
     setParts([]);
     setComments({});
     setValidationReport(null);
+    applyMetrics(null);
     setChapterTitle("");
     setSelectedPackId("root");
     setPositionsEvaluated(0);
@@ -755,6 +833,24 @@ export function AiChapterGeneratorView({
     const pgn = chapterLinesToPgn(generatedLines);
     const fileName = pgnFileName(chapterTitle || "ai-chapter");
     downloadTextFile(fileName, pgn);
+  }
+
+  function handleExportReport() {
+    if (!tree) return;
+    const report = buildChapterReportExport({
+      tree,
+      comments,
+      courseId: activeCourseConfig?.mode === "existing" ? activeCourseConfig.courseId : null,
+      courseTitle: activeCourseConfig?.title ?? null,
+      language: effectiveLanguage,
+      chapterTitle: chapterTitle.trim() || rootLine.trim(),
+      budgetPreset: budgetConfig,
+      packMaxBytes: pack?.meta.budget.maxBytes ?? null,
+      metrics: runMetrics,
+      validationReport,
+    });
+    const slug = slugify(chapterTitle.trim() || rootLine.trim() || "ai-chapter");
+    downloadTextFile(`${slug || "ai-chapter"}-report.json`, JSON.stringify(report, null, 2));
   }
 
   async function commitAddToCourse() {
@@ -1163,6 +1259,62 @@ export function AiChapterGeneratorView({
               </div>
             </dl>
 
+            {runMetrics &&
+              (runMetrics.llmCalls > 0 || Object.values(runMetrics.stagesMs).some((v) => v !== null)) && (
+                <div className="space-y-2">
+                  <h3 className="text-body font-semibold text-studio-fg">
+                    {tCourseAdmin(locale, "course.admin.ai.metricsHeading")}
+                  </h3>
+                  <dl className="grid gap-2 text-caption sm:grid-cols-3">
+                    {(["tree", "traps", "writing", "validation", "regeneration"] as const).map(
+                      (stageKey) =>
+                        runMetrics.stagesMs[stageKey] !== null && (
+                          <div
+                            key={stageKey}
+                            className="rounded-lg border border-studio-border bg-studio-chrome px-3 py-2"
+                          >
+                            <dt className="text-studio-muted">{tCourseAdmin(locale, STAGE_KEYS[stageKey])}</dt>
+                            <dd className="mt-0.5 font-semibold text-studio-fg">
+                              {formatInteger(locale, runMetrics.stagesMs[stageKey] ?? 0)} ms
+                            </dd>
+                          </div>
+                        ),
+                    )}
+                    <div className="rounded-lg border border-studio-border bg-studio-chrome px-3 py-2">
+                      <dt className="text-studio-muted">{tCourseAdmin(locale, "course.admin.ai.metric.llmCalls")}</dt>
+                      <dd className="mt-0.5 font-semibold text-studio-fg">{formatInteger(locale, runMetrics.llmCalls)}</dd>
+                    </div>
+                    <div className="rounded-lg border border-studio-border bg-studio-chrome px-3 py-2">
+                      <dt className="text-studio-muted">{tCourseAdmin(locale, "course.admin.ai.metric.promptTokens")}</dt>
+                      <dd className="mt-0.5 font-semibold text-studio-fg">
+                        {runMetrics.promptTokens === null ? "—" : formatInteger(locale, runMetrics.promptTokens)}
+                      </dd>
+                    </div>
+                    <div className="rounded-lg border border-studio-border bg-studio-chrome px-3 py-2">
+                      <dt className="text-studio-muted">{tCourseAdmin(locale, "course.admin.ai.metric.completionTokens")}</dt>
+                      <dd className="mt-0.5 font-semibold text-studio-fg">
+                        {runMetrics.completionTokens === null ? "—" : formatInteger(locale, runMetrics.completionTokens)}
+                      </dd>
+                    </div>
+                    <div className="rounded-lg border border-studio-border bg-studio-chrome px-3 py-2">
+                      <dt className="text-studio-muted">{tCourseAdmin(locale, "course.admin.ai.metric.cost")}</dt>
+                      <dd className="mt-0.5 font-semibold text-studio-fg">
+                        {runMetrics.cost === null ? "—" : runMetrics.cost.toFixed(4)}
+                      </dd>
+                    </div>
+                  </dl>
+                  {runMetrics.validation && (
+                    <p className="text-caption text-studio-muted">
+                      {tCourseAdmin(locale, "course.admin.ai.validationSummary", {
+                        passed: formatInteger(locale, runMetrics.validation.passed),
+                        regenerated: formatInteger(locale, runMetrics.validation.regenerated),
+                        flagged: formatInteger(locale, runMetrics.validation.stillFailing),
+                      })}
+                    </p>
+                  )}
+                </div>
+              )}
+
             {parts.length > 0 && (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1233,6 +1385,9 @@ export function AiChapterGeneratorView({
             />
 
             <div className="flex flex-wrap items-center justify-end gap-3">
+              <Button variant="ghost" disabled={isRunning} onClick={handleExportReport}>
+                {tCourseAdmin(locale, "course.admin.ai.exportReport")}
+              </Button>
               <Button variant="ghost" disabled={generatedLines.length === 0 || isRunning} onClick={handleExportPgn}>
                 {tCourseAdmin(locale, "course.admin.ai.exportPgn")}
               </Button>

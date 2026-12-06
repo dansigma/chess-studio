@@ -218,8 +218,46 @@ export async function streamChat(
   }
 }
 
+/**
+ * Token/cost usage reported by an OpenAI-compatible provider for one
+ * completion. Every field is null when the provider did not report it;
+ * `cost` is the provider-reported cost (top-level `cost` or `usage.cost`,
+ * e.g. OpenRouter) when present. Never invented here.
+ */
+export type ProviderUsage = {
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+  cost: number | null;
+};
+
+function usageNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * Extract usage from a provider completion payload. Accepts both the
+ * OpenAI field names (`prompt_tokens`/`completion_tokens`/`total_tokens`)
+ * and the Anthropic-style aliases (`input_tokens`/`output_tokens`).
+ * Returns null when the payload carries neither usage nor a cost.
+ */
+export function parseProviderUsage(payload: unknown): ProviderUsage | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const record = payload as Record<string, unknown>;
+  const usage = typeof record.usage === "object" && record.usage !== null
+    ? record.usage as Record<string, unknown>
+    : null;
+  const promptTokens = usageNumber(usage?.prompt_tokens) ?? usageNumber(usage?.input_tokens);
+  const completionTokens = usageNumber(usage?.completion_tokens) ?? usageNumber(usage?.output_tokens);
+  const totalTokens = usageNumber(usage?.total_tokens)
+    ?? (promptTokens !== null && completionTokens !== null ? promptTokens + completionTokens : null);
+  const cost = usageNumber(record.cost) ?? usageNumber(usage?.cost);
+  if (!usage && cost === null) return null;
+  return { promptTokens, completionTokens, totalTokens, cost };
+}
+
 export type CompleteChatResult =
-  | { ok: true; content: string; finishReason: string | null }
+  | { ok: true; content: string; finishReason: string | null; usage: ProviderUsage | null }
   | {
       ok: false;
       code: "upstream_http" | "upstream_network" | "upstream_timeout" | "upstream_invalid" | "upstream_empty";
@@ -359,5 +397,5 @@ export async function completeChat(
     return { ok: false, code: "upstream_empty", message: "Provider returned an empty completion" };
   }
 
-  return { ok: true, content, finishReason };
+  return { ok: true, content, finishReason, usage: parseProviderUsage(payload) };
 }

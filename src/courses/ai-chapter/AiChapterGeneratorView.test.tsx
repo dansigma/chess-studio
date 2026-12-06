@@ -10,6 +10,11 @@ import type { Course } from "@/src/courses/types";
 import { keyHexOf } from "@/src/lib/courses/ai-chapter/chapter-tree";
 import type { ChapterTree, ChapterTreeNode } from "@/src/lib/courses/ai-chapter/types";
 import { AI_CHAPTER_WORKSPACE_VERSION, type AiChapterWorkspace } from "@/src/lib/courses/ai-chapter/workspace";
+import {
+  emptyChapterRunMetrics,
+  recordLlmCall,
+  recordStageMs,
+} from "@/src/lib/courses/ai-chapter/run-metrics";
 
 mock.module("next/navigation", {
   namedExports: {
@@ -280,6 +285,47 @@ test("Export PGN downloads a .pgn file named after the chapter with the PGN as c
   assert.equal(downloads.length, 1);
   assert.match(downloads[0].filename, /\.pgn$/);
   assert.match(downloads[0].text, /\[Event /);
+});
+
+test("Export report downloads the chapter JSON with context, lines, thresholds and metrics", () => {
+  downloads.length = 0;
+  const course = makeCourse({ status: "draft" });
+  const metrics = recordStageMs(
+    recordLlmCall(emptyChapterRunMetrics("2026-12-06T00:00:00.000Z"), {
+      promptTokens: 1000,
+      completionTokens: 500,
+      totalTokens: 1500,
+      cost: 0.0123,
+    }),
+    "writing",
+    250,
+    "set",
+  );
+  const workspace = { ...makeReadyWorkspace(course), runMetrics: metrics };
+  const view = render(
+    <AiChapterGeneratorView initialCourses={[course]} initialCourseId={course.id} initialWorkspace={workspace} />,
+  );
+
+  // Compact metrics summary is shown on screen.
+  assert.ok(view.container.textContent?.includes("Run metrics"));
+  assert.ok(view.container.textContent?.includes("LLM calls"));
+
+  fireEvent.click(view.getByRole("button", { name: "Export report (JSON)" }));
+  assert.equal(downloads.length, 1);
+  assert.match(downloads[0].filename, /-report\.json$/);
+  const report = JSON.parse(downloads[0].text) as {
+    kind: string;
+    context: { courseId: string | null; side: string; profile: string };
+    thresholds: { minOpponentShare: number };
+    lines: unknown[];
+    metrics: { llmCalls: number; cost: number | null } | null;
+  };
+  assert.equal(report.kind, "ai-chapter-report-export");
+  assert.equal(report.context.courseId, course.id);
+  assert.equal(report.thresholds.minOpponentShare, 0.05);
+  assert.ok(Array.isArray(report.lines) && report.lines.length >= 1);
+  assert.equal(report.metrics?.llmCalls, 1);
+  assert.equal(report.metrics?.cost, 0.0123);
 });
 
 test("a failing save shows an error instead of an unhandled rejection", async () => {

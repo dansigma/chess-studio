@@ -299,6 +299,28 @@ test("handles large chapter in trunk + parallel branches and isolates a failing 
   );
 });
 
+test("passes provider usage and cost back to the client (SIG-1673 run metrics)", async (t) => {
+  const pack = makeSmallPack();
+  mockFetch(t, () => new Response(
+    JSON.stringify({
+      choices: [{
+        message: { content: JSON.stringify(Object.fromEntries(pack.nodes.map((n) => [n.id, `Texto ${n.id}`]))) },
+        finish_reason: "stop",
+      }],
+      usage: { prompt_tokens: 800, completion_tokens: 200, total_tokens: 1000 },
+      cost: 0.0075,
+    }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  ));
+
+  const res = await post({ pack });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.deepEqual(body.usage, { promptTokens: 800, completionTokens: 200, totalTokens: 1000, cost: 0.0075 });
+  assert.deepEqual(body.parts[0].usage, body.usage);
+});
+
 test("returns error with no partial comments when LLM omits requested node ids", async (t) => {
   const pack = makeSmallPack();
   mockFetch(t, () => completionJson(JSON.stringify({ root: "Só a raiz." })));

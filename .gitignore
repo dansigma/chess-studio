@@ -74,6 +74,9 @@ public/engine/plentychess/*.wasm
 /ask-master-eval-data/
 /ask-master-eval-out/
 
+# SIG-1673: Leningrad end-to-end test material (reference PGN, report exports, outputs)
+/course-chapter-data/
+
 # Maia: generated ONNX Runtime assets and local model exports
 /public/engine/maia/ort/
 *.onnx
