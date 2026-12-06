@@ -209,3 +209,41 @@ test("checks the attacker the prose names for a loose or attacked piece", () => 
   ]) assert.equal(auditAnswer(right, [], ruy).ok, true, right);
   assert.equal(auditAnswer("O cavalo de c6 ataca o peão de e4.", [], ruy).ok, false);
 });
+
+test("reads defends, pins, hanging, pawn traits and outposts from en and pt-br prose", () => {
+  // Re1 pins Ne7 to Ke8; Pd3 defends Nc4; Nc4 is hanging (attacked by Pd5, defended by Pd3, wait: d5 pawn attacks c4 so Nc4 is hanging!).
+  const pos = replayAnswerPosition("4k3/4n3/8/3p1B2/2N5/3P4/8/4R1K1 w - - 0 1", undefined);
+  assert.equal(auditAnswer("The pawn on d3 defends the knight on c4.", [], pos).ok, true);
+  assert.equal(auditAnswer("O peão de d3 defende o cavalo de c4.", [], pos).ok, true);
+  assert.equal(auditAnswer("The pawn on d3 defends the bishop on f5.", [], pos).ok, false);
+  assert.equal(auditAnswer("The rook on e1 pins the knight on e7.", [], pos).ok, true);
+  assert.equal(auditAnswer("O cavalo de e7 está cravado pela torre de e1.", [], pos).ok, true);
+  assert.equal(auditAnswer("The rook on e1 pins the knight on c4.", [], pos).ok, false);
+  assert.equal(auditAnswer("The knight on c4 is hanging.", [], pos).ok, true);
+  assert.equal(auditAnswer("O cavalo em c4 está pendurado.", [], pos).ok, true);
+  assert.equal(auditAnswer("The rook on e1 is hanging.", [], pos).ok, false);
+  assert.equal(auditAnswer("A torre em e1 está pendurada.", [], pos).ok, false);
+
+  // Pawn traits & negation
+  const isolatedPos = replayAnswerPosition("4k3/3p4/8/8/3P4/8/8/4K3 w - - 0 1", undefined);
+  assert.equal(auditAnswer("The isolated pawn on d4 needs support.", [], isolatedPos).ok, true);
+  assert.equal(auditAnswer("O peão isolado em d4 precisa de apoio.", [], isolatedPos).ok, true);
+  assert.equal(auditAnswer("The doubled pawn on d4 is weak.", [], isolatedPos).ok, false);
+  assert.equal(auditAnswer("O peão de d4 não está dobrado.", [], isolatedPos).ok, true);
+
+  // Outpost: White knight on d5 backed by c4/e4 pawns, no black c/e pawns to challenge it
+  const outpostPos = replayAnswerPosition("4k3/pp3ppp/8/3N4/2P1P3/8/PP3PPP/4K3 w - - 0 1", undefined);
+  assert.equal(auditAnswer("The knight on d5 is an outpost.", [], outpostPos).ok, true);
+  assert.equal(auditAnswer("O cavalo em d5 ocupa um posto avançado.", [], outpostPos).ok, true);
+  assert.equal(auditAnswer("O posto avançado em d5 domina o tabuleiro.", [], outpostPos).ok, true);
+
+  // Fake outpost on e5 (starting-like pawns where d6/f6 could challenge, or empty non-weak square)
+  assert.equal(auditAnswer("The knight on f6 is an outpost.", [], ruy).ok, false);
+  assert.equal(auditAnswer("Há um posto avançado em e4.", [], ruy).ok, false);
+
+  // Hypothetical and currentMoveLabel handling
+  const withMove = proseClaims("Com 12.Rd1, o cavalo em c6 ataca e4.", ruy, { currentMoveLabel: "12.Rd1" });
+  assert.ok(withMove.some((c) => c.type === "attacks" && c.piece === "Nc6" && c.target === "e4"));
+  const hypothetical = proseClaims("If White plays Rd1, the knight on c6 would attack e4.", ruy);
+  assert.deepEqual(hypothetical.filter((c) => c.type === "attacks"), []);
+});
