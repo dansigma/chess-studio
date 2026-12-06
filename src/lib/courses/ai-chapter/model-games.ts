@@ -31,6 +31,11 @@ export function selectModelGameNodes(root: ChapterTreeNode): ChapterTreeNode[] {
   ])].slice(0, 5);
 }
 
+/** "Carlsen, Magnus" cites as "Carlsen"; a name without a comma is cited whole. */
+function citedName(name: string) {
+  return name.split(",")[0].trim();
+}
+
 export function pickModelGame(
   rows: readonly ExplorerGameRow[],
   side: CourseColor,
@@ -46,6 +51,6 @@ export function pickModelGame(
     const event = row.event?.trim();
     if (usedIds.has(id) || !white || !black || !event || !result ||
         year === null || !Number.isInteger(year) || year < 1000 || year > 9999) continue;
-    return { id, white, black, year, event, result };
+    return { id, white, black, year, event, result, citation: `${citedName(white)}–${citedName(black)}, ${year}` };
   }
 }

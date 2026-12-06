@@ -1135,6 +1135,7 @@ test("fetches model games only at the root, a major divergence, and the most-pla
     fenAfter([...divergence, "Bc4"]),
   ]);
   assert.equal(tree.root.modelGame?.result, "black");
+  assert.match(tree.root.modelGame?.citation ?? "", /^[^,–]+–[^,–]+, \d{4}$/);
   assert.equal(tree.root.children[0].modelGame, undefined);
   const ordinaryPack = await buildChapterPack(withoutGames, { language: "en" });
   assert.ok(ordinaryPack.nodes.every((node) => !node.games));

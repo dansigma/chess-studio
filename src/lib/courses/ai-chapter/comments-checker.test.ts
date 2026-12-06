@@ -631,6 +631,7 @@ test("model-game citations accept Base XD names and reject games absent from the
     year: 2019,
     event: "Test tournament",
     result: "draw",
+    citation: "Carlsen–Vachier-Lagrave, 2019",
   }];
 
   for (const citation of [

@@ -127,6 +127,8 @@ export type ChapterModelGame = {
   year: number;
   event: string;
   result: NonNullable<ExplorerGameRow["winner"]>;
+  /** Ready-to-cite plain text, e.g. "Carlsen–Caruana, 2019". */
+  citation: string;
 };
 
 export type ChapterXdMove = ChapterResultCounts & {
