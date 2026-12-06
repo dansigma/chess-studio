@@ -39,7 +39,7 @@ export const COURSE_STYLE_GUIDE: Readonly<Record<CourseLanguage, string>> = {
  *  guide to answering about the side to move in a single position (SIG-1675). */
 export type StyleGuideContext = "course" | "ask-master";
 
-const ASK_MASTER_LINE_REPLACEMENTS: Readonly<Record<CourseLanguage, readonly (readonly [string, string])[]>> = {
+export const ASK_MASTER_LINE_REPLACEMENTS: Readonly<Record<CourseLanguage, readonly (readonly [string, string])[]>> = {
   en: [
     ["- Tone and first person:", "- Tone and point of view: write like a coach speaking directly to the player in short, crisp, active sentences. Refer to the side to move in the third person (\"the side to move plays\", \"the side to move's plan\"), never as a repertoire side, and use \"I\" only for a personal preference (\"I like\", \"I prefer\")."],
     ["- Each move in its own comment:", "- Opponent and side to move: explain what the opponent's last move intended and what it changes, then give the side to move's reply and its purpose in the same answer."],
@@ -50,7 +50,7 @@ const ASK_MASTER_LINE_REPLACEMENTS: Readonly<Record<CourseLanguage, readonly (re
   ],
 };
 
-const ASK_MASTER_TEXT_REPLACEMENTS: Readonly<Record<CourseLanguage, readonly (readonly [string, string])[]>> = {
+export const ASK_MASTER_TEXT_REPLACEMENTS: Readonly<Record<CourseLanguage, readonly (readonly [string, string])[]>> = {
   en: [
     ["(chapter introduction, key deviations, main repertoire choices, traps, refutations, and structural shifts)", "(a choice between candidate moves, a trap or refutation, or a structural shift)"],
     ["at the end of a variation (leaf node), close with", "at the end, close with"],
