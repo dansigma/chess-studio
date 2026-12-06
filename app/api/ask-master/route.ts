@@ -1,4 +1,6 @@
-import { auditAnswer, extractClaims, replayAnswerPosition, stripFalse, stripUnknownGames } from "@/src/lib/ask-master/audit";
+import { auditAnswer, extractClaims, replayAnswerPosition, stripCopiedExampleRun, stripFalse, stripUnknownGames } from "@/src/lib/ask-master/audit";
+import { findCopiedExampleRun } from "@/src/lib/courses/ai-chapter/comments-checker";
+import { loadCourseCommentExamples, selectStyleExamplesForPosition } from "@/src/lib/courses/ai-chapter/style-examples";
 import { isSiteLocale } from "@/src/i18n/locale";
 import { citationSource, CONVERSATION_ID, conversationPositionKey, saveConversationTurn } from "@/src/lib/ask-master/conversations";
 import { DEFAULT_ASK_MASTER_LEVEL, isAskMasterLevel } from "@/src/lib/ask-master/level";
@@ -94,12 +96,23 @@ export async function POST(request: Request): Promise<Response> {
     input.context.fen.length <= 100 ? input.context.fen : undefined;
   const fen = input.fen ?? contextFen;
   const positionKey = fen ? conversationPositionKey(fen) : null;
-  const messages = buildMessages(input);
+  // SIG-1675: course voice excerpts for "explain" only, read server-side with
+  // the service-role client (the table stays admin-only) and failing soft.
+  const styleExamples = input.intent === "explain" && fen
+    ? selectStyleExamplesForPosition({
+      fen,
+      language: input.locale,
+      examples: await loadCourseCommentExamples(service, input.locale),
+    })
+    : [];
+  const styleExampleTexts = styleExamples.map((example) => example.text);
+  const messages = buildMessages({ ...input, styleExamples });
   const verifyClaims = async (draft: string, signal: AbortSignal, elapsedMs: number): Promise<string> => {
     const position = replayAnswerPosition(fen ?? "", input.context);
     const { body, claims } = extractClaims(draft);
     const audit = auditAnswer(body, claims, position, input.context);
-    if (audit.ok) return body;
+    const copied = styleExampleTexts.length ? findCopiedExampleRun(body, styleExampleTexts) : null;
+    if (audit.ok && !copied) return body;
 
     signal.throwIfAborted();
     // A slow (reasoning) model would need another minute or more to repair the
@@ -115,21 +128,27 @@ export async function POST(request: Request): Promise<Response> {
             { role: "assistant", content: draft },
             {
               role: "user",
-              content: `Rewrite your full answer in the same language and format. Correct or remove these false claims and false evaluation sentences and replace or omit the illegal or unverified lines. Unverified lines do not follow any engine line: use the engine lines from the position data instead. Illegal line reasons list the legal moves of the position each line was meant for; pick from those moves. Include the complete <claims> block for the revised answer. Audit data: ${JSON.stringify({
+              content: `Rewrite your full answer in the same language and format. Correct or remove these false claims and false evaluation sentences and replace or omit the illegal or unverified lines. Unverified lines do not follow any engine line: use the engine lines from the position data instead. Illegal line reasons list the legal moves of the position where each line breaks; pick from those moves.${copied ? " Also rewrite any copied style-example run in your own words, without borrowing phrasing from the examples." : ""} Include the complete <claims> block for the revised answer. Audit data: ${JSON.stringify({
                 falseClaims: audit.falseClaims, falseEvalSentences: audit.falseEvalSentences, illegalLines: audit.illegalLineReasons, unverifiedLines: audit.unverifiedLines,
+                ...(copied ? { copiedExample: `copies ${copied.wordCount} consecutive words from a style example ("${copied.matchedPhrase}")` } : {}),
               })}`,
             },
           ],
         });
         if (response.ok) {
           const revised = extractClaims(await response.text());
-          if (revised.body) return stripFalse(revised.body, auditAnswer(revised.body, revised.claims, position, input.context));
+          if (revised.body) {
+            const stripped = stripFalse(revised.body, auditAnswer(revised.body, revised.claims, position, input.context));
+            const revisedCopy = styleExampleTexts.length ? findCopiedExampleRun(stripped, styleExampleTexts) : null;
+            return revisedCopy ? stripCopiedExampleRun(stripped, revisedCopy.matchedPhrase) : stripped;
+          }
         }
       } catch {
         // A failed correction leaves the original draft subject to filtering.
       }
     }
-    return stripFalse(body, audit);
+    const stripped = stripFalse(body, audit);
+    return copied ? stripCopiedExampleRun(stripped, copied.matchedPhrase) : stripped;
   };
 
   return streamChat(config, {

@@ -3,16 +3,21 @@ import { applyNullMoveFen } from "../../chess/null-move";
 import { structureChanges } from "../../chess/facts/structure";
 import type { PositionFacts, ThreatSet } from "../../chess/facts/types";
 import { formatScore, type EngineLine } from "../../engine/stockfish-client";
+import type { SiteLocale } from "../../i18n/locale";
+import { formatGameCount, formatShare } from "../courses/ai-chapter/chapter-pack";
 import type { ExplorerGameRow, ExplorerResponse } from "../explorer-types";
 import { DEFAULT_ASK_MASTER_LEVEL, type AskMasterLevel } from "./level";
 import type { OpeningCharacter } from "./opening-character";
 
 export const POSITION_PACK_BYTES = 15 * 1024;
+/** Fewer than this many games for a move marks its statistics as a small sample. */
+export const SMALL_SAMPLE_GAMES = 30;
 
 type PackInput = {
   fen: string;
   sanLine: readonly string[];
   level?: AskMasterLevel;
+  locale?: SiteLocale;
   startFen?: string;
   opening?: { eco: string; name: string } | null;
   character?: OpeningCharacter | null;
@@ -70,18 +75,39 @@ function boardFacts(facts: PositionFacts, changes: ReturnType<typeof lastMoveCha
   };
 }
 
-function explorerRows(chess: Chess | undefined, source?: ExplorerResponse) {
+function explorerRows(
+  chess: Chess | undefined,
+  source: ExplorerResponse | undefined,
+  locale: SiteLocale,
+) {
   if (!chess || !source || source.notice) return undefined;
   const san = new Map(chess.moves({ verbose: true }).map((move) => [move.lan, move.san]));
-  return source.moves.filter((row) => row.games > 0 && san.has(row.uci))
-    .sort((a, b) => b.games - a.games)
-    .map((row) => ({
-      san: san.get(row.uci)!,
+  const legal = source.moves.filter((row) => row.games > 0 && san.has(row.uci))
+    .sort((a, b) => b.games - a.games);
+  const movesTotal = legal.reduce((sum, row) => sum + row.games, 0);
+  const parentGames = Math.max(source.total ?? (source.white + source.draws + source.black), movesTotal);
+  const sourceLabel = source.source === "lichess"
+    ? (locale === "pt-br" ? "no Lichess" : "on Lichess")
+    : (locale === "pt-br" ? "na Base XD" : "in Base XD");
+
+  return legal.map((row) => {
+    const moveSan = san.get(row.uci)!;
+    const gamesText = formatGameCount(row.games, locale);
+    const { shareText } = formatShare(parentGames > 0 ? row.games / parentGames : 0, parentGames, locale);
+    const smallSample = row.games < SMALL_SAMPLE_GAMES;
+    const text = locale === "pt-br"
+      ? `${moveSan} aparece em ${shareText} das partidas ${sourceLabel} (${gamesText})${smallSample ? " — amostra pequena" : ""}`
+      : `${moveSan} is played in ${shareText} of games ${sourceLabel} (${gamesText})${smallSample ? " — small sample" : ""}`;
+    return {
+      san: moveSan,
       games: row.games,
       whitePct: Math.round(row.white * 100 / row.games),
       drawPct: Math.round(row.draws * 100 / row.games),
       blackPct: Math.round(row.black * 100 / row.games),
-    }));
+      ...(smallSample ? { smallSample: true as const } : {}),
+      text,
+    };
+  });
 }
 
 function threatRows(chess: Chess | undefined, threats?: readonly ThreatSet[]) {
@@ -122,7 +148,7 @@ function boardList(chess: Chess | undefined) {
 }
 
 export function buildPositionPack(input: PackInput) {
-  const { fen, level = DEFAULT_ASK_MASTER_LEVEL, opening, facts, threats, lichess, xd, xdGames, engineLines } = input;
+  const { fen, level = DEFAULT_ASK_MASTER_LEVEL, locale = "en", opening, facts, threats, lichess, xd, xdGames, engineLines } = input;
   let chess: Chess | undefined;
   try {
     chess = new Chess(fen);
@@ -147,8 +173,8 @@ export function buildPositionPack(input: PackInput) {
         eval: formatScore(line, chess.turn()).replace("M", "#"),
       }))
       : undefined,
-    lichess: explorerRows(chess, lichess),
-    xd: explorerRows(chess, xd),
+    lichess: explorerRows(chess, lichess, locale),
+    xd: explorerRows(chess, xd, locale),
     xdGames: xdGames?.slice(0, 8).map((game) => ({
       id: game.id,
       white: game.whiteName,

@@ -421,6 +421,55 @@ test("repairs a false file claim within the repair budget", async (t) => {
   assert.equal(rpc.mock.callCount(), 1);
 });
 
+test("sends copied style-example phrasing to regeneration for explain answers (SIG-1675)", async (t) => {
+  const exampleText = "Controlamos o centro com calma e sem pressa nenhuma aqui.";
+  state.server = { auth: { getUser: auth }, rpc: async () => ({ error: null }) };
+  state.service = {
+    rpc: quotaRpc,
+    from(table: string) {
+      assert.equal(table, "course_comment_examples");
+      return {
+        select: () => ({
+          eq: async (_column: string, value: string) => {
+            assert.equal(value, "pt-br");
+            return {
+              data: [{ id: "ex-1", language: "pt-br", kind: "our_move", side: "white", text: exampleText }],
+              error: null,
+            };
+          },
+        }),
+      };
+    },
+  };
+  quotaRpc.mock.mockImplementation((name) => name === "record_ask_master_model_request"
+    ? { data: true }
+    : { single: async () => ({ data: { allowed: true, reason: null, remaining: 3 } }) });
+
+  const draft = `${exampleText} Desenvolva o centro.<claims>[]</claims>`;
+  const repair = "Desenvolva o centro e avance com calma.<claims>[]</claims>";
+  let calls = 0;
+  mockFetch(t, async (_url, init) => {
+    calls++;
+    const { messages } = JSON.parse(String(init?.body));
+    if (calls === 1) {
+      const examplesMessage = messages.find((message: { content: string }) => message.content.startsWith("<style-examples>"));
+      assert.ok(examplesMessage, "explain prompt carries the style-examples block");
+      assert.ok(examplesMessage.content.includes(exampleText));
+      assert.equal(messages.at(-1).content, "Qual é o plano?");
+    } else {
+      assert.match(messages.at(-1).content, /copiedExample/);
+      assert.match(messages.at(-1).content, /consecutive words from a style example/);
+      assert.match(messages.at(-1).content, /Controlamos o centro com calma e sem pressa nenhuma/);
+    }
+    return new Response(delta(calls === 1 ? draft : repair) + "data: [DONE]\n\n");
+  });
+
+  const response = await post(JSON.stringify({ ...input, fen, intent: "explain" }));
+  assert.equal(await response.text(), statuses + "Desenvolva o centro e avance com calma.");
+  assert.equal(calls, 2);
+  assert.equal(quotaRpc.mock.callCount(), 2);
+});
+
 test("strips a false file claim when the draft already took longer than the repair budget", async (t) => {
   state.server = { auth: { getUser: auth }, rpc: async () => ({ error: null }) };
   quotaRpc.mock.resetCalls();

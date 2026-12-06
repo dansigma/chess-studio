@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { compareReports } from "./compare.mjs";
-import { runEvaluation } from "./run.mjs";
+import { parseStyleExamplesJson, runEvaluation } from "./run.mjs";
 import { parseJsonl, validateItems } from "./schema.mjs";
 import { parseJudgeReply, scoreAnswer } from "./score.mjs";
 
@@ -41,6 +41,62 @@ test("deterministic scoring audits claims and handles legal, illegal and unresol
   assert.deepEqual(score.falseClaims[0].claim, claims[1]);
   assert.equal(score.figureCount, 3);
   assert.equal(score.answerChars, body.length);
+});
+
+test("scoring flags copied style-example phrasing when examples were sent (SIG-1675)", () => {
+  const example = "Jogamos para controlar o centro e liberar rapidamente o desenvolvimento das peças.";
+  const body = "Jogamos para controlar o centro e liberar rapidamente o desenvolvimento das peças hoje.";
+  const score = scoreAnswer(body, opening.fen, { moves: opening.sanLine }, [example]);
+  assert.ok(score.copiedExample);
+  assert.ok(score.copiedExample.wordCount >= 8);
+  // Without examples in the run there is nothing to compare against.
+  assert.equal(scoreAnswer(body, opening.fen, { moves: opening.sanLine }).copiedExample, null);
+});
+
+test("style-example files are validated before entering the harness (SIG-1675)", () => {
+  const parsed = parseStyleExamplesJson(JSON.stringify([
+    { language: "pt-br", kind: "our_move", side: "white", text: "  Texto sintético válido aqui.  " },
+    { language: "es", kind: "our_move", side: "white", text: "Idioma inválido." },
+    { language: "en", kind: "invented", side: "white", text: "Kind inválido." },
+    { language: "en", kind: "trap", side: "middle", text: "Lado inválido." },
+    { language: "en", kind: "trap", side: "black", text: "  " },
+  ]));
+  assert.deepEqual(parsed, [{ language: "pt-br", kind: "our_move", side: "white", text: "Texto sintético válido aqui." }]);
+  assert.throws(() => parseStyleExamplesJson("not json"), /não é JSON válido/);
+  assert.throws(() => parseStyleExamplesJson("{}"), /deve ser um array/);
+});
+
+test("runner sends selected style examples for explain items when given a pool (SIG-1675)", async (t) => {
+  const outDir = await mkdtemp(join(tmpdir(), "ask-master-eval-style-"));
+  t.after(() => rm(outDir, { recursive: true, force: true }));
+  const requests = [];
+  const report = await runEvaluation({
+    input, outDir, config: { baseUrl: "https://example.invalid/v1/", apiKey: "fake", model: "coach" },
+    judgeModel: "judge",
+    styleExamples: [{
+      language: "pt-br", kind: "our_move", side: "white",
+      text: "Frase sintética de voz para medir a cópia no harness aqui.",
+    }],
+    fetchProvider: async (_url, options) => {
+      const payload = JSON.parse(options.body);
+      requests.push(payload);
+      if (payload.model === "judge") {
+        const rubric = JSON.parse(payload.messages[1].content);
+        const entries = (points) => points.map(() => ({ verdict: "no", quote: null }));
+        return Response.json({ choices: [{ message: { content: JSON.stringify({
+          mustMention: entries(rubric.mustMention), mustNotClaim: entries(rubric.mustNotClaim),
+        }) } }] });
+      }
+      return Response.json({ choices: [{ message: { content: `${answer}<claims>[]</claims>` } }] });
+    },
+  });
+  const coachRequests = requests.filter(({ model }) => model === "coach");
+  assert.equal(coachRequests.length, items.length);
+  for (const request of coachRequests) {
+    assert.ok(request.messages.some((message) => message.content.startsWith("<style-examples>")));
+  }
+  assert.ok(report.positions.every((position) => position.styleExampleCount === 1));
+  assert.ok(report.positions.every((position) => position.score.copiedExample === null));
 });
 
 test("judge accepts exact evidence and marks malformed replies unknown", () => {
