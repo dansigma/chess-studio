@@ -7,12 +7,14 @@ const claimTypes = ["attacks", "defends", "pins", "hanging", "threatens"] as con
 const pawnKinds = ["isolated", "doubled", "passed", "backward"] as const satisfies readonly PawnKind[];
 const sideColors = { white: "w", black: "b" } as const;
 type Side = keyof typeof sideColors;
-type Claim =
+export type Claim =
   | { type: "hanging"; piece: string; target?: never }
+  | { type: "pinned"; piece: string; target?: never }
   | { type: Exclude<typeof claimTypes[number], "hanging">; piece: string; target: string }
   | { type: "file"; file: string; state: "open" | "closed"; for?: never }
   | { type: "file"; file: string; state: "half-open"; for: Side }
   | { type: "pawn"; square: string; kind: PawnKind }
+  | { type: "outpost"; square: string; piece?: "N" | "B" }
   | { type: "king"; side: Side; state: "castled" | "uncastled" }
   | { type: "break"; side: Side; move: string }
   /** Found in the prose by the server, never requested from the model. */
@@ -38,6 +40,12 @@ function isClaim(value: unknown): value is Claim {
     case "pawn":
       return "square" in value && isSquare(value.square) &&
         "kind" in value && pawnKinds.some((kind) => kind === value.kind);
+    case "outpost":
+      return "square" in value && isSquare(value.square) &&
+        (!("piece" in value) || value.piece === "N" || value.piece === "B");
+    case "pinned":
+      return "piece" in value && typeof value.piece === "string" && /^[KQRBNP]?[a-h][1-8]$/.test(value.piece) &&
+        !("target" in value);
     case "king":
       return "side" in value && isSide(value.side) && "state" in value &&
         (value.state === "castled" || value.state === "uncastled");
@@ -93,7 +101,7 @@ export function replayAnswerPosition(fen: string, context: unknown): AnswerPosit
   return current;
 }
 
-function claimTruth(claim: Claim, position: AnswerPosition): string | undefined {
+export function claimTruth(claim: Claim, position: AnswerPosition): string | undefined {
   const { currentFen } = position;
   const facts = computePositionFacts(currentFen);
   if (!facts.valid) return "The current position is unavailable.";
@@ -122,6 +130,16 @@ function claimTruth(claim: Claim, position: AnswerPosition): string | undefined 
       const kinds = facts.pawns.filter((pawn) => pawn.square === claim.square).map((pawn) => pawn.kind);
       return kinds.includes(claim.kind) ? undefined
         : `Pawn traits on ${claim.square}: ${kinds.join(", ") || "none"}.`;
+    }
+    case "outpost": {
+      if (claim.piece) {
+        const expected = claim.piece.toLowerCase();
+        const found = facts.outposts.some((outpost) => outpost.square === claim.square && outpost.occupant === expected);
+        return found ? undefined : `${claim.square} is not an outpost for a ${pieceNames[expected]}.`;
+      }
+      const isOutpost = facts.outposts.some((outpost) => outpost.square === claim.square) ||
+        facts.weakSquares.some((weak) => weak.square === claim.square);
+      return isOutpost ? undefined : `${claim.square} is not an outpost.`;
     }
     case "king": {
       const king = facts.kings.find((king) => king.color === sideColors[claim.side]);
@@ -154,6 +172,8 @@ function claimTruth(claim: Claim, position: AnswerPosition): string | undefined 
     }
     case "hanging":
       return piece.hanging ? undefined : `${claim.piece} is not hanging.`;
+    case "pinned":
+      return piece.pinned ? undefined : `${claim.piece} is not pinned.`;
     case "threatens": {
       const threats = piece.color === facts.turn ? computeThreatsToMove(currentFen) : computeThreats(currentFen);
       const targets = [...new Set(threats.threats.filter((threat) => threat.from === square).flatMap((threat) => threat.targets))];
@@ -178,8 +198,53 @@ const FILE_EN = /\b((?:[a-h]-?(?:\s*,\s*|\s+and\s+))*[a-h])-files?\s+(?:is|are)\
 const ATTACKED_BY = /\b(?:hanging|loose|en prise|attacked|threatened|vulnerable|pendurad[oa]s?|solt[oa]s?|atacad[oa]s?|ameacad[oa]s?|vulnerave(?:l|is))\s+(?:to|by|a|ao|para|pelo|pela|por)\s+(?:(?:the|o|a)\s+)?(?:(?:white|black)\s+)?(rei|dama|rainha|torre|bispo|cavalo|peao|king|queen|rook|bishop|knight|pawn)(?:\s+(?:branc|pret|negr)[oa]s?)?\s+(?:on|at|from|de|em|da|do|na|no)\s+([a-h][1-8])\b/gi;
 // "the knight on f6 attacks the pawn on e4", "o cavalo de f6 ataca o peão de e4"
 const ATTACKS = /\b(?:the|o|a)\s+(rei|dama|rainha|torre|bispo|cavalo|peao|king|queen|rook|bishop|knight|pawn)(?:\s+(?:branc|pret|negr)[oa]s?)?\s+(?:on|at|de|em|da|do|na|no)\s+([a-h][1-8])\s+(?:attacks|threatens|ataca|ameaca)\s+(?:(?:the|o|a|os|as)\s+)?(?:(?:[a-z]+\s+){0,3}?(?:on|at|de|em|da|do|na|no)\s+)?([a-h][1-8])\b/gi;
+// "the pawn on d3 defends the knight on c4", "o peão de d3 defende o cavalo de c4"
+const DEFENDS = /\b(?:the|o|a)\s+(rei|dama|rainha|torre|bispo|cavalo|peao|king|queen|rook|bishop|knight|pawn)(?:\s+(?:branc|pret|negr)[oa]s?)?\s+(?:on|at|de|em|da|do|na|no)\s+([a-h][1-8])\s+(?:defends|protects|guards|defende|protege|guarda)\s+(?:(?:the|o|a|os|as)\s+)?(?:(?:[a-z]+\s+){0,3}?(?:on|at|de|em|da|do|na|no)\s+)?([a-h][1-8])\b/gi;
+// "the knight on c4 is defended by the pawn on d3", "o cavalo de c4 está defendido pelo peão de d3"
+const DEFENDED_BY = /\b(?:defended|protected|guarded|defendid[oa]s?|protegid[oa]s?)\s+(?:by|pelo|pela|por)\s+(?:(?:the|o|a)\s+)?(?:(?:white|black)\s+)?(rei|dama|rainha|torre|bispo|cavalo|peao|king|queen|rook|bishop|knight|pawn)(?:\s+(?:branc|pret|negr)[oa]s?)?\s+(?:on|at|from|de|em|da|do|na|no)\s+([a-h][1-8])\b/gi;
+// "the bishop on g5 pins the knight on f6", "o bispo em g5 crava o cavalo de f6"
+const PINS = /\b(?:the|o|a)\s+(dama|rainha|torre|bispo|queen|rook|bishop)(?:\s+(?:branc|pret|negr)[oa]s?)?\s+(?:on|at|de|em|da|do|na|no)\s+([a-h][1-8])\s+(?:pins|crava)\s+(?:(?:the|o|a|os|as)\s+)?(?:(?:[a-z]+\s+){0,3}?(?:on|at|de|em|da|do|na|no)\s+)?([a-h][1-8])\b/gi;
+// "the knight on f6 is pinned by the bishop on g5", "o cavalo de d3 está cravado pela torre preta de d8"
+const PINNED_BY = /\b(?:pinned|cravad[oa]s?)\s+(?:(?:to\s+[^.,;:\n]{0,20}?\s+)?by|pelo|pela|por)\s+(?:(?:the|o|a)\s+)?(?:(?:white|black)\s+)?(dama|rainha|torre|bispo|queen|rook|bishop)(?:\s+(?:branc|pret|negr)[oa]s?)?\s+(?:on|at|from|de|em|da|do|na|no)\s+([a-h][1-8])\b/gi;
+// "the knight on f6 is pinned", "o cavalo de f6 está cravado"
+const PINNED_STANDALONE = /\b(?:the|o|a)\s+(?:(?:white|black)\s+)?(dama|rainha|torre|bispo|cavalo|peao|queen|rook|bishop|knight|pawn)(?:\s+(?:branc|pret|negr)[oa]s?)?\s+(?:on|at|de|em|da|do|na|no)\s+([a-h][1-8])\s+(?:is|esta|fica)\s+(?:pinned|cravad[oa])\b/gi;
+// "the knight on c4 is hanging", "o cavalo em c4 está pendurado" (not followed by "to/by <attacker>")
+const HANGING_AFTER = /\b(?:the|o|a)\s+(?:(?:white|black)\s+)?(dama|rainha|torre|bispo|cavalo|peao|peca|queen|rook|bishop|knight|pawn|piece)(?:\s+(?:branc|pret|negr)[oa]s?)?\s+(?:on|at|de|em|da|do|na|no)\s+([a-h][1-8])\s+(?:is|esta|fica)\s+(?:hanging|en prise|pendurad[oa])\b(?!\s+(?:to|by|a|ao|para|pelo|pela|por)\b)/gi;
+// "hanging piece on c4", "peça pendurada em c4"
+const HANGING_BEFORE_EN = /\bhanging\s+(?:(?:white|black)\s+)?(queen|rook|bishop|knight|pawn|piece)\s+(?:on|at)\s+([a-h][1-8])\b/gi;
+const HANGING_BEFORE_PT = /\b(dama|rainha|torre|bispo|cavalo|peao|peca)(?:\s+(?:branc|pret|negr)[oa]s?)?\s+pendurad[oa]\s+(?:em|de|na|no)\s+([a-h][1-8])\b/gi;
+// Pawn structure traits in prose (EN & PT-BR)
+const PAWN_TRAIT_EN_BEFORE = /\b(isolated|doubled|passed|backward)\s+(?:(?:white|black)\s+)?(?:([a-h][1-8])\s+pawns?|pawns?\s+(?:on|at)\s+([a-h][1-8]))\b/gi;
+const PAWN_TRAIT_EN_AFTER = /\b(?:the\s+)?(?:(?:white|black)\s+)?(?:pawns?\s+(?:on|at)\s+([a-h][1-8])|([a-h][1-8])\s+pawn)\s+(?:is|are|becomes?)\s+(?:now\s+)?(isolated|doubled|passed|backward)\b/gi;
+const PAWN_TRAIT_PT_BEFORE = /\bpe(?:ao|oes)\s+(?:(?:branc|pret|negr)[oa]s?\s+)?(isolad[oa]s?|dobrad[oa]s?|passad[oa]s?|atrasad[oa]s?)\s+(?:em|de|na|no)\s+([a-h][1-8])\b/gi;
+const PAWN_TRAIT_PT_AFTER = /\bpe(?:ao|oes)\s+(?:(?:branc|pret|negr)[oa]s?\s+)?(?:de|em|da|do|na|no)\s+([a-h][1-8])\s+(?:esta|estao|e|sao|fica|ficam)\s+(isolad[oa]s?|dobrad[oa]s?|passad[oa]s?|atrasad[oa]s?)\b/gi;
+// Outpost claims in prose (EN & PT-BR)
+const OUTPOST_PIECE_EN = /\b(?:the|a|an)\s+(?:(?:white|black)\s+)?(knight|bishop)\s+(?:on|at)\s+([a-h][1-8])\s+(?:is|occupies|has)\s+(?:an?\s+)?outpost\b/gi;
+const OUTPOST_PIECE_PT = /\b(?:o|um)\s+(cavalo|bispo)(?:\s+(?:branc|pret|negr)[oa])?\s+(?:em|de|na|no)\s+([a-h][1-8])\s+(?:e|esta|ocupa|tem)\s+(?:um\s+)?posto\s+avancado\b/gi;
+const OUTPOST_SQUARE_EN = /\b(?:outpost\s+(?:on|at)\s+([a-h][1-8])|([a-h][1-8])\s+outpost|([a-h][1-8])\s+is\s+(?:an?\s+)?outpost)\b/gi;
+const OUTPOST_SQUARE_PT = /\b(?:posto\s+avancado\s+(?:em|de|na\s+casa|na|no)\s+([a-h][1-8])|([a-h][1-8])\s+(?:e|fica)\s+(?:um\s+)?posto\s+avancado)\b/gi;
 // A sentence about a future position (after a line or a move sequence) may mention other squares.
 const FUTURE = /\[\[|\b\d+\.{1,3}\s*[KQRBN]?[a-h]?x?[a-h][1-8]|\b(?:apos|depois|seguido|em seguida|entao|after|then|followed)\b/i;
+const HYPOTHETICAL = /\b(?:if|would|could|might|aiming\s+for|plans?\s+to|wants?\s+to|se\s+(?:as\s+)?(?:brancas|pretas|jogar\w*|tomar\w*|capturar\w*)|seria|poderia|ficaria|deixaria|criaria|buscando|visando|para\s+criar)\b/i;
+const NEGATION_BEFORE = /(?:\b(?:not|no|never|without|neither|nor|avoids?|prevents?|nao|sem|nunca|nem|evita\w*|impede\w*)\b[^.,;:\n]{0,30})$/i;
+
+function isNegated(sentence: string, index: number | undefined): boolean {
+  if (index === undefined || index <= 0) return false;
+  return NEGATION_BEFORE.test(sentence.slice(0, index));
+}
+
+function normalizePawnKind(word: string): PawnKind | undefined {
+  const w = word.toLowerCase();
+  if (w.startsWith("isolat") || w.startsWith("isolad")) return "isolated";
+  if (w.startsWith("doubl") || w.startsWith("dobrad")) return "doubled";
+  if (w.startsWith("pass")) return "passed";
+  if (w.startsWith("backw") || w.startsWith("atrasad")) return "backward";
+  return undefined;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 function pieceLetter(word: string): PieceLetter | undefined {
   return pieceWords.find(([pattern]) => pattern.test(word))?.[1];
@@ -195,28 +260,147 @@ function sentencesOf(body: string): string[] {
     body.slice(index, index + sentence.length));
 }
 
-/** Claims the server reads from the prose itself: pieces on squares and file openness. */
-export function proseClaims(body: string, position: AnswerPosition): Claim[] {
+export type ProseClaimsOptions = {
+  /** Move label that produced the current position (e.g. "7.Ne5"), so citing it does not trigger FUTURE. */
+  currentMoveLabel?: string;
+};
+
+/** Claims the server reads from the prose itself: pieces on squares, tactics, pawn structure, outposts, and file openness. */
+export function proseClaims(body: string, position: AnswerPosition, options?: ProseClaimsOptions): Claim[] {
   const facts = computePositionFacts(position.currentFen);
   if (!facts.valid) return [];
   const claims: Claim[] = [];
+  const currentMovePattern = options?.currentMoveLabel
+    ? new RegExp(`(?:\\b(?:after|apos|depois\\s+de|with|com)\\s+)?\\b${escapeRegExp(options.currentMoveLabel.replace(/\u2026/g, "..."))}`, "gi")
+    : null;
+
   for (const sentence of sentencesOf(fold(body))) {
-    if (!FUTURE.test(sentence)) {
-      for (const [, word, square] of sentence.matchAll(PIECE_ON)) {
+    const forFutureCheck = currentMovePattern ? sentence.replace(currentMovePattern, " ") : sentence;
+    const isFutureOrHypothetical = FUTURE.test(forFutureCheck) || HYPOTHETICAL.test(forFutureCheck);
+
+    if (!isFutureOrHypothetical) {
+      for (const match of sentence.matchAll(PIECE_ON)) {
+        const [, word, square] = match;
         const piece = pieceLetter(word);
         if (piece) claims.push({ type: "on", piece, square: square.toLowerCase() });
       }
       for (const match of sentence.matchAll(ATTACKED_BY)) {
+        if (isNegated(sentence, match.index)) continue;
         const target = Array.from(sentence.slice(0, match.index).matchAll(/\b([a-h][1-8])\b/gi)).at(-1)?.[1];
         const piece = pieceLetter(match[1]);
         if (target && piece) claims.push({ type: "attacks", piece: `${piece === "P" ? "" : piece}${match[2].toLowerCase()}`, target: target.toLowerCase() });
       }
-      for (const [, word, square, target] of sentence.matchAll(ATTACKS)) {
+      for (const match of sentence.matchAll(ATTACKS)) {
+        if (isNegated(sentence, match.index)) continue;
+        const [, word, square, target] = match;
         const piece = pieceLetter(word);
         if (piece) claims.push({ type: "attacks", piece: `${piece === "P" ? "" : piece}${square.toLowerCase()}`, target: target.toLowerCase() });
       }
+      for (const match of sentence.matchAll(DEFENDS)) {
+        if (isNegated(sentence, match.index)) continue;
+        const [, word, square, target] = match;
+        const piece = pieceLetter(word);
+        if (piece) claims.push({ type: "defends", piece: `${piece === "P" ? "" : piece}${square.toLowerCase()}`, target: target.toLowerCase() });
+      }
+      for (const match of sentence.matchAll(DEFENDED_BY)) {
+        if (isNegated(sentence, match.index)) continue;
+        const target = Array.from(sentence.slice(0, match.index).matchAll(/\b([a-h][1-8])\b/gi)).at(-1)?.[1];
+        const piece = pieceLetter(match[1]);
+        if (target && piece) claims.push({ type: "defends", piece: `${piece === "P" ? "" : piece}${match[2].toLowerCase()}`, target: target.toLowerCase() });
+      }
+      const pinnedTargets = new Set<string>();
+      for (const match of sentence.matchAll(PINS)) {
+        if (isNegated(sentence, match.index)) continue;
+        const [, word, square, target] = match;
+        const piece = pieceLetter(word);
+        if (piece) {
+          const sq = target.toLowerCase();
+          pinnedTargets.add(sq);
+          claims.push({ type: "pins", piece: `${piece}${square.toLowerCase()}`, target: sq });
+        }
+      }
+      for (const match of sentence.matchAll(PINNED_BY)) {
+        if (isNegated(sentence, match.index)) continue;
+        const target = Array.from(sentence.slice(0, match.index).matchAll(/\b([a-h][1-8])\b/gi)).at(-1)?.[1];
+        const piece = pieceLetter(match[1]);
+        if (target && piece) {
+          const sq = target.toLowerCase();
+          pinnedTargets.add(sq);
+          claims.push({ type: "pins", piece: `${piece}${match[2].toLowerCase()}`, target: sq });
+        }
+      }
+      for (const match of sentence.matchAll(PINNED_STANDALONE)) {
+        if (isNegated(sentence, match.index)) continue;
+        const [, word, square] = match;
+        const sq = square.toLowerCase();
+        if (pinnedTargets.has(sq)) continue;
+        const piece = pieceLetter(word);
+        if (piece) claims.push({ type: "pinned", piece: `${piece === "P" ? "" : piece}${sq}` });
+      }
+      const pushHanging = (word: string, square: string) => {
+        const sq = square.toLowerCase();
+        const piece = pieceLetter(word);
+        if (piece) {
+          claims.push({ type: "hanging", piece: `${piece === "P" ? "" : piece}${sq}` });
+          return;
+        }
+        // Generic "piece" / "peça": resolve from board so any piece on `sq` is checked for hanging.
+        const actual = facts.pieces.find((p) => p.square === sq);
+        const prefix = actual && actual.type !== "p" ? actual.type.toUpperCase() : "";
+        claims.push({ type: "hanging", piece: `${prefix}${sq}` });
+      };
+      for (const match of sentence.matchAll(HANGING_AFTER)) {
+        if (isNegated(sentence, match.index)) continue;
+        pushHanging(match[1], match[2]);
+      }
+      for (const match of [...sentence.matchAll(HANGING_BEFORE_EN), ...sentence.matchAll(HANGING_BEFORE_PT)]) {
+        if (isNegated(sentence, match.index)) continue;
+        pushHanging(match[1], match[2]);
+      }
+      for (const match of sentence.matchAll(PAWN_TRAIT_EN_BEFORE)) {
+        if (isNegated(sentence, match.index)) continue;
+        const kind = normalizePawnKind(match[1]);
+        const square = (match[2] ?? match[3])?.toLowerCase();
+        if (kind && square) claims.push({ type: "pawn", square, kind });
+      }
+      for (const match of sentence.matchAll(PAWN_TRAIT_EN_AFTER)) {
+        if (isNegated(sentence, match.index)) continue;
+        const square = (match[1] ?? match[2])?.toLowerCase();
+        const kind = normalizePawnKind(match[3]);
+        if (kind && square) claims.push({ type: "pawn", square, kind });
+      }
+      for (const match of sentence.matchAll(PAWN_TRAIT_PT_BEFORE)) {
+        if (isNegated(sentence, match.index)) continue;
+        const kind = normalizePawnKind(match[1]);
+        const square = match[2]?.toLowerCase();
+        if (kind && square) claims.push({ type: "pawn", square, kind });
+      }
+      for (const match of sentence.matchAll(PAWN_TRAIT_PT_AFTER)) {
+        if (isNegated(sentence, match.index)) continue;
+        const square = match[1]?.toLowerCase();
+        const kind = normalizePawnKind(match[2]);
+        if (kind && square) claims.push({ type: "pawn", square, kind });
+      }
+      const pieceOutpostSquares = new Set<string>();
+      for (const match of [...sentence.matchAll(OUTPOST_PIECE_EN), ...sentence.matchAll(OUTPOST_PIECE_PT)]) {
+        if (isNegated(sentence, match.index)) continue;
+        const piece = pieceLetter(match[1]);
+        const square = match[2]?.toLowerCase();
+        if ((piece === "N" || piece === "B") && square) {
+          pieceOutpostSquares.add(square);
+          claims.push({ type: "outpost", square, piece });
+        }
+      }
+      for (const match of [...sentence.matchAll(OUTPOST_SQUARE_EN), ...sentence.matchAll(OUTPOST_SQUARE_PT)]) {
+        if (isNegated(sentence, match.index)) continue;
+        const square = (match[1] ?? match[2] ?? match[3])?.toLowerCase();
+        if (square && !pieceOutpostSquares.has(square)) {
+          claims.push({ type: "outpost", square });
+        }
+      }
     }
     for (const match of [...sentence.matchAll(FILE_PT), ...sentence.matchAll(FILE_EN)]) {
+      if (isNegated(sentence, match.index)) continue;
       const state = /^(?:meio|semi|half)/i.test(match[2]) ? "half-open" : /^(?:aberta|open)/i.test(match[2]) ? "open" : "closed";
       const side: Side | undefined = match[3] ? (/^(?:brancas|white)$/i.test(match[3]) ? "white" : "black") : undefined;
       for (const file of match[1].toLowerCase().split(/\s*,\s*|\s+(?:e|and)\s+/).map((name) => name.replace("-", ""))) {
@@ -324,6 +508,8 @@ function mentionsClaim(sentence: string, claim: Claim): boolean {
         /\b(?:abertas?|semi[- ]?abertas?|fechadas?|open|half[- ]open|semi[- ]open|closed)\b/i.test(prose);
     case "pawn":
       return mentionsSquare(prose, claim.square) && pawnTerms[claim.kind].test(prose);
+    case "outpost":
+      return mentionsSquare(prose, claim.square) && /\b(?:outposts?|postos?\s+avancados?)\b/i.test(prose);
     case "king":
       return sideTerms[claim.side].test(prose) &&
         /\b(?:roc(?:ar(?:am)?|ou|ad[oa]s?|a|am)|roques?|castl(?:e[ds]?|ing)|uncastled)\b/i.test(prose);
