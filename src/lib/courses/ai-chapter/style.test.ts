@@ -474,8 +474,18 @@ test("findCopiedExampleRun flags 8+ consecutive folded words and allows 7-word o
   const eightWords = "Nesta linha, JOGAMOS para controlar o centro e liberar rapidamente o bispo.";
   const match = findCopiedExampleRun(eightWords, [example], DEFAULT_COPY_NGRAM_WORDS);
   assert.ok(match);
-  assert.equal(match.wordCount, 8);
-  assert.equal(match.matchedPhrase, "jogamos para controlar o centro e liberar rapidamente");
+  // The longest run is reported ("... rapidamente o" = 9 words), in the comment's own spelling.
+  assert.equal(match.wordCount, 9);
+  assert.equal(match.matchedPhrase, "JOGAMOS para controlar o centro e liberar rapidamente o");
+
+  const accented = findCopiedExampleRun(
+    "Assim, jogamos pra controlar o centro e liberar rápido o desenvolvimento das peças, com calma.",
+    ["Jogamos pra controlar o centro e liberar rapido o desenvolvimento das pecas."],
+    DEFAULT_COPY_NGRAM_WORDS,
+  );
+  assert.ok(accented);
+  assert.equal(accented.wordCount, 12);
+  assert.equal(accented.matchedPhrase, "jogamos pra controlar o centro e liberar rápido o desenvolvimento das peças");
 });
 
 test("checkNodeComment and validateAndRepairChapterComments reject copied phrasing and pass the error to regeneration", async () => {
@@ -520,7 +530,7 @@ test("checkNodeComment and validateAndRepairChapterComments reject copied phrasi
     { styleExamples: [exampleText] },
   );
 
-  assert.match(receivedError, /copies 8 consecutive words/i);
+  assert.match(receivedError, /copies \d+ consecutive words/i);
   assert.equal(repaired.report.regenerated, 1);
   assert.equal(repaired.report.flagged, 0);
   assert.equal(repaired.flaggedNodeIds.length, 0);

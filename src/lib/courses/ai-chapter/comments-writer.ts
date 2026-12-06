@@ -26,6 +26,7 @@ import {
   selectStyleExamplesForPart,
   type CourseCommentExample,
   type PromptStyleExample,
+  type SelectStyleExamplesInput,
 } from "./style-examples";
 
 /** Chapters with at most this many nodes are written in a single LLM call. */
@@ -317,6 +318,18 @@ export type WriteChapterCommentsOptions = WriterCallOptions & {
   maxParts?: number;
 };
 
+/** Per-part style example selection shared by every write and regenerate flow. */
+function selectPartExamples(
+  examples: WriterCallOptions["styleExamples"],
+  partId: string,
+  context: SelectStyleExamplesInput["context"],
+  nodes: SelectStyleExamplesInput["nodes"],
+): PromptStyleExample[] {
+  return examples?.length
+    ? selectStyleExamplesForPart({ partId, context, nodes, examples })
+    : [];
+}
+
 /**
  * Write comments for a full `ChapterPack`:
  * - `pack.nodes.length <= singleCallThreshold` (default 60): one LLM call.
@@ -333,14 +346,7 @@ export async function writeChapterComments(
 
   if (pack.nodes.length <= threshold) {
     const nodeIds = pack.nodes.map((n) => n.id);
-    const selectedExamples = options.styleExamples?.length
-      ? selectStyleExamplesForPart({
-          partId: "full",
-          context: pack.context,
-          nodes: pack.nodes,
-          examples: options.styleExamples,
-        })
-      : [];
+    const selectedExamples = selectPartExamples(options.styleExamples, "full", pack.context, pack.nodes);
     const messages = buildChapterCommentsMessages({
       kind: "full",
       context: pack.context,
@@ -371,14 +377,7 @@ export async function writeChapterComments(
     ...(options.maxParts !== undefined ? { maxParts: options.maxParts } : {}),
   });
 
-  const trunkExamples = options.styleExamples?.length
-    ? selectStyleExamplesForPart({
-        partId: split.trunk.partId,
-        context: split.trunk.context,
-        nodes: split.trunk.nodes,
-        examples: options.styleExamples,
-      })
-    : [];
+  const trunkExamples = selectPartExamples(options.styleExamples, split.trunk.partId, split.trunk.context, split.trunk.nodes);
   const trunkMessages = buildPartCommentsMessages(split.trunk, undefined, {
     styleExamples: trunkExamples,
     includeStyleGuide: options.includeStyleGuide,
@@ -418,14 +417,7 @@ export async function writeChapterComments(
 
   const branchResults = await Promise.all(
     split.branches.map((branch) => {
-      const branchExamples = options.styleExamples?.length
-        ? selectStyleExamplesForPart({
-            partId: branch.partId,
-            context: branch.context,
-            nodes: branch.nodes,
-            examples: options.styleExamples,
-          })
-        : [];
+      const branchExamples = selectPartExamples(options.styleExamples, branch.partId, branch.context, branch.nodes);
       const messages = buildPartCommentsMessages(branch, trunkResult.comments, {
         styleExamples: branchExamples,
         includeStyleGuide: options.includeStyleGuide,
@@ -470,14 +462,7 @@ export async function writePartComments(
   part: ChapterPackPart,
   options: WriterCallOptions & { trunkComments?: Readonly<Record<string, string>> },
 ): Promise<WritePartCommentsResult> {
-  const selectedExamples = options.styleExamples?.length
-    ? selectStyleExamplesForPart({
-        partId: part.partId,
-        context: part.context,
-        nodes: part.nodes,
-        examples: options.styleExamples,
-      })
-    : [];
+  const selectedExamples = selectPartExamples(options.styleExamples, part.partId, part.context, part.nodes);
   const messages = buildPartCommentsMessages(part, options.trunkComments, {
     styleExamples: selectedExamples,
     includeStyleGuide: options.includeStyleGuide,
@@ -519,14 +504,7 @@ export async function regenerateNodeComments(
   const targetIds = input.targets.map((t) => t.nodeId);
   const targetIdSet = new Set(targetIds);
   const targetNodes = input.pack.nodes.filter((n) => targetIdSet.has(n.id));
-  const selectedExamples = options.styleExamples?.length
-    ? selectStyleExamplesForPart({
-        partId: "regenerate",
-        context: input.pack.context,
-        nodes: targetNodes.length > 0 ? targetNodes : input.pack.nodes,
-        examples: options.styleExamples,
-      })
-    : [];
+  const selectedExamples = selectPartExamples(options.styleExamples, "regenerate", input.pack.context, targetNodes.length > 0 ? targetNodes : input.pack.nodes);
   const messages = buildRegenerateCommentsMessages({
     ...input,
     styleExamples: selectedExamples,

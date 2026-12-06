@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getCourseStyleGuide } from "../../src/lib/courses/ai-chapter/style-guide.ts";
 import {
   compareLeningradStyle,
   formatSideBySideComparison,
@@ -10,13 +11,16 @@ test("compareLeningradStyle runs with a fake fetch and produces 10 side-by-side 
   const fakeFetch = async (_url, init) => {
     const body = JSON.parse(String(init?.body ?? "{}"));
     const messages = body.messages;
-    const hasGuide = messages[0].content.includes("Guia de estilo do autor");
+    const hasGuide = messages.some(
+      (m) => m.role === "system" && m.content.includes(getCourseStyleGuide("pt-br").split("\n")[0]),
+    );
     const hasExamples = messages.some(
       (m) => m.role === "user" && m.content.startsWith("<style-examples>"),
     );
     seenStyleFlags.push({ hasGuide, hasExamples });
 
     const packMsg = messages.find((m) => m.content.startsWith("<chapter-pack>"));
+    assert.ok(packMsg, "<chapter-pack> message not found");
     const payload = JSON.parse(
       packMsg.content.replace(/^<chapter-pack>\n/, "").replace(/\n<\/chapter-pack>$/, ""),
     );

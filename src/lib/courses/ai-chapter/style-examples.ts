@@ -34,7 +34,8 @@ export type PromptStyleExample = {
   text: string;
 };
 
-export const DEFAULT_STYLE_EXAMPLES_MIN = 3;
+/** Copy check threshold: a run of this many consecutive words copied from an example is rejected. */
+export const DEFAULT_COPY_NGRAM_WORDS = 8;
 export const DEFAULT_STYLE_EXAMPLES_MAX = 5;
 export const DEFAULT_STYLE_EXAMPLES_MAX_BYTES = 1536;
 
@@ -112,13 +113,12 @@ export type SelectStyleExamplesInput = {
   context: Pick<ChapterPackContext, "language" | "side" | "rootLine">;
   nodes: readonly ChapterPackNode[];
   examples: readonly CourseCommentExample[];
-  minExamples?: number;
   maxExamples?: number;
   maxBytes?: number;
 };
 
 /**
- * Deterministically select 3–5 style examples in `context.language` whose mix
+ * Deterministically select up to 5 style examples in `context.language` whose mix
  * of kinds mirrors the nodes in this part, respecting a UTF-8 byte budget
  * (~1.5 KB by default). The same part input always produces the exact same
  * selection so A/B runs can be compared reliably.
@@ -153,15 +153,19 @@ export function selectStyleExamplesForPart(
     byKind.set(ex.kind, list);
   }
 
+  const sortKey = (ex: CourseCommentExample) => ex.sourceRef ?? ex.id ?? ex.text;
+  const hashes = new Map<CourseCommentExample, number>(
+    languageMatches.map((ex) => [ex, fnv1a32(`${seed}|${sortKey(ex)}`)]),
+  );
   const sortBucket = (bucket: CourseCommentExample[]) => {
     bucket.sort((a, b) => {
       const aSide = a.side === context.side ? 0 : 1;
       const bSide = b.side === context.side ? 0 : 1;
       if (aSide !== bSide) return aSide - bSide;
-      const aKey = a.sourceRef ?? a.id ?? a.text;
-      const bKey = b.sourceRef ?? b.id ?? b.text;
-      const aHash = fnv1a32(`${seed}|${aKey}`);
-      const bHash = fnv1a32(`${seed}|${bKey}`);
+      const aKey = sortKey(a);
+      const bKey = sortKey(b);
+      const aHash = hashes.get(a)!;
+      const bHash = hashes.get(b)!;
       if (aHash !== bHash) return aHash - bHash;
       return aKey.localeCompare(bKey);
     });

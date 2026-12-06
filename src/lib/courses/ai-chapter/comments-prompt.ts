@@ -17,7 +17,7 @@ import type {
   ChapterPackPart,
   ChapterPackTrunkSummary,
 } from "./chapter-pack";
-import type { PromptStyleExample } from "./style-examples";
+import { DEFAULT_COPY_NGRAM_WORDS, type PromptStyleExample } from "./style-examples";
 import { getCourseStyleGuide } from "./style-guide";
 
 const COURSE_LEVEL_TO_ASK_MASTER: Readonly<Record<CourseLevel, AskMasterLevel>> = {
@@ -76,7 +76,7 @@ function buildSystemPrompt(
     ...(includeStyleGuide ? [getCourseStyleGuide(context.language)] : []),
     ...(hasStyleExamples
       ? [
-          "The `<style-examples>` block contains real voice excerpts from the author's courses. Use them ONLY to absorb tone, rhythm, and phrasing style — NEVER copy phrases or sentences from them (no runs of 8 or more consecutive words), NEVER borrow their openings, moves, or evaluations, and keep the course depth governed by the audience level guidance below, not by the examples.",
+          `The \`<style-examples>\` block contains real voice excerpts from the author's courses. Use them ONLY to absorb tone, rhythm, and phrasing style — NEVER copy phrases or sentences from them (no runs of ${DEFAULT_COPY_NGRAM_WORDS} or more consecutive words), NEVER borrow their openings, moves, or evaluations, and keep the course depth governed by the audience level guidance below, not by the examples.`,
         ]
       : []),
     // Pedagogical instructions
@@ -164,13 +164,6 @@ export function buildChapterCommentsMessages(
     },
   ];
 
-  if (hasStyleExamples && styleExamples) {
-    messages.push({
-      role: "user",
-      content: `<style-examples>\n${escapeDataBlock(styleExamples)}\n</style-examples>`,
-    });
-  }
-
   if (kind === "branch" && (trunkSummary || trunkComments)) {
     const selectedTrunkComments = selectTrunkCommentsForBranch(trunkSummary, trunkComments);
     const trunkBlock = {
@@ -199,8 +192,23 @@ export function buildChapterCommentsMessages(
       ? `Write one comment per node for the main trunk part (${expectedIds.length} nodes). Return ONLY a JSON object with these exact ${expectedIds.length} keys: ${JSON.stringify(expectedIds)}.`
       : `Write one comment per node for this entire chapter (${expectedIds.length} nodes). Return ONLY a JSON object with these exact ${expectedIds.length} keys: ${JSON.stringify(expectedIds)}.`;
 
+  pushStyleExamples(messages, styleExamples);
   messages.push({ role: "user", content: instruction });
   return messages;
+}
+
+// Style examples go after the data blocks and right before the final instruction:
+// the system prompt + <chapter-pack> prefix stays stable for provider caching, and
+// in regeneration the correction targets are not outweighed by the examples.
+function pushStyleExamples(
+  messages: ChatMessage[],
+  styleExamples: readonly PromptStyleExample[] | undefined,
+): void {
+  if (!styleExamples || styleExamples.length === 0) return;
+  messages.push({
+    role: "user",
+    content: `<style-examples>\n${escapeDataBlock(styleExamples)}\n</style-examples>`,
+  });
 }
 
 export type RegenerationTarget = {
@@ -320,13 +328,6 @@ export function buildRegenerateCommentsMessages(
     },
   ];
 
-  if (hasStyleExamples && styleExamples) {
-    messages.push({
-      role: "user",
-      content: `<style-examples>\n${escapeDataBlock(styleExamples)}\n</style-examples>`,
-    });
-  }
-
   messages.push({
     role: "user",
     content: `<chapter-pack>\n${escapeDataBlock({ context: pack.context })}\n</chapter-pack>`,
@@ -343,6 +344,8 @@ export function buildRegenerateCommentsMessages(
     role: "user",
     content: `<regeneration-targets>\n${escapeDataBlock(targetEntries)}\n</regeneration-targets>`,
   });
+
+  pushStyleExamples(messages, styleExamples);
 
   messages.push({
     role: "user",

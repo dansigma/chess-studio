@@ -82,7 +82,9 @@ import type { RegenerationTarget } from "./comments-prompt";
 /** Matches `MAX_TARGET_ERROR_CHARS` in `app/api/admin/courses/ai-chapter/comments/route.ts`. */
 export const MAX_REGENERATION_ERROR_CHARS = 2_000;
 
-export const DEFAULT_COPY_NGRAM_WORDS = 8;
+// Re-exported so existing imports keep working; the prompt reads the same value.
+export { DEFAULT_COPY_NGRAM_WORDS } from "./style-examples";
+import { DEFAULT_COPY_NGRAM_WORDS } from "./style-examples";
 
 export type CommentIssueKind = "move" | "number" | "claim" | "eval" | "missing" | "copy";
 
@@ -984,7 +986,8 @@ function checkEvalConsistency(
 
 /**
  * Fold text to lowercase ASCII alphanumeric words (accents stripped) for
- * style-example n-gram copy detection.
+ * style-example n-gram copy detection. Comments are pt-br or en only, so the
+ * Latin letters left after NFD cover them; other scripts are dropped.
  */
 export function foldCopyWords(text: string): string[] {
   const folded = text
@@ -1010,7 +1013,17 @@ export function findCopiedExampleRun(
   minWords = DEFAULT_COPY_NGRAM_WORDS,
 ): CopiedExampleMatch | null {
   if (minWords <= 0 || examples.length === 0) return null;
-  const commentWords = foldCopyWords(comment);
+  // Keep each folded word next to the original word it came from, so the
+  // reported phrase keeps the comment's accents and case.
+  const commentWords: string[] = [];
+  const tokenOf: number[] = [];
+  const tokens = comment.match(/\S+/g) ?? [];
+  tokens.forEach((token, index) => {
+    for (const folded of foldCopyWords(token)) {
+      commentWords.push(folded);
+      tokenOf.push(index);
+    }
+  });
   if (commentWords.length < minWords) return null;
 
   const ngrams = new Set<string>();
@@ -1023,17 +1036,26 @@ export function findCopiedExampleRun(
   }
   if (ngrams.size === 0) return null;
 
+  // Report the longest copied run (consecutive overlapping n-gram hits).
+  let best: { start: number; end: number } | null = null;
+  let runStart = -1;
   for (let i = 0; i <= commentWords.length - minWords; i += 1) {
-    const slice = commentWords.slice(i, i + minWords);
-    const key = slice.join(" ");
-    if (ngrams.has(key)) {
-      return {
-        matchedPhrase: key,
-        wordCount: minWords,
-      };
+    const hit = ngrams.has(commentWords.slice(i, i + minWords).join(" "));
+    if (hit && runStart < 0) runStart = i;
+    if (runStart >= 0 && (!hit || i === commentWords.length - minWords)) {
+      const end = (hit ? i : i - 1) + minWords;
+      if (!best || end - runStart > best.end - best.start) best = { start: runStart, end };
+      runStart = -1;
     }
   }
-  return null;
+  if (!best) return null;
+  return {
+    matchedPhrase: tokens
+      .slice(tokenOf[best.start], tokenOf[best.end - 1] + 1)
+      .join(" ")
+      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""),
+    wordCount: best.end - best.start,
+  };
 }
 
 function checkExampleCopy(

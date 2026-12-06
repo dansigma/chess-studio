@@ -3,6 +3,8 @@
 // Generates comments for the Leningrad fixture chapter WITHOUT the author style
 // guide/examples and WITH them, then prints 10 comments side by side for human
 // review. Works with real LLM provider env vars or an injected fake fetch.
+// With a real provider both runs go out in parallel, so each run costs two
+// full chapter generations.
 //
 // Usage (real LLM):
 //   node --import ./scripts/test-resolve.mjs scripts/course-chapter/compare-style.mjs \
@@ -15,6 +17,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { getCourseStyleGuide } from "../../src/lib/courses/ai-chapter/style-guide.ts";
 import { buildChapterPack } from "../../src/lib/courses/ai-chapter/chapter-pack.ts";
 import {
   courseChapterProviderConfig,
@@ -30,6 +34,21 @@ export function loadLeningradTree() {
   return JSON.parse(readFileSync(LENINGRAD_FIXTURE_URL, "utf8"));
 }
 
+// First line of each guide, read from the single source so renames stay in sync.
+const STYLE_GUIDE_MARKERS = ["pt-br", "en"].map((lang) => getCourseStyleGuide(lang).split("\n")[0]);
+
+function chapterPackPayload(messages) {
+  const packMsg = messages.find(
+    (m) => typeof m.content === "string" && m.content.startsWith("<chapter-pack>"),
+  );
+  if (!packMsg) {
+    throw new Error("fake fetch: <chapter-pack> message not found");
+  }
+  return JSON.parse(
+    packMsg.content.replace(/^<chapter-pack>\n/, "").replace(/\n<\/chapter-pack>$/, ""),
+  );
+}
+
 function makeFakeFetch(language) {
   return async (_url, init) => {
     const body = JSON.parse(String(init?.body ?? "{}"));
@@ -38,16 +57,10 @@ function makeFakeFetch(language) {
       (m) =>
         typeof m.content === "string" &&
         ((m.role === "system" &&
-          (m.content.includes("Guia de estilo do autor") ||
-            m.content.includes("Author style guide"))) ||
+          STYLE_GUIDE_MARKERS.some((marker) => m.content.includes(marker))) ||
           (m.role === "user" && m.content.startsWith("<style-examples>"))),
     );
-    const packMsg = messages.find(
-      (m) => typeof m.content === "string" && m.content.startsWith("<chapter-pack>"),
-    );
-    const payload = JSON.parse(
-      packMsg.content.replace(/^<chapter-pack>\n/, "").replace(/\n<\/chapter-pack>$/, ""),
-    );
+    const payload = chapterPackPayload(messages);
     const out = {};
     for (const node of payload.nodes) {
       const label = node.move?.label ?? "root";
@@ -139,7 +152,11 @@ function parseArgs(argv) {
     } else if (token === "--examples" && argv[i + 1]) {
       args.examplesPath = argv[++i];
     } else if (token === "--limit" && argv[i + 1]) {
-      args.limit = Number(argv[++i]) || 10;
+      const parsed = Number(argv[++i]);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        throw new Error(`Invalid --limit: ${argv[i]} (expected a positive integer)`);
+      }
+      args.limit = parsed;
     } else if (token === "--fake") {
       args.fake = true;
     }
@@ -186,7 +203,12 @@ async function main() {
 }
 
 const invokedAsScript =
-  process.argv[1] != null && import.meta.url.endsWith(process.argv[1].split("/").pop() ?? "");
+  process.argv[1] != null && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (invokedAsScript) {
-  await main();
+  try {
+    await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
 }

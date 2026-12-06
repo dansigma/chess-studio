@@ -8,9 +8,10 @@
 //     /path/to/pgn-folder --language en --side black --course caro-kann-en \
 //     --out /tmp/caro-kann-examples.json [--upsert]
 
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import { importExamplesFromPgn } from "../../src/lib/courses/ai-chapter/example-import.ts";
 
@@ -44,6 +45,9 @@ function parseArgs(argv) {
 
 export function collectPgnFiles(inputPath) {
   const full = resolve(inputPath);
+  if (!existsSync(full)) {
+    throw new Error(`Path not found: ${full}`);
+  }
   const st = statSync(full);
   if (st.isFile()) {
     return [full];
@@ -60,13 +64,20 @@ export function importExamplesFromPath({ inputPath, language, side, sourceCourse
   const dropped = [];
 
   for (const filePath of files) {
-    const pgnText = readFileSync(filePath, "utf8");
-    const result = importExamplesFromPgn(pgnText, {
-      language,
-      side,
-      sourceCourse,
-      fileLabel: basename(filePath),
-    });
+    let result;
+    try {
+      const pgnText = readFileSync(filePath, "utf8");
+      result = importExamplesFromPgn(pgnText, {
+        language,
+        side,
+        sourceCourse,
+        fileLabel: basename(filePath),
+      });
+    } catch (error) {
+      throw new Error(
+        `Failed to import ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     examples.push(...result.examples);
     dropped.push(...result.dropped);
   }
@@ -101,7 +112,13 @@ export async function upsertExamplesToSupabase(examples, env = process.env) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const rows = examples.map((ex) => ({
+  // One row per (source_course, source_ref): Postgres rejects an upsert batch
+  // that touches the same conflict key twice, so the last duplicate wins.
+  const rowsByKey = new Map();
+  for (const ex of examples) {
+    rowsByKey.set(`${ex.sourceCourse}\u0000${ex.sourceRef}`, ex);
+  }
+  const rows = [...rowsByKey.values()].map((ex) => ({
     language: ex.language,
     kind: ex.kind,
     side: ex.side,
@@ -164,7 +181,12 @@ async function main() {
 }
 
 const invokedAsScript =
-  process.argv[1] != null && import.meta.url.endsWith(process.argv[1].split("/").pop() ?? "");
+  process.argv[1] != null && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (invokedAsScript) {
-  await main();
+  try {
+    await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
 }
