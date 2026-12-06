@@ -754,7 +754,7 @@ export function AiChapterGeneratorView({
     if (generatedLines.length === 0) return;
     const pgn = chapterLinesToPgn(generatedLines);
     const fileName = pgnFileName(chapterTitle || "ai-chapter");
-    downloadTextFile(pgn, fileName);
+    downloadTextFile(fileName, pgn);
   }
 
   async function commitAddToCourse() {
@@ -841,6 +841,12 @@ export function AiChapterGeneratorView({
       setSelectedCourseId(saved.course.id);
       setSavedCourse({ id: saved.course.id, title: saved.course.title });
       clearWorkspace(currentWorkspaceKey);
+    } catch (err) {
+      setErrorText(
+        tCourseAdmin(locale, "course.admin.ai.error.pipelineFailed", {
+          message: err instanceof Error ? err.message : "Unknown error",
+        }),
+      );
     } finally {
       setSaving(false);
     }

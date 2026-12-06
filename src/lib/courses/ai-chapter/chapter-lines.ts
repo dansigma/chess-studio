@@ -195,10 +195,11 @@ function primaryMainChild(node: ChapterTreeNode): ChapterTreeNode | null {
 function formatDivergenceTitle(
   path: readonly ChapterTreeNode[],
   divergenceIndices: readonly number[],
+  language: CourseLanguage,
 ): string {
   // `path[0]` is `tree.root`; moves start at index 1.
   if (path.length <= 1) {
-    return "Main line";
+    return language === "pt-br" ? "Linha principal" : "Main line";
   }
   const start = divergenceIndices[0] ?? 1;
   const end = Math.min(path.length - 1, start + 2);
@@ -439,7 +440,7 @@ export function buildChapterLines(
       const parentFen = line.path[line.trapIndex - 1].fen;
       title = formatTrapTitle(parentFen, trapNode.move?.san ?? "", options.language);
     } else {
-      title = formatDivergenceTitle(line.path, line.divergenceIndices);
+      title = formatDivergenceTitle(line.path, line.divergenceIndices, options.language);
     }
     const { gameTree, movesCount } = buildLineGameTree(tree, line.path, packIds, comments);
     const pgn = exportPgn(gameTree, {

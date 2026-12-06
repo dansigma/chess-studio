@@ -19,6 +19,15 @@ mock.module("next/navigation", {
   },
 });
 
+const downloads: Array<{ filename: string; text: string }> = [];
+mock.module("@/src/lib/download-file", {
+  namedExports: {
+    downloadTextFile: (filename: string, text: string) => {
+      downloads.push({ filename, text });
+    },
+  },
+});
+
 before(() => {
   setupDom();
   useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS, locale: "en" } });
@@ -259,4 +268,34 @@ test("styleExamplesByNode maps each written node to the examples its part was wr
     { ...base, partId: "b3", kind: "branch", nodeIds: ["d"], status: "error", styleExamples: ["ex three"] },
   ]);
   assert.deepEqual(byNode, { root: ["ex one"], a: ["ex one"], b: ["ex two"] });
+});
+
+test("Export PGN downloads a .pgn file named after the chapter with the PGN as content", () => {
+  downloads.length = 0;
+  const course = makeCourse({ status: "draft" });
+  const view = render(
+    <AiChapterGeneratorView initialCourses={[course]} initialCourseId={course.id} initialWorkspace={makeReadyWorkspace(course)} />,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Export PGN" }));
+  assert.equal(downloads.length, 1);
+  assert.match(downloads[0].filename, /\.pgn$/);
+  assert.match(downloads[0].text, /\[Event /);
+});
+
+test("a failing save shows an error instead of an unhandled rejection", async () => {
+  const course = makeCourse({ status: "draft" });
+  const view = render(
+    <AiChapterGeneratorView
+      initialCourses={[course]}
+      initialCourseId={course.id}
+      initialWorkspace={makeReadyWorkspace(course)}
+      saveCourseDraftFn={async () => {
+        throw new Error("network down");
+      }}
+    />,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Add to course" }));
+  await waitFor(() => {
+    assert.ok(view.container.textContent?.includes("network down"));
+  });
 });
