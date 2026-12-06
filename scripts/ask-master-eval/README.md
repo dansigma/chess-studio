@@ -28,4 +28,25 @@ npm run --silent askmaster:compare -- --compare ask-master-eval-out/a/report.jso
 
 Use `--input caminho.jsonl` para escolher outra base. Cada execução gera `report.md` e `report.json`. O script envia a pergunta e o pacote de produção ao modelo, depois envia a resposta e a rubrica ao juiz. A pontuação usa a primeira resposta, antes de qualquer reescrita pela auditoria de produção. A latência da resposta e a do juiz são medidas em separado.
 
+## Antes/depois da voz dos cursos (SIG-1675)
+
+A rodada "depois" usa o prompt com guia de estilo, regras do professor e popularidade pronta; a "antes" é a mesma base rodada no commit pai, com o mesmo modelo e o mesmo juiz. Não rode as duas no mesmo checkout: alterne o checkout entre as execuções e reutilize o arquivo de entrada.
+
+```sh
+# antes: checkout do commit pai (sem as mudanças de SIG-1675)
+npm run askmaster:eval -- --input ask-master-eval-data/items.jsonl --out ask-master-eval-out/antes
+# depois: checkout com SIG-1675
+npm run askmaster:eval -- --input ask-master-eval-data/items.jsonl --out ask-master-eval-out/depois
+npm run --silent askmaster:compare -- --compare ask-master-eval-out/antes/report.json ask-master-eval-out/depois/report.json > ask-master-eval-out/comparacao.md
+```
+
+O harness não lê o Supabase. Sem a variável abaixo, os itens `explain` vão sem exemplos de voz (a medição cobre guia, regras e popularidade). Para incluir os mesmos exemplos que a rota de produção lê, exporte antes uma cópia local — nunca comite o arquivo; deixe-a na pasta ignorada — no formato da tabela `course_comment_examples` (`language`, `kind`, `side`, `text`, opcionalmente `id`/`sourceRef`) e aponte `ASK_MASTER_EVAL_STYLE_EXAMPLES` para ela nas duas execuções:
+
+```sh
+ASK_MASTER_EVAL_STYLE_EXAMPLES=ask-master-eval-data/style-examples.json npm run askmaster:eval -- --input ask-master-eval-data/items.jsonl --out ask-master-eval-out/antes
+ASK_MASTER_EVAL_STYLE_EXAMPLES=ask-master-eval-data/style-examples.json npm run askmaster:eval -- --input ask-master-eval-data/items.jsonl --out ask-master-eval-out/depois
+```
+
+Cada posição registra `styleExampleCount` e, quando exemplos foram enviados, `score.copiedExample` marca a primeira resposta que copia 8 ou mais palavras consecutivas de um exemplo.
+
 O juiz devolve uma decisão por ponto e cita trechos da resposta como evidência. Uma falha na chamada ou JSON inválido deixa os pontos daquela posição como `unknown`. O comando grava os relatórios mesmo quando uma posição falha e termina com código 1 se houver falha de resposta ou do juiz. O JSON inclui o texto avaliado, as variantes inválidas ou sem posição de partida verificável e os motivos das rejeições da auditoria. Os números contam percentuais e avaliações decimais com sinal. A comparação alinha as posições por ID e sinaliza mudanças no item ou no arquivo de entrada.

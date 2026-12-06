@@ -1,16 +1,19 @@
 import { auditAnswer, extractClaims, replayAnswerPosition } from "../../src/lib/ask-master/audit.ts";
+import { findCopiedExampleRun } from "../../src/lib/courses/ai-chapter/comments-checker.ts";
 
-export function scoreAnswer(draft, fen, context) {
+export function scoreAnswer(draft, fen, context, styleExamples = []) {
   const { body, claims } = extractClaims(draft);
   // auditAnswer uses the production parseAnswer invalid-line segments.
   const { falseClaims, illegalLines } = auditAnswer(body, claims, replayAnswerPosition(fen, context));
   const figures = body.replace(/\{\{game:[^{}\r\n]*\}\}/g, "").match(/\d+(?:[.,]\d+)?%|[+-]\d+[.,]\d+/g) ?? [];
+  const copiedExample = styleExamples.length ? findCopiedExampleRun(body, styleExamples) : null;
   return {
     body,
     illegalLineCount: illegalLines.length,
     illegalLines,
     falseClaimCount: falseClaims.length,
     falseClaims,
+    copiedExample,
     figureCount: figures.length,
     answerChars: [...body].length,
   };

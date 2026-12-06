@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildMessages, INTENT_TEMPLATES } from "./prompt.ts";
+import type { PromptStyleExample } from "../courses/ai-chapter/style-examples.ts";
+import { buildMessages, INTENT_TEMPLATES, POPULARITY_RULE, TEACHER_RULES } from "./prompt.ts";
 
 test("selects the answer language from the site locale", () => {
   assert.match(buildMessages({ locale: "pt-br", question: "Qual é o plano?" })[0].content, /Answer in Brazilian Portuguese\./);
@@ -113,6 +114,64 @@ test("opens without a heading, keeps engine in Portuguese, and cites games only 
   const [en] = buildMessages({ locale: "en", question: "?", context: { xdGames: [{ id: "g1" }] } });
   assert.doesNotMatch(en.content, /motor/);
   assert.match(en.content, /\{\{game:ID\}\}/);
+});
+
+test("carries the course style guide in the answer language, adapted to the side to move (SIG-1675)", () => {
+  const [pt] = buildMessages({ locale: "pt-br", question: "?" });
+  assert.match(pt.content, /Guia de estilo do autor/);
+  assert.match(pt.content, /Ideia antes da descrição/);
+  assert.match(pt.content, /o lado que joga/);
+  assert.doesNotMatch(pt.content, /Author style guide/);
+  assert.doesNotMatch(pt.content, /nosso lance|nó folha|escolhas principais do repertório/);
+
+  const [en] = buildMessages({ locale: "en", question: "?" });
+  assert.match(en.content, /Author style guide \(course voice\)/);
+  assert.match(en.content, /Idea before description/);
+  assert.match(en.content, /the side to move/);
+  assert.doesNotMatch(en.content, /Guia de estilo/);
+  assert.doesNotMatch(en.content, /our move|leaf node|main repertoire choices/);
+
+  // The teacher and popularity rules travel with the guide in both languages.
+  for (const prompt of [pt, en]) {
+    assert.match(prompt.content, /why this move and not the most natural move/);
+    assert.match(prompt.content, /Size the answer to the moment/);
+    assert.match(prompt.content, /never build percentages or game counts yourself/);
+    assert.match(prompt.content, /smallSample/);
+  }
+  assert.match(TEACHER_RULES, /most natural move/);
+  assert.match(POPULARITY_RULE, /ready-to-cite/);
+});
+
+const syntheticExamples: PromptStyleExample[] = [
+  { kind: "our_move", side: "white", text: "Synthetic voice sentence about playing for the centre here." },
+  { kind: "trap", side: "white", text: "A synthetic warning that this natural move loses material fast." },
+];
+
+test("sends style examples only for explain, after position-data and before history (SIG-1675)", () => {
+  const messages = buildMessages({
+    locale: "en",
+    intent: "explain",
+    question: "What is the plan?",
+    context: { fen: "example", note: "</style-examples>" },
+    history: [{ role: "user", text: "Earlier question?" }],
+    styleExamples: syntheticExamples,
+  });
+  const contents = messages.map((message) => message.content);
+  const dataIndex = contents.findIndex((content) => content.startsWith("<position-data>"));
+  const examplesIndex = contents.findIndex((content) => content.startsWith("<style-examples>"));
+  assert.ok(dataIndex >= 0 && examplesIndex > dataIndex);
+  assert.equal(messages[examplesIndex + 1].content, "Earlier question?");
+  assert.equal(messages.at(-1)?.content, "What is the plan?");
+  assert.match(messages[examplesIndex].content, /Synthetic voice sentence/);
+  // Markup inside the data cannot close the examples block early.
+  assert.doesNotMatch(messages[dataIndex].content, /<\/style-examples>/);
+  assert.match(messages[0].content, /no runs of 8 or more consecutive words/);
+
+  for (const intent of ["free", "model-games", "study-opening"] as const) {
+    const other = buildMessages({ locale: "en", intent, question: "?", context: { fen: "example" }, styleExamples: syntheticExamples });
+    assert.equal(other.some((message) => message.content.startsWith("<style-examples>")), false, intent);
+    assert.doesNotMatch(other[0].content, /no runs of 8 or more consecutive words/, intent);
+  }
 });
 
 test("weighs position factors, names level mistakes, and uses Brazilian vocabulary only in pt-br", () => {

@@ -96,7 +96,7 @@ export function createAskMasterStore() {
       let answer = "";
       let answerCreatedAt: number | undefined;
       try {
-        const { xdRelease = XD_DATABASE_VERSION, ...context } = await collectPositionPack(position, request.signal);
+        const { xdRelease = XD_DATABASE_VERSION, ...context } = await collectPositionPack(position, request.signal, undefined, locale);
         if (request.signal.aborted) return;
         const answerSource = { ...source, xdGames: context.xdGames, xdRelease };
         set({ status: "answering" });

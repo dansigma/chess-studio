@@ -259,6 +259,52 @@ export function selectStyleExamplesForPart(
   return selected;
 }
 
+export type SelectStyleExamplesForPositionInput = {
+  /** Full FEN of the position being explained; only its first four fields seed the selection. */
+  fen: string;
+  language: CourseLanguage;
+  examples: readonly CourseCommentExample[];
+  maxExamples?: number;
+  maxBytes?: number;
+};
+
+/**
+ * Deterministically select style examples for an Ask the Master "explain"
+ * answer about one position (SIG-1675). Delegates to
+ * `selectStyleExamplesForPart` with a minimal synthetic part whose node mix
+ * covers every example kind an explanation may touch (welcome, trap,
+ * refutation, end of line, deviation, and either side's move), keyed by the
+ * position itself — the same position always selects the same examples,
+ * regardless of example bank order.
+ */
+export function selectStyleExamplesForPosition(input: SelectStyleExamplesForPositionInput): PromptStyleExample[] {
+  const positionKey = input.fen.trim().split(/\s+/).slice(0, 4).join(" ");
+  const side: CourseColor = positionKey.split(" ")[1] === "b" ? "black" : "white";
+  const move = (san: string, uci: string, by: "our" | "opponent"): ChapterPackNode["move"] => ({
+    san,
+    uci,
+    moveNumber: 1,
+    by,
+    label: by === "our" ? `1.${san}` : `1...${san}`,
+  });
+  const nodes: ChapterPackNode[] = [
+    { id: "root", parentId: null, ply: 0, role: "main", move: null },
+    { id: "e2e4", parentId: "root", ply: 1, role: "main", move: move("e4", "e2e4", "our") },
+    { id: "e2e4/e7e5", parentId: "e2e4", ply: 2, role: "main", move: move("e5", "e7e5", "opponent") },
+    { id: "e2e4/c7c5", parentId: "e2e4", ply: 2, role: "alternative", move: move("c5", "c7c5", "opponent") },
+    { id: "e2e4/f7f6", parentId: "e2e4", ply: 2, role: "trap", move: move("f6", "f7f6", "opponent") },
+    { id: "e2e4/f7f6/d1h5", parentId: "e2e4/f7f6", ply: 3, role: "trap", isRefutation: true, move: move("Qh5+", "d1h5", "our") },
+  ];
+  return selectStyleExamplesForPart({
+    partId: positionKey,
+    context: { language: input.language, side, rootLine: positionKey },
+    nodes,
+    examples: input.examples,
+    ...(input.maxExamples !== undefined ? { maxExamples: input.maxExamples } : {}),
+    ...(input.maxBytes !== undefined ? { maxBytes: input.maxBytes } : {}),
+  });
+}
+
 type SupabaseSelectResult = PromiseLike<{
   data: unknown[] | null;
   error: unknown;

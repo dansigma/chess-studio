@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Chess, DEFAULT_POSITION } from "chess.js";
-import { auditAnswer, extractClaims, replayAnswerPosition, offEngineLines, proseClaims, stripFalse, stripUnknownGames } from "./audit.ts";
+import { auditAnswer, extractClaims, replayAnswerPosition, offEngineLines, proseClaims, stripCopiedExampleRun, stripFalse, stripUnknownGames } from "./audit.ts";
 
 test("extracts claims and hides missing, malformed and truncated metadata", () => {
   const claim = { type: "pins", piece: "Re1", target: "e7" };
@@ -138,6 +138,15 @@ test("ignores malformed structural claim metadata", () => {
       body: "Draft.", claims: [],
     });
   }
+});
+
+test("drops the sentence holding a copied style-example run (SIG-1675)", () => {
+  const body = "Frase sintética de voz para o teste da rota aqui. Desenvolva o centro.";
+  assert.equal(
+    stripCopiedExampleRun(body, "Frase sintética de voz para o teste da rota aqui"),
+    "Desenvolva o centro.",
+  );
+  assert.equal(stripCopiedExampleRun(body, "frase que não existe"), body);
 });
 
 test("drops sentences citing games missing from the pack", () => {

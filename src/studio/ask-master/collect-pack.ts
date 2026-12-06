@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import type { SiteLocale } from "@/src/i18n/locale";
 import { computePositionFacts, computeThreats, computeThreatsToMove } from "@/src/chess/facts/index";
 import { acquire } from "@/src/engine/shared-engine";
 import type { EngineBuild, EngineLine } from "@/src/engine/stockfish-client";
@@ -105,6 +106,7 @@ export async function collectPositionPack(
   position: PackPosition,
   signal: AbortSignal,
   acquireEngine = acquire,
+  locale: SiteLocale = "en",
 ) {
   const { fen, sanLine, lineFens, level } = position;
   const [catalogOpening, engineLines, lichess, xd, xdGames] = await Promise.all([
@@ -120,7 +122,7 @@ export async function collectPositionPack(
   ]);
   signal.throwIfAborted();
   const pack = buildPositionPack({
-    fen, sanLine, level, startFen: lineFens[0], opening: catalogOpening?.opening ?? xd?.opening ?? lichess?.opening,
+    fen, sanLine, level, language: locale, startFen: lineFens[0], opening: catalogOpening?.opening ?? xd?.opening ?? lichess?.opening,
     character: catalogOpening?.character,
     facts: computePositionFacts(fen),
     threats: [computeThreatsToMove(fen), computeThreats(fen)],

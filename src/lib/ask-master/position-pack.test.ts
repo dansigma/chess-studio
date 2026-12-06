@@ -129,6 +129,45 @@ test("includes opening character only when available and within budget", () => {
   assert.equal("character" in packed, false);
 });
 
+test("builds ready-to-cite popularity sentences in the answer language, with a small-sample warning (SIG-1675)", () => {
+  const move = (san: string, uci: string, games: number, white: number, draws: number, black: number) => ({
+    san, uci, games, white, draws, black, averageRating: null,
+  });
+  // 42 of 60 games chose e4: below the small-sample floor, so the share is
+  // rounded to the nearest 5% and the sentence carries the warning itself.
+  const smallLichess: ExplorerResponse = {
+    fen: START_FEN, source: "lichess", opening: null, total: 60, white: 29, draws: 15, black: 16,
+    moves: [move("e4", "e2e4", 42, 20, 10, 12), move("d4", "d2d4", 18, 9, 5, 4)], games: [],
+  };
+  const pt = buildPositionPack({ fen: START_FEN, sanLine: [], language: "pt-br", lichess: smallLichess });
+  assert.deepEqual(pt.popularity, {
+    lichess: {
+      move: "e4",
+      games: 42,
+      text: "e4 é o lance mais jogado na base do Lichess: cerca de 70% das partidas da base (42 partidas) — amostra pequena, trate a porcentagem como uma referência aproximada.",
+      smallSample: true,
+    },
+  });
+
+  // 4,200 of 10,000 games chose Nf3: exact share and rounded game count, no warning.
+  const largeXd: ExplorerResponse = {
+    fen: START_FEN, source: "xadrez-digital", opening: null, total: 10_000, white: 4_000, draws: 3_000, black: 3_000,
+    moves: [move("Nf3", "g1f3", 4_200, 1_800, 1_200, 1_200), move("e4", "e2e4", 3_800, 1_600, 1_100, 1_100)], games: [],
+  };
+  const en = buildPositionPack({ fen: START_FEN, sanLine: [], language: "en", xd: largeXd });
+  assert.deepEqual(en.popularity, {
+    xd: {
+      move: "Nf3",
+      games: 4_200,
+      text: "Nf3 is the most played move in the Xadrez Digital database: 42% of the database games (about 4,200 games).",
+    },
+  });
+
+  // Without a usable database sample there is no popularity field at all.
+  const none = buildPositionPack({ fen: START_FEN, sanLine: [] });
+  assert.equal("popularity" in none, false);
+});
+
 test("lists who attacks a loose piece, names the moving piece of a threat, and skips weak squares held by pawns", () => {
   const fen = "1rbq1rk1/b1p2ppp/p1np1n2/Pp2p3/3PP3/1BP1BN1P/1P3PP1/RN1Q1RK1 b - - 0 12";
   const pack = buildPositionPack({ fen, sanLine: [], facts: computePositionFacts(fen), threats: [computeThreatsToMove(fen)] });
