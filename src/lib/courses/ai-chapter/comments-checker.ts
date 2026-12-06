@@ -82,7 +82,25 @@ import type { RegenerationTarget } from "./comments-prompt";
 /** Matches `MAX_TARGET_ERROR_CHARS` in `app/api/admin/courses/ai-chapter/comments/route.ts`. */
 export const MAX_REGENERATION_ERROR_CHARS = 2_000;
 
-export type CommentIssueKind = "move" | "number" | "claim" | "eval" | "missing";
+export const DEFAULT_COPY_NGRAM_WORDS = 8;
+
+export type CommentIssueKind = "move" | "number" | "claim" | "eval" | "missing" | "copy";
+
+export type CheckCommentOptions = {
+  /** Style example texts sent in the LLM call for this node/part (used for n-gram copy detection). */
+  styleExamples?: readonly string[];
+  /** Minimum consecutive folded words that count as copying (default 8). */
+  minCopyWords?: number;
+};
+
+export type ValidateAndRepairOptions = {
+  /** Flat list of style example texts applied to every node. */
+  styleExamples?: readonly string[];
+  /** Optional per-node style example texts (takes precedence over `styleExamples` when present for a node). */
+  styleExamplesByNode?: Readonly<Record<string, readonly string[]>>;
+  /** Minimum consecutive folded words that count as copying (default 8). */
+  minCopyWords?: number;
+};
 
 export type CommentIssue = {
   kind: CommentIssueKind;
@@ -961,6 +979,81 @@ function checkEvalConsistency(
 }
 
 // ---------------------------------------------------------------------------
+// 5b. Style-example copy detection (8-word folded n-grams, pure/no network)
+// ---------------------------------------------------------------------------
+
+/**
+ * Fold text to lowercase ASCII alphanumeric words (accents stripped) for
+ * style-example n-gram copy detection.
+ */
+export function foldCopyWords(text: string): string[] {
+  const folded = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const matches = folded.match(/[a-z0-9]+/g);
+  return matches ?? [];
+}
+
+export type CopiedExampleMatch = {
+  matchedPhrase: string;
+  wordCount: number;
+};
+
+/**
+ * Check whether `comment` repeats a consecutive run of at least `minWords`
+ * (default 8) folded words from any string in `examples`.
+ */
+export function findCopiedExampleRun(
+  comment: string,
+  examples: readonly string[],
+  minWords = DEFAULT_COPY_NGRAM_WORDS,
+): CopiedExampleMatch | null {
+  if (minWords <= 0 || examples.length === 0) return null;
+  const commentWords = foldCopyWords(comment);
+  if (commentWords.length < minWords) return null;
+
+  const ngrams = new Set<string>();
+  for (const example of examples) {
+    const words = foldCopyWords(example);
+    if (words.length < minWords) continue;
+    for (let i = 0; i <= words.length - minWords; i += 1) {
+      ngrams.add(words.slice(i, i + minWords).join(" "));
+    }
+  }
+  if (ngrams.size === 0) return null;
+
+  for (let i = 0; i <= commentWords.length - minWords; i += 1) {
+    const slice = commentWords.slice(i, i + minWords);
+    const key = slice.join(" ");
+    if (ngrams.has(key)) {
+      return {
+        matchedPhrase: key,
+        wordCount: minWords,
+      };
+    }
+  }
+  return null;
+}
+
+function checkExampleCopy(
+  comment: string,
+  options?: CheckCommentOptions,
+): CommentIssue[] {
+  const examples = options?.styleExamples;
+  if (!examples || examples.length === 0) return [];
+  const minWords = options?.minCopyWords ?? DEFAULT_COPY_NGRAM_WORDS;
+  const match = findCopiedExampleRun(comment, examples, minWords);
+  if (!match) return [];
+  return [
+    {
+      kind: "copy",
+      message: `comment copies ${match.wordCount} consecutive words from a style example ("${match.matchedPhrase}"); rewrite in your own words without borrowing phrasing from the examples`,
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
 // 6. Pure single-node & full-chapter check APIs
 // ---------------------------------------------------------------------------
 
@@ -973,6 +1066,7 @@ export function checkNodeComment(
   node: ChapterPackNode,
   comment: string | undefined,
   positions: ReadonlyMap<string, ReplayedNodePosition> = replayPackPositions(pack),
+  options?: CheckCommentOptions,
 ): NodeCheckResult {
   const trimmed = typeof comment === "string" ? comment.trim() : "";
   if (!trimmed) {
@@ -993,11 +1087,25 @@ export function checkNodeComment(
   }
   issues.push(...checkCitedNumbers(trimmed, node));
   issues.push(...checkEvalConsistency(trimmed, node, pack.context));
+  issues.push(...checkExampleCopy(trimmed, options));
 
   return {
     nodeId: node.id,
     ok: issues.length === 0,
     issues,
+  };
+}
+
+function resolveNodeCheckOptions(
+  nodeId: string,
+  options?: ValidateAndRepairOptions,
+): CheckCommentOptions | undefined {
+  if (!options) return undefined;
+  const styleExamples = options.styleExamplesByNode?.[nodeId] ?? options.styleExamples;
+  if (!styleExamples?.length && options.minCopyWords === undefined) return undefined;
+  return {
+    ...(styleExamples?.length ? { styleExamples } : {}),
+    ...(options.minCopyWords !== undefined ? { minCopyWords: options.minCopyWords } : {}),
   };
 }
 
@@ -1007,11 +1115,15 @@ export function checkNodeComment(
 export function checkChapterComments(
   pack: ChapterPack,
   comments: Readonly<Record<string, string>>,
+  options?: ValidateAndRepairOptions,
 ): Map<string, NodeCheckResult> {
   const positions = replayPackPositions(pack);
   const results = new Map<string, NodeCheckResult>();
   for (const node of pack.nodes) {
-    results.set(node.id, checkNodeComment(pack, node, comments[node.id], positions));
+    results.set(
+      node.id,
+      checkNodeComment(pack, node, comments[node.id], positions, resolveNodeCheckOptions(node.id, options)),
+    );
   }
   return results;
 }
@@ -1103,13 +1215,20 @@ export async function validateAndRepairChapterComments(
   pack: ChapterPack,
   initialComments: Readonly<Record<string, string>>,
   regenerateBatch: RegenerateBatchFn,
+  options?: ValidateAndRepairOptions,
 ): Promise<ValidateAndRepairChapterCommentsResult> {
   const positions = replayPackPositions(pack);
   const initialChecks = new Map<string, NodeCheckResult>();
   const targets: RegenerationTarget[] = [];
 
   for (const node of pack.nodes) {
-    const check = checkNodeComment(pack, node, initialComments[node.id], positions);
+    const check = checkNodeComment(
+      pack,
+      node,
+      initialComments[node.id],
+      positions,
+      resolveNodeCheckOptions(node.id, options),
+    );
     initialChecks.set(node.id, check);
     if (!check.ok) {
       targets.push({
@@ -1197,7 +1316,13 @@ export async function validateAndRepairChapterComments(
     }
 
     const candidate = regenResult.comments[node.id];
-    const recheck = checkNodeComment(pack, node, candidate, positions);
+    const recheck = checkNodeComment(
+      pack,
+      node,
+      candidate,
+      positions,
+      resolveNodeCheckOptions(node.id, options),
+    );
     if (recheck.ok && typeof candidate === "string") {
       finalComments[node.id] = candidate.trim();
       regenerated += 1;

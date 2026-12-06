@@ -18,6 +18,7 @@ import {
   writeChapterComments,
   writePartComments,
 } from "@/src/lib/courses/ai-chapter/comments-writer";
+import { loadCourseCommentExamples } from "@/src/lib/courses/ai-chapter/style-examples";
 import { readCapped, UpstreamPayloadTooLargeError } from "@/src/lib/read-capped";
 import { createServerSupabase } from "@/src/lib/supabase/server";
 
@@ -263,10 +264,14 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const input = parsed.value;
+  const language = input.mode === "part" ? input.part.context.language : input.pack.context.language;
+  const styleExamples = await loadCourseCommentExamples(supabase, language);
+
   if (input.mode === "chapter") {
     const result = await writeChapterComments(input.pack, {
       config,
       signal: request.signal,
+      styleExamples,
       ...(input.maxPartBytes !== undefined ? { maxPartBytes: input.maxPartBytes } : {}),
       ...(input.maxParts !== undefined ? { maxParts: input.maxParts } : {}),
     });
@@ -278,6 +283,7 @@ export async function POST(request: Request): Promise<Response> {
       config,
       signal: request.signal,
       trunkComments: input.trunkComments,
+      styleExamples,
     });
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   }
@@ -291,6 +297,7 @@ export async function POST(request: Request): Promise<Response> {
     {
       config,
       signal: request.signal,
+      styleExamples,
     },
   );
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });

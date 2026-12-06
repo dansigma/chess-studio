@@ -362,3 +362,118 @@ test("supports single-part retry mode and batch regeneration mode", async (t) =>
   assert.equal(regenBody.mode, "regenerate");
   assert.deepEqual(regenBody.comments, { "e2e4/c7c5": "Comentário corrigido." });
 });
+
+test("loads style examples from course_comment_examples and sends <style-examples> to LLM", async (t) => {
+  const pack = makeSmallPack();
+  state.server = createFakeSupabase({
+    auth: {
+      getUser: async () => ({
+        data: { user: { id: "user-1", email: "admin@test.com", email_confirmed_at: "2026-01-01T00:00:00Z" } },
+        error: null,
+      }),
+    },
+    tables: {
+      profiles: { maybeSingle: { role: "admin" } },
+      course_comment_examples: {
+        selectRows: [
+          {
+            id: "ex-1",
+            language: "pt-br",
+            kind: "study_welcome",
+            side: "white",
+            text: "Estudo sintético de abertura para o teste da rota.",
+            source_course: "synth",
+            source_ref: "s1",
+          },
+          {
+            id: "ex-2",
+            language: "pt-br",
+            kind: "our_move",
+            side: "white",
+            text: "Jogamos para ganhar espaço central e acelerar o desenvolvimento.",
+            source_course: "synth",
+            source_ref: "s2",
+          },
+          {
+            id: "ex-3",
+            language: "pt-br",
+            kind: "deviation",
+            side: "white",
+            text: "Esse desvio muda a estrutura e pede um plano claro no centro.",
+            source_course: "synth",
+            source_ref: "s3",
+          },
+        ],
+      },
+    },
+  });
+
+  let sawExamplesBlock = false;
+  mockFetch(t, (_url, init) => {
+    const req = JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content: string }> };
+    sawExamplesBlock = req.messages.some(
+      (m) => m.role === "user" && m.content.startsWith("<style-examples>"),
+    );
+    const out = Object.fromEntries(pack.nodes.map((n) => [n.id, `Comentário ${n.id}`]));
+    return completionJson(JSON.stringify(out));
+  });
+
+  const res = await post({ pack });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(sawExamplesBlock, true);
+  assert.equal(body.parts[0].styleExamples.length, 3);
+});
+
+test("still writes comments when course_comment_examples is empty or fails to load", async (t) => {
+  const pack = makeSmallPack();
+
+  // Case 1: empty table
+  state.server = createFakeSupabase({
+    auth: {
+      getUser: async () => ({
+        data: { user: { id: "user-1", email: "admin@test.com", email_confirmed_at: "2026-01-01T00:00:00Z" } },
+        error: null,
+      }),
+    },
+    tables: {
+      profiles: { maybeSingle: { role: "admin" } },
+      course_comment_examples: { selectRows: [] },
+    },
+  });
+
+  mockFetch(t, (_url, init) => {
+    const req = JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content: string }> };
+    assert.equal(
+      req.messages.some((m) => m.role === "user" && m.content.startsWith("<style-examples>")),
+      false,
+    );
+    const out = Object.fromEntries(pack.nodes.map((n) => [n.id, `Sem exemplos ${n.id}`]));
+    return completionJson(JSON.stringify(out));
+  });
+
+  const emptyRes = await post({ pack });
+  assert.equal(emptyRes.status, 200);
+  const emptyBody = await emptyRes.json();
+  assert.equal(emptyBody.ok, true);
+
+  // Case 2: query error from Supabase
+  state.server = createFakeSupabase({
+    auth: {
+      getUser: async () => ({
+        data: { user: { id: "user-1", email: "admin@test.com", email_confirmed_at: "2026-01-01T00:00:00Z" } },
+        error: null,
+      }),
+    },
+    tables: {
+      profiles: { maybeSingle: { role: "admin" } },
+      course_comment_examples: { selectError: { message: "table unavailable" } },
+    },
+  });
+
+  const errRes = await post({ pack });
+  assert.equal(errRes.status, 200);
+  const errBody = await errRes.json();
+  assert.equal(errBody.ok, true);
+});
