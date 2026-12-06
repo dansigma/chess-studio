@@ -1035,7 +1035,7 @@ function isPlayerName(text: string): boolean {
     && /\p{Lu}/u.test(text);
 }
 
-/** The run of name words that ends `text` (lead-in words are matched later by suffix). */
+/** The run of name words that ends `text`; any prose before it is dropped. */
 function trailingName(text: string): string {
   const parts = text.split(/([\s,]+)/);
   let start = parts.length;

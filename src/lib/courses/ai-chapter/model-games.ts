@@ -36,8 +36,7 @@ export function selectModelGameNodes(root: ChapterTreeNode): ChapterTreeNode[] {
     root,
     ...(endings.includes(mainEnding) ? [mainEnding] : []),
     ...divergences.slice(0, RESERVED_DIVERGENCES),
-    ...endings,
-    ...divergences,
+    ...[...endings, ...divergences].sort((a, b) => b.games - a.games),
   ])].slice(0, MAX_MODEL_GAME_NODES);
 }
 
