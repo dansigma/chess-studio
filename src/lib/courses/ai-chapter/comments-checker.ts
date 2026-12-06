@@ -145,6 +145,9 @@ export type RegenerateBatchResult = {
   ok: boolean;
   comments: Record<string, string>;
   error?: string;
+  /** Provider usage of the regeneration call (tokens + cost), when reported. */
+  usage?: { promptTokens?: number | null; completionTokens?: number | null; totalTokens?: number | null; cost?: number | null } | null;
+  model?: string;
 };
 
 export type RegenerateBatchFn = (
@@ -1412,7 +1415,9 @@ export function createRouteRegenerator(
     let data: {
       ok?: boolean;
       comments?: Record<string, string>;
-      part?: { status?: string; error?: { message?: string } };
+      model?: string;
+      usage?: RegenerateBatchResult["usage"];
+      part?: { status?: string; error?: { message?: string }; usage?: RegenerateBatchResult["usage"] };
     };
     try {
       data = await response.json();
@@ -1426,6 +1431,11 @@ export function createRouteRegenerator(
         error: data.part?.error?.message ?? "Regeneration returned unsuccessful result",
       };
     }
-    return { ok: true, comments: data.comments };
+    return {
+      ok: true,
+      comments: data.comments,
+      usage: data.usage ?? data.part?.usage ?? null,
+      ...(typeof data.model === "string" ? { model: data.model } : {}),
+    };
   };
 }

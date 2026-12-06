@@ -9,6 +9,7 @@ import {
   DEFAULT_COMPLETE_CHAT_TIMEOUT_MS,
   parseRequestOptions,
   type ProviderConfig,
+  type ProviderUsage,
 } from "@/src/lib/ask-master/provider";
 import type { ChatMessage } from "@/src/lib/ask-master/prompt";
 import {
@@ -29,6 +30,74 @@ import {
   type PromptStyleExample,
   type SelectStyleExamplesInput,
 } from "./style-examples";
+import { aggregateLlmCalls, type LlmUsageTotals } from "./run-metrics";
+
+export type { LlmUsageTotals } from "./run-metrics";
+
+/**
+ * Per-model price, in the provider's billing currency per 1,000 tokens,
+ * used only when the provider does not report a cost itself. Configured via
+ * the `COURSE_CHAPTER_MODEL_PRICES` env var (JSON object keyed by model id,
+ * e.g. `{"chapter-model":{"promptPer1K":0.5,"completionPer1K":1.5}}`) or
+ * passed directly in `WriterCallOptions.modelPrices` (tests).
+ */
+export type ChapterModelPrice = { promptPer1K: number; completionPer1K: number };
+
+export function parseChapterModelPrices(
+  env: Record<string, string | undefined> = process.env,
+): Record<string, ChapterModelPrice> {
+  const raw = env.COURSE_CHAPTER_MODEL_PRICES?.trim();
+  if (!raw) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    console.error("ai-chapter: COURSE_CHAPTER_MODEL_PRICES is not valid JSON; ignored");
+    return {};
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    console.error("ai-chapter: COURSE_CHAPTER_MODEL_PRICES must be a JSON object; ignored");
+    return {};
+  }
+  const prices: Record<string, ChapterModelPrice> = {};
+  for (const [model, value] of Object.entries(parsed)) {
+    if (typeof value !== "object" || value === null) continue;
+    const { promptPer1K, completionPer1K } = value as Record<string, unknown>;
+    if (
+      typeof promptPer1K === "number" && Number.isFinite(promptPer1K) && promptPer1K >= 0 &&
+      typeof completionPer1K === "number" && Number.isFinite(completionPer1K) && completionPer1K >= 0
+    ) {
+      prices[model] = { promptPer1K, completionPer1K };
+    }
+  }
+  return prices;
+}
+
+/**
+ * Cost of one LLM call: the provider-reported cost when present, otherwise
+ * tokens × the configured per-model price. Null when neither is known —
+ * never estimated.
+ */
+export function computeChapterCallCost(
+  model: string,
+  usage: ProviderUsage,
+  prices: Readonly<Record<string, ChapterModelPrice>>,
+): number | null {
+  if (usage.cost !== null) return usage.cost;
+  const price = prices[model];
+  if (!price || usage.promptTokens === null || usage.completionTokens === null) return null;
+  return (usage.promptTokens / 1000) * price.promptPer1K + (usage.completionTokens / 1000) * price.completionPer1K;
+}
+
+function withComputedCost(model: string, usage: ProviderUsage | null, prices: Readonly<Record<string, ChapterModelPrice>>): LlmUsageTotals | null {
+  if (!usage) return null;
+  return { ...usage, cost: computeChapterCallCost(model, usage, prices) };
+}
+
+/** Aggregate usage totals over parts; parts never attempted carry no `usage` field. */
+function aggregatePartUsage(parts: readonly ChapterCommentPartResult[]): LlmUsageTotals | null {
+  return aggregateLlmCalls(parts.map((part) => part.usage));
+}
 
 /** Chapters with at most this many nodes are written in a single LLM call. */
 export const SINGLE_CALL_NODE_THRESHOLD = 60;
@@ -70,6 +139,8 @@ export type ChapterCommentPartResult =
       nodeIds: string[];
       /** Texts of the style examples sent in this part call (omitted when none were used). */
       styleExamples?: string[];
+      /** Provider usage for this call (tokens + cost); null when the provider reported none. */
+      usage: LlmUsageTotals | null;
       status: "ok";
       comments: Record<string, string>;
     }
@@ -79,6 +150,8 @@ export type ChapterCommentPartResult =
       branchLabel?: string;
       nodeIds: string[];
       styleExamples?: string[];
+      /** Provider usage for this call; present (possibly null) only when a call was attempted. */
+      usage?: LlmUsageTotals | null;
       status: "error";
       error: ChapterCommentError;
     };
@@ -90,6 +163,8 @@ export type WriteChapterCommentsResult = {
   model: string;
   comments: Record<string, string>;
   parts: ChapterCommentPartResult[];
+  /** Totals over attempted calls; null when no call was attempted or any call reported no usage. */
+  usage: LlmUsageTotals | null;
 };
 
 export type WritePartCommentsResult = {
@@ -98,6 +173,7 @@ export type WritePartCommentsResult = {
   model: string;
   comments: Record<string, string>;
   part: ChapterCommentPartResult;
+  usage: LlmUsageTotals | null;
 };
 
 export type RegenerateCommentsResult = {
@@ -106,6 +182,7 @@ export type RegenerateCommentsResult = {
   model: string;
   comments: Record<string, string>;
   part: ChapterCommentPartResult;
+  usage: LlmUsageTotals | null;
 };
 
 /**
@@ -258,6 +335,8 @@ export type WriterCallOptions = {
   includeStyleGuide?: boolean;
   /** Provider session shared by every call for one chapter (see `chapterSessionId`). */
   sessionId?: string;
+  /** Per-model prices for cost computation (defaults to `COURSE_CHAPTER_MODEL_PRICES`). */
+  modelPrices?: Readonly<Record<string, ChapterModelPrice>>;
 };
 
 function fnv1a32(input: string, seed: number): number {
@@ -310,9 +389,12 @@ async function runPartCall(
     options.fetchProvider ?? fetch,
   );
 
+  const prices = options.modelPrices ?? parseChapterModelPrices();
+
   if (!completion.ok) {
     return {
       ...partMeta,
+      usage: null,
       status: "error",
       error: {
         code: completion.code,
@@ -322,10 +404,12 @@ async function runPartCall(
     };
   }
 
+  const usage = withComputedCost(options.config.model, completion.usage, prices);
   const validated = validateCommentsOutput(completion.content, partMeta.nodeIds);
   if (!validated.ok) {
     return {
       ...partMeta,
+      usage,
       status: "error",
       error: validated.error,
     };
@@ -333,6 +417,7 @@ async function runPartCall(
 
   return {
     ...partMeta,
+    usage,
     status: "ok",
     comments: validated.comments,
   };
@@ -392,6 +477,7 @@ export async function writeChapterComments(
       model: options.config.model,
       comments: partResult.status === "ok" ? partResult.comments : {},
       parts: [partResult],
+      usage: aggregatePartUsage([partResult]),
     };
   }
 
@@ -438,6 +524,7 @@ export async function writeChapterComments(
       model: options.config.model,
       comments: {},
       parts: [trunkResult, ...skippedBranches],
+      usage: aggregatePartUsage([trunkResult, ...skippedBranches]),
     };
   }
 
@@ -477,6 +564,7 @@ export async function writeChapterComments(
     model: options.config.model,
     comments,
     parts,
+    usage: aggregatePartUsage(parts),
   };
 }
 
@@ -511,6 +599,7 @@ export async function writePartComments(
     model: options.config.model,
     comments: partResult.status === "ok" ? partResult.comments : {},
     part: partResult,
+    usage: aggregatePartUsage([partResult]),
   };
 }
 
@@ -553,5 +642,6 @@ export async function regenerateNodeComments(
     model: options.config.model,
     comments: partResult.status === "ok" ? partResult.comments : {},
     part: partResult,
+    usage: aggregatePartUsage([partResult]),
   };
 }

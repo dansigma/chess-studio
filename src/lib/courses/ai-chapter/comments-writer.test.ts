@@ -544,3 +544,92 @@ test("every provider call carries x-opencode-session; the chapter session is sta
   assert.ok(sessions[1], "a random session is sent when none is given");
   assert.notEqual(sessions[1], sessionId);
 });
+
+function completionJsonWithUsage(content: string, extra: Record<string, unknown>): Response {
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { content }, finish_reason: "stop" }],
+      ...extra,
+    }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
+}
+
+test("writer surfaces provider usage and provider-reported cost on the part and chapter results", async () => {
+  const pack = makePack();
+  const fakeFetch: typeof fetch = async () => {
+    const out = Object.fromEntries(pack.nodes.map((n) => [n.id, `Comentário ${n.id}`]));
+    return completionJsonWithUsage(JSON.stringify(out), {
+      usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 },
+      cost: 0.0123,
+    });
+  };
+  const result = await writeChapterComments(pack, { config: TEST_CONFIG, fetchProvider: fakeFetch });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.parts[0].usage, {
+    promptTokens: 1000,
+    completionTokens: 500,
+    totalTokens: 1500,
+    cost: 0.0123,
+  });
+  assert.deepEqual(result.usage, result.parts[0].usage);
+});
+
+test("writer computes cost from the configured per-model price when the provider reports none", async () => {
+  const pack = makePack();
+  const fakeFetch: typeof fetch = async () => {
+    const out = Object.fromEntries(pack.nodes.map((n) => [n.id, `Comentário ${n.id}`]));
+    return completionJsonWithUsage(JSON.stringify(out), {
+      usage: { prompt_tokens: 2000, completion_tokens: 1000, total_tokens: 3000 },
+    });
+  };
+  const result = await writeChapterComments(pack, {
+    config: TEST_CONFIG,
+    fetchProvider: fakeFetch,
+    modelPrices: { "chapter-model": { promptPer1K: 0.5, completionPer1K: 2 } },
+  });
+  // 2000 prompt tokens at 0.5/1K + 1000 completion at 2/1K = 1 + 2 = 3.
+  assert.equal(result.usage?.cost, 3);
+});
+
+test("writer reports null cost (never invented) without a provider cost or a configured price", async () => {
+  const pack = makePack();
+  const fakeFetch: typeof fetch = async () => {
+    const out = Object.fromEntries(pack.nodes.map((n) => [n.id, `Comentário ${n.id}`]));
+    return completionJsonWithUsage(JSON.stringify(out), {
+      usage: { prompt_tokens: 2000, completion_tokens: 1000, total_tokens: 3000 },
+    });
+  };
+  const result = await writeChapterComments(pack, {
+    config: TEST_CONFIG,
+    fetchProvider: fakeFetch,
+    modelPrices: {},
+  });
+  assert.equal(result.usage?.promptTokens, 2000);
+  assert.equal(result.usage?.cost, null);
+});
+
+test("writer reports null usage when the provider returns none, and parseChapterModelPrices validates env", async () => {
+  const pack = makePack();
+  const fakeFetch: typeof fetch = async () => {
+    const out = Object.fromEntries(pack.nodes.map((n) => [n.id, `Comentário ${n.id}`]));
+    return completionJson(JSON.stringify(out));
+  };
+  const result = await writeChapterComments(pack, {
+    config: TEST_CONFIG,
+    fetchProvider: fakeFetch,
+    modelPrices: {},
+  });
+  assert.equal(result.parts[0].usage, null);
+  // The call was attempted but reported nothing: totals are known-unknown (null fields),
+  // distinct from a null aggregate when no call was attempted at all.
+  assert.deepEqual(result.usage, { promptTokens: null, completionTokens: null, totalTokens: null, cost: null });
+
+  const { parseChapterModelPrices } = await import("./comments-writer.ts");
+  assert.deepEqual(
+    parseChapterModelPrices({ COURSE_CHAPTER_MODEL_PRICES: '{"m":{"promptPer1K":0.5,"completionPer1K":1.5},"bad":{"promptPer1K":"x"}}' }),
+    { m: { promptPer1K: 0.5, completionPer1K: 1.5 } },
+  );
+  assert.deepEqual(parseChapterModelPrices({ COURSE_CHAPTER_MODEL_PRICES: "not json" }), {});
+  assert.deepEqual(parseChapterModelPrices({}), {});
+});
