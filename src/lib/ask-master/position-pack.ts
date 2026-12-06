@@ -24,6 +24,10 @@ type PackInput = {
   facts?: PositionFacts;
   threats?: readonly ThreatSet[];
   engineLines?: readonly EngineLine[];
+  maia?: {
+    elo: number;
+    moves: readonly { san: string; prob: number; trapLine?: EngineLine }[];
+  };
   lichess?: ExplorerResponse;
   xd?: ExplorerResponse;
   xdGames?: readonly ExplorerGameRow[];
@@ -158,6 +162,15 @@ export function buildPositionPack(input: PackInput) {
     // Keep the submitted position and history even when board data is unavailable.
   }
 
+  const lines = engineLines?.slice(0, 3) ?? [];
+  const maia = input.maia && {
+    elo: input.maia.elo,
+    moves: input.maia.moves.slice(0, 3).map(({ san, prob, trapLine }) => {
+      if (!trapLine) return { san, prob };
+      if (!lines.includes(trapLine)) lines.push(trapLine);
+      return { san, prob, trap: true as const };
+    }),
+  };
   const pack = {
     fen,
     board: boardList(chess),
@@ -169,8 +182,9 @@ export function buildPositionPack(input: PackInput) {
     ...(input.character ? { character: input.character } : {}),
     facts: facts?.valid ? boardFacts(facts, lastMoveChanges(chess, input)) : undefined,
     threats: threatRows(chess, threats),
-    engine: chess && engineLines?.length
-      ? engineLines.slice(0, 3).map((line) => ({
+    maia,
+    engine: chess && lines.length
+      ? lines.map((line) => ({
         san: line.pvSan,
         eval: formatScore(line, chess.turn()).replace("M", "#"),
       }))

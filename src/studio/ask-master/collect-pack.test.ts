@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Chess } from "chess.js";
 import { START_FEN } from "@/src/chess/tree";
 import type { SharedEngineLease } from "@/src/engine/shared-engine";
+import type { EngineLine } from "@/src/engine/stockfish-client";
+import { offEngineLines, replayAnswerPosition } from "@/src/lib/ask-master/audit";
 import { collectPositionPack, type PackPosition } from "./collect-pack";
 
 const position: PackPosition = {
@@ -118,4 +121,101 @@ test("requests Lichess data for the selected level and records it in the pack", 
     assert.equal(requests.at(-1)?.get("askMasterLevel"), level);
   }
   assert.equal(requests.length, 3);
+});
+
+function respondingEngine(replyScore: number | undefined) {
+  const calls: string[] = [];
+  const line = (depth: number, multipv: number, scoreCp: number, pvUci: string[], pvSan: string[]): EngineLine =>
+    ({ depth, multipv, scoreCp, mate: null, pvUci, pvSan, bound: null });
+  const acquire = (slot: SharedEngineLease["slot"], build: SharedEngineLease["build"]): SharedEngineLease => {
+    let listener: Parameters<SharedEngineLease["subscribe"]>[0] | undefined;
+    return {
+      slot, build, stop() {}, restart() {}, release() {},
+      subscribe(fn) { listener = fn; return () => { listener = undefined; }; },
+      analyze(fen, depth, multiPv) {
+        calls.push(fen);
+        const lines = multiPv === 3 ? [
+          line(depth, 1, 25, ["e2e4"], ["e4"]),
+          line(depth, 2, 0, ["d2d4", "d7d5"], ["d4", "d5"]),
+          line(depth, 3, -300, ["g1f3", "d7d5"], ["Nf3", "d5"]),
+        ] : replyScore === undefined ? [] : [
+          line(depth, 1, replyScore, ["e7e5", "f4e5"], ["e5", "fxe5"]),
+        ];
+        listener?.({ depth, running: false, ready: true, failed: false, nps: 0, nodes: 0, threaded: false, fen, lines });
+      },
+    };
+  };
+  return { acquire, calls };
+}
+
+test("collects the top three Maia moves and audits refutations from both engine searches", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const engine = respondingEngine(350);
+  const pack = await collectPositionPack({ ...position, level: "2000+" }, new AbortController().signal, engine.acquire, {
+    async analyze(request) {
+      assert.deepEqual(request, { fens: [START_FEN], elo: 2200, oppoElo: 2200, lines: 3, model: "ft" });
+      return { chances: null, moves: [
+        { uci: "d2d4", prob: 0.15 }, { uci: "f2f4", prob: 0.4 }, { uci: "g1f3", prob: 0.2 },
+        { uci: "a2a3", prob: 0.01 }, { uci: "e2e5", prob: 0.23 },
+      ] };
+    },
+  });
+  assert.deepEqual(engine.calls, [START_FEN, new Chess().move("f4").after]);
+  assert.deepEqual(pack.maia, { elo: 2200, moves: [
+    { san: "f4", prob: 0.4, trap: true }, { san: "Nf3", prob: 0.2, trap: true }, { san: "d4", prob: 0.15 },
+  ] });
+  assert.equal(pack.engine?.[0].san[0], "e4");
+  assert.deepEqual(pack.engine?.[3], { san: ["f4", "e5", "fxe5"], eval: "-3.50" });
+  const answerPosition = replayAnswerPosition(START_FEN, pack);
+  assert.deepEqual(offEngineLines("[[1.f4 e5 2.fxe5]] [[1.Nf3 d5]]", answerPosition, pack), []);
+  assert.equal(offEngineLines("[[1.f4 d5]]", answerPosition, pack).length, 1);
+});
+
+test("requires both Maia probability and engine loss to mark a trap", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const engine = respondingEngine(5);
+  const pack = await collectPositionPack({ ...position, level: "u1600" }, new AbortController().signal, engine.acquire, {
+    async analyze({ elo }) {
+      assert.equal(elo, 1800);
+      return { chances: null, moves: [{ uci: "f2f4", prob: 0.7 }, { uci: "g1f3", prob: 0.04 }] };
+    },
+  });
+  assert.deepEqual(pack.maia?.moves, [{ san: "f4", prob: 0.7 }, { san: "Nf3", prob: 0.04 }]);
+  assert.equal(pack.engine?.length, 3);
+});
+
+test("failed Maia leaves the engine pack available", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const engine = respondingEngine(undefined);
+  const pack = await collectPositionPack(position, new AbortController().signal, engine.acquire, {
+    async analyze() { throw new Error("model unavailable"); },
+  });
+  assert.equal(pack.maia, undefined);
+  assert.equal(pack.engine?.length, 3);
+});
+
+test("the original deadline bounds both Maia and extra engine searches", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const engine = respondingEngine(undefined);
+  const request = new AbortController().signal;
+
+  const slowMaia = collectPositionPack(position, request, engine.acquire, {
+    analyze: () => new Promise(() => {}),
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(4000);
+  assert.equal((await slowMaia).maia, undefined);
+
+  const slowReply = collectPositionPack(position, request, engine.acquire, {
+    async analyze({ elo }) {
+      assert.equal(elo, 1800);
+      return { chances: null, moves: [{ uci: "f2f4", prob: 0.4 }, { uci: "g1f3", prob: 0.2 }] };
+    },
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(4000);
+  const pack = await slowReply;
+  assert.deepEqual(pack.maia?.moves, [{ san: "f4", prob: 0.4 }, { san: "Nf3", prob: 0.2, trap: true }]);
+  assert.equal(pack.engine?.length, 3);
 });

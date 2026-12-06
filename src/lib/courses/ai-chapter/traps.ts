@@ -71,6 +71,17 @@ export function opponentMoveLoss(
   return { loss: Math.max(0, bestEs - playedEs), source: bothWdl ? "wdl" : "cp_fallback" };
 }
 
+/** Return the loss evidence only when the move passes both trap thresholds. */
+export function assessPracticalTrap(
+  probability: number,
+  thresholds: Pick<ChapterTrapMetadata, "minMaiaProb" | "minExpectedScoreLoss">,
+  ...evaluation: Parameters<typeof opponentMoveLoss>
+): ReturnType<typeof opponentMoveLoss> | undefined {
+  if (!(probability >= thresholds.minMaiaProb)) return;
+  const result = opponentMoveLoss(...evaluation);
+  if (result.loss >= thresholds.minExpectedScoreLoss) return result;
+}
+
 /** Expected score in [0, 1] from our course side's perspective. */
 export function ourExpectedScore(
   line: Pick<ChapterStockfishLine, "whitePawns" | "wdl">,
