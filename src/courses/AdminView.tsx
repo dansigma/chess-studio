@@ -19,7 +19,7 @@ import { chapterPgnText, coursePgnText, pgnFileName } from "./export-pgn";
 import { downloadTextFile } from "@/src/lib/download-file";
 import { QualityPanel } from "./QualityPanel";
 import { CourseTeamPanel } from "./CourseTeamPanel";
-import { qualityChecklist } from "./quality";
+import { blockingFromChecklist, courseQualityWarnings, qualityChecklist } from "./quality";
 import { CourseDescriptionField, CourseInfoFields, CourseMediaFields } from "./CourseFields";
 import { CourseView } from "./CourseView";
 import { FieldAnchor, focusField } from "./FieldError";
@@ -279,6 +279,25 @@ export function AdminView({
     () => confirmRelease ? qualityChecklist(draft.chapters, draft.color) : [],
     [confirmRelease, draft.chapters, draft.color],
   );
+  // SIG-1686: blockers disable the confirm (the server re-checks); course-wide
+  // warnings stay non-blocking and render alongside the per-line checklist.
+  const blockers = useMemo(
+    () => blockingFromChecklist(draft.chapters, checklist),
+    [draft.chapters, checklist],
+  );
+  const courseWarnings = useMemo(
+    () => confirmRelease ? courseQualityWarnings(draft) : [],
+    [confirmRelease, draft],
+  );
+  const blockingByLine = useMemo(
+    () => new Map(blockers.map((entry) => [entry.lineId, entry.warnings] as const)),
+    [blockers],
+  );
+  const checklistSummaryKey = blockers.length
+    ? "course.admin.quality.checklistBlocked"
+    : checklist.length || courseWarnings.length
+      ? "course.admin.quality.checklistWarnings"
+      : "course.admin.quality.checklistClear";
   const reviewNote =
     draft.status === "rejected" && typeof draft.reviewNote === "string" && draft.reviewNote.trim()
       ? draft.reviewNote.trim()
@@ -836,6 +855,7 @@ export function AdminView({
               </Button>
               <Button
                 variant="primary"
+                disabled={blockers.length > 0}
                 onClick={() => {
                   setConfirmRelease(null);
                   void (confirmRelease === "publish" ? publishNow() : submitForReview());
@@ -850,17 +870,33 @@ export function AdminView({
             {confirmRelease === "publish" ? <p>{tCourseAdmin(locale, "course.admin.publishConfirm.body")}</p> : null}
             <section aria-label={tCourseAdmin(locale, "course.admin.quality.checklist")}>
               <h3 className="font-semibold">{tCourseAdmin(locale, "course.admin.quality.checklist")}</h3>
-              <p>{tCourseAdmin(locale, checklist.length ? "course.admin.quality.checklistWarnings" : "course.admin.quality.checklistClear")}</p>
+              <p>{tCourseAdmin(locale, checklistSummaryKey)}</p>
               {checklist.length ? (
                 <ul className="mt-2 max-h-60 space-y-2 overflow-y-auto">
-                  {checklist.map((line) => (
-                    <li key={JSON.stringify([line.chapterId, line.lineId])}>
-                      <span className="font-medium">{line.label}</span>
-                      <ul className="list-disc pl-5">
-                        {line.warnings.map((warning) => (
-                          <li key={warning}>{tCourseAdmin(locale, `course.admin.quality.${warning}`)}</li>
-                        ))}
-                      </ul>
+                  {checklist.map((line) => {
+                    const lineBlockers = blockingByLine.get(line.lineId);
+                    return (
+                      <li key={JSON.stringify([line.chapterId, line.lineId])}>
+                        <span className={lineBlockers ? "font-semibold text-studio-warning-fg" : "font-medium"}>{line.label}</span>
+                        <ul className="list-disc pl-5">
+                          {line.warnings.map((warning) => (
+                            <li key={warning} className={lineBlockers?.includes(warning as "noStudent" | "duplicate") ? "font-semibold text-studio-warning-fg" : undefined}>
+                              {tCourseAdmin(locale, `course.admin.quality.${warning}`)}
+                            </li>
+                          ))}
+                        </ul>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+              {courseWarnings.length ? (
+                <ul className="mt-2 list-disc pl-5">
+                  {courseWarnings.map((warning) => (
+                    <li key={warning.kind === "duplicateChapterTitle" ? `${warning.kind}:${warning.title}` : warning.kind}>
+                      {warning.kind === "duplicateChapterTitle"
+                        ? tCourseAdmin(locale, "course.admin.quality.duplicateChapterTitle", { title: warning.title })
+                        : tCourseAdmin(locale, "course.admin.quality.descriptionEqualsTitle")}
                     </li>
                   ))}
                 </ul>

@@ -508,3 +508,74 @@ test("a co-author still cannot publish, approve, archive or unpublish", async ()
   assert.deepEqual(await unpublishCourse(COURSE_ID), denied);
   assert.deepEqual(await removePublishedCourse(COURSE_ID, "London System"), denied);
 });
+
+// SIG-1686: blocking quality issues refuse publish/submit/approve on the
+// server (naming the line), never block a draft save, and a clean course
+// still publishes.
+const NO_STUDENT_CHAPTERS = [{
+  id: "c1",
+  title: "Basics",
+  variations: [{ id: "v1", title: "Opponent only", pgn: "1. e4 {A move} *" }],
+}];
+const DUPLICATE_CHAPTERS = [{
+  id: "c1",
+  title: "Basics",
+  variations: [
+    { id: "v1", title: "Main", pgn: "1. d4 d5 2. Bf4" },
+    { id: "v2", title: "Copy", pgn: "1. d4 d5 2. Bf4" },
+  ],
+}];
+
+test("direct publish is refused for a line with no student move (SIG-1686)", async () => {
+  const { service } = withCourseRow(null, ADMIN, "admin");
+  assert.deepEqual(await publishCourse(course({ color: "black", chapters: NO_STUDENT_CHAPTERS })), {
+    ok: false,
+    error: {
+      key: "course.admin.error.qualityBlockingNoStudent",
+      vars: { line: "1.1 · Basics · Opponent only" },
+    },
+  });
+  assert.equal(service.calls.upsert.length, 0);
+  assert.equal(service.calls.update.length, 0);
+});
+
+test("submit for review is refused for a duplicate line (SIG-1686)", async () => {
+  const { service } = withCourseRow({ status: "draft", color: "white", chapters: DUPLICATE_CHAPTERS });
+  assert.deepEqual(await submitCourseForReview(COURSE_ID), {
+    ok: false,
+    error: {
+      key: "course.admin.error.qualityBlockingDuplicate",
+      vars: { line: "1.1 · Basics · Main" },
+    },
+  });
+  assert.equal(service.calls.update.length, 0);
+});
+
+test("approve is refused for a duplicate line (SIG-1686)", async () => {
+  const { service } = withCourseRow(
+    { status: "in_review", color: "white", chapters: DUPLICATE_CHAPTERS },
+    ADMIN,
+    "admin",
+  );
+  assert.deepEqual(await approveCourse(COURSE_ID), {
+    ok: false,
+    error: {
+      key: "course.admin.error.qualityBlockingDuplicate",
+      vars: { line: "1.1 · Basics · Main" },
+    },
+  });
+  assert.equal(service.calls.update.length, 0);
+});
+
+test("draft save is not refused for a blocking line (SIG-1686)", async () => {
+  const { service } = withCourseRow(null);
+  const result = await saveCourseDraft(course({ color: "black", chapters: NO_STUDENT_CHAPTERS }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const upsert = service.calls.upsert.find((call) => call.table === "courses");
+  assert.equal((upsert!.row as { status: string }).status, "draft");
+});
+
+test("a clean course still publishes (SIG-1686)", async () => {
+  withCourseRow(null, ADMIN, "admin");
+  assert.equal((await publishCourse(course())).ok, true);
+});

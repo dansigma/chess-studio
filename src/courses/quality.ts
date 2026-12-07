@@ -4,8 +4,10 @@ import { exportPgn, openablePgn, type ImportedGame } from "@/src/chess/pgn";
 import { pgnGameChunks } from "@/src/chess/pgn-clean";
 import { fenKey, flattenMainLine, type GameTree, type TreeNode } from "@/src/chess/tree";
 import { resolveLineOpening } from "@/src/lib/line-opening";
+import { courseSummaryText } from "./description";
 import { colorToSide, hasCustomStart, lineStudentColor } from "./student-side";
 import type { CourseChapter, CourseColor, CourseVariation } from "./types";
+import { isTrainable } from "./variation-types";
 
 export type QualityAction =
   | { kind: "keys"; rule: "common" | "order"; overwrite: boolean }
@@ -223,4 +225,89 @@ export function qualityChecklist(chapters: readonly CourseChapter[], color: Cour
     if (studentMoves > LONG_LINE_STUDENT_MOVES) warnings.push("longLine");
     return warnings.length ? [{ chapterId: line.chapterId, lineId: line.lineId, label: line.label, warnings }] : [];
   });
+}
+
+export type BlockingChecklistWarning = Extract<ChecklistWarning, "noStudent" | "duplicate">;
+
+export type BlockingQualityIssue = {
+  chapterId: string;
+  lineId: string;
+  label: string;
+  warnings: BlockingChecklistWarning[];
+};
+
+/**
+ * SIG-1686: the checklist entries that block submit/publish — a line with no
+ * student move on the main line, or one that exactly repeats another line.
+ * Reuses `qualityChecklist` detection; the other warnings stay warnings.
+ * Informational lines are reading material (normalizeChapters lets them have
+ * no moves at all), so their `noStudent` never blocks; a duplicate does.
+ */
+export function blockingQualityIssues(
+  chapters: readonly CourseChapter[],
+  color: CourseColor,
+): BlockingQualityIssue[] {
+  return blockingFromChecklist(chapters, qualityChecklist(chapters, color));
+}
+
+/** The blocking subset of an already computed `qualityChecklist` result. */
+export function blockingFromChecklist(
+  chapters: readonly CourseChapter[],
+  checklist: ReturnType<typeof qualityChecklist>,
+): BlockingQualityIssue[] {
+  const informationalLineIds = new Set(
+    chapters.flatMap((chapter) =>
+      chapter.variations.filter((line) => !isTrainable(line)).map((line) => line.id)),
+  );
+  return checklist.flatMap((entry) => {
+    const warnings = entry.warnings.filter(
+      (warning): warning is BlockingChecklistWarning =>
+        warning === "duplicate" ||
+        (warning === "noStudent" && !informationalLineIds.has(entry.lineId)),
+    );
+    return warnings.length ? [{ ...entry, warnings }] : [];
+  });
+}
+
+export type CourseQualityWarning =
+  | { kind: "duplicateChapterTitle"; title: string }
+  | { kind: "descriptionEqualsTitle" };
+
+function normalizeQualityCompare(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * SIG-1686: non-blocking course-level checklist warnings. Duplicate chapter
+ * titles compare case/whitespace-insensitively (empty titles ignored, one
+ * warning per duplicated title); the description compares as plain text
+ * (`courseSummaryText` strips its HTML) against the title.
+ */
+export function courseQualityWarnings(course: {
+  title: string;
+  summary?: string;
+  chapters: readonly CourseChapter[];
+}): CourseQualityWarning[] {
+  const warnings: CourseQualityWarning[] = [];
+  const seenTitles = new Map<string, string>();
+  const warnedTitles = new Set<string>();
+  for (const chapter of course.chapters) {
+    const normalized = normalizeQualityCompare(chapter.title);
+    if (!normalized) continue;
+    const firstTitle = seenTitles.get(normalized);
+    if (firstTitle === undefined) {
+      seenTitles.set(normalized, chapter.title.trim().replace(/\s+/g, " "));
+    } else if (!warnedTitles.has(normalized)) {
+      warnedTitles.add(normalized);
+      warnings.push({ kind: "duplicateChapterTitle", title: firstTitle });
+    }
+  }
+  const description = normalizeQualityCompare(
+    courseSummaryText(course.summary ?? ""),
+  );
+  const title = normalizeQualityCompare(course.title);
+  if (description && title && description === title) {
+    warnings.push({ kind: "descriptionEqualsTitle" });
+  }
+  return warnings;
 }
