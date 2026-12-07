@@ -4,7 +4,8 @@ import { lessonFrames, type LessonFrame } from "./lesson.ts";
 import { afterFirstLearn, afterReview, afterTrain } from "./review";
 import { mergeVideoWatched, type VideoWatched } from "./video-progress";
 import { mergeActivityDays } from "./community/streak.ts";
-import type { Course, CourseColor, CourseVariation, VariationProgress } from "./types";
+import type { Course, CourseChapter, CourseColor, CourseVariation, VariationProgress } from "./types";
+import { isTrainable } from "./variation-types";
 
 export type CourseMoveProgress = {
   reviewLevel: number;
@@ -106,6 +107,29 @@ function lineKeys(variation: CourseVariation, color: CourseColor): string[] {
   return keys;
 }
 
+/**
+ * SIG-1692: the trainable student-move keys of a whole course version
+ * (informational lines carry no progress, so they contribute nothing).
+ * Pure reuse of `lineKeys` — the same keys `prepareCourseMoves` indexes —
+ * so the publish-time comparison in publish.ts sees exactly what students
+ * train. Throws when a line's PGN cannot be parsed; callers that must not
+ * fail the publish catch and skip their comparison.
+ */
+export function courseMoveKeys(chapters: readonly CourseChapter[], color: CourseColor): Set<string> {
+  const keys = new Set<string>();
+  for (const chapter of chapters) {
+    for (const variation of chapter.variations) {
+      if (!isTrainable(variation) || !variation.pgn.trim()) {
+        continue;
+      }
+      for (const key of lineKeys(variation, color)) {
+        keys.add(key);
+      }
+    }
+  }
+  return keys;
+}
+
 /** Convert legacy schedules when the gated PGN is available. */
 export function prepareCourseMoves(course: Course, progress: LineProgress, saved?: CourseMoveData): CourseMoveData {
   if (course.contentLoaded === false) {
@@ -141,7 +165,43 @@ export function prepareCourseMoves(course: Course, progress: LineProgress, saved
       }
     }
   }
-  return { ...saved, lines, moves: { ...legacy, ...saved?.moves } };
+  const mergedMoves: CourseMoveData["moves"] = { ...legacy, ...saved?.moves };
+  // SIG-1692: compaction. A move whose key no line of the current course
+  // version references is gone for good — but only drop keys when `lines`
+  // really covers the course. The outline-only case returned above
+  // (`contentLoaded === false`); here, an empty index while saved moves
+  // exist, or any trainable variation missing from the index (e.g. an
+  // empty-PGN line with no saved index), means the load was partial and
+  // dropping anything could wipe a student's real progress.
+  const trainableIds = course.chapters.flatMap((chapter) =>
+    chapter.variations.filter(isTrainable).map((variation) => variation.id));
+  const coversCourse = trainableIds.every((id) => id in lines);
+  const movesUsable = Object.keys(lines).length > 0 || Object.keys(mergedMoves).length === 0;
+  if (!coversCourse || !movesUsable) {
+    return { ...saved, lines, moves: mergedMoves };
+  }
+  const liveKeys = new Set(Object.values(lines).flat());
+  const moves: CourseMoveData["moves"] = {};
+  const resets: Record<string, string> = { ...(saved?.resets ?? {}) };
+  let dropped = false;
+  for (const [key, move] of Object.entries(mergedMoves)) {
+    if (liveKeys.has(key)) {
+      moves[key] = move;
+      continue;
+    }
+    // Record the orphan as a reset at its last-reviewed instant so the
+    // upload merge (mergeCourseMoves) cannot resurrect it from the remote
+    // blob; a move retrained after the line returns has a later
+    // lastReviewedAt and survives. Kept moves keep level and dates as-is.
+    dropped = true;
+    const stamp = move.lastReviewedAt && Number.isFinite(Date.parse(move.lastReviewedAt))
+      ? move.lastReviewedAt
+      : "1970-01-01T00:00:00.000Z";
+    if (!resets[key] || Date.parse(stamp) > Date.parse(resets[key])) {
+      resets[key] = stamp;
+    }
+  }
+  return dropped ? { ...saved, lines, moves, resets } : { ...saved, lines, moves };
 }
 
 function dateTime(value: string | null): number {

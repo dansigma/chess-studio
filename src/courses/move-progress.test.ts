@@ -4,7 +4,7 @@ import { importPgn } from "../chess/pgn.ts";
 import { continueRail } from "./continue-rail.ts";
 import { toCatalogCourse } from "./catalog.ts";
 import { lessonFrames } from "./lesson.ts";
-import { lineAnswers, mergeCourseMoves, newMoveCount, newMoveSteps, prepareCourseMoves, projectMoveProgress, scheduleCourseMove } from "./move-progress.ts";
+import { courseMoveKeys, lineAnswers, mergeCourseMoves, newMoveCount, newMoveSteps, prepareCourseMoves, projectMoveProgress, scheduleCourseMove } from "./move-progress.ts";
 import { dueMoves, firstDueDate } from "./progress.ts";
 import { chapterSummary, courseProgressSummary } from "./progress-summary.ts";
 import { dueQueue } from "./review-queue.ts";
@@ -199,6 +199,80 @@ test("a learned trunk leaves the first new move after the split", () => {
 
   const first = lessonFrames(importPgn(course.chapters[0].variations[0].pgn).tree, "white");
   assert.equal(newMoveSteps(first, progress.a?.studentMoves).values().next().value, undefined);
+});
+
+test("compaction drops orphan keys and keeps level and review date of kept moves (SIG-1692)", () => {
+  const base = prepareCourseMoves(course, {});
+  const [shared, second] = base.lines.a;
+  const keptMove = { reviewLevel: 3, reviewDueAt: "2026-12-20T10:00:00.000Z", lastReviewedAt: "2026-12-01T10:00:00.000Z", mistakeCount: 1 };
+  const orphanMove = { reviewLevel: 5, reviewDueAt: "2027-01-01T10:00:00.000Z", lastReviewedAt: "2026-11-01T10:00:00.000Z", mistakeCount: 2 };
+  const saved = { ...base, moves: { [shared]: keptMove, [second]: keptMove, "gone:from-an-old-line": orphanMove } };
+  const prepared = prepareCourseMoves(course, {}, saved);
+  assert.deepEqual(Object.keys(prepared.moves).sort(), [shared, second].sort());
+  assert.deepEqual(prepared.moves[shared], keptMove);
+  assert.equal(prepared.moves[shared].reviewDueAt, keptMove.reviewDueAt);
+  assert.ok(!("gone:from-an-old-line" in prepared.moves));
+  // The orphan is reset-marked at its last review so the upload merge
+  // cannot resurrect it from the remote blob.
+  assert.equal(prepared.resets?.["gone:from-an-old-line"], orphanMove.lastReviewedAt);
+  assert.deepEqual(mergeCourseMoves(saved, prepared).moves, prepared.moves);
+});
+
+test("compaction never drops moves for an outline-only course (SIG-1692)", () => {
+  const saved = {
+    lines: { a: ["k1"], b: ["k2"] },
+    moves: {
+      k1: { reviewLevel: 2, reviewDueAt: null, lastReviewedAt: now.toISOString(), mistakeCount: 0 },
+      "no-longer-in-any-line": { reviewLevel: 4, reviewDueAt: null, lastReviewedAt: now.toISOString(), mistakeCount: 0 },
+    },
+  };
+  const outline: Course = { ...course, contentLoaded: false };
+  const prepared = prepareCourseMoves(outline, {}, saved);
+  assert.deepEqual(prepared.moves, saved.moves);
+  assert.deepEqual(prepared.lines, saved.lines);
+});
+
+test("compaction drops nothing when the index is empty or partial (SIG-1692)", () => {
+  const saved = {
+    lines: {},
+    moves: { k1: { reviewLevel: 2, reviewDueAt: null, lastReviewedAt: now.toISOString(), mistakeCount: 0 } },
+  };
+  // No variations at all: lines is empty while saved moves exist.
+  const noLines: Course = { ...course, chapters: [{ id: "one", title: "One", variations: [] }] };
+  assert.deepEqual(prepareCourseMoves(noLines, {}, saved).moves, saved.moves);
+  // A trainable line with an empty PGN and no saved index is not covered
+  // by the index, so nothing may be dropped.
+  const partial: Course = {
+    ...course,
+    chapters: [
+      { id: "one", title: "One", variations: [{ id: "a", title: "A", pgn: "1. e4 e5 2. Nf3 *" }] },
+      { id: "two", title: "Two", variations: [{ id: "b", title: "B", pgn: "  " }] },
+    ],
+  };
+  const [shared] = prepareCourseMoves(course, {}).lines.a;
+  const partialSaved = {
+    lines: {},
+    moves: { [shared]: saved.moves.k1, "orphan:key": saved.moves.k1 },
+  };
+  const prepared = prepareCourseMoves(partial, {}, partialSaved);
+  assert.deepEqual(prepared.moves, partialSaved.moves);
+});
+
+test("courseMoveKeys unions trainable lines only and dedupes the shared trunk (SIG-1692)", () => {
+  const chapters = [
+    {
+      id: "one", title: "One",
+      variations: [
+        { id: "a", title: "A", pgn: "1. e4 e5 2. Nf3 *" },
+        { id: "b", title: "B", pgn: "1. e4 c5 2. Nf3 *" },
+        { id: "info", title: "Info", pgn: "1. d4 d5 *", kind: "informational" as const },
+      ],
+    },
+  ];
+  const keys = courseMoveKeys(chapters, "white");
+  // e4 shared by both trainable lines; Nf3 differs by the black reply.
+  assert.deepEqual([...keys].map((key) => key.split(":").at(-1)).sort(), ["e2e4", "g1f3", "g1f3"]);
+  assert.ok(![...keys].some((key) => key.endsWith(":d2d4")), "informational lines contribute no keys");
 });
 
 test("a move reached by transposition is known even after a new move", () => {
