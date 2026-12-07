@@ -205,6 +205,30 @@ export function mergeCourseMoves(
   };
 }
 
+/** Distinct lines using each move key. One pass over the index: O(total keys). */
+function moveKeyLineCounts(index: Readonly<Record<string, readonly string[]>>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const keys of Object.values(index)) {
+    for (const key of new Set(keys)) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/**
+ * SIG-1683: keys used by more than one line of the course (the shared trunk).
+ * `projectMoveProgress` marks these `shared` so a line is not counted as
+ * started just because a sibling line taught its trunk moves.
+ */
+export function sharedMoveKeys(index: Readonly<Record<string, readonly string[]>>): Set<string> {
+  const shared = new Set<string>();
+  for (const [key, count] of moveKeyLineCounts(index)) {
+    if (count > 1) shared.add(key);
+  }
+  return shared;
+}
+
 /**
  * SIG-1641 reset rule: a reset of some lines clears the move entries that no
  * other line of the course uses. A move shared with a line outside the reset
@@ -212,14 +236,18 @@ export function mergeCourseMoves(
  * resetting one line never erases progress the student still needs elsewhere.
  */
 export function exclusiveMoveKeys(index: Readonly<Record<string, readonly string[]>>, lineIds: readonly string[]): string[] {
-  const reset = new Set(lineIds);
-  const others = new Set<string>();
-  for (const [id, keys] of Object.entries(index)) {
-    if (!reset.has(id)) for (const key of keys) others.add(key);
+  const counts = moveKeyLineCounts(index);
+  const inReset = new Map<string, number>();
+  for (const id of new Set(lineIds)) {
+    for (const key of new Set(index[id] ?? [])) {
+      inReset.set(key, (inReset.get(key) ?? 0) + 1);
+    }
   }
-  const exclusive = new Set<string>();
-  for (const id of reset) for (const key of index[id] ?? []) if (!others.has(key)) exclusive.add(key);
-  return [...exclusive];
+  const exclusive: string[] = [];
+  for (const [key, resetCount] of inReset) {
+    if (counts.get(key) === resetCount) exclusive.push(key);
+  }
+  return exclusive;
 }
 
 /** Adapt move records to the line-based screens, including catalog outlines. */
@@ -239,9 +267,16 @@ export function projectMoveProgress<T extends VariationProgress | undefined>(
   if (!data) {
     return projected;
   }
+  // SIG-1683: computed once for the whole course, O(total keys), so each
+  // projected move knows whether any other line shares it.
+  const shared = sharedMoveKeys(data.lines);
   for (const [id, keys] of Object.entries(data.lines)) {
     const saved = projected[id];
-    const studentMoves = keys.map((key) => ({ key, progress: data.moves[key] }));
+    const studentMoves = keys.map((key) => ({
+      key,
+      progress: data.moves[key],
+      ...(shared.has(key) ? { shared: true } : {}),
+    }));
     const learned = keys.length ? studentMoves.every((move) => Boolean(move.progress)) : Boolean(saved?.learned);
     const updatedAt = studentMoves.reduce(
       (latest, move) => {

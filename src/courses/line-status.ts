@@ -11,6 +11,9 @@ export function lineStatus(line: VariationProgress | undefined, now: Date): Line
   if (!hasStartedLine(line)) return "notLearned";
 
   const moves = line?.studentMoves;
+  // SIG-1683: the started gate above already ignored shared-only progress,
+  // but difficult and mature below deliberately keep using ALL moves,
+  // shared trunk included — a started line is judged on every move it has.
   // The store tracks lifetime mistakes. A recent review on rung 0 or 1
   // identifies moves still struggling at the bottom of the ladder.
   let mistakes = 0;
