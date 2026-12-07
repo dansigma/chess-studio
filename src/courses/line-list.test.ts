@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { importPgn } from "@/src/chess/pgn";
 import { lessonFrames } from "./lesson.ts";
 import { lineAction, lineNotation, lineTags } from "./line-list.ts";
-import { exclusiveMoveKeys, mergeCourseMoves, type CourseMoveData } from "./move-progress.ts";
+import { exclusiveMoveKeys, mergeCourseMoves, sharedMoveKeys, type CourseMoveData } from "./move-progress.ts";
 
 test("lineAction picks Learn, Review or View", () => {
   assert.equal(lineAction({ trainable: true, newMoves: 3, dueMoves: 2 }), "learn");
@@ -32,6 +32,16 @@ test("exclusiveMoveKeys skips moves shared with lines outside the reset", () => 
   assert.deepEqual(exclusiveMoveKeys(index, ["a"]).sort(), ["k1"]);
   assert.deepEqual(exclusiveMoveKeys(index, ["a", "b"]).sort(), ["k1", "k2", "k3"]);
   assert.deepEqual(exclusiveMoveKeys(index, ["zzz"]), []);
+  assert.deepEqual(exclusiveMoveKeys(index, ["a", "a"]).sort(), ["k1"]);
+});
+
+test("sharedMoveKeys returns only keys used by more than one line (SIG-1683)", () => {
+  const index = { a: ["k1", "k2"], b: ["k2", "k3"], c: ["k4"] };
+  assert.deepEqual([...sharedMoveKeys(index)], ["k2"]);
+  assert.deepEqual([...sharedMoveKeys({})], []);
+  assert.deepEqual([...sharedMoveKeys({ a: ["k1"], b: ["k2"] })], []);
+  // A key repeated within one line only is not shared with another line.
+  assert.deepEqual([...sharedMoveKeys({ a: ["k1", "k1"], b: ["k2"] })], []);
 });
 
 test("a reset mark drops older moves on merge but keeps later reviews", () => {

@@ -125,8 +125,20 @@ function reviewDiffers(entry: VariationProgress, remote: VariationProgress): boo
 
 type LineProgress = Readonly<Record<string, VariationProgress | undefined>>;
 
+/**
+ * SIG-1683: started = learned, opened past the first step, or progress on a
+ * move exclusive to this line. Progress on moves shared with sibling lines
+ * (the opening trunk learned through another line) never starts a line on
+ * its own. Moves without a `shared` flag (legacy/manual views) count as the
+ * line's own. A strict-prefix line has no exclusive moves; it is covered by
+ * `learned`/`step`.
+ */
 export function hasStartedLine(line: VariationProgress | undefined): boolean {
-  return Boolean(line?.learned || (line?.step ?? 0) > 0 || line?.studentMoves?.some((move) => move.progress));
+  return Boolean(
+    line?.learned ||
+      (line?.step ?? 0) > 0 ||
+      line?.studentMoves?.some((move) => Boolean(move.progress) && !move.shared),
+  );
 }
 
 /** One due date per trained move in the selected lines of one course. Outlines that have
