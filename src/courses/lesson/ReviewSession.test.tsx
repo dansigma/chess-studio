@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { CourseMoves } from "../move-store.ts";
 import type { Course, VariationProgress } from "../types.ts";
 
@@ -142,8 +142,14 @@ test("SIG-1682: ReviewSession shows chapter and line in header, pauses on mistak
       fireEvent.click(element);
     };
 
+    // SIG-1701: chapter · line appears in the header and again in the waiting
+    // card, so header assertions scope to the review header element.
+    const inReviewHeader = (text: string) =>
+      within(container.querySelector("[data-review-heading]")!.closest("header") as HTMLElement).getByText(text);
+
     // First due move: Chapter 1 · Line 1.
-    screen.getByText("Open Sicilian · Najdorf");
+    inReviewHeader("Open Sicilian · Najdorf");
+    assert.equal(screen.getAllByText("Open Sicilian · Najdorf").length, 2, "header + waiting card");
 
     // Miss move 1 -> pauses with comment and Continue focused.
     click("d2");
@@ -154,14 +160,14 @@ test("SIG-1682: ReviewSession shows chapter and line in header, pauses on mistak
 
     // Clicking Continue moves to Chapter 2 · Line 2 and returns focus to the board container.
     fireEvent.click(continueButton);
-    screen.getByText("Closed Sicilian · Fianchetto");
+    inReviewHeader("Closed Sicilian · Fianchetto");
     assert.notEqual(document.activeElement, document.body);
     assert.equal(document.activeElement?.getAttribute("tabindex"), "-1");
 
     // Answer move 2 correctly -> auto-advances back to the missed move 1 (retry).
     click("d2");
     click("d4");
-    await waitFor(() => screen.getByText("Open Sicilian · Najdorf"));
+    await waitFor(() => inReviewHeader("Open Sicilian · Najdorf"));
 
     // Answer the retry correctly -> summary omits the chapter · line subtitle.
     click("e2");

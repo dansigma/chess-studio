@@ -25,6 +25,11 @@ const BADGE_CLASS =
   "inline-flex shrink-0 items-center gap-1 rounded-md bg-studio-accent-soft px-2 py-1 text-caption font-medium text-studio-fg transition-colors duration-150 hover:bg-studio-hover-strong";
 
 /**
+ * SIG-1701: below `sm` the badge collapses to icon + count (the full label
+ * stays in `aria-label`/`title`), so the site header/menu is never squeezed
+ * or cut off at 375px. The multi-course menu stays anchored to the right
+ * edge and capped to the viewport width.
+ *
  * SIG-1640/SIG-1690: moves due for review across all courses, from the
  * progress saved in this browser (the account copy lands there when a
  * course page hydrates, and the progress event refreshes the count).
@@ -102,15 +107,26 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
   });
   const reviewLink = (course: DueCourse) => (course.slug ? reviewHref(course.slug) : "/courses");
 
+  // SIG-1701: icon + count below `sm`, full label from `sm` up; the full
+  // text is always the accessible name and the tooltip title.
+  const badgeContent = (
+    <>
+      <RotateCcw size={12} aria-hidden="true" className="shrink-0" />
+      <span data-due-reviews-count="" className="tabular-nums sm:hidden">{formatInteger(locale, count)}</span>
+      <span className="max-sm:hidden">{label}</span>
+    </>
+  );
+
   if (due.length === 1) {
     return (
       <Link
         href={reviewLink(due[0])}
         data-due-reviews={count}
+        aria-label={label}
+        title={label}
         className={BADGE_CLASS}
       >
-        <RotateCcw size={12} aria-hidden="true" />
-        {label}
+        {badgeContent}
       </Link>
     );
   }
@@ -128,6 +144,8 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
         data-due-reviews={count}
         aria-haspopup="menu"
         aria-expanded={popoverOpen}
+        aria-label={label}
+        title={label}
         className={BADGE_CLASS}
         onClick={(event) => {
           // Focus first so the menu surface knows the trigger to return to
@@ -143,14 +161,13 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
           }
         }}
       >
-        <RotateCcw size={12} aria-hidden="true" />
-        {label}
+        {badgeContent}
       </button>
       {popoverOpen ? (
         <MenuSurface
           label={label}
           onClose={closeAndRefocus}
-          className="absolute right-0 top-[calc(100%+5px)] z-30 min-w-60 max-w-[calc(100vw-1.5rem)]"
+          className="absolute right-0 top-[calc(100%+5px)] z-30 w-64 max-w-[calc(100vw-1.5rem)]"
         >
           {due.map((course) => (
             <Link

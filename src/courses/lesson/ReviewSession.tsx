@@ -147,8 +147,12 @@ export function ReviewSession({
     );
   }
 
-  const filterControl = (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-studio-border px-4 py-2">
+  // SIG-1701: inside the playing/summary header these controls merge into
+  // ReviewHeader (right on desktop, compact line on phones) so the board
+  // gains the old filter row's space. The empty state has no ReviewHeader,
+  // so it keeps the standalone row below.
+  const filterControls = (
+    <>
       <StudyFilterSelect locale={locale} href={reviewHref(course.slug, chapterPosition ?? undefined, lineId)} filter={filter} />
       <ReviewOrderToggle
         locale={locale}
@@ -158,6 +162,11 @@ export function ReviewSession({
           setSession((state) => (state ? reviewSessionReducer(state, { type: "reorder", order: next }) : state));
         }}
       />
+    </>
+  );
+  const filterControl = (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-studio-border px-4 py-2">
+      {filterControls}
     </div>
   );
 
@@ -235,7 +244,6 @@ export function ReviewSession({
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
-      {filterControl}
       <ReviewHeader
         locale={locale}
         courseSlug={course.slug}
@@ -246,6 +254,7 @@ export function ReviewSession({
         position={summary ? total : Math.min(session.resolved + 1, total)}
         total={total}
         completed={session.resolved}
+        controls={filterControls}
       />
       {notice ? (
         <p

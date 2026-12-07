@@ -82,6 +82,28 @@ test("the opponent's last move is played, then a right move answers true with no
   await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
 });
 
+test("SIG-1701: waiting shows the sua vez card (side to move, instruction, line + chapter, F hint)", async () => {
+  const { answers, click, container } = setup(courseWith("1. e4 e5 2. Nf3 Nc6 *", "black"), 0);
+  // Black to move, asked after White's e4: the opponent phase ends, then the card waits.
+  await wait(650);
+  const card = container.querySelector("[data-review-waiting]");
+  assert.ok(card, "waiting card renders");
+  assert.equal(card?.getAttribute("data-review-waiting-side"), "black");
+  assert.match(card?.textContent ?? "", /Black/);
+  assert.match(card?.textContent ?? "", /Your turn/);
+  assert.match(card?.textContent ?? "", /Play the due move on the board\./);
+  assert.match(card?.textContent ?? "", /Chapter 1 · Main/);
+  assert.match(card?.textContent ?? "", /to flip the board/);
+  assert.ok([...card!.querySelectorAll("kbd")].some((kbd) => kbd.textContent === "F"), "F key hinted");
+
+  // F flips the board (lesson shortcut) without answering the move.
+  fireEvent.keyDown(window, { key: "f" });
+  assert.deepEqual(answers, []);
+  click("e7");
+  click("e5");
+  await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
+});
+
 test("a wrong move pauses with the arrow and author comment until Continue, without auto-advancing", async () => {
   const { answers, click, container } = setup(
     courseWith("1. e4 e5 2. Nf3 {Develops and attacks e5.} Nc6 *", "white"),

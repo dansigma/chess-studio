@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
-import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 
 before(() => setupDom());
 after(async () => {
@@ -48,15 +48,32 @@ test("shows the total of due moves and links to the catalog when no slug is know
   seed({ k1: due, k2: due, k3: { ...due, reviewDueAt: "2999-01-01T00:00:00Z" } });
   const { container } = render(<DueReviewBadge locale="en" userId={null} />);
   const link = container.querySelector("a");
-  assert.equal(link?.textContent, "2 reviews due");
+  // SIG-1701: below sm only icon + count show; the full label is the accessible name/title.
+  assert.equal(link?.getAttribute("aria-label"), "2 reviews due");
+  assert.equal(link?.getAttribute("title"), "2 reviews due");
+  assert.equal(container.querySelector("[data-due-reviews-count]")?.textContent, "2");
+  assert.ok([...container.querySelectorAll("span")].some((span) => span.textContent === "2 reviews due" && span.className.includes("max-sm:hidden")));
   assert.equal(link?.getAttribute("href"), "/courses");
   assert.equal(link?.getAttribute("data-due-reviews"), "2");
+});
+
+test("SIG-1701: accessible name stays the full label while the visible text collapses to the count", () => {
+  seed({ k1: due, k2: due });
+  render(<DueReviewBadge locale="en" userId={null} />);
+  const link = screen.getByRole("link", { name: "2 reviews due" });
+  assert.equal(link.getAttribute("title"), "2 reviews due");
+  // The compact count is the only text a phone shows (below sm).
+  const count = link.querySelector("[data-due-reviews-count]");
+  assert.equal(count?.textContent, "2");
+  assert.ok(count?.className.includes("sm:hidden"));
 });
 
 test("reads singular and Portuguese, and follows the progress event", () => {
   seed({ k1: due });
   const { container } = render(<DueReviewBadge locale="pt-br" userId={null} />);
-  assert.equal(container.querySelector("a")?.textContent, "1 revisão pendente");
+  assert.equal(container.querySelector("a")?.getAttribute("aria-label"), "1 revisão pendente");
+  assert.equal(container.querySelector("a")?.getAttribute("title"), "1 revisão pendente");
+  assert.equal(container.querySelector("[data-due-reviews-count]")?.textContent, "1");
   act(() => {
     window.localStorage.setItem("xd-course-move-progress", "{}");
     window.dispatchEvent(new window.Event(COURSE_PROGRESS_EVENT));
@@ -87,7 +104,7 @@ test("SIG-1690: one course with a known slug links straight to its review", () =
   seedIndex({ "course-1": { slug: "alpha-course", title: "Alpha course" } });
   const { container } = render(<DueReviewBadge locale="en" userId={null} />);
   const link = container.querySelector("a[data-due-reviews]");
-  assert.equal(link?.textContent, "2 reviews due");
+  assert.equal(link?.getAttribute("aria-label"), "2 reviews due");
   assert.equal(link?.getAttribute("href"), "/courses/alpha-course/revisar");
   assert.equal(container.querySelector("button"), null);
 });
@@ -131,7 +148,9 @@ test("SIG-1690: several courses open a list ordered by count, with a review link
   seedTwoCourses();
   const { container } = render(<DueReviewBadge locale="en" userId={null} />);
   const button = container.querySelector("button[data-due-reviews]");
-  assert.equal(button?.textContent, "3 reviews due");
+  assert.equal(button?.getAttribute("aria-label"), "3 reviews due");
+  assert.equal(button?.getAttribute("title"), "3 reviews due");
+  assert.equal(container.querySelector("[data-due-reviews-count]")?.textContent, "3");
   assert.equal(button?.getAttribute("aria-haspopup"), "menu");
   assert.equal(button?.getAttribute("aria-expanded"), "false");
   assert.equal(container.querySelector("[role='menu']"), null);
