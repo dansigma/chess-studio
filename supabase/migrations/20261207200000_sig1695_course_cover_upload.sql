@@ -15,7 +15,7 @@ alter table public.courses
       char_length(cover_url) between 8 and 2000
       and (
         cover_url like 'https://%'
-        or cover_url ~ '^/media/course-covers/[0-9a-f-]{36}/[0-9a-f]{64}\.(jpg|png|webp)$'
+        or cover_url ~ '^/media/course-covers/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/[0-9a-f]{64}\.(jpg|png|webp)$'
       )
     )
   );

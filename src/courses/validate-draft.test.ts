@@ -157,3 +157,13 @@ test("draft validation accepts an informational introduction and study flags", (
   draft.chapters[0].variations[0].kind = "trainable";
   assert.equal(failure(draft).error.key, "course.admin.error.lineNoMoves");
 });
+
+test("an uploaded cover from another course is rejected; one from this course passes (SIG-1695)", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const other = "22222222-2222-4222-8222-222222222222";
+  const own = `/media/course-covers/${id}/${"a".repeat(64)}.png`;
+  const foreign = `/media/course-covers/${other}/${"a".repeat(64)}.png`;
+  assert.equal(validateCourseDraft(validDraft({ id, coverUrl: own })).ok, true);
+  const result = failure(validDraft({ id, coverUrl: foreign }));
+  assert.equal(result.error.key, "course.admin.error.coverHost");
+});

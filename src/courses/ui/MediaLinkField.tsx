@@ -85,7 +85,9 @@ export function MediaLinkField({
       return;
     }
     setUploadErrorKey(null);
-    if (!COVER_UPLOAD_TYPES.has(file.type)) {
+    // Some OS/browser pairs report an empty type for valid images; let the
+    // server's magic-byte check decide then.
+    if (file.type && !COVER_UPLOAD_TYPES.has(file.type)) {
       setUploadErrorKey("course.admin.error.coverUploadType");
       return;
     }

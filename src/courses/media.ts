@@ -28,13 +28,11 @@ const COURSE_ID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-
 /** R2 key of an uploaded cover: `course-covers/<courseId>/<sha256>.<ext>`. */
 export const COURSE_COVER_KEY_RE = new RegExp(
   `^course-covers/${COURSE_ID_PATTERN}/[0-9a-f]{64}\\.(jpg|png|webp)$`,
-  "i",
 );
 
 /** Site-relative path of an uploaded cover (the stored `cover_url` shape). */
 export const COURSE_COVER_PATH_RE = new RegExp(
   `^/media/course-covers/${COURSE_ID_PATTERN}/[0-9a-f]{64}\\.(jpg|png|webp)$`,
-  "i",
 );
 
 /** SIG-1695: the uploaded-cover path when `value` is exactly one, else null. */

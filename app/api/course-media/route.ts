@@ -43,16 +43,25 @@ export async function POST(request: Request) {
     });
   }
 
+  // Refuse oversized bodies before the multipart parser buffers them; the
+  // per-file check below stays authoritative (multipart overhead allowance).
+  const declaredLength = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_COURSE_COVER_BYTES + 64 * 1024) {
+    return errorResponse("course.admin.error.coverUploadTooLarge", 413);
+  }
+
   let form: FormData;
   try {
     form = await request.formData();
   } catch {
     return errorResponse("course.admin.error.coverUploadFailed", 400);
   }
-  const courseId = form.get("courseId");
-  if (typeof courseId !== "string" || !isCourseId(courseId)) {
+  const rawCourseId = form.get("courseId");
+  if (typeof rawCourseId !== "string" || !isCourseId(rawCourseId)) {
     return errorResponse("course.admin.error.invalidId", 400);
   }
+  // Keys and stored paths are lowercase-only (see COURSE_COVER_KEY_RE).
+  const courseId = rawCourseId.toLowerCase();
   const file = form.get("file");
   if (!file || typeof file !== "object" || !("arrayBuffer" in file)) {
     return errorResponse("course.admin.error.coverUploadFailed", 400);

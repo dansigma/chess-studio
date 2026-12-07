@@ -10,7 +10,6 @@ type R2ObjectLike = {
   body: ReadableStream;
   httpEtag: string;
   size: number;
-  writeHttpMetadata(headers: Headers): void;
 };
 
 type MediaBucket = {
@@ -60,7 +59,8 @@ export async function GET(
     return errorResponse("Not found", 404);
   }
   const headers = new Headers();
-  object.writeHttpMetadata(headers);
+  // Only the headers set below: stored object metadata (e.g. a
+  // Content-Disposition) never reaches the response.
   // The extension was validated above; serve the type it declares, never
   // whatever metadata the object happens to carry.
   const extension = key.slice(key.lastIndexOf(".") + 1).toLowerCase();

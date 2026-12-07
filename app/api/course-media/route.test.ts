@@ -142,3 +142,16 @@ test("200 writes the content-hash key with the sniffed content type", async () =
   assert.equal(bucket.puts[0].contentType, "image/png");
   assert.deepEqual([...bucket.puts[0].body], [...PNG_BYTES]);
 });
+
+test("413 from the declared Content-Length before the body is parsed", async () => {
+  const bucket = fakeMediaBucket();
+  wire(COACH, "coach", ownerRow);
+  setCloudflareEnv({ MEDIA: bucket, RL_30_MIN: allowRateLimit });
+  const res = await POST(new Request("http://app.test/api/course-media", {
+    method: "POST",
+    body: "x",
+    headers: { "content-length": String(MAX_COURSE_COVER_BYTES * 2), "x-forwarded-for": nextTestIp() },
+  }));
+  assert.equal(res.status, 413);
+  assert.equal(bucket.puts.length, 0);
+});
