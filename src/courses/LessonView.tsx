@@ -16,6 +16,7 @@ import { playMoveSound } from "@/src/chess/move-sound";
 import { shareBoardUrl, writeCourseStudyImport } from "@/src/chess/share-board";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button, buttonClasses } from "@/src/studio/ui/Button";
+import { MoveNavBar } from "@/src/studio/ui/MoveNavBar";
 import { AddToRepertoireDialog } from "./ui/AddToRepertoireDialog";
 import { PlayFromHereButton } from "./ui/PlayFromHereButton";
 import { repertoireImport } from "./studio-bridge";
@@ -49,7 +50,7 @@ import { StudyBoard } from "./ui/StudyBoard";
 import { LessonHeader } from "./lesson/LessonHeader";
 import { StudyLayout } from "./lesson/StudyLayout";
 import { useLessonVideos } from "./lesson/use-lesson-videos";
-import { StudyTransport } from "./lesson/StudyTransport";
+import { courseMoveNavLabels, StudyTransport } from "./lesson/StudyTransport";
 import { ShortcutsDialog } from "./lesson/ShortcutsDialog";
 import { LessonMoveList, LessonMoveStrip } from "./lesson/LessonMoveList";
 import { LessonSummaryPanel } from "./lesson/LessonSummary";
@@ -721,27 +722,32 @@ export function LessonView({
             />
           </div>
         }
-        controls={
+        boardControls={
           <>
-            <StudyTransport
-              locale={locale}
+            <MoveNavBar
               atStart={session.viewStep === 0}
               canForward={!waiting && !finished}
               canEnd={endStep > session.viewStep}
+              labels={courseMoveNavLabels(locale)}
               onStart={() => go(0)}
               onBack={() => go(session.viewStep - 1)}
               onForward={playExpected}
               onEnd={() => go(endStep)}
+            />
+            <StudyTransport
+              locale={locale}
               onFlip={() => setFlipped((value) => !value)}
               onHelp={() => setShowShortcuts(true)}
             />
-            <span className="ml-auto px-2 text-caption tabular-nums text-studio-muted">
-              {tCourse(locale, "course.lesson.stepCounter", {
-                current: formatInteger(locale, session.viewStep + 1),
-                total: formatInteger(locale, frames.length),
-              })}
-            </span>
           </>
+        }
+        controls={
+          <span className="ml-auto px-2 text-caption tabular-nums text-studio-muted">
+            {tCourse(locale, "course.lesson.stepCounter", {
+              current: formatInteger(locale, session.viewStep + 1),
+              total: formatInteger(locale, frames.length),
+            })}
+          </span>
         }
         footer={
           summary ? (

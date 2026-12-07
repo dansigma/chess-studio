@@ -217,6 +217,25 @@ test("informational lines ignore train mode and browse without recording progres
   assert.equal(saveProgressCalls, 0);
 });
 
+// SIG-1698: the move bar sits under the board (like the Studio's); the panel header keeps the step counter.
+test("the lesson move bar sits under the board and the step counter stays in the panel header", () => {
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  const { container } = render(<LessonView course={COURSE} variationId="v1" />);
+  const row = container.querySelector("[data-board-controls]");
+  const section = container.querySelector("section");
+  assert.ok(row && section);
+  for (const name of ["Start", "Back", "Forward", "End", "Flip board", "Keyboard shortcuts"]) {
+    const button = screen.getByRole("button", { name });
+    assert.ok(row.contains(button), `${name} is under the board`);
+    assert.equal(section.contains(button), false);
+  }
+  assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Start" }).disabled, true);
+  assert.match(section.textContent ?? "", /1 \/ 2/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+  assert.ok(screen.getByRole("dialog"));
+});
+
 test("an already-known line opens on the summary and can be rehearsed from the start", () => {
   const course: Course = {
     ...COURSE,

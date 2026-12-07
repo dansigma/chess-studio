@@ -1,8 +1,7 @@
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { continuationsAt, type GameTree, type Path } from "@/src/chess/tree";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tPanels } from "@/src/i18n/studio-panel-strings";
-import { IconButton } from "./ui/Button";
+import { MoveNavBar } from "./ui/MoveNavBar";
 
 export function BoardMoveNavBar({
   tree,
@@ -25,19 +24,20 @@ export function BoardMoveNavBar({
   const atEnd = continuationsAt(tree, path).length === 0;
 
   return (
-    <div className="grid min-w-0 select-none grid-cols-4 items-center gap-0.5 rounded-lg border border-studio-border-subtle bg-studio-elevated px-1 [&>button]:max-w-full">
-      <IconButton size="lg" label={tPanels(locale, "panels.board.moveNavStart")} shortcut="Home" disabled={atStart} onClick={onStart}>
-        <ChevronsLeft size={18} />
-      </IconButton>
-      <IconButton size="lg" label={tPanels(locale, "panels.board.moveNavBack")} shortcut="←" disabled={atStart} onClick={onBack}>
-        <ChevronLeft size={18} />
-      </IconButton>
-      <IconButton size="lg" label={tPanels(locale, "panels.board.moveNavForward")} shortcut="→" disabled={atEnd} onClick={onForward}>
-        <ChevronRight size={18} />
-      </IconButton>
-      <IconButton size="lg" label={tPanels(locale, "panels.board.moveNavEnd")} shortcut="End" disabled={atEnd} onClick={onEnd}>
-        <ChevronsRight size={18} />
-      </IconButton>
-    </div>
+    <MoveNavBar
+      atStart={atStart}
+      canForward={!atEnd}
+      canEnd={!atEnd}
+      labels={{
+        start: tPanels(locale, "panels.board.moveNavStart"),
+        back: tPanels(locale, "panels.board.moveNavBack"),
+        forward: tPanels(locale, "panels.board.moveNavForward"),
+        end: tPanels(locale, "panels.board.moveNavEnd"),
+      }}
+      onStart={onStart}
+      onBack={onBack}
+      onForward={onForward}
+      onEnd={onEnd}
+    />
   );
 }
