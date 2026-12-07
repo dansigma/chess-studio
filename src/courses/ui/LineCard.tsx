@@ -97,7 +97,7 @@ export function LineCard({
             href={withStudyFilter(reviewHref(courseSlug, undefined, variation.id), filter)}
             data-line-review
             aria-label={tCourse(locale, "course.line.reviewAria", { count: count(dueCount), title: variation.title })}
-            className={buttonClasses({ variant: "secondary", size: "sm", className: "shrink-0" })}
+            className={buttonClasses({ variant: "review", size: "sm", className: "shrink-0" })}
           >
             <RotateCcw size={14} aria-hidden="true" />
             {tCourse(locale, "course.line.review", { count: count(dueCount) })}
@@ -144,7 +144,7 @@ export function LineCard({
                 <MenuSurface
                   label={tCourse(locale, "course.line.menu", { title: variation.title })}
                   onClose={closeMenu}
-                  className="absolute right-0 top-[calc(100%+5px)] z-20 !min-w-56"
+                  className="absolute right-0 top-[calc(100%+5px)] z-20 w-64 max-w-[calc(100vw-3rem)]"
                 >
                   {onPause ? (
                     <MenuItem
@@ -170,7 +170,8 @@ export function LineCard({
                         >
                           {tCourse(locale, "course.line.confirmReset")}
                         </button>
-                        <button type="button" className="rounded px-2 py-1 text-caption text-studio-muted hover:bg-studio-hover" onClick={() => setConfirming(false)}>
+                        {/* Focus moves here when the menu items unmount, so Escape still closes the menu. */}
+                        <button type="button" autoFocus className="rounded px-2 py-1 text-caption text-studio-muted hover:bg-studio-hover" onClick={() => setConfirming(false)}>
                           {tCourse(locale, "course.line.cancel")}
                         </button>
                       </div>

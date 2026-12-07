@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "review";
 type ButtonSize = "sm" | "md";
 type IconButtonSize = ButtonSize | "lg";
 
@@ -11,6 +11,9 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "bg-studio-hover-strong text-studio-fg hover:bg-studio-selected disabled:text-studio-disabled disabled:hover:bg-studio-hover-strong",
   ghost:
     "text-studio-muted hover:bg-studio-hover hover:text-studio-fg disabled:text-studio-disabled disabled:hover:bg-transparent",
+  // SIG-1697: due spaced-repetition reviews (amber = pending review in Courses).
+  review:
+    "border border-studio-warning-fg/30 bg-studio-warning-bg text-studio-warning-fg hover:bg-studio-hover-strong disabled:border-studio-border disabled:bg-studio-hover-strong disabled:text-studio-disabled disabled:hover:bg-studio-hover-strong",
   danger:
     "border border-studio-danger/40 bg-studio-danger/15 text-studio-danger hover:bg-studio-danger/25 disabled:border-studio-border disabled:bg-studio-hover-strong disabled:text-studio-disabled disabled:hover:bg-studio-hover-strong",
 };

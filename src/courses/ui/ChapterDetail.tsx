@@ -140,7 +140,7 @@ export function ChapterDetail({
             <Link
               href={withStudyFilter(reviewHref(course.slug, number - 1), filter)}
               data-chapter-review-all
-              className={buttonClasses({ variant: "secondary" })}
+              className={buttonClasses({ variant: "review" })}
             >
               <RotateCcw size={14} aria-hidden="true" />
               {tCourse(locale, "course.chapter.reviewCount", { count: formatInteger(locale, dueCount) })}
@@ -204,7 +204,8 @@ export function ChapterDetail({
                           >
                             {tCourse(locale, "course.line.confirmReset")}
                           </button>
-                          <button type="button" className="rounded px-2 py-1 text-caption text-studio-muted hover:bg-studio-hover" onClick={() => setConfirming(false)}>
+                          {/* Focus moves here when the menu items unmount, so Escape still closes the menu. */}
+                          <button type="button" autoFocus className="rounded px-2 py-1 text-caption text-studio-muted hover:bg-studio-hover" onClick={() => setConfirming(false)}>
                             {tCourse(locale, "course.line.cancel")}
                           </button>
                         </div>
