@@ -22,6 +22,10 @@ import { VideoEmbed } from "./VideoEmbed";
 export function CourseOverview({ course, locale, aside }: { course: Course; locale: SiteLocale; aside: ReactNode }) {
   const cover = courseImageUrl(course.coverUrl);
   const photo = courseImageUrl(course.authorPhotoUrl);
+  const showAuthor = Boolean(
+    course.authorName &&
+      (photo || course.authorTitle || course.authorRating != null || (course.authorCourses?.length ?? 0) > 0),
+  );
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
       <div className="min-w-0 lg:col-start-1 lg:row-start-1">
@@ -53,7 +57,7 @@ export function CourseOverview({ course, locale, aside }: { course: Course; loca
           html={course.summary}
           className="mt-5 min-w-0 space-y-3 text-body leading-relaxed text-studio-muted [&_a]:text-studio-accent [&_a]:underline [&_em]:italic [&_h2]:text-title [&_h2]:font-semibold [&_h2]:text-studio-fg [&_h3]:font-semibold [&_h3]:text-studio-fg [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-semibold [&_strong]:text-studio-fg [&_u]:underline [&_ul]:list-disc [&_ul]:pl-5"
         />
-        {course.authorName && (photo || course.authorTitle || course.authorRating != null || course.authorCourses?.length) ? (
+        {showAuthor ? (
           <section className="mt-5 border-t border-studio-border pt-4 text-body text-studio-muted">
             <h2 className="font-semibold text-studio-fg">{tCourse(locale, "course.author.heading")}</h2>
             <div className="mt-2 flex items-center gap-3">
