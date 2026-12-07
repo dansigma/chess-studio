@@ -137,7 +137,7 @@ export function hasStartedLine(line: VariationProgress | undefined): boolean {
   return Boolean(
     line?.learned ||
       (line?.step ?? 0) > 0 ||
-      line?.studentMoves?.some((move) => move.progress && !move.shared),
+      line?.studentMoves?.some((move) => Boolean(move.progress) && !move.shared),
   );
 }
 
