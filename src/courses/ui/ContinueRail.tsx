@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import type { CourseMoves } from "../move-store";
 import { continueRail } from "../continue-rail";
+import { CourseCoverFallback } from "./CourseCoverFallback";
 import { courseImageUrl } from "../media";
 import { reviewHref } from "../review-queue";
 import type { CatalogCourse, VariationProgress } from "../types";
@@ -63,7 +64,9 @@ export function ContinueRail({
                   {cover ? (
                     // eslint-disable-next-line @next/next/no-img-element -- arbitrary user-supplied https cover URL
                     <img src={cover} alt="" className="h-full w-full object-cover" />
-                  ) : null}
+                  ) : (
+                    <CourseCoverFallback theme={course.theme} color={course.color} locale={locale} />
+                  )}
                 </div>
                 <div className="p-3">
                   <div className="truncate text-body font-semibold text-studio-fg">{course.title}</div>

@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
 import { cleanup, render, screen } from "@testing-library/react";
 import { CourseCard } from "./CourseCard.tsx";
+import { courseFactRows } from "./CourseFacts.tsx";
 import { nextLineId } from "../next-line.ts";
 import type { CatalogCourse, VariationProgress } from "../types.ts";
 
@@ -151,4 +152,92 @@ test("shows best and suitable Elo, ratings, course stats and public chapter coun
   } finally {
     cleanup();
   }
+});
+
+test("SIG-1684: no cover shows the default cover fallback with theme · colour; description clamps to 2 lines", () => {
+  try {
+    const { container } = render(
+      <CourseCard course={course({ theme: "strategy", color: "white" })} locale="pt-br" progress={{}} ready />,
+    );
+    const fallback = screen.getByTestId("course-cover-fallback");
+    assert.equal(fallback.textContent, "Estratégia · Brancas");
+    assert.equal(fallback.getAttribute("data-theme"), "strategy");
+    assert.equal(fallback.getAttribute("aria-hidden"), "true");
+    assert.equal(container.querySelector("img"), null);
+    const description = screen.getByText("Solid.");
+    assert.ok(description.className.split(/\s+/).includes("line-clamp-2"), description.className);
+    assert.ok(!description.className.split(/\s+/).includes("truncate"), description.className);
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1684: a cover URL renders the img and no fallback", () => {
+  try {
+    const { container } = render(
+      <CourseCard course={course({ coverUrl: "https://example.com/cover.jpg" })} locale="en" progress={{}} ready />,
+    );
+    assert.equal(screen.queryByTestId("course-cover-fallback"), null);
+    assert.equal(container.querySelector("img")?.getAttribute("src"), "https://example.com/cover.jpg");
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1684: zero rows are hidden on the card, inside a collapsed Course numbers details", () => {
+  try {
+    render(
+      <CourseCard
+        course={course({ stats: { trainable: 3, informational: 0, priority: 0, quickstart: 1, averageDepth: null, instructionWords: 0 } })}
+        locale="en"
+        progress={{}}
+        ready
+      />,
+    );
+    const details = screen.getByText("Course numbers").closest("details");
+    assert.ok(details, "numbers sit inside a <details>");
+    assert.equal(details?.hasAttribute("open"), false, "details starts collapsed");
+    assert.match(details?.textContent ?? "", /Trainable3/);
+    assert.match(details?.textContent ?? "", /Quickstart1/);
+    assert.equal(screen.queryByText("Informational"), null);
+    assert.equal(screen.queryByText("Priority"), null);
+    assert.equal(screen.queryByText("Words of instruction"), null);
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1684: all-zero stats render no numbers details at all on the card", () => {
+  try {
+    render(
+      <CourseCard
+        course={course({ stats: { trainable: 0, informational: 0, priority: 0, quickstart: 0, averageDepth: null, instructionWords: null } })}
+        locale="en"
+        progress={{}}
+        ready
+      />,
+    );
+    assert.equal(screen.queryByText("Course numbers"), null);
+    assert.equal(screen.queryByText("Trainable"), null);
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1684: courseFactRows default keeps zero rows (course page unchanged); hideZero drops numeric zeros", () => {
+  const stats = { trainable: 3, informational: 0, priority: 0, quickstart: 1, averageDepth: 0, instructionWords: 1200 };
+  assert.deepEqual(courseFactRows(stats, "en"), [
+    ["Trainable", "3"],
+    ["Informational", "0"],
+    ["Priority", "0"],
+    ["Quickstart", "1"],
+    ["Average student moves per trainable line", "0.0"],
+    ["Words of instruction", "1,200"],
+  ]);
+  // Filtered on the numeric value, not the formatted string ("0.0" is dropped too).
+  assert.deepEqual(courseFactRows(stats, "en", { hideZero: true }), [
+    ["Trainable", "3"],
+    ["Quickstart", "1"],
+    ["Words of instruction", "1,200"],
+  ]);
 });

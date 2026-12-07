@@ -63,6 +63,13 @@ test("info card omits Elo and duration when absent; short durations show minutes
   assert.ok((view(makeCourse({ durationMinutes: 45 })).textContent ?? "").includes("≈ 45 min"));
 });
 
+test("SIG-1684: the course page keeps the full fact table, zero rows included", () => {
+  const container = view(makeCourse());
+  const informational = [...container.querySelectorAll("dt")].find((dt) => dt.textContent === "Informativas");
+  assert.ok(informational, "zero informational row stays on the course page");
+  assert.equal(informational.nextElementSibling?.textContent, "0");
+});
+
 test("main button: Começar curso on the first line without progress", () => {
   const link = view(makeCourse()).querySelector("a");
   assert.equal(link?.textContent, "Começar curso");
