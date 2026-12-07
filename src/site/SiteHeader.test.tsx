@@ -278,7 +278,7 @@ test("uses SSR admin hints directly when provided without running client role lo
   assert.ok(screen.getByRole("link", { name: "Admin" }));
   assert.ok(screen.getByRole("link", { name: /Course review/ }));
   assert.ok(screen.getByLabelText("4 courses waiting for review"));
-  assert.ok(screen.getByRole("link", { name: "Create course" }));
+  assert.ok(screen.getByRole("link", { name: "Manage courses" }));
 });
 
 test("prop-less SiteHeader hydrates admin links and review badge for admins", async () => {
@@ -289,14 +289,14 @@ test("prop-less SiteHeader hydrates admin links and review badge for admins", as
   await screen.findByRole("link", { name: "Admin" });
   assert.ok(screen.getByRole("link", { name: /Course review/ }));
   assert.ok(await screen.findByLabelText("2 courses waiting for review"));
-  assert.ok(screen.getByRole("link", { name: "Create course" }));
+  assert.ok(screen.getByRole("link", { name: "Manage courses" }));
 });
 
-test("prop-less SiteHeader hydrates Create course only for coaches", async () => {
+test("prop-less SiteHeader hydrates Manage courses only for coaches", async () => {
   ctl.role = "coach";
 
   render(<SiteHeader />);
-  await screen.findByRole("link", { name: "Create course" });
+  await screen.findByRole("link", { name: "Manage courses" });
   assert.equal(screen.queryByRole("link", { name: "Admin" }), null);
   assert.equal(screen.queryByRole("link", { name: /Course review/ }), null);
 });
@@ -306,7 +306,7 @@ test("partial admin prop still hydrates isAdmin client-side", async () => {
   ctl.reviewCount = 3;
 
   render(<SiteHeader admin />);
-  assert.ok(screen.getByRole("link", { name: "Create course" }));
+  assert.ok(screen.getByRole("link", { name: "Manage courses" }));
   await screen.findByRole("link", { name: "Admin" });
   assert.ok(await screen.findByLabelText("3 courses waiting for review"));
 });

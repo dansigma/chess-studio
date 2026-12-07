@@ -44,7 +44,8 @@ test("admin edits and archives a course while its enrolled student retains acces
     await page.goto(`/courses/${slug}`);
     await page.getByRole("link", { name: /^(Edit|Editar)$/ }).click();
     await expect(page).toHaveURL(new RegExp(`/courses/admin\\?course=${id}$`));
-    await expect(page.getByRole("row").filter({ hasText: before }).getByRole("cell").nth(3)).toHaveText("1");
+    // SIG-1696: the editor shows no course list; the list is one link away.
+    await expect(page.getByRole("table")).toHaveCount(0);
     const title = page.getByLabel(/^(Title|Título)$/);
     await expect(title).toHaveValue(before);
     await title.fill(after);
@@ -53,7 +54,13 @@ test("admin edits and archives a course while its enrolled student retains acces
 
     page.once("dialog", (dialog) => void dialog.accept());
     await page.getByRole("button", { name: /^(Archive|Arquivar)$/ }).click();
-    await expect(page.getByRole("row").filter({ hasText: after })).toContainText(/Archived|Arquivado/);
+    // Archiving stays in the editor; the list shows the new status and the enrollment.
+    await expect(page.getByText(/^(Archived|Arquivado) — /)).toBeVisible();
+    await page.getByRole("link", { name: /^← (Courses|Cursos)$/ }).click();
+    await expect(page).toHaveURL(/\/courses\/admin$/);
+    const row = page.getByRole("row").filter({ hasText: after });
+    await expect(row).toContainText(/Archived|Arquivado/);
+    await expect(row.getByRole("cell").nth(3)).toHaveText("1");
 
     await page.goto("/courses");
     await expect(page.getByRole("link", { name: after, exact: true })).toHaveCount(0);
