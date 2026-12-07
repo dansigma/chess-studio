@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { isTrainable, matchesStudyFilter, withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ChevronRight, ListTree, MoreHorizontal, Video } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, GraduationCap, ListTree, MoreHorizontal, RotateCcw, Video } from "lucide-react";
+import { IconButton, buttonClasses } from "@/src/studio/ui/Button";
+import { MenuItem, MenuSurface } from "@/src/studio/ui/Menu";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -90,6 +92,11 @@ export function ChapterDetail({
     .map((line, index) => ({ line, number: index + 1 }))
     .filter(({ line }) => matchesStudyFilter(line, filter));
   const [confirming, setConfirming] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setConfirming(false);
+  };
   const isCustomBase = base !== `/courses/${course.slug}`;
   const trainable = chapter.variations.filter(isTrainable);
   const trainableIds = trainable.map((line) => line.id);
@@ -98,8 +105,7 @@ export function ChapterDetail({
   const newTotal = trainable.reduce((sum, line) => sum + (progress[line.id]?.paused ? 0 : newMoveCounts?.[line.id] ?? 0), 0);
   const chapterPaused = trainable.length > 0 && trainable.every((line) => progress[line.id]?.paused);
   const chapterHref = (index: number) => withStudyFilter(`${base}?${CHAPTER_PARAM}=${chapterParam(index)}`, filter);
-  const BIG = "inline-flex h-11 items-center justify-center rounded-lg px-5 text-body font-medium";
-  const MENU_ITEM = "block w-full rounded px-2 py-1.5 text-left text-caption text-studio-fg hover:bg-studio-hover";
+  const learnClass = buttonClasses({ variant: "primary" });
   return (
     <section className="mt-8" aria-labelledby="course-chapter-heading">
       <Link
@@ -124,8 +130,9 @@ export function ChapterDetail({
             <Link
               href={withStudyFilter(`${base}/${firstNew.id}`, filter)}
               data-chapter-learn
-              className={`${BIG} bg-studio-accent-soft text-studio-accent-text hover:bg-studio-hover-strong`}
+              className={learnClass}
             >
+              <GraduationCap size={14} aria-hidden="true" />
               {tCourse(locale, "course.chapter.learnCount", { count: formatInteger(locale, newTotal) })}
             </Link>
           ) : null}
@@ -133,50 +140,80 @@ export function ChapterDetail({
             <Link
               href={withStudyFilter(reviewHref(course.slug, number - 1), filter)}
               data-chapter-review-all
-              className={`${BIG} bg-studio-hover-strong text-studio-warning-fg hover:bg-studio-selected`}
+              className={buttonClasses({ variant: "secondary" })}
             >
+              <RotateCcw size={14} aria-hidden="true" />
               {tCourse(locale, "course.chapter.reviewCount", { count: formatInteger(locale, dueCount) })}
             </Link>
           ) : null}
           {onPauseLines || onResetLines ? (
-            <details className="relative" onToggle={(event) => { if (!event.currentTarget.open) setConfirming(false); }}>
-              <summary
-                aria-label={tCourse(locale, "course.chapter.menu")}
-                className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-lg border border-studio-border text-studio-muted hover:bg-studio-hover [&::-webkit-details-marker]:hidden"
+            <div
+              className="relative"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") closeMenu();
+              }}
+            >
+              <IconButton
+                size="lg"
+                label={tCourse(locale, "course.chapter.menu")}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                className="rounded-lg border border-studio-border text-studio-muted hover:bg-studio-hover"
+                onClick={() => {
+                  if (menuOpen) setConfirming(false);
+                  setMenuOpen((value) => !value);
+                }}
               >
-                <MoreHorizontal size={18} aria-hidden />
-              </summary>
-              <div className="absolute left-0 z-10 mt-1 w-64 max-w-[calc(100vw-3rem)] rounded-lg border border-studio-border bg-studio-chrome p-1 shadow-lg">
-                {onPauseLines ? (
-                  <button type="button" data-chapter-pause className={MENU_ITEM} onClick={() => void onPauseLines(trainableIds, !chapterPaused)}>
-                    {tCourse(locale, chapterPaused ? "course.chapter.resume" : "course.chapter.pause")}
-                  </button>
-                ) : null}
-                {onResetLines && !confirming ? (
-                  <button type="button" data-chapter-reset className={MENU_ITEM} onClick={() => setConfirming(true)}>
-                    {tCourse(locale, "course.chapter.reset")}
-                  </button>
-                ) : null}
-                {onResetLines && confirming ? (
-                  <div role="alertdialog" aria-label={tCourse(locale, "course.chapter.reset")} className="p-1">
-                    <p className="text-caption text-studio-muted">{tCourse(locale, "course.chapter.resetConfirm")}</p>
-                    <div className="mt-2 flex gap-2">
-                      <button
-                        type="button"
-                        data-chapter-reset-confirm
-                        className="rounded border border-studio-border px-2 py-1 text-caption text-studio-warning-fg hover:bg-studio-hover"
-                        onClick={() => { setConfirming(false); void onResetLines(trainableIds); }}
-                      >
-                        {tCourse(locale, "course.line.confirmReset")}
-                      </button>
-                      <button type="button" className="rounded px-2 py-1 text-caption text-studio-muted hover:bg-studio-hover" onClick={() => setConfirming(false)}>
-                        {tCourse(locale, "course.line.cancel")}
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            </details>
+                <MoreHorizontal size={16} aria-hidden="true" />
+              </IconButton>
+              {menuOpen ? (
+                <>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    className="fixed inset-0 z-10 cursor-default"
+                    aria-label={tCourse(locale, "course.chapter.menu")}
+                    onClick={closeMenu}
+                  />
+                  <MenuSurface
+                    label={tCourse(locale, "course.chapter.menu")}
+                    onClose={closeMenu}
+                    className="absolute left-0 top-[calc(100%+5px)] z-20 w-64 max-w-[calc(100vw-3rem)]"
+                  >
+                    {onPauseLines ? (
+                      <MenuItem
+                        label={tCourse(locale, chapterPaused ? "course.chapter.resume" : "course.chapter.pause")}
+                        onClick={() => void onPauseLines(trainableIds, !chapterPaused)}
+                      />
+                    ) : null}
+                    {onResetLines && !confirming ? (
+                      <MenuItem
+                        label={tCourse(locale, "course.chapter.reset")}
+                        onClick={() => setConfirming(true)}
+                      />
+                    ) : null}
+                    {onResetLines && confirming ? (
+                      <div role="alertdialog" aria-label={tCourse(locale, "course.chapter.reset")} className="p-1">
+                        <p className="text-caption text-studio-muted">{tCourse(locale, "course.chapter.resetConfirm")}</p>
+                        <div className="mt-2 flex gap-2">
+                          <button
+                            type="button"
+                            data-chapter-reset-confirm
+                            className="rounded border border-studio-border px-2 py-1 text-caption text-studio-warning-fg hover:bg-studio-hover"
+                            onClick={() => { closeMenu(); void onResetLines(trainableIds); }}
+                          >
+                            {tCourse(locale, "course.line.confirmReset")}
+                          </button>
+                          <button type="button" className="rounded px-2 py-1 text-caption text-studio-muted hover:bg-studio-hover" onClick={() => setConfirming(false)}>
+                            {tCourse(locale, "course.line.cancel")}
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </MenuSurface>
+                </>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}
