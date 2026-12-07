@@ -11,6 +11,7 @@ import {
   weeklyBuckets,
   type PurchaseSourceRow,
   type StudentSourceRow,
+  type StudyMilestoneSourceRow,
 } from "./course-dashboard.ts";
 
 const NOW = new Date("2026-12-03T12:00:00Z"); // Thursday
@@ -86,11 +87,58 @@ test("buildDashboard summary, funnel, chapters, money", () => {
   assert.equal(d.summary.paidPurchases, 1);
   assert.equal(d.summary.refundedPurchases, 1);
   assert.deepEqual(d.summary.money, [{ currency: "BRL", grossCents: 8000, refundedCents: 3000 }]);
-  assert.deepEqual(d.funnel, { opened: 3, learnedFirst: 2, half: 1, completed: 1 });
+  assert.deepEqual(d.funnel, { opened: 3, learnedFirst: 2, trainedFirst: 0, reviewedFirst: 0, half: 1, completed: 1, returnedWithin7: 0 });
   assert.deepEqual(d.chapters.map((c) => c.reached), [2, 2]);
   assert.equal(d.students[0].purchaseStatus, "paid");
   assert.equal(d.students[3].linesLearned, 0);
   assert.equal(d.purchasesPerWeek.at(-1)?.count, 2);
+});
+
+test("buildDashboard study milestones: trained, reviewed and returned within 7 days (SIG-1688)", () => {
+  const rows = [
+    row({ user_id: "1", learned_ids: ["a"] }), // trained, reviewed next day -> returned
+    row({ user_id: "2", learned_ids: ["a"] }), // trained, reviewed after 8 days -> not returned
+    row({ user_id: "3" }), // review before train -> reviewed, not returned
+    row({ user_id: "4" }), // learn-only milestones (nulls) -> neither
+    row({ user_id: "5", first_opened_at: null, last_activity_at: null }), // not enrolled -> ignored
+    row({ user_id: "6" }), // trained exactly 7 days later -> returned (boundary)
+    row({ user_id: "7" }), // no milestone row at all -> neither
+  ];
+  const milestones: StudyMilestoneSourceRow[] = [
+    { user_id: "1", first_train_at: "2026-12-01T10:00:00Z", first_review_at: "2026-12-02T10:00:00Z" },
+    { user_id: "2", first_train_at: "2026-12-01T10:00:00Z", first_review_at: "2026-12-09T10:00:01Z" },
+    { user_id: "3", first_train_at: "2026-12-02T10:00:00Z", first_review_at: "2026-12-01T10:00:00Z" },
+    { user_id: "4", first_train_at: null, first_review_at: null },
+    { user_id: "5", first_train_at: "2026-12-01T10:00:00Z", first_review_at: "2026-12-02T10:00:00Z" },
+    { user_id: "6", first_train_at: "2026-12-01T10:00:00Z", first_review_at: "2026-12-08T10:00:00Z" },
+    { user_id: "ghost", first_train_at: "2026-12-01T10:00:00Z", first_review_at: "2026-12-02T10:00:00Z" },
+  ];
+  const d = buildDashboard(rows, [], OUTLINE, NOW, milestones);
+  assert.equal(d.funnel.opened, 6);
+  assert.equal(d.funnel.trainedFirst, 4); // 1, 2, 3, 6
+  assert.equal(d.funnel.reviewedFirst, 4); // 1, 2, 3, 6
+  assert.equal(d.funnel.returnedWithin7, 2); // 1 (next day) and 6 (exactly 7 days)
+});
+
+test("buildDashboard without milestones keeps the new funnel steps at zero (SIG-1688 fallback)", () => {
+  const d = buildDashboard([row({ user_id: "1", learned_ids: ["a"] })], [], OUTLINE, NOW);
+  assert.deepEqual(
+    { trainedFirst: d.funnel.trainedFirst, reviewedFirst: d.funnel.reviewedFirst, returnedWithin7: d.funnel.returnedWithin7 },
+    { trainedFirst: 0, reviewedFirst: 0, returnedWithin7: 0 },
+  );
+});
+
+test("buildDashboard ignores invalid milestone timestamps (SIG-1688)", () => {
+  const d = buildDashboard(
+    [row({ user_id: "1" })],
+    [],
+    OUTLINE,
+    NOW,
+    [{ user_id: "1", first_train_at: "garbage", first_review_at: "2026-12-02T10:00:00Z" }],
+  );
+  assert.equal(d.funnel.trainedFirst, 0);
+  assert.equal(d.funnel.reviewedFirst, 1);
+  assert.equal(d.funnel.returnedWithin7, 0);
 });
 
 test("free course without purchases has no money", () => {
