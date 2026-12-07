@@ -178,13 +178,7 @@ export function LessonHeader({
                     className="group block pb-[15px] pt-1.5 sm:pb-[13px] sm:pt-2"
                   >
                     <span
-                      className={`block h-[3px] w-full group-hover:opacity-80 ${
-                        segment.current
-                          ? "bg-studio-fg"
-                          : segment.learned
-                            ? "bg-studio-accent"
-                            : "bg-studio-border-strong"
-                      }`}
+                      className={`block h-[3px] w-full group-hover:opacity-80 ${segmentBarClass(segment)}`}
                     />
                   </Link>
                 </li>
@@ -195,4 +189,10 @@ export function LessonHeader({
       ) : null}
     </header>
   );
+}
+
+function segmentBarClass(segment: { current?: boolean; learned?: boolean }): string {
+  if (segment.current) return "bg-studio-fg";
+  if (segment.learned) return "bg-studio-accent";
+  return "bg-studio-border-strong";
 }

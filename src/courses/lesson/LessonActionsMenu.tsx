@@ -44,7 +44,7 @@ export function LessonActionsMenu({
         label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        active={open}
+        className={open ? "bg-studio-hover-strong" : undefined}
         onClick={() => setOpen((value) => !value)}
       >
         <MoreHorizontal size={16} aria-hidden="true" />
