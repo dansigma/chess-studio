@@ -11,6 +11,13 @@ export { VIDEO_COLLAPSED_KEY };
  * The panel holds the line and chapter videos in a collapsible block (state remembered)
  * and then the line content.
  *
+ * SIG-1699: the board is the main element. The layout fills the h-dvh shell
+ * (up to 1480px wide); on `lg+` the board track is `1fr` and the panel a
+ * reading column (420px, 460px at `xl`, 520px at `2xl`), both top-aligned.
+ * The board takes `min(100cqw, 100cqh − nav row, 780px)` of its column and
+ * never scrolls; only the panel body does. On phones the board is
+ * `min(100vw − 24px, 46dvh)` and the panel takes the remaining height.
+ *
  * Below `lg` the panel is capped (`max-lg:max-h-[45dvh]`) so only its body
  * scrolls; the optional `footer` (the lesson/review action row) sits after the
  * scrolling body, so its buttons stay above the fold on short screens.
@@ -51,25 +58,30 @@ export function StudyLayout({
     { id: "chapter", url: videoUrl, title: videoTitle, heading: "course.lesson.video.heading" },
   ];
   return (
-    <div className="mx-auto grid min-h-0 w-full max-w-5xl flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3 overflow-y-auto px-4 py-3 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-6 lg:overflow-visible lg:py-6">
-      <div className="flex h-full min-h-0 w-full flex-col items-center justify-center gap-2 [container-type:size]">
-        <div
-          className={`${
-            boardControls ? "size-[min(100cqw,calc(100cqh-3rem),520px)]" : "size-[min(100cqw,100cqh,520px)]"
-          } shrink-0 overflow-hidden rounded-lg shadow-[0_6px_20px_rgb(0_0_0/0.28)] ring-1 ring-studio-border-strong`}
-        >
-          {board}
-        </div>
-        {boardControls ? (
+    <div className="mx-auto grid min-h-0 w-full max-w-[1480px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-y-auto px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-1 lg:gap-6 lg:overflow-hidden lg:px-6 lg:pb-4 xl:grid-cols-[minmax(0,1fr)_460px] 2xl:grid-cols-[minmax(0,1fr)_520px]">
+      <div
+        data-board-column=""
+        className="flex min-h-0 w-full flex-col items-center lg:h-full lg:items-end lg:[container-type:size]"
+      >
+        <div className="flex max-w-full flex-col items-center gap-2">
           <div
-            data-board-controls=""
-            className="flex h-10 max-w-full shrink-0 select-none items-center justify-center max-sm:[&_button]:size-9 max-sm:[&_svg]:size-4"
+            className={`size-[min(calc(100vw-24px),46dvh)] ${
+              boardControls ? "lg:size-[min(100cqw,calc(100cqh-3rem),780px)]" : "lg:size-[min(100cqw,100cqh,780px)]"
+            } shrink-0 overflow-hidden rounded-lg shadow-[0_6px_20px_rgb(0_0_0/0.28)] ring-1 ring-studio-border-strong`}
           >
-            {boardControls}
+            {board}
           </div>
-        ) : null}
+          {boardControls ? (
+            <div
+              data-board-controls=""
+              className="flex h-10 max-w-full shrink-0 select-none items-center justify-center max-sm:[&_button]:size-9 max-sm:[&_svg]:size-4"
+            >
+              {boardControls}
+            </div>
+          ) : null}
+        </div>
       </div>
-      <section className="flex min-h-36 max-lg:max-h-[45dvh] flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome lg:max-h-[calc(100dvh-8rem)] lg:min-h-0 lg:self-start">
+      <section className="flex min-h-36 max-lg:max-h-[45dvh] flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome lg:max-h-full lg:min-h-0 lg:self-start">
         {controls ? (
           <div data-panel-header="" className="flex min-h-9 shrink-0 items-center border-b border-studio-border px-1.5 py-1">
             {controls}

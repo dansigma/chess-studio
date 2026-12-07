@@ -236,6 +236,29 @@ test("the lesson move bar sits under the board and the step counter stays in the
   assert.ok(screen.getByRole("dialog"));
 });
 
+// SIG-1699: the lesson header is one line; its secondary actions live in "⋯".
+test("the lesson header keeps add to repertoire, play from here and open in Studio in the \u22ef menu", () => {
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  const { container } = render(<LessonView course={COURSE} variationId="v1" />);
+  const header = container.querySelector("[data-lesson-header]");
+  assert.ok(header);
+  for (const name of ["Add line to my repertoire", "Play from here", "Open in Studio"]) {
+    assert.equal(screen.queryByRole("button", { name }), null, `${name} is not a header button`);
+  }
+  const trigger = screen.getByRole("button", { name: "More actions" });
+  assert.ok(header.contains(trigger));
+  fireEvent.click(trigger);
+  const menu = screen.getByRole("menu");
+  const items = [...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent);
+  for (const name of ["Add line to my repertoire", "Play from here", "Open in Studio", "Keyboard shortcuts"]) {
+    assert.ok(items.includes(name), `${name} is in the menu`);
+  }
+  assert.deepEqual(items.slice(0, 3), ["Add line to my repertoire", "Play from here", "Open in Studio"]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Add line to my repertoire" }));
+  assert.equal(screen.queryByRole("menu"), null);
+  assert.ok(screen.getByRole("dialog"));
+});
+
 test("an already-known line opens on the summary and can be rehearsed from the start", () => {
   const course: Course = {
     ...COURSE,
@@ -253,7 +276,8 @@ test("an already-known line opens on the summary and can be rehearsed from the s
   assert.ok(container.querySelector("[data-lesson-summary]"));
   assert.equal(saveProgressCalls, 0);
 
-  fireEvent.click(screen.getByRole("button", { name: "Play the whole line" }));
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Play the whole line" }));
   assert.ok(container.querySelector("[data-lesson-guide]"));
   assert.equal(screen.queryByText("0 new moves in this line"), null);
   assert.equal(saveProgressCalls, 0);

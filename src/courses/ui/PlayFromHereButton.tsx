@@ -8,6 +8,16 @@ import { Button } from "@/src/studio/ui/Button";
 import { playFromHereImport } from "../studio-bridge";
 import type { CourseColor } from "../types";
 
+/** SIG-1646: writes the Studio import for `fen` and navigates there. */
+export function playFromHere(
+  title: string,
+  fen: string,
+  side: CourseColor,
+  navigate: (href: string) => void = (href) => window.location.assign(href),
+): void {
+  if (writeCourseStudyImport(playFromHereImport(title, fen, side))) navigate("/studio");
+}
+
 /**
  * SIG-1646: opens the Studio on a fresh game from `fen`, the student's side
  * preselected. `navigate` defaults to a full navigation so the button also
@@ -44,9 +54,7 @@ export function PlayFromHereButton({
       onPointerLeave={onPointerLeave}
       onFocus={onFocus}
       onBlur={onBlur}
-      onClick={() => {
-        if (writeCourseStudyImport(playFromHereImport(title, fen, side))) navigate("/studio");
-      }}
+      onClick={() => playFromHere(title, fen, side, navigate)}
     >
       <Swords size={14} aria-hidden />
       {tCourse(locale, "course.studio.playFromHere")}

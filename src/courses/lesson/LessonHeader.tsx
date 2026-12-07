@@ -2,8 +2,7 @@
 
 import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
-import { Dumbbell, GraduationCap } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowLeft, Dumbbell, GraduationCap, Keyboard, ListRestart } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -11,12 +10,15 @@ import { lineProgressLabel } from "../lesson.ts";
 import type { CourseColor, VariationProgress } from "../types";
 import type { LessonMode } from "./session.ts";
 import type { ChapterSegment } from "./model";
+import { LessonActionsMenu, type LessonMenuAction } from "./LessonActionsMenu";
 
 /**
- * Course and chapter (linking back), line title, the Aprender/Treinar label,
- * "Variant X of Y" and one clickable segment per line of the chapter.
- * ProgressBar's segments are not interactive, so these are links with the
- * same look.
+ * SIG-1699: one line (44px; 40px on phones) — ← back, course · chapter (from
+ * `md`), the line title (truncated), the Aprender/Treinar badge, the new-move
+ * count (from `lg`), "Variante X de Y" (from `sm`) and a single "⋯" menu with
+ * every secondary action. The chapter's segment track sits flush under the
+ * bar: 3px tall, each segment a ≥24px touch target through padding that
+ * overlaps the bar's empty bottom edge and the layout's top padding.
  */
 export function LessonHeader({
   locale,
@@ -29,10 +31,11 @@ export function LessonHeader({
   quiz,
   newMoveCount,
   onPlayWholeLine,
+  onShortcuts,
   deferQuizHref,
   segments,
   progress,
-  actions,
+  actions = [],
   filter = "all",
 }: {
   locale: SiteLocale;
@@ -45,115 +48,151 @@ export function LessonHeader({
   quiz?: { current: number; total: number; color: CourseColor };
   newMoveCount?: number;
   onPlayWholeLine?: () => void;
+  /** Adds "Keyboard shortcuts" as the last "⋯" item. */
+  onShortcuts?: () => void;
   deferQuizHref?: string;
   segments: ChapterSegment[];
   progress: Record<string, VariationProgress | undefined>;
-  actions?: ReactNode;
+  /** "⋯" items listed before "Play the whole line" and "Keyboard shortcuts". */
+  actions?: readonly LessonMenuAction[];
   filter?: StudyFilter;
 }) {
   const total = segments.length;
   const current = segments.find((segment) => segment.current);
-  const back = courseHref ?? `/courses/${courseSlug}`;
+  const back = withStudyFilter(courseHref ?? `/courses/${courseSlug}`, filter);
+  const base = courseHref ?? `/courses/${courseSlug}`;
+  const menu: LessonMenuAction[] = [...actions];
+  if (onPlayWholeLine) {
+    menu.push({
+      id: "whole-line",
+      label: tCourse(locale, "course.lesson.wholeLine"),
+      icon: <ListRestart size={14} aria-hidden="true" />,
+      onSelect: onPlayWholeLine,
+    });
+  }
+  if (onShortcuts) {
+    menu.push({
+      id: "shortcuts",
+      label: tCourse(locale, "course.lesson.shortcuts.open"),
+      icon: <Keyboard size={14} aria-hidden="true" />,
+      onSelect: onShortcuts,
+    });
+  }
   return (
-    <header className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-caption text-studio-muted">
-            <Link href={withStudyFilter(back, filter)} className="hover:text-studio-fg">
+    <header
+      data-lesson-header=""
+      className={`relative z-20 shrink-0 bg-studio-chrome ${total ? "" : "border-b border-studio-border"}`}
+    >
+      <div className="flex h-10 min-w-0 items-center gap-2 px-2 sm:h-11 sm:px-3">
+        <Link
+          href={back}
+          aria-label={tCourse(locale, "course.lesson.headerBack", { course: courseTitle })}
+          title={tCourse(locale, "course.lesson.headerBack", { course: courseTitle })}
+          className="flex size-7 shrink-0 items-center justify-center rounded-md text-studio-muted hover:bg-studio-hover-strong hover:text-studio-fg"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+        </Link>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <p className="hidden min-w-0 shrink-[3] truncate text-caption text-studio-muted md:block">
+            <Link href={back} className="hover:text-studio-fg">
               {courseTitle}
             </Link>
             <span aria-hidden> · </span>
-            <Link href={withStudyFilter(back, filter)} className="hover:text-studio-fg">
+            <Link href={back} className="hover:text-studio-fg">
               {chapterTitle}
             </Link>
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-body font-semibold text-studio-fg">
-              {lineTitle}
-            </h1>
-            <span
-              data-lesson-mode
-              className="inline-flex items-center gap-1 rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text"
-            >
-              {quiz || mode === "train" ? <Dumbbell size={12} aria-hidden="true" /> : <GraduationCap size={12} aria-hidden="true" />}
-              {quiz ? tCourse(locale, quiz.color === "white" ? "course.lesson.quiz.white" : "course.lesson.quiz.black", {
-                current: formatInteger(locale, quiz.current),
-                total: formatInteger(locale, quiz.total),
-              }) : tCourse(
-                locale,
-                mode === "train"
-                  ? "course.lesson.mode.train"
-                  : "course.lesson.mode.learn",
-              )}
-            </span>
-            {deferQuizHref ? (
-              <Link href={deferQuizHref} className="text-caption text-studio-muted underline hover:text-studio-fg">
-                {tCourse(locale, "course.lesson.quiz.defer")}
-              </Link>
-            ) : null}
-          </div>
-          {newMoveCount !== undefined ? (
-            <p className="text-caption text-studio-muted">
-              {tCourse(locale, newMoveCount === 1 ? "course.lesson.newMove" : "course.lesson.newMoves", {
-                count: formatInteger(locale, newMoveCount),
-              })}
-            </p>
-          ) : null}
-          {onPlayWholeLine ? (
-            <button type="button" className="text-caption text-studio-muted underline hover:text-studio-fg" onClick={onPlayWholeLine}>
-              {tCourse(locale, "course.lesson.wholeLine")}
-            </button>
-          ) : null}
-          {current ? (
-            <p className="text-caption tabular-nums text-studio-muted">
-              {tCourse(locale, "course.lesson.variantOf", {
-                current: formatInteger(locale, current.index),
-                total: formatInteger(locale, total),
-              })}
-            </p>
+          <span aria-hidden className="hidden shrink-0 text-caption text-studio-faint md:inline">/</span>
+          <h1 className="min-w-12 shrink truncate text-body font-semibold text-studio-fg">
+            {lineTitle}
+          </h1>
+          <span
+            data-lesson-mode
+            className="inline-flex min-w-0 shrink-[0.05] items-center gap-1 truncate whitespace-nowrap rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text"
+          >
+            {quiz || mode === "train" ? (
+              <Dumbbell size={12} aria-hidden="true" className="shrink-0" />
+            ) : (
+              <GraduationCap size={12} aria-hidden="true" className="shrink-0" />
+            )}
+            {quiz ? tCourse(locale, quiz.color === "white" ? "course.lesson.quiz.white" : "course.lesson.quiz.black", {
+              current: formatInteger(locale, quiz.current),
+              total: formatInteger(locale, quiz.total),
+            }) : tCourse(
+              locale,
+              mode === "train"
+                ? "course.lesson.mode.train"
+                : "course.lesson.mode.learn",
+            )}
+          </span>
+          {deferQuizHref ? (
+            <Link href={deferQuizHref} className="shrink-0 text-caption text-studio-muted underline hover:text-studio-fg">
+              {tCourse(locale, "course.lesson.quiz.defer")}
+            </Link>
           ) : null}
         </div>
-        {actions}
-      </div>
-      <nav
-        aria-label={tCourse(locale, "course.lesson.segmentsAria")}
-        className="mt-2"
-      >
-        <ol className="flex gap-1">
-          {segments.map((segment) => {
-            const status = lineProgressLabel(
-              progress[segment.id],
-              null,
-              locale,
-            );
-            const label = tCourse(locale, "course.lesson.segmentLabel", {
-              current: formatInteger(locale, segment.index),
+        {newMoveCount !== undefined ? (
+          <span className="hidden shrink-0 text-caption text-studio-muted lg:inline">
+            {tCourse(locale, newMoveCount === 1 ? "course.lesson.newMove" : "course.lesson.newMoves", {
+              count: formatInteger(locale, newMoveCount),
+            })}
+          </span>
+        ) : null}
+        {current ? (
+          <span className="hidden shrink-0 text-caption tabular-nums text-studio-muted sm:inline">
+            {tCourse(locale, "course.lesson.variantOf", {
+              current: formatInteger(locale, current.index),
               total: formatInteger(locale, total),
-              status,
-            });
-            return (
-              <li key={segment.id} className="min-w-0 flex-1">
-                <Link
-                  href={withStudyFilter(`${back}/${segment.id}`, filter)}
-                  aria-label={label}
-                  title={label}
-                  aria-current={segment.current ? "step" : undefined}
-                  data-segment
-                  data-learned={segment.learned || undefined}
-                  data-current={segment.current || undefined}
-                  className="group flex h-4 items-center"
-                >
-                  <span
-                    className={`block h-1.5 w-full rounded-full group-hover:opacity-80 ${
-                      segment.learned ? "bg-studio-accent" : "bg-studio-track"
-                    } ${segment.current ? "ring-2 ring-studio-accent ring-offset-1 ring-offset-studio-chrome" : ""}`}
-                  />
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
+            })}
+          </span>
+        ) : null}
+        <LessonActionsMenu label={tCourse(locale, "course.lesson.menu")} actions={menu} />
+      </div>
+      {total ? (
+        <nav
+          aria-label={tCourse(locale, "course.lesson.segmentsAria")}
+          className="relative -mb-[15px] -mt-1.5 sm:-mb-[13px] sm:-mt-2"
+        >
+          <ol className="flex gap-px">
+            {segments.map((segment) => {
+              const status = lineProgressLabel(
+                progress[segment.id],
+                null,
+                locale,
+              );
+              const label = tCourse(locale, "course.lesson.segmentLabel", {
+                current: formatInteger(locale, segment.index),
+                total: formatInteger(locale, total),
+                status,
+              });
+              return (
+                <li key={segment.id} className="min-w-0 flex-1">
+                  <Link
+                    href={withStudyFilter(`${base}/${segment.id}`, filter)}
+                    aria-label={label}
+                    title={label}
+                    aria-current={segment.current ? "step" : undefined}
+                    data-segment
+                    data-learned={segment.learned || undefined}
+                    data-current={segment.current || undefined}
+                    className="group block pb-[15px] pt-1.5 sm:pb-[13px] sm:pt-2"
+                  >
+                    <span
+                      className={`block h-[3px] w-full group-hover:opacity-80 ${
+                        segment.current
+                          ? "bg-studio-fg"
+                          : segment.learned
+                            ? "bg-studio-accent"
+                            : "bg-studio-border-strong"
+                      }`}
+                    />
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+      ) : null}
     </header>
   );
 }

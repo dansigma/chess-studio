@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 before(() => setupDom());
 after(() => teardownDom());
@@ -52,4 +52,74 @@ test("LessonHeader labels the Treinar mode", () => {
   );
   assert.ok(screen.getByText("Treinar"));
   assert.equal(screen.queryByText("Aprender"), null);
+});
+
+// SIG-1699: one line — back link, title, badge, counter and a single "⋯" menu.
+test("LessonHeader is one bar with a back link and a 3px segment track", () => {
+  const { container } = render(
+    <LessonHeader
+      locale="en"
+      courseSlug="caro"
+      courseTitle="Caro-Kann"
+      chapterTitle="Advance"
+      lineTitle="Line 2"
+      mode="learn"
+      segments={[
+        { id: "a", index: 1, learned: true, current: false },
+        { id: "b", index: 2, learned: false, current: true },
+      ]}
+      progress={{}}
+    />,
+  );
+  const header = container.querySelector("[data-lesson-header]");
+  assert.ok(header);
+  const bar = header.firstElementChild;
+  assert.ok(bar);
+  assert.match(bar.className, /(^|\s)h-10(\s|$)/);
+  assert.match(bar.className, /(^|\s)sm:h-11(\s|$)/);
+  assert.equal(screen.getByRole("link", { name: "Back to Caro-Kann" }).getAttribute("href"), "/courses/caro");
+  assert.ok(bar.contains(screen.getByRole("heading", { name: "Line 2" })));
+  assert.ok(bar.contains(screen.getByText("Variant 2 of 2")));
+  // Without actions there is nothing to put in the menu.
+  assert.equal(container.querySelector("[data-lesson-menu]"), null);
+  // The track is 3px; each segment link pads up to a 24px touch target.
+  const segment = container.querySelector("a[data-segment]");
+  assert.ok(segment);
+  assert.match(segment.className, /pb-\[15px\] pt-1\.5/);
+  assert.match(segment.querySelector("span")?.className ?? "", /(^|\s)h-\[3px\](\s|$)/);
+});
+
+test("LessonHeader puts every secondary action in one \u22ef menu", () => {
+  const calls: string[] = [];
+  render(
+    <LessonHeader
+      locale="en"
+      courseSlug="caro"
+      courseTitle="Caro-Kann"
+      chapterTitle="Advance"
+      lineTitle="Line 2"
+      mode="learn"
+      segments={[{ id: "a", index: 1, learned: false, current: true }]}
+      progress={{}}
+      actions={[
+        { id: "add-to-repertoire", label: "Add line to my repertoire", onSelect: () => calls.push("add") },
+        { id: "play-from-here", label: "Play from here", onSelect: () => calls.push("play") },
+        { id: "open-in-studio", label: "Open in Studio", onSelect: () => calls.push("studio") },
+      ]}
+      onPlayWholeLine={() => calls.push("whole")}
+      onShortcuts={() => calls.push("shortcuts")}
+    />,
+  );
+  assert.equal(screen.queryByRole("menu"), null);
+  const trigger = screen.getByRole("button", { name: "More actions" });
+  assert.equal(trigger.getAttribute("aria-haspopup"), "menu");
+  fireEvent.click(trigger);
+  const menu = screen.getByRole("menu", { name: "More actions" });
+  assert.deepEqual(
+    [...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent),
+    ["Add line to my repertoire", "Play from here", "Open in Studio", "Play the whole line", "Keyboard shortcuts"],
+  );
+  fireEvent.click(screen.getByRole("menuitem", { name: "Play the whole line" }));
+  assert.deepEqual(calls, ["whole"]);
+  assert.equal(screen.queryByRole("menu"), null);
 });

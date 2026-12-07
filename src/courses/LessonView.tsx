@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Chess, type Square } from "chess.js";
-import { Dumbbell, ExternalLink, GitBranch, GraduationCap, Lightbulb } from "lucide-react";
+import { Dumbbell, ExternalLink, GitBranch, GraduationCap, Lightbulb, Swords } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
 import { START_FEN } from "@/src/chess/tree";
 import { isTestChapter } from "./types";
@@ -18,7 +18,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { Button, buttonClasses } from "@/src/studio/ui/Button";
 import { MoveNavBar } from "@/src/studio/ui/MoveNavBar";
 import { AddToRepertoireDialog } from "./ui/AddToRepertoireDialog";
-import { PlayFromHereButton } from "./ui/PlayFromHereButton";
+import { playFromHere } from "./ui/PlayFromHereButton";
 import { repertoireImport } from "./studio-bridge";
 import { Skeleton } from "@/src/site/ui/Skeleton";
 import { lineAnswers, newMoveSteps, studentMoveKey, type MoveResult } from "./move-progress";
@@ -618,31 +618,30 @@ export function LessonView({
         deferQuizHref={quiz ? backHref : undefined}
         segments={segments}
         progress={effectiveProgress}
-        actions={
-          <div className="flex flex-wrap items-start justify-end gap-2">
-          {hasCustomStart(frames[0]?.fen ?? START_FEN) ? null : (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-0.5 shrink-0"
-            onClick={() => setAddToRepertoire(true)}
-          >
-            <GitBranch size={14} aria-hidden="true" />
-            {tCourse(locale, "course.studio.addLineToRepertoire")}
-          </Button>
-          )}
-          <PlayFromHereButton
-            locale={locale}
-            title={`${loaded.course.title} — ${loaded.variation.title}`}
-            fen={frame.fen}
-            side={studentColor}
-            navigate={(href) => router.push(href)}
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-0.5 shrink-0"
-            onClick={() => {
+        onShortcuts={() => setShowShortcuts(true)}
+        actions={[
+          ...(hasCustomStart(frames[0]?.fen ?? START_FEN) ? [] : [{
+            id: "add-to-repertoire",
+            label: tCourse(locale, "course.studio.addLineToRepertoire"),
+            icon: <GitBranch size={14} aria-hidden="true" />,
+            onSelect: () => setAddToRepertoire(true),
+          }]),
+          {
+            id: "play-from-here",
+            label: tCourse(locale, "course.studio.playFromHere"),
+            icon: <Swords size={14} aria-hidden="true" />,
+            onSelect: () => playFromHere(
+              `${loaded.course.title} — ${loaded.variation.title}`,
+              frame.fen,
+              studentColor,
+              (href) => router.push(href),
+            ),
+          },
+          {
+            id: "open-in-studio",
+            label: tCourse(locale, "course.lesson.openInStudio"),
+            icon: <ExternalLink size={14} aria-hidden="true" />,
+            onSelect: () => {
               const title = `${loaded.course.title} — ${loaded.variation.title}`;
               const written = writeCourseStudyImport({
                 title,
@@ -654,30 +653,26 @@ export function LessonView({
               } else {
                 router.push(shareBoardUrl(window.location.origin, frame.fen));
               }
-            }}
-          >
-            <ExternalLink size={14} aria-hidden />
-            {tCourse(locale, "course.lesson.openInStudio")}
-          </Button>
-          {addToRepertoire ? (
-            <AddToRepertoireDialog
-              locale={locale}
-              scope={loaded.variation.title}
-              lineCount={1}
-              color={loaded.course.color}
-              onClose={() => setAddToRepertoire(false)}
-              onConfirm={() => {
-                setAddToRepertoire(false);
-                const payload = repertoireImport(
-                  `${loaded.course.title} — ${loaded.variation.title}`, loaded.course.color, [loaded.variation],
-                );
-                if (payload && writeCourseStudyImport(payload)) router.push("/studio");
-              }}
-            />
-          ) : null}
-          </div>
-        }
+            },
+          },
+        ]}
       />
+      {addToRepertoire ? (
+        <AddToRepertoireDialog
+          locale={locale}
+          scope={loaded.variation.title}
+          lineCount={1}
+          color={loaded.course.color}
+          onClose={() => setAddToRepertoire(false)}
+          onConfirm={() => {
+            setAddToRepertoire(false);
+            const payload = repertoireImport(
+              `${loaded.course.title} — ${loaded.variation.title}`, loaded.course.color, [loaded.variation],
+            );
+            if (payload && writeCourseStudyImport(payload)) router.push("/studio");
+          }}
+        />
+      ) : null}
       <StudyLayout
         locale={locale}
         videoUrl={loaded.chapter.videoUrl}
@@ -954,13 +949,14 @@ function syncModeUrl(mode: LessonMode) {
 }
 
 function LessonSkeleton({ label }: { label: string }) {
+  // SIG-1699: mirrors StudyLayout (board track `1fr`, 420/460/520px panel).
   return (
     <main
       role="status"
       aria-label={label}
-      className="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]"
+      className="mx-auto grid w-full max-w-[1480px] gap-3 px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:px-6 xl:grid-cols-[minmax(0,1fr)_460px] 2xl:grid-cols-[minmax(0,1fr)_520px]"
     >
-      <Skeleton className="aspect-square w-full" />
+      <Skeleton className="aspect-square w-full max-w-[min(calc(100vw-24px),46dvh)] justify-self-center lg:max-w-[780px] lg:justify-self-end" />
       <div className="space-y-3">
         <Skeleton className="w-2/3" />
         <Skeleton lines={4} />
