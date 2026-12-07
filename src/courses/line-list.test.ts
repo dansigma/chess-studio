@@ -32,6 +32,7 @@ test("exclusiveMoveKeys skips moves shared with lines outside the reset", () => 
   assert.deepEqual(exclusiveMoveKeys(index, ["a"]).sort(), ["k1"]);
   assert.deepEqual(exclusiveMoveKeys(index, ["a", "b"]).sort(), ["k1", "k2", "k3"]);
   assert.deepEqual(exclusiveMoveKeys(index, ["zzz"]), []);
+  assert.deepEqual(exclusiveMoveKeys(index, ["a", "a"]).sort(), ["k1"]);
 });
 
 test("sharedMoveKeys returns only keys used by more than one line (SIG-1683)", () => {
