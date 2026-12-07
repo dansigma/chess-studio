@@ -76,6 +76,7 @@ describe("purgeUserLocalCaches", () => {
     await resetAll();
     writeRawCache(COURSE_PROGRESS_KEY, JSON.stringify(A_PROGRESS));
     writeRawCache(CUSTOM_COURSES_KEY, JSON.stringify([{ id: "draft-a" }]));
+    writeRawCache(COURSE_INDEX_KEY, JSON.stringify({ "draft-a": { slug: "draft-a", title: "Private draft" } }));
     writeRawCache(PUZZLE_PROGRESS_KEY, JSON.stringify({ rating: 1500 }));
     writeRawCache(REPERTOIRE_PROGRESS_KEY, JSON.stringify({ "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP:e7e5": { intervalDays: 6 } }));
     writeCourseProgressOwner("user-a");
@@ -85,6 +86,7 @@ describe("purgeUserLocalCaches", () => {
 
     assert.equal(storage.get(COURSE_PROGRESS_KEY), undefined);
     assert.equal(storage.get(CUSTOM_COURSES_KEY), undefined);
+    assert.equal(storage.get(COURSE_INDEX_KEY), undefined);
     assert.equal(storage.get(PUZZLE_PROGRESS_KEY), undefined);
     assert.equal(storage.get(COURSE_PROGRESS_OWNER_KEY), undefined);
     assert.equal(storage.get(REPERTOIRE_PROGRESS_KEY), undefined);
