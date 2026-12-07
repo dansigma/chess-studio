@@ -214,18 +214,22 @@ export function SiteHeader({
       <div className="relative z-20 ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
         <StreakBadge locale={locale} userId={user?.id ?? null} />
         <DueReviewBadge locale={locale} userId={user?.id ?? null} />
-        <button
-          type="button"
-          aria-label={tCourse(locale, "course.chrome.settings")}
-          title={tCourse(locale, "course.chrome.settings")}
-          onClick={() => {
-            setAccountOpen(false);
-            setSettingsOpen(true);
-          }}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-studio-muted transition-colors duration-150 hover:bg-studio-hover-strong hover:text-studio-fg"
-        >
-          <Settings size={16} aria-hidden />
-        </button>
+        {!user?.email ? (
+          // SIG-1693: signed-in users already have Settings in the avatar menu;
+          // keep the gear only for visitors who see just "Sign in".
+          <button
+            type="button"
+            aria-label={tCourse(locale, "course.chrome.settings")}
+            title={tCourse(locale, "course.chrome.settings")}
+            onClick={() => {
+              setAccountOpen(false);
+              setSettingsOpen(true);
+            }}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-studio-muted transition-colors duration-150 hover:bg-studio-hover-strong hover:text-studio-fg"
+          >
+            <Settings size={16} aria-hidden />
+          </button>
+        ) : null}
         <AccountMenu
           open={accountOpen}
           onToggle={() => setAccountOpen((prev) => !prev)}
