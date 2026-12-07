@@ -17,6 +17,7 @@ import { COURSES_FREE_LAUNCH } from "./free-launch";
 import { validateCourseDraft } from "./validate-draft";
 import { isCourseCoauthor, logCourseActivity } from "./team-access";
 import { blockingQualityIssues } from "./quality";
+import { courseMoveKeys } from "./move-progress";
 import type { Course, CourseAccessTier, CourseChapter, CourseColor, CourseStatus } from "./types";
 
 function serviceClient() {
@@ -50,6 +51,10 @@ type CourseStatusRow = {
   created_by: string | null;
   status?: string | null;
   slug?: string | null;
+  // SIG-1692: previous-version snapshot for the republish comparison.
+  published_at?: string | null;
+  chapters?: Json | null;
+  color?: string | null;
 };
 
 function rowStatus(row: CourseStatusRow | null | undefined): CourseStatus {
@@ -84,6 +89,69 @@ function revalidateCourse(slug: string, oldSlug?: string): void {
 /** True when exactly one side of the transition is publicly visible. */
 function visibilityChanged(from: CourseStatus, to: CourseStatus): boolean {
   return (from === "published") !== (to === "published");
+}
+
+// SIG-1692: republish comparison. A course counts as previously published
+// when its row was already published or carries a published_at stamp (the
+// sync trigger keeps published_at non-null exactly while published, so the
+// two agree in the database; accepting either keeps the check true for rows
+// read mid-transition). First publishes never reach the comparison.
+function previouslyPublished(row: CourseStatusRow | null | undefined): boolean {
+  return Boolean(row) && (rowStatus(row) === "published" || Boolean(row?.published_at));
+}
+
+function previousColor(row: CourseStatusRow | null | undefined, fallback: CourseColor): CourseColor {
+  return row?.color && isCourseColor(row.color) ? row.color : fallback;
+}
+
+type MoveKeyDiff = { added: number; removed: number; kept: number };
+
+/**
+ * SIG-1692: trainable move-key diff between the previous and new course
+ * versions. Failure-safe by contract: any parse failure returns null so
+ * the caller skips both the completion clearing and the extra log detail
+ * instead of failing the publish.
+ */
+function moveKeyDiff(
+  oldChaptersValue: unknown,
+  oldColor: CourseColor,
+  newChapters: readonly CourseChapter[],
+  newColor: CourseColor,
+): MoveKeyDiff | null {
+  try {
+    const oldKeys = courseMoveKeys(parseChapters(oldChaptersValue), oldColor);
+    const newKeys = courseMoveKeys(newChapters, newColor);
+    let added = 0;
+    let kept = 0;
+    for (const key of newKeys) {
+      if (oldKeys.has(key)) {
+        kept += 1;
+      } else {
+        added += 1;
+      }
+    }
+    return { added, removed: oldKeys.size - kept, kept };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * SIG-1692: students marked completed against the old lines stop counting
+ * as completed when the new version adds trainable moves (their own page
+ * recomputes over the current course; the admin reads completed_at). A
+ * removal alone never clears. Best-effort: the publish already landed, so
+ * a failed clearing write must not fail the action.
+ */
+async function clearCompletionsIfMovesAdded(admin: ServiceAdmin, courseId: string, diff: MoveKeyDiff | null): Promise<void> {
+  if (!diff || diff.added === 0) {
+    return;
+  }
+  try {
+    await admin.from("course_enrollments").update({ completed_at: null }).eq("course_id", courseId);
+  } catch {
+    // Intentionally ignored — see above.
+  }
 }
 
 async function requirePublisher(): Promise<PublisherGate> {
@@ -277,7 +345,7 @@ async function readCourseRow(
 ): Promise<{ row: CourseStatusRow | null } | { error: CourseAdminMessage }> {
   const { data, error } = await admin
     .from("courses")
-    .select("id, created_by, status, slug")
+    .select("id, created_by, status, slug, published_at, chapters, color")
     .eq("id", id)
     .maybeSingle();
   if (error) {
@@ -363,6 +431,15 @@ export async function publishCourse(input: Course, mustExist = false): Promise<{
   if (blocking) {
     return { ok: false, error: blocking };
   }
+  // SIG-1692: snapshot the previous version before the write overwrites it.
+  const republishDiff = previouslyPublished(existingRow)
+    ? moveKeyDiff(
+        existingRow?.chapters ?? [],
+        previousColor(existingRow, checked.course.color),
+        checked.chapters,
+        checked.course.color,
+      )
+    : null;
   // chapters are normalizeChapters-validated above; CourseChapter is a
   // Json-compatible shape, so this needs no cast to reach the column type.
   const chaptersJson: Json = checked.chapters;
@@ -401,7 +478,8 @@ export async function publishCourse(input: Course, mustExist = false): Promise<{
   if (error) {
     return { ok: false, error };
   }
-  await logCourseActivity(gate.admin, checked.course.id, gate.userId, "publish");
+  await clearCompletionsIfMovesAdded(gate.admin, checked.course.id, republishDiff);
+  await logCourseActivity(gate.admin, checked.course.id, gate.userId, "publish", republishDiff ?? {});
   // Published means public: any content write (including same-slug edits
   // and slug changes, old + new slug) invalidates the public surface.
   revalidateCourse(checked.course.slug, existingRow?.slug ?? undefined);
@@ -588,6 +666,16 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
       return { ok: false, error: blocking };
     }
   }
+  // SIG-1692: an admin save that keeps a published course live is a
+  // republish — snapshot the previous version before the write.
+  const republishDiff = target === "published" && previouslyPublished(existingRow)
+    ? moveKeyDiff(
+        existingRow?.chapters ?? [],
+        previousColor(existingRow, checked.course.color),
+        checked.chapters,
+        checked.course.color,
+      )
+    : null;
   const chaptersJson: Json = checked.chapters;
   // checkedCourse already enforced the tier/price invariant, so pass the
   // normalized values straight through (no silent nulling).
@@ -626,7 +714,11 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
   if (error) {
     return { ok: false, error };
   }
-  await logCourseActivity(gate.admin, checked.course.id, gate.userId, "save_draft", { status: target });
+  await clearCompletionsIfMovesAdded(gate.admin, checked.course.id, republishDiff);
+  await logCourseActivity(gate.admin, checked.course.id, gate.userId, "save_draft", {
+    status: target,
+    ...(republishDiff ?? {}),
+  });
   // Content edits on a published course go live: revalidate like a republish.
   // A save that keeps a non-public status never changes public visibility.
   if (target === "published") {
@@ -732,6 +824,18 @@ export async function approveCourse(id: string): Promise<{ ok: true } | { ok: fa
   if (blocking) {
     return { ok: false, error: blocking };
   }
+  // SIG-1692: approval of a course that had been published before records
+  // the move-key diff in the log (approval itself changes no chapters, so
+  // added stays 0 and no completion is cleared here — content edits land
+  // through publishCourse/saveCourseDraft, which snapshot the old row).
+  const republishDiff = previouslyPublished(read.row)
+    ? moveKeyDiff(
+        read.row.chapters ?? [],
+        previousColor(read.row, quality.color),
+        quality.chapters,
+        quality.color,
+      )
+    : null;
   const now = new Date().toISOString();
   const { error } = await gate.admin
     .from("courses")
@@ -740,7 +844,8 @@ export async function approveCourse(id: string): Promise<{ ok: true } | { ok: fa
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
   }
-  await logCourseActivity(gate.admin, id, gate.userId, "approve");
+  await clearCompletionsIfMovesAdded(gate.admin, id, republishDiff);
+  await logCourseActivity(gate.admin, id, gate.userId, "approve", republishDiff ?? {});
   if (visibilityChanged(from, "published") && read.row.slug) {
     revalidateCourse(read.row.slug);
   }

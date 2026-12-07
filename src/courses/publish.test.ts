@@ -579,3 +579,113 @@ test("a clean course still publishes (SIG-1686)", async () => {
   withCourseRow(null, ADMIN, "admin");
   assert.equal((await publishCourse(course())).ok, true);
 });
+
+// SIG-1692: republishing a previously published course compares the
+// trainable move keys of the old and new versions. New keys clear every
+// student's completed_at and the diff is logged; a removal alone clears
+// nothing; a first publish compares nothing.
+const OLD_CHAPTERS = [{
+  id: "c1",
+  title: "Basics",
+  variations: [{ id: "v1", title: "Main", pgn: "1. d4 d5 2. Bf4" }],
+}];
+const ADDED_LINE_CHAPTERS = [{
+  id: "c1",
+  title: "Basics",
+  variations: [
+    { id: "v1", title: "Main", pgn: "1. d4 d5 2. Bf4" },
+    { id: "v2", title: "Indian", pgn: "1. d4 Nf6 2. Bf4" },
+  ],
+}];
+const REMOVED_MOVE_CHAPTERS = [{
+  id: "c1",
+  title: "Basics",
+  variations: [{ id: "v1", title: "Main", pgn: "1. d4 d5" }],
+}];
+
+function enrollmentClears(service: { calls: { update: Array<{ table: string; row: unknown }> } }) {
+  return service.calls.update.filter((call) => call.table === "course_enrollments");
+}
+
+function activityDetail(
+  service: { calls: { insert: Array<{ table: string; row: unknown }> } },
+  action: string,
+) {
+  const call = service.calls.insert.find(
+    (entry) => entry.table === "course_activity" && (entry.row as { action: string }).action === action,
+  );
+  assert.ok(call, `expected a ${action} activity log`);
+  return (call.row as { detail: Record<string, unknown> }).detail;
+}
+
+test("republish with a new line clears completed_at and logs the move diff (SIG-1692)", async () => {
+  const { service } = withCourseRow(
+    { status: "published", published_at: "2026-01-01T00:00:00.000Z", color: "white", chapters: OLD_CHAPTERS },
+    ADMIN,
+    "admin",
+  );
+  const result = await publishCourse(course({ status: "published", chapters: ADDED_LINE_CHAPTERS }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const clears = enrollmentClears(service);
+  assert.equal(clears.length, 1);
+  assert.deepEqual(clears[0]!.row, { completed_at: null });
+  // d4 kept, Bf4 after d5 kept, Bf4 after Nf6 added.
+  assert.deepEqual(activityDetail(service, "publish"), { added: 1, removed: 0, kept: 2 });
+});
+
+test("republish with only a removal keeps completed_at and logs the diff (SIG-1692)", async () => {
+  const { service } = withCourseRow(
+    { status: "published", published_at: "2026-01-01T00:00:00.000Z", color: "white", chapters: OLD_CHAPTERS },
+    ADMIN,
+    "admin",
+  );
+  const result = await publishCourse(course({ status: "published", chapters: REMOVED_MOVE_CHAPTERS }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(enrollmentClears(service).length, 0);
+  assert.deepEqual(activityDetail(service, "publish"), { added: 0, removed: 1, kept: 1 });
+});
+
+test("admin save keeping a published course published clears completions on new lines (SIG-1692)", async () => {
+  const { service } = withCourseRow(
+    { status: "published", published_at: "2026-01-01T00:00:00.000Z", color: "white", chapters: OLD_CHAPTERS },
+    ADMIN,
+    "admin",
+  );
+  const result = await saveCourseDraft(course({ chapters: ADDED_LINE_CHAPTERS }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.ok && result.course.status, "published");
+  assert.equal(enrollmentClears(service).length, 1);
+  assert.deepEqual(activityDetail(service, "save_draft"), { status: "published", added: 1, removed: 0, kept: 2 });
+});
+
+test("first publish neither compares nor clears completions (SIG-1692)", async () => {
+  const { service } = withCourseRow(
+    { status: "draft", published_at: null, color: "white", chapters: [] },
+    ADMIN,
+    "admin",
+  );
+  const result = await publishCourse(course({ chapters: ADDED_LINE_CHAPTERS }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(enrollmentClears(service).length, 0);
+  assert.deepEqual(activityDetail(service, "publish"), {});
+});
+
+test("approve of a previously published course logs the diff; a first approve does not (SIG-1692)", async () => {
+  const republished = withCourseRow(
+    { status: "published", published_at: "2026-01-01T00:00:00.000Z", color: "white", chapters: OLD_CHAPTERS },
+    ADMIN,
+    "admin",
+  );
+  assert.deepEqual(await approveCourse(COURSE_ID), { ok: true });
+  assert.equal(enrollmentClears(republished.service).length, 0);
+  assert.deepEqual(activityDetail(republished.service, "approve"), { added: 0, removed: 0, kept: 2 });
+
+  const first = withCourseRow(
+    { status: "in_review", published_at: null, color: "white", chapters: OLD_CHAPTERS },
+    ADMIN,
+    "admin",
+  );
+  assert.deepEqual(await approveCourse(COURSE_ID), { ok: true });
+  assert.equal(enrollmentClears(first.service).length, 0);
+  assert.deepEqual(activityDetail(first.service, "approve"), {});
+});
