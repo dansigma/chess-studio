@@ -18,6 +18,11 @@ import { validateCourseDraft } from "./validate-draft";
 import { isCourseCoauthor, logCourseActivity } from "./team-access";
 import { blockingQualityIssues } from "./quality";
 import { courseContentHash } from "./review-hash";
+import {
+  courseRowStatus as rowStatus,
+  resolveCourseAuthor,
+  resolveCourseDraftEdit,
+} from "./course-edit-access";
 import { courseMoveKeys } from "./move-progress";
 import type { Course, CourseAccessTier, CourseChapter, CourseColor, CourseStatus } from "./types";
 
@@ -62,13 +67,6 @@ type CourseStatusRow = {
   cover_url?: string | null;
   review_hash?: string | null;
 };
-
-function rowStatus(row: CourseStatusRow | null | undefined): CourseStatus {
-  const status = row?.status;
-  return status === "draft" || status === "in_review" || status === "published" || status === "rejected" || status === "archived"
-    ? status
-    : "draft";
-}
 
 function rowOwner(row: CourseStatusRow | null | undefined, userId: string, superAdmin: boolean): boolean {
   if (superAdmin) return true;
@@ -186,26 +184,12 @@ async function requirePublisher(): Promise<PublisherGate> {
 /**
  * SIG-1113: coach-or-admin gate for draft work. Coaches pass here and are
  * then constrained per-course by canTransition; publish stays admin-only.
+ * SIG-1695: the gate itself lives in course-edit-access.ts, shared with
+ * the cover-upload route.
  */
 async function requireAuthor(): Promise<PublisherGate> {
-  const supabase = await createServerSupabase();
-  if (!supabase) {
-    return { ok: false, error: { key: "course.admin.error.supabaseNotConfigured" } };
-  }
-  const { data } = await supabase.auth.getUser();
-  const user = data.user;
-  if (!user?.email) {
-    return { ok: false, error: { key: "course.admin.error.signinRequired" } };
-  }
-  const role = await getRole(supabase, user);
-  if (!canAuthorCourses(role)) {
-    return { ok: false, error: { key: "course.admin.error.cannotPublish" } };
-  }
-  const admin = serviceClient();
-  if (!admin) {
-    return { ok: false, error: { key: "course.admin.error.serverUnavailable" } };
-  }
-  return { ok: true, userId: user.id, role: role ?? "coach", superAdmin: isAdmin(role), admin };
+  const gate = await resolveCourseAuthor();
+  return gate.ok ? gate : { ok: false, error: gate.error };
 }
 
 export async function currentUserCanPublish(): Promise<boolean> {
@@ -640,34 +624,22 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
   if (mustExist && !existingRow) {
     return { ok: false, error: { key: "course.admin.error.loadFailed" } };
   }
-  // SIG-1653: a co-author edits the draft like its owner.
-  const viaCoauthor = Boolean(
-    existingRow && !gate.superAdmin && existingRow.created_by !== gate.userId &&
-      (await isCourseCoauthor(gate.admin, existingRow.id, gate.userId)),
-  );
-  if (!gate.superAdmin && existingRow && existingRow.created_by !== gate.userId && !viaCoauthor) {
-    return { ok: false, error: { key: "course.admin.error.not_owner" } };
+  // SIG-1653/SIG-1695: co-author/owner + canTransition decision, shared
+  // with the cover-upload route (course-edit-access.ts). An admin save
+  // keeps the current status (SIG-1369); coaches and new courses land on
+  // `draft`, and canTransition still rejects a coach save on anything but
+  // draft/rejected.
+  const editAccess = await resolveCourseDraftEdit({
+    admin: gate.admin,
+    userId: gate.userId,
+    role: gate.role,
+    superAdmin: gate.superAdmin,
+    row: existingRow,
+  });
+  if (!editAccess.ok) {
+    return { ok: false, error: editAccess.error };
   }
-  const from = rowStatus(existingRow);
-  // SIG-1369: an admin save keeps the current status (draft stays draft,
-  // published stays published, archived stays archived). Coaches and new
-  // courses always land on `draft`, and canTransition still rejects a coach
-  // save on anything but draft/rejected.
-  const target: CourseStatus = gate.role === "admin" && existingRow ? from : "draft";
-  // A new course is born as a draft; an existing one must allow the target.
-  if (existingRow) {
-    const transition = canTransition({
-      role: gate.role,
-      isOwner: viaCoauthor || rowOwner(existingRow, gate.userId, gate.superAdmin),
-      from,
-      to: target,
-      // Keeping `rejected` writes no new note; the existing one stays.
-      hasNote: target === "rejected",
-    });
-    if (!transition.ok) {
-      return { ok: false, error: transitionError(transition.reason) };
-    }
-  }
+  const { viaCoauthor, target } = editAccess.edit;
   // SIG-1686: a draft save is never blocked, but a save that keeps a course
   // published puts new content live, so it is gated like a publish.
   if (target === "published") {

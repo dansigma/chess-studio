@@ -36,6 +36,8 @@ type FieldsProps = {
   readOnly?: boolean;
   /** SIG-1363: the error to show next to its field, when it belongs to this group. */
   error: LocatedError | null;
+  /** SIG-1695: the draft already has a saved row, so cover upload is enabled. */
+  saved?: boolean;
 };
 
 /** Informações tab: address, title, theme, pieces and author. */
@@ -316,8 +318,8 @@ export function CourseDescriptionField({ draft, setDraft, readOnly = false, erro
   );
 }
 
-/** Mídia tab: cover image and intro video. */
-export function CourseMediaFields({ draft, setDraft, readOnly = false, error }: FieldsProps) {
+/** Mídia tab: cover image (link or upload, SIG-1695) and intro video. */
+export function CourseMediaFields({ draft, setDraft, readOnly = false, error, saved = false }: FieldsProps) {
   const locale = useStudioStore((state) => state.settings.locale);
   return (
     <>
@@ -329,6 +331,8 @@ export function CourseMediaFields({ draft, setDraft, readOnly = false, error }: 
         disabled={readOnly}
         error={error}
         onChange={(coverUrl) => setDraft({ ...draft, coverUrl })}
+        onRemove={() => setDraft({ ...draft, coverUrl: "" })}
+        courseId={saved ? draft.id : undefined}
         placeholder="https://"
       />
       <MediaLinkField

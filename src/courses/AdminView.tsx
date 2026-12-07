@@ -638,7 +638,7 @@ export function AdminView({
               <CourseDescriptionField draft={draft} setDraft={setDraft} readOnly={readOnly} error={fieldError} />
             ) : null}
             {tab === "media" ? (
-              <CourseMediaFields draft={draft} setDraft={setDraft} readOnly={readOnly} error={fieldError} />
+              <CourseMediaFields draft={draft} setDraft={setDraft} readOnly={readOnly} error={fieldError} saved={editingExisting && isCourseId(draft.id)} />
             ) : null}
             {tab === "chapters" ? (
               <>
