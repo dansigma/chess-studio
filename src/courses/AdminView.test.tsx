@@ -125,6 +125,17 @@ test("without params the page is only the list: heading, actions, table, no form
   assert.equal(screen.queryByRole("tablist"), null);
 });
 
+// Phones: a grid's implicit column grows to the table's min-content width and
+// pushes the page sideways; a minmax(0,1fr) column lets the table scroll instead.
+test("the list and editor columns can shrink below the table width", () => {
+  session.courses = [makeCourse()];
+  const { container, unmount } = render(<AdminView />);
+  assert.match(container.querySelector('[data-admin-view="list"]')?.className ?? "", /grid-cols-\[minmax\(0,1fr\)\]/);
+  unmount();
+  const editor = render(<AdminView startNew />);
+  assert.match(editor.container.querySelector('[data-admin-view="editor"]')?.className ?? "", /grid-cols-\[minmax\(0,1fr\)\]/);
+});
+
 test("an admin opens a course by its address", () => {
   session.courses = [makeCourse()];
   render(<AdminView />);

@@ -573,7 +573,7 @@ export function AdminView({
     return (
       <div className="min-h-full bg-studio-bg">
         <CourseChrome admin isAdmin={isAdmin} />
-        <main data-admin-view="list" className="mx-auto grid max-w-6xl min-w-0 gap-6 px-6 py-8">
+        <main data-admin-view="list" className="mx-auto grid max-w-6xl min-w-0 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-8 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-xl font-semibold text-studio-fg">
               {tCourseAdmin(locale, "course.admin.list.heading")}
@@ -638,7 +638,7 @@ export function AdminView({
   return (
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin isAdmin={isAdmin} />
-      <main data-admin-view="editor" className="mx-auto grid max-w-6xl min-w-0 gap-6 px-6 py-8">
+      <main data-admin-view="editor" className="mx-auto grid max-w-6xl min-w-0 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-8 sm:px-6">
         <Link
           href="/courses/admin"
           data-admin-back
