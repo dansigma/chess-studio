@@ -158,14 +158,20 @@ export async function getReviewCourseAction(id: string): Promise<ReviewQueueActi
       chapters: row.chapters,
     });
     if (currentHash !== (row.review_hash ?? null)) {
-      const { error: updateError } = await gate.admin
+      // Compare-and-swap on the hash this read saw: if the row was
+      // resubmitted, decided or re-stamped meanwhile, nothing is adopted.
+      const stamp = gate.admin
         .from("courses")
         .update({ review_hash: currentHash })
         .eq("id", id)
         .eq("status", "in_review");
+      const { data: stamped, error: updateError } = await (row.review_hash
+        ? stamp.eq("review_hash", row.review_hash)
+        : stamp.is("review_hash", null)
+      ).select("id");
       if (updateError) {
         console.warn("[review] re-stamping review_hash on preview failed", updateError);
-      } else {
+      } else if (stamped?.length) {
         row.review_hash = currentHash;
       }
     }
