@@ -75,16 +75,17 @@ export function scheduleCourseMove(
   mistakes: number,
   now: Date,
   firstTrain = false,
+  seed?: string,
 ): CourseMoveProgress {
   if (mode === "learn" && current && mistakes === 0) {
     return current;
   }
   const line = { ...current, step: 0, learned: Boolean(current) };
   const next = mode === "train"
-    ? afterTrain(line, { mistakes, learnedThisSession: firstTrain }, now)
+    ? afterTrain(line, { mistakes, learnedThisSession: firstTrain }, now, seed)
     : current
-      ? afterReview(line, { correct: mistakes === 0 }, now)
-      : afterFirstLearn(line, now);
+      ? afterReview(line, { correct: mistakes === 0 }, now, seed)
+      : afterFirstLearn(line, now, seed);
   return {
     reviewLevel: next.reviewLevel ?? 0,
     reviewDueAt: next.reviewDueAt ?? null,
