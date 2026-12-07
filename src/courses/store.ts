@@ -610,7 +610,7 @@ export function saveVariationProgress(
   if (course && result) {
     moveData = prepareCourseMoves(course, progressCache, courseMoves[course.id]);
     for (const [key, mistakes] of Object.entries(result.answers)) {
-      moveData.moves[key] = scheduleCourseMove(moveData.moves[key], result.mode, mistakes, now, result.firstTrain?.has(key));
+      moveData.moves[key] = scheduleCourseMove(moveData.moves[key], result.mode, mistakes, now, result.firstTrain?.has(key), key);
     }
     moveData.activityDays = addActivityDay(moveData.activityDays, now);
     courseMoves = { ...courseMoves, [course.id]: moveData };

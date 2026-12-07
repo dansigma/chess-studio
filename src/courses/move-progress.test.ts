@@ -8,7 +8,7 @@ import { lineAnswers, mergeCourseMoves, newMoveCount, newMoveSteps, prepareCours
 import { dueMoves, firstDueDate } from "./progress.ts";
 import { chapterSummary, courseProgressSummary } from "./progress-summary.ts";
 import { dueQueue } from "./review-queue.ts";
-import { studyStatus } from "./review.ts";
+import { dueAfterLevel, studyStatus } from "./review.ts";
 import type { Course, VariationProgress } from "./types.ts";
 
 const now = new Date("2026-12-01T10:00:00Z");
@@ -50,6 +50,35 @@ test("a correct answer climbs the course ladder and mistakes reset it", () => {
   assert.equal(missed.mistakeCount, 2);
   assert.equal(scheduleCourseMove(missed, "train", 0, now).mistakeCount, 2);
   assert.equal(scheduleCourseMove(first, "train", 1, now, true).reviewLevel, 0);
+});
+
+test("scheduleCourseMove with a key yields a seeded due date; without a key it is unchanged (SIG-1689)", () => {
+  const key = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2:e2e4";
+
+  const unseeded = scheduleCourseMove(undefined, "learn", 0, now);
+  assert.equal(unseeded.reviewDueAt, dueAfterLevel(1, now));
+  assert.equal(unseeded.reviewDueAt, "2026-12-01T14:00:00.000Z");
+
+  const seeded = scheduleCourseMove(undefined, "learn", 0, now, false, key);
+  assert.equal(seeded.reviewLevel, 1);
+  assert.equal(seeded.reviewDueAt, dueAfterLevel(1, now, key));
+  assert.notEqual(seeded.reviewDueAt, unseeded.reviewDueAt);
+  const seededDelta = Date.parse(seeded.reviewDueAt!) - now.getTime();
+  assert.ok(seededDelta >= 3 * 3_600_000 && seededDelta <= 6 * 3_600_000);
+
+  // Deterministic: the same key at the same instant gives the same due date.
+  assert.equal(scheduleCourseMove(undefined, "learn", 0, now, false, key).reviewDueAt, seeded.reviewDueAt);
+
+  const clean = scheduleCourseMove(seeded, "review", 0, now, false, key);
+  assert.equal(clean.reviewLevel, 2);
+  assert.equal(clean.reviewDueAt, dueAfterLevel(2, now, key));
+
+  const missed = scheduleCourseMove(clean, "review", 2, now, false, key);
+  assert.equal(missed.reviewLevel, 1);
+  assert.equal(missed.reviewDueAt, seeded.reviewDueAt);
+
+  assert.equal(scheduleCourseMove(seeded, "train", 1, now, true, key).reviewLevel, 0);
+  assert.equal(scheduleCourseMove(seeded, "train", 1, now, true, key).reviewDueAt, seeded.reviewDueAt);
 });
 
 test("mistakes are attached to the expected student move at that frame", () => {
