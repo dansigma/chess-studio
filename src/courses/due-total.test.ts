@@ -1,7 +1,7 @@
 // SIG-1640: the header badge counts due moves across courses from saved progress.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { totalDueMoves } from "./due-total.ts";
+import { dueMovesByCourse, totalDueMoves } from "./due-total.ts";
 import type { CourseMoveData } from "./move-progress.ts";
 
 const NOW = new Date("2026-12-03T10:00:00Z");
@@ -57,4 +57,56 @@ test("SIG-1680: a legacy line without a courseId (removed built-in course) is no
 
 test("no progress means nothing due", () => {
   assert.equal(totalDueMoves({}, {}, NOW), 0);
+});
+
+// SIG-1690: the per-course breakdown behind the header badge matches the
+// per-course "Revisar (N)" counts, and its sum is the badge total.
+test("dueMovesByCourse counts each due move once per course across two courses", () => {
+  const data: CourseMoveData = {
+    lines: { a: ["k1", "k2"], b: ["k1", "k3"] },
+    moves: {
+      k1: move("2026-12-02T10:00:00Z"),
+      k2: move("2026-12-03T10:00:00Z"),
+      k3: move("2026-12-04T10:00:00Z"),
+    },
+  };
+  const other: CourseMoveData = { lines: { c: ["k1"] }, moves: { k1: move("2026-12-01T00:00:00Z") } };
+  // k1 shared by two lines of the first course counts once there; the same
+  // key in the second course counts again for that course.
+  assert.deepEqual(dueMovesByCourse({}, { one: data, two: other }, NOW), [
+    { courseId: "one", count: 2 },
+    { courseId: "two", count: 1 },
+  ]);
+  assert.equal(totalDueMoves({}, { one: data, two: other }, NOW), 3);
+});
+
+test("dueMovesByCourse excludes paused lines but keeps a move shared with an active line", () => {
+  const data: CourseMoveData = {
+    lines: { a: ["k1", "k2"], b: ["k1"] },
+    moves: { k1: move("2026-12-01T00:00:00Z"), k2: move("2026-12-01T00:00:00Z") },
+    linePauses: { a: { paused: true, changedAt: "2026-12-02T00:00:00Z" } },
+  };
+  assert.deepEqual(dueMovesByCourse({}, { one: data }, NOW), [{ courseId: "one", count: 1 }]);
+});
+
+test("dueMovesByCourse attributes a legacy unmigrated line to its course", () => {
+  const courseId = "11111111-1111-4111-8111-111111111111";
+  const progress = {
+    legacy: { step: 0, learned: true, courseId, reviewDueAt: "2026-12-01T00:00:00Z" },
+    migrated: { step: 0, learned: true, courseId, reviewDueAt: "2026-12-01T00:00:00Z" },
+    paused: { step: 0, learned: true, courseId, reviewDueAt: "2026-12-01T00:00:00Z" },
+  };
+  const data: CourseMoveData = {
+    lines: { migrated: ["k1"] },
+    moves: { k1: move("2026-12-01T00:00:00Z") },
+    linePauses: { paused: { paused: true, changedAt: "2026-12-02T00:00:00Z" } },
+  };
+  // One due move from the migrated line plus the legacy line (counts one,
+  // attributed to the same course); the paused legacy line counts nothing.
+  assert.deepEqual(dueMovesByCourse(progress, { [courseId]: data }, NOW), [{ courseId, count: 2 }]);
+});
+
+test("dueMovesByCourse omits courses with nothing due", () => {
+  const data: CourseMoveData = { lines: { a: ["k1"] }, moves: { k1: move("2099-01-01T00:00:00Z") } };
+  assert.deepEqual(dueMovesByCourse({}, { one: data }, NOW), []);
 });
