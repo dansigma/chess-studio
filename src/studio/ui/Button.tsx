@@ -26,6 +26,25 @@ const ICON_SIZE_CLASSES: Record<IconButtonSize, string> = {
   lg: "size-8",
 };
 
+/**
+ * SIG-1697: the exact classes `Button` renders, exported so a `<Link>` CTA can
+ * look identical to the Studio button without hand-styling (the Courses CTAs
+ * used `bg-studio-accent`, whose white text is only 3.68:1 in dark mode).
+ */
+export function buttonClasses({
+  variant = "secondary",
+  size = "md",
+  block,
+  className = "",
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  block?: boolean;
+  className?: string;
+} = {}): string {
+  return `inline-flex items-center justify-center rounded-lg font-medium disabled:cursor-default ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${block ? "w-full" : ""} ${className}`;
+}
+
 export function Button({
   variant = "secondary",
   size = "md",
@@ -46,7 +65,7 @@ export function Button({
     <button
       ref={ref}
       type={type}
-      className={`inline-flex items-center justify-center rounded-lg font-medium disabled:cursor-default ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${block ? "w-full" : ""} ${className}`}
+      className={buttonClasses({ variant, size, block, className })}
       {...props}
     >
       {children}
