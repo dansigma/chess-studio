@@ -8,14 +8,17 @@ import { currentUserCanAuthor } from "@/src/courses/publish";
 export default async function CourseAdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ course?: string | string[] }>;
+  searchParams: Promise<{ course?: string | string[]; novo?: string | string[] }>;
 }) {
   if (!(await currentUserCanAuthor())) {
     redirect("/courses");
   }
-  const { course } = await searchParams;
+  const { course, novo } = await searchParams;
   if (typeof course !== "string") {
-    return <AdminView key="new" />;
+    // SIG-1696: the bare route is the course list; `?novo=1` the empty editor.
+    // Distinct keys remount a clean view when moving between them.
+    const startNew = novo === "1";
+    return <AdminView key={startNew ? "new" : "list"} startNew={startNew} />;
   }
   const result = await getReviewCourseAction(course);
   const loaded = result.ok ? toPreviewCourse(result.data.row) : null;

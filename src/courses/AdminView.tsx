@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatInteger } from "@/src/i18n/format";
 import { tCourseAdmin } from "@/src/i18n/course-admin-strings";
 import { useStudioStore } from "@/src/store/studio-store";
-import { Button } from "@/src/studio/ui/Button";
+import { Button, buttonClasses } from "@/src/studio/ui/Button";
 import { Dialog } from "@/src/studio/ui/Dialog";
 import { AdminCourseTable, STATUS_BADGE_KEY } from "./AdminCourseTable";
 import { courseRemovalAction } from "./course-removal";
@@ -84,12 +85,21 @@ const STATUS_NOTICE_KEY = {
   archived: "course.admin.status.archived",
 } as const satisfies Record<CourseStatus, Parameters<typeof tCourseAdmin>[1]>;
 
+/**
+ * SIG-1696: two screens. Without `?course`/`?novo` the page is the course list
+ * (heading, Novo curso, Gerar capítulo com IA, local drafts, the table or the
+ * coach's own courses). `?course=<id>` (admins), `?novo=1`, or a coach's click
+ * (client-side, no URL change) show only the editor, with a "← Cursos" link.
+ */
 export function AdminView({
   initialCourse,
   courseLoadFailed = false,
+  startNew = false,
 }: {
   initialCourse?: Course;
   courseLoadFailed?: boolean;
+  /** `?novo=1`: open straight in the editor on an empty course. */
+  startNew?: boolean;
 }) {
   const router = useRouter();
   const locale = useStudioStore((state) => state.settings.locale);
@@ -135,6 +145,10 @@ export function AdminView({
   const [submitting, setSubmitting] = useState(false);
   const [editingLine, setEditingLine] = useState<string | null>(null);
   const [tab, setTab] = useState<CourseAdminTab>("info");
+  // The editor reached through the URL leaves through the URL; a coach's
+  // client-side editor goes back to the list in place.
+  const routedEditor = Boolean(initialCourse) || courseLoadFailed || startNew;
+  const [view, setView] = useState<"list" | "editor">(routedEditor ? "editor" : "list");
   // SIG-1363: the error that belongs to one field, shown next to it with its
   // tab marked. Errors without a field use the general slot below the tabs.
   const [fieldError, setFieldError] = useState<LocatedError | null>(null);
@@ -330,7 +344,8 @@ export function AdminView({
       }
       setCourses((current) => current.filter((course) => course.id !== id));
       loadDraft(emptyCourse());
-      // Same route without ?course=: the keyed page remounts a clean view.
+      setView("list");
+      // Same route without ?course=: the keyed page remounts on the list.
       router.replace("/courses/admin");
     } finally {
       setSaving(false);
@@ -390,6 +405,43 @@ export function AdminView({
     return { ok: true, payload };
   }
 
+  /**
+   * SIG-1696: an admin's first save of a new course moves to its address
+   * (`?course=<id>`), so a reload or the back button keeps the editor on it.
+   * Coaches stay client-side; existing courses just refresh.
+   */
+  function afterSave(id: string) {
+    if (isAdmin && !editingExisting) {
+      router.replace(`/courses/admin?course=${encodeURIComponent(id)}`);
+      return;
+    }
+    router.refresh();
+  }
+
+  /** Admins open a course by its address; coaches load it in place. */
+  function openCourse(course: Course) {
+    guardUnsaved(() => {
+      if (isAdmin) {
+        router.push(`/courses/admin?course=${encodeURIComponent(course.id)}`);
+        return;
+      }
+      loadDraft(course);
+      setView("editor");
+    });
+  }
+
+  /** "← Cursos": through the unsaved-changes guard, back to the list. */
+  function backToList() {
+    guardUnsaved(() => {
+      if (routedEditor) {
+        router.push("/courses/admin");
+        return;
+      }
+      loadDraft(emptyCourse());
+      setView("list");
+    });
+  }
+
   async function saveDraft() {
     const validated = validatedPayload();
     if (!validated.ok) {
@@ -407,7 +459,7 @@ export function AdminView({
       setCourses((current) => [result.course, ...current.filter((course) => course.id !== result.course.id)]);
       commitBaseline(result.course);
       setError(null);
-      router.refresh();
+      afterSave(result.course.id);
     } finally {
       setSaving(false);
     }
@@ -429,7 +481,7 @@ export function AdminView({
       setCourses((current) => [result.course, ...current.filter((course) => course.id !== result.course.id)]);
       commitBaseline(result.course);
       setError(null);
-      router.refresh();
+      afterSave(result.course.id);
     } finally {
       setSaving(false);
     }
@@ -489,88 +541,116 @@ export function AdminView({
     );
   }
 
-  const courseList = (
-    <section className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          disabled={saving}
-          onClick={() => guardUnsaved(() => {
-            if (initialCourse || courseLoadFailed) {
-              router.push("/courses/admin");
-            } else {
-              loadDraft(emptyCourse());
+  const discardDialog = pendingDiscard ? (
+    <Dialog
+      title={tCourseAdmin(locale, "course.admin.discard.title")}
+      onClose={() => setPendingDiscard(null)}
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => setPendingDiscard(null)}>
+            {tCourseAdmin(locale, "course.admin.discard.cancel")}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              const { run } = pendingDiscard;
+              setPendingDiscard(null);
+              run();
+            }}
+          >
+            {tCourseAdmin(locale, "course.admin.discard.confirm")}
+          </Button>
+        </>
+      }
+    >
+      {tCourseAdmin(locale, "course.admin.discard.body")}
+    </Dialog>
+  ) : null;
+
+  const aiChapterCourseId = editingExisting && isCourseId(draft.id) ? draft.id : undefined;
+
+  if (view === "list") {
+    return (
+      <div className="min-h-full bg-studio-bg">
+        <CourseChrome admin isAdmin={isAdmin} />
+        <main data-admin-view="list" className="mx-auto grid max-w-6xl min-w-0 gap-6 px-6 py-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-xl font-semibold text-studio-fg">
+              {tCourseAdmin(locale, "course.admin.list.heading")}
+            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href="/courses/admin?novo=1" className={buttonClasses({ variant: "primary" })}>
+                {tCourseAdmin(locale, "course.admin.newCourse")}
+              </Link>
+              <AiChapterEntryButton
+                isAdmin={isAdmin}
+                locale={locale}
+                onClick={() => router.push("/courses/admin/ai-chapter")}
+              />
+            </div>
+          </div>
+          {error ? (
+            <p role="alert" className="text-body text-studio-warning-fg">{tCourseAdmin(locale, error.key, error.vars)}</p>
+          ) : null}
+          <LocalDraftsSection
+            localDrafts={localDrafts}
+            courses={courses}
+            importingId={importingId}
+            onImport={(course) =>
+              // SIG-1363: an imported draft opens in the editor through the same
+              // guarded load as any other course, so draft, baseline and list agree.
+              void importLocalDraft(course)
+                .then((saved) => {
+                  if (saved) openCourse(saved);
+                })
+                .catch(() => reportError({ key: "course.admin.error.publishFailed" }))
             }
-          })}
-        >
-          {tCourseAdmin(locale, "course.admin.newCourse")}
-        </Button>
-        <AiChapterEntryButton
-          isAdmin={isAdmin}
-          disabled={saving}
-          locale={locale}
-          onClick={() => guardUnsaved(() => {
-            const target = initialCourse?.id ? `/courses/admin/ai-chapter?course=${encodeURIComponent(initialCourse.id)}` : "/courses/admin/ai-chapter";
-            router.push(target);
-          })}
-        />
+            onDiscard={discardLocalDrafts}
+          />
+          {isAdmin ? (
+            <AdminCourseTable
+              courses={courses}
+              details={courseDetails}
+              locale={locale}
+              selectedId={draft.id}
+              loading={loadingCourses}
+              disabled={saving}
+              onSelect={openCourse}
+            />
+          ) : (
+            <ul className="space-y-1">
+              {courses.map((course) => (
+                <li key={course.id}>
+                  <Button variant="ghost" onClick={() => openCourse(course)}>
+                    {course.title} · {tCourseAdmin(locale, STATUS_BADGE_KEY[course.status])}
+                    {course.status === "rejected" && course.reviewNote ? " • !" : ""}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </main>
+        {discardDialog}
       </div>
-      {isAdmin ? (
-        <AdminCourseTable
-          courses={courses}
-          details={courseDetails}
-          locale={locale}
-          selectedId={draft.id}
-          loading={loadingCourses}
-          disabled={saving}
-          onSelect={(course) => {
-            if (course.id !== draft.id) {
-              guardUnsaved(() => router.push(`/courses/admin?course=${course.id}`));
-            }
-          }}
-        />
-      ) : (
-        <ul className="space-y-1">
-          {courses.map((course) => (
-            <li key={course.id}>
-              <Button variant="ghost" onClick={() => guardUnsaved(() => loadDraft(course))}>
-                {course.title} · {tCourseAdmin(locale, STATUS_BADGE_KEY[course.status])}
-                {course.status === "rejected" && course.reviewNote ? " • !" : ""}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
+    );
+  }
 
   return (
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin isAdmin={isAdmin} />
-      <main className="mx-auto grid max-w-6xl min-w-0 gap-6 px-6 py-8">
-        <LocalDraftsSection
-          localDrafts={localDrafts}
-          courses={courses}
-          importingId={importingId}
-          onImport={(course) =>
-            // SIG-1363: an imported draft opens in the editor through the same
-            // guarded load as any other course, so draft, baseline and list agree.
-            void importLocalDraft(course)
-              .then((saved) => {
-                if (saved) {
-                  guardUnsaved(() => {
-                    if (isAdmin && (initialCourse || courseLoadFailed) && saved.id !== initialCourse?.id) {
-                      router.push(`/courses/admin?course=${saved.id}`);
-                    } else {
-                      loadDraft(saved);
-                    }
-                  });
-                }
-              })
-              .catch(() => reportError({ key: "course.admin.error.publishFailed" }))
-          }
-          onDiscard={discardLocalDrafts}
-        />
-        {!initialCourse ? courseList : null}
+      <main data-admin-view="editor" className="mx-auto grid max-w-6xl min-w-0 gap-6 px-6 py-8">
+        <Link
+          href="/courses/admin"
+          data-admin-back
+          className="w-fit text-body text-studio-muted hover:text-studio-fg"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            backToList();
+          }}
+        >
+          {tCourseAdmin(locale, "course.admin.backToList")}
+        </Link>
         {courseLoadFailed ? (
           <p role="alert" className="text-body text-studio-warning-fg">
             {tCourseAdmin(locale, "course.admin.error.loadFailed")}
@@ -587,10 +667,24 @@ export function AdminView({
             void saveDraft();
           }}
         >
-          <h1 className="text-xl font-semibold text-studio-fg">
-            {draft.title.trim() || tCourseAdmin(locale, "course.admin.createHeading")}
-          </h1>
-          <p className="text-caption text-studio-muted">/courses/{draft.slug.trim() || slugify(draft.title) || "…"}</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-xl font-semibold text-studio-fg">
+                {draft.title.trim() || tCourseAdmin(locale, "course.admin.createHeading")}
+              </h1>
+              <p className="text-caption text-studio-muted">/courses/{draft.slug.trim() || slugify(draft.title) || "…"}</p>
+            </div>
+            <AiChapterEntryButton
+              isAdmin={isAdmin}
+              disabled={saving}
+              locale={locale}
+              onClick={() => guardUnsaved(() => {
+                router.push(aiChapterCourseId
+                  ? `/courses/admin/ai-chapter?course=${encodeURIComponent(aiChapterCourseId)}`
+                  : "/courses/admin/ai-chapter");
+              })}
+            />
+          </div>
 
           {draft.status === "in_review" ? (
             <p className="rounded-lg border border-studio-border bg-studio-chrome px-3 py-2 text-body text-studio-muted">
@@ -842,7 +936,6 @@ export function AdminView({
             ) : null}
           </div>
         </form>
-        {initialCourse ? courseList : null}
       </main>
       {confirmRelease ? (
         <Dialog
@@ -905,31 +998,7 @@ export function AdminView({
           </div>
         </Dialog>
       ) : null}
-      {pendingDiscard ? (
-        <Dialog
-          title={tCourseAdmin(locale, "course.admin.discard.title")}
-          onClose={() => setPendingDiscard(null)}
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setPendingDiscard(null)}>
-                {tCourseAdmin(locale, "course.admin.discard.cancel")}
-              </Button>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  const { run } = pendingDiscard;
-                  setPendingDiscard(null);
-                  run();
-                }}
-              >
-                {tCourseAdmin(locale, "course.admin.discard.confirm")}
-              </Button>
-            </>
-          }
-        >
-          {tCourseAdmin(locale, "course.admin.discard.body")}
-        </Dialog>
-      ) : null}
+      {discardDialog}
     </div>
   );
 }
