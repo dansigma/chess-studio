@@ -113,7 +113,7 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
           compact
-          ariaLabel={tCommunity(locale, "community.leaderboard.title")}
+          ariaLabel={tCommunity(locale, "community.leaderboard.scope.label")}
           value={scope}
           options={(["course", "chapter"] as const).map((value) => ({
             value,
@@ -124,7 +124,7 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
         <span className="h-5 w-px bg-studio-border" aria-hidden />
         <Segmented
           compact
-          ariaLabel={tCommunity(locale, "community.leaderboard.title")}
+          ariaLabel={tCommunity(locale, "community.leaderboard.period.label")}
           value={period}
           options={LEADERBOARD_PERIODS.map((value) => ({
             value,
