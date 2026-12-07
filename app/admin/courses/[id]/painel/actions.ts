@@ -38,6 +38,7 @@ export async function loadCourseDashboardAction(courseId: string): Promise<Cours
     admin.rpc("admin_course_study_milestones", { p_course_id: courseId }),
   ]);
   if (students.error || purchases.error) return { ok: false, code: "unavailable" };
+  if (milestones.error) console.warn("[course-dashboard] admin_course_study_milestones failed", milestones.error);
 
   const dashboard = buildDashboard(
     (students.data ?? []) as StudentSourceRow[],

@@ -164,6 +164,18 @@ function purchaseRank(status: string): number {
   return status === "paid" ? 3 : status === "pending" ? 1 : 2;
 }
 
+function parseTime(iso: string | null): number | null {
+  if (!iso) return null;
+  const time = Date.parse(iso);
+  return Number.isNaN(time) ? null : time;
+}
+
+function earliest(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.min(a, b);
+}
+
 export function buildDashboard(
   rows: ReadonlyArray<StudentSourceRow>,
   purchases: ReadonlyArray<PurchaseSourceRow>,
@@ -231,17 +243,10 @@ export function buildDashboard(
   const milestoneByUser = new Map<string, { train: number | null; review: number | null }>();
   for (const milestone of milestones) {
     if (!enrolledIds.has(milestone.user_id)) continue;
-    const parse = (iso: string | null): number | null => {
-      if (!iso) return null;
-      const time = Date.parse(iso);
-      return Number.isNaN(time) ? null : time;
-    };
-    const train = parse(milestone.first_train_at);
-    const review = parse(milestone.first_review_at);
     const current = milestoneByUser.get(milestone.user_id) ?? { train: null, review: null };
     milestoneByUser.set(milestone.user_id, {
-      train: train === null ? current.train : current.train === null ? train : Math.min(current.train, train),
-      review: review === null ? current.review : current.review === null ? review : Math.min(current.review, review),
+      train: earliest(current.train, parseTime(milestone.first_train_at)),
+      review: earliest(current.review, parseTime(milestone.first_review_at)),
     });
   }
   let trainedFirst = 0;
