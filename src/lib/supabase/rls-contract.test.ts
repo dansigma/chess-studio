@@ -960,6 +960,44 @@ describe("SIG-1635 course move progress", () => {
   });
 });
 
+describe("SIG-1687 course study events", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261206120000_course_study_events.sql"),
+    "utf8",
+  );
+
+  it("stores one append-only attempt per move with checked mode and mistakes", () => {
+    assert.match(sql, /id bigint generated always as identity primary key/);
+    assert.match(sql, /user_id uuid not null references auth\.users \(id\) on delete cascade/);
+    assert.match(sql, /course_id uuid not null references public\.courses \(id\) on delete cascade/);
+    assert.match(sql, /variation_id text not null/);
+    assert.match(sql, /move_key text not null/);
+    assert.match(sql, /mode text not null check \(mode in \('learn', 'train', 'review'\)\)/);
+    assert.match(sql, /mistakes smallint not null check \(mistakes >= 0\)/);
+    assert.match(sql, /created_at timestamptz not null default now\(\)/);
+    assert.match(sql, /on public\.course_study_events \(course_id, created_at\)/);
+    assert.match(sql, /on public\.course_study_events \(user_id, created_at\)/);
+  });
+
+  it("lets students only insert their own events and read nobody's", () => {
+    assert.match(sql, /alter table public\.course_study_events enable row level security/);
+    assert.match(
+      sql,
+      /create policy "course_study_events_insert_own" on public\.course_study_events\s+for insert to authenticated with check \(user_id = \(select auth\.uid\(\)\)\);/,
+    );
+    assert.deepEqual(
+      sql.split("\n").filter((line) => /for (select|update|delete)/.test(line)),
+      [],
+      "no read/update/delete policy for study events",
+    );
+    assert.match(sql, /revoke all on public\.course_study_events from public, anon, authenticated;/);
+    assert.deepEqual(sql.match(/^grant [^;]+;/gm), [
+      "grant insert on public.course_study_events to authenticated;",
+      "grant usage on sequence public.course_study_events_id_seq to authenticated;",
+    ]);
+  });
+});
+
 describe("SIG-1653 course collaborators", () => {
   const sql = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204230000_course_collaborators.sql"),
