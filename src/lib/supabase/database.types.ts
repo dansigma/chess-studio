@@ -382,6 +382,9 @@ export type Database = {
           // courses_select_published).
           status: "draft" | "in_review" | "published" | "rejected" | "archived";
           review_note: string | null;
+          // SIG-1691: SHA-256 of the content version submitted for review;
+          // null outside in_review. Not granted to anon/authenticated.
+          review_hash: string | null;
           // SIG-1050: access_tier free/premium/paid; price_cents non-null
           // exactly when paid; currency is BRL-only.
           access_tier: "free" | "premium" | "paid";
@@ -423,6 +426,7 @@ export type Database = {
           published_at?: string | null;
           status?: "draft" | "in_review" | "published" | "rejected" | "archived";
           review_note?: string | null;
+          review_hash?: string | null;
           access_tier?: "free" | "premium" | "paid";
           price_cents?: number | null;
           currency?: string;
@@ -455,6 +459,7 @@ export type Database = {
           published_at?: string | null;
           status?: "draft" | "in_review" | "published" | "rejected" | "archived";
           review_note?: string | null;
+          review_hash?: string | null;
           access_tier?: "free" | "premium" | "paid";
           price_cents?: number | null;
           currency?: string;

@@ -17,6 +17,7 @@ import { COURSES_FREE_LAUNCH } from "./free-launch";
 import { validateCourseDraft } from "./validate-draft";
 import { isCourseCoauthor, logCourseActivity } from "./team-access";
 import { blockingQualityIssues } from "./quality";
+import { courseContentHash } from "./review-hash";
 import { courseMoveKeys } from "./move-progress";
 import type { Course, CourseAccessTier, CourseChapter, CourseColor, CourseStatus } from "./types";
 
@@ -55,6 +56,11 @@ type CourseStatusRow = {
   published_at?: string | null;
   chapters?: Json | null;
   color?: string | null;
+  // SIG-1691: reviewed-content fingerprint + the fields it covers.
+  title?: string | null;
+  summary?: string | null;
+  cover_url?: string | null;
+  review_hash?: string | null;
 };
 
 function rowStatus(row: CourseStatusRow | null | undefined): CourseStatus {
@@ -347,7 +353,7 @@ async function readCourseRow(
 ): Promise<{ row: CourseStatusRow | null } | { error: CourseAdminMessage }> {
   const { data, error } = await admin
     .from("courses")
-    .select("id, created_by, status, slug, published_at, chapters, color")
+    .select("id, created_by, status, slug, published_at, chapters, color, title, summary, cover_url, review_hash")
     .eq("id", id)
     .maybeSingle();
   if (error) {
@@ -462,6 +468,8 @@ export async function publishCourse(input: Course, mustExist = false): Promise<{
     position_keys: checked.positionKeys,
     updated_at: publishedAt,
     published_at: publishedAt,
+    // SIG-1691: direct publish leaves review without a reviewed version.
+    review_hash: null,
     status: "published",
     access_tier: checked.course.accessTier,
     price_cents: checked.course.priceCents,
@@ -516,7 +524,7 @@ export async function unpublishCourse(id: string): Promise<{ ok: true } | { ok: 
   }
   const { error } = await gate.admin
     .from("courses")
-    .update({ status: "draft", published_at: null, updated_at: new Date().toISOString() })
+    .update({ status: "draft", published_at: null, review_hash: null, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
@@ -698,6 +706,11 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
     // Omitted for a kept status: a published row keeps its published_at (the
     // courses_sync_published_at trigger fills/clears it on status changes).
     ...(target === "draft" ? { published_at: null } : {}),
+    // SIG-1691: a save that keeps a course in_review (admin save) must NOT
+    // touch review_hash — approval then refuses until the reviewer reopens
+    // the preview (which re-stamps). Any other target leaves review, so
+    // the fingerprint is cleared.
+    ...(target === "in_review" ? {} : { review_hash: null }),
     status: target,
     access_tier: checked.course.accessTier,
     price_cents: priceCents,
@@ -779,9 +792,18 @@ export async function submitCourseForReview(id: string): Promise<{ ok: true } | 
   if (blocking) {
     return { ok: false, error: blocking };
   }
+  // SIG-1691: fingerprint the exact content leaving for review, in the same
+  // update that flips the status. Approval later publishes only this version.
+  const reviewHash = courseContentHash({
+    title: read.row.title,
+    summary: read.row.summary,
+    coverUrl: read.row.cover_url,
+    color: quality.color,
+    chapters: quality.chapters,
+  });
   const { error } = await gate.admin
     .from("courses")
-    .update({ status: "in_review", updated_at: new Date().toISOString() })
+    .update({ status: "in_review", review_hash: reviewHash, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
@@ -790,8 +812,18 @@ export async function submitCourseForReview(id: string): Promise<{ ok: true } | 
   return { ok: true };
 }
 
-/** SIG-1113: admin approval — any status becomes `published`. */
-export async function approveCourse(id: string): Promise<{ ok: true } | { ok: false; error: CourseAdminMessage }> {
+/**
+ * SIG-1113: admin approval — any status becomes `published`.
+ * SIG-1691: approving a course in review publishes exactly the version the
+ * reviewer saw: `reviewHash` (from the queue row) must match both the stored
+ * fingerprint and a fresh hash of the current content. Courses in any other
+ * status keep the pre-SIG-1691 behaviour (no hash), so direct publishing and
+ * idempotent re-approval are unchanged.
+ */
+export async function approveCourse(
+  id: string,
+  reviewHash?: string | null,
+): Promise<{ ok: true } | { ok: false; error: CourseAdminMessage }> {
   if (!isCourseId(id)) {
     return { ok: false, error: { key: "course.admin.error.invalidId" } };
   }
@@ -826,6 +858,28 @@ export async function approveCourse(id: string): Promise<{ ok: true } | { ok: fa
   if (blocking) {
     return { ok: false, error: blocking };
   }
+  // SIG-1691: the reviewed-version check (after the quality gate, so its
+  // precedence is unchanged). A missing hash, a stale queue tab (hash no
+  // longer the stored one), or content edited since submission (stored
+  // hash no longer the current content) all refuse the same way — the
+  // recovery is reopening the preview, which re-stamps the fingerprint.
+  const changedAfterReview = (): CourseAdminMessage => ({ key: "course.admin.error.changedAfterReview" });
+  if (from === "in_review") {
+    const storedHash = read.row.review_hash ?? null;
+    if (!reviewHash || !storedHash || reviewHash !== storedHash) {
+      return { ok: false, error: changedAfterReview() };
+    }
+    const currentHash = courseContentHash({
+      title: read.row.title,
+      summary: read.row.summary,
+      coverUrl: read.row.cover_url,
+      color: quality.color,
+      chapters: quality.chapters,
+    });
+    if (currentHash !== reviewHash) {
+      return { ok: false, error: changedAfterReview() };
+    }
+  }
   // SIG-1692: approval of a course that had been published before records
   // the move-key diff in the log (approval itself changes no chapters, so
   // added stays 0 and no completion is cleared here — content edits land
@@ -839,12 +893,30 @@ export async function approveCourse(id: string): Promise<{ ok: true } | { ok: fa
       )
     : null;
   const now = new Date().toISOString();
-  const { error } = await gate.admin
-    .from("courses")
-    .update({ status: "published", published_at: now, review_note: null, updated_at: now })
-    .eq("id", id);
-  if (error) {
-    return { ok: false, error: { key: databaseError(error) } };
+  if (from === "in_review") {
+    // SIG-1691: compare-and-swap on the reviewed fingerprint — if the row
+    // was re-stamped/decided between the check above and this write, zero
+    // rows match and the approval is refused as changed.
+    const { data, error } = await gate.admin
+      .from("courses")
+      .update({ status: "published", published_at: now, review_note: null, review_hash: null, updated_at: now })
+      .eq("id", id)
+      .eq("review_hash", reviewHash!)
+      .select("id");
+    if (error) {
+      return { ok: false, error: { key: databaseError(error) } };
+    }
+    if (!data?.length) {
+      return { ok: false, error: changedAfterReview() };
+    }
+  } else {
+    const { error } = await gate.admin
+      .from("courses")
+      .update({ status: "published", published_at: now, review_note: null, review_hash: null, updated_at: now })
+      .eq("id", id);
+    if (error) {
+      return { ok: false, error: { key: databaseError(error) } };
+    }
   }
   await clearCompletionsIfMovesAdded(gate.admin, id, republishDiff);
   await logCourseActivity(gate.admin, id, gate.userId, "approve", republishDiff ?? {});
@@ -890,7 +962,7 @@ export async function rejectCourse(id: string, note: string): Promise<{ ok: true
   }
   const { error } = await gate.admin
     .from("courses")
-    .update({ status: "rejected", review_note: trimmed, published_at: null, updated_at: new Date().toISOString() })
+    .update({ status: "rejected", review_note: trimmed, review_hash: null, published_at: null, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) {
     return { ok: false, error: { key: databaseError(error) } };
@@ -930,7 +1002,7 @@ export async function archiveCourse(id: string): Promise<{ ok: true } | { ok: fa
   }
   const { data, error } = await gate.admin
     .from("courses")
-    .update({ status: "archived", published_at: null, updated_at: new Date().toISOString() })
+    .update({ status: "archived", review_hash: null, published_at: null, updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("status", from)
     .select("id");

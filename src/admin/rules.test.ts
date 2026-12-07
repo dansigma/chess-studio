@@ -62,6 +62,7 @@ test("course-admin reject failures map to the queue's note / not-found codes", (
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.invalidId" }), "invalid_id");
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.publishFailed" }), "invalid_id");
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.invalid_status_change" }), "invalid_id");
+  assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.changedAfterReview" }), "changed_after_review");
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.serverUnavailable" }), "unavailable");
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.cannotPublish" }), "unavailable");
 });
