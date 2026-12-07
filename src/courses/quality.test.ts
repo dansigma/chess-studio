@@ -4,7 +4,7 @@ import { importPgn } from "@/src/chess/pgn";
 import { fenKey, flattenMainLine } from "@/src/chess/tree";
 import { isAcceptedAlternative } from "./line-editor";
 import { previewEngineAlternatives } from "./quality-engine";
-import { previewQuality, qualityChecklist, type QualityChange } from "./quality";
+import { blockingQualityIssues, courseQualityWarnings, previewQuality, qualityChecklist, type QualityChange } from "./quality";
 import type { CourseChapter } from "./types";
 
 function course(...pgns: string[]): CourseChapter[] {
@@ -106,6 +106,89 @@ test("checklist reports comments, student moves, duplicates, ECO, and the long-l
     ["noComments", "duplicate", "missingEco"], ["duplicate"], ["longLine"], ["noComments", "missingEco"],
   ]);
   assert.deepEqual(qualityChecklist(chapters, "black")[1].warnings, ["noStudent", "duplicate"]);
+});
+
+// SIG-1686: only noStudent/duplicate block; the other warnings stay warnings.
+test("blockers are lines with no student move or an exact duplicate", () => {
+  const chapters = course(
+    '[ECO "B12"]\n\n1. e4 {A move} *',
+    "1. e4 e5 *",
+    "1. e4 e5 *",
+  );
+  // Black to play: line 1 has only White's move; lines 2-3 repeat each other.
+  assert.deepEqual(
+    blockingQualityIssues(chapters, "black").map(({ lineId, warnings }) => [lineId, warnings]),
+    [["0", ["noStudent"]], ["1", ["duplicate"]], ["2", ["duplicate"]]],
+  );
+  assert.deepEqual(blockingQualityIssues(chapters, "white").map(({ warnings }) => warnings), [
+    ["duplicate"], ["duplicate"],
+  ]);
+});
+
+test("non-blocking warnings are not returned as blockers", () => {
+  // No comments + missing ECO only.
+  assert.deepEqual(blockingQualityIssues(course("1. e4 e5 *"), "white"), []);
+  // A long line (with comments + ECO) is a warning, not a blocker.
+  const long = ["1. Nf3 Nf6", ...Array.from({ length: 20 }, (_, i) =>
+    `${i * 2 + 2}. Ng1 Ng8 ${i * 2 + 3}. Nf3 Nf6`)].join(" ");
+  const chapters = course(`[ECO "A04"]\n\n{Introduction} ${long} *`);
+  assert.deepEqual(qualityChecklist(chapters, "white").map(({ warnings }) => warnings), [["longLine"]]);
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+});
+
+test("an informational reading line with no moves does not block", () => {
+  const chapters: CourseChapter[] = [{
+    id: "chapter",
+    title: "Chapter",
+    variations: [
+      { id: "reader", title: "Reader", pgn: "{Control the center.} *", kind: "informational" },
+      { id: "main", title: "Main", pgn: "1. e4 e5 *" },
+    ],
+  }];
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+});
+
+test("course-level warnings flag duplicate chapter titles and description equal to the title", () => {
+  const chapter = (id: string, title: string): CourseChapter => ({ id, title, variations: [] });
+  assert.deepEqual(
+    courseQualityWarnings({
+      title: "London System",
+      summary: "A solid opening.",
+      chapters: [chapter("a", "Basics"), chapter("b", " basics  "), chapter("c", "Other"), chapter("d", ""), chapter("e", "  ")],
+    }),
+    [{ kind: "duplicateChapterTitle", title: "Basics" }],
+  );
+  // Distinct titles (and empty ones) are fine.
+  assert.deepEqual(
+    courseQualityWarnings({
+      title: "London System",
+      summary: "A solid opening.",
+      chapters: [chapter("a", "Basics"), chapter("b", "Advanced"), chapter("c", "")],
+    }),
+    [],
+  );
+  // Description equal to the title, as plain text and as HTML.
+  assert.deepEqual(
+    courseQualityWarnings({ title: "London System", summary: "London System", chapters: [] }),
+    [{ kind: "descriptionEqualsTitle" }],
+  );
+  assert.deepEqual(
+    courseQualityWarnings({ title: "London System", summary: "<p>London <strong>System</strong></p>", chapters: [] }),
+    [{ kind: "descriptionEqualsTitle" }],
+  );
+  assert.deepEqual(
+    courseQualityWarnings({ title: "London System", summary: "<p>  london   system </p>", chapters: [] }),
+    [{ kind: "descriptionEqualsTitle" }],
+  );
+  // ...and their negatives.
+  assert.deepEqual(
+    courseQualityWarnings({ title: "London System", summary: "<p>London System!</p>", chapters: [] }),
+    [],
+  );
+  assert.deepEqual(
+    courseQualityWarnings({ title: "", summary: "", chapters: [] }),
+    [],
+  );
 });
 
 test("engine compares against the course move, preserves existing alternatives, and is cancellable", async () => {

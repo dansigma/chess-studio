@@ -7,7 +7,7 @@ import type { Database, Json } from "@/src/lib/supabase/database.types";
 import { createServiceSupabase } from "@/src/lib/supabase/admin";
 import { createServerSupabase } from "@/src/lib/supabase/server";
 import type { CourseAdminErrorKey, CourseAdminMessage } from "@/src/i18n/course-admin-strings";
-import { COURSE_SELECT_FIELDS, toCourse, courseOwnershipError, isCourseId, parseChapters, slugify } from "./catalog";
+import { COURSE_SELECT_FIELDS, toCourse, courseOwnershipError, isCourseColor, isCourseId, parseChapters, slugify } from "./catalog";
 import { sanitizeCourseHtml } from "./description";
 import { normalizeChapters } from "./draft";
 import { parseTrash, purgeTrash } from "./trash";
@@ -16,7 +16,8 @@ import { canTransition, type TransitionReason } from "./status";
 import { COURSES_FREE_LAUNCH } from "./free-launch";
 import { validateCourseDraft } from "./validate-draft";
 import { isCourseCoauthor, logCourseActivity } from "./team-access";
-import type { Course, CourseAccessTier, CourseChapter, CourseStatus } from "./types";
+import { blockingQualityIssues } from "./quality";
+import type { Course, CourseAccessTier, CourseChapter, CourseColor, CourseStatus } from "./types";
 
 function serviceClient() {
   return createServiceSupabase();
@@ -227,6 +228,48 @@ function checkedCourse(input: Course): { course: Course; chapters: CourseChapter
   };
 }
 
+/**
+ * SIG-1686: the first blocking quality issue (no student move / duplicate
+ * line) as a server error naming the line, or null when publishable. The
+ * screen disables its confirm on the same check; the server re-checks so a
+ * direct call cannot slip a blocker through.
+ */
+function blockingQualityError(
+  chapters: readonly CourseChapter[],
+  color: CourseColor,
+): CourseAdminMessage | null {
+  const [first] = blockingQualityIssues(chapters, color);
+  if (!first) return null;
+  return first.warnings.includes("noStudent")
+    ? { key: "course.admin.error.qualityBlockingNoStudent", vars: { line: first.label } }
+    : { key: "course.admin.error.qualityBlockingDuplicate", vars: { line: first.label } };
+}
+
+/**
+ * SIG-1686: chapters + color of a saved course, for the submit/approve gate.
+ * Read through the gate's service client (createServiceSupabase in the
+ * require* gates above): `chapters` is revoked for session clients
+ * (SIG-1120), so only the service role may select it here.
+ */
+async function readCourseQuality(
+  gate: Extract<PublisherGate, { ok: true }>,
+  id: string,
+): Promise<{ chapters: CourseChapter[]; color: CourseColor } | { error: CourseAdminMessage }> {
+  const { data, error } = await gate.admin
+    .from("courses")
+    .select("chapters, color")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) {
+    return { error: { key: databaseError(error) } };
+  }
+  const row = (data ?? null) as { chapters?: Json | null; color?: string | null } | null;
+  return {
+    chapters: parseChapters(row?.chapters ?? []),
+    color: row?.color && isCourseColor(row.color) ? row.color : "white",
+  };
+}
+
 /** Reads the row a status-changing write needs (ownership + transition + slug). */
 async function readCourseRow(
   admin: ServiceAdmin,
@@ -314,6 +357,11 @@ export async function publishCourse(input: Course, mustExist = false): Promise<{
   });
   if (!transition.ok) {
     return { ok: false, error: transitionError(transition.reason) };
+  }
+  // SIG-1686: direct publish is refused on a blocking quality issue.
+  const blocking = blockingQualityError(checked.chapters, checked.course.color);
+  if (blocking) {
+    return { ok: false, error: blocking };
   }
   // chapters are normalizeChapters-validated above; CourseChapter is a
   // Json-compatible shape, so this needs no cast to reach the column type.
@@ -532,6 +580,14 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
       return { ok: false, error: transitionError(transition.reason) };
     }
   }
+  // SIG-1686: a draft save is never blocked, but a save that keeps a course
+  // published puts new content live, so it is gated like a publish.
+  if (target === "published") {
+    const blocking = blockingQualityError(checked.chapters, checked.course.color);
+    if (blocking) {
+      return { ok: false, error: blocking };
+    }
+  }
   const chaptersJson: Json = checked.chapters;
   // checkedCourse already enforced the tier/price invariant, so pass the
   // normalized values straight through (no silent nulling).
@@ -619,6 +675,16 @@ export async function submitCourseForReview(id: string): Promise<{ ok: true } | 
   if (!transition.ok) {
     return { ok: false, error: transitionError(transition.reason) };
   }
+  // SIG-1686: submission is refused on a blocking quality issue in the
+  // saved row (the screen shows the same checklist before confirming).
+  const quality = await readCourseQuality(gate, id);
+  if ("error" in quality) {
+    return { ok: false, error: quality.error };
+  }
+  const blocking = blockingQualityError(quality.chapters, quality.color);
+  if (blocking) {
+    return { ok: false, error: blocking };
+  }
   const { error } = await gate.admin
     .from("courses")
     .update({ status: "in_review", updated_at: new Date().toISOString() })
@@ -655,6 +721,16 @@ export async function approveCourse(id: string): Promise<{ ok: true } | { ok: fa
   });
   if (!transition.ok) {
     return { ok: false, error: transitionError(transition.reason) };
+  }
+  // SIG-1686: approval publishes too — an admin edit after submission may
+  // have introduced a blocking issue since the submit gate ran.
+  const quality = await readCourseQuality(gate, id);
+  if ("error" in quality) {
+    return { ok: false, error: quality.error };
+  }
+  const blocking = blockingQualityError(quality.chapters, quality.color);
+  if (blocking) {
+    return { ok: false, error: blocking };
   }
   const now = new Date().toISOString();
   const { error } = await gate.admin
