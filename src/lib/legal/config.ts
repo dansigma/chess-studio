@@ -17,6 +17,9 @@ export const LEGAL_COMPANY = {
   contact: "contato@xadrez.digital",
   date: "21 de outubro de 2026",
   dateEn: "October 21, 2026",
+  /** The privacy policy changes on its own schedule (SIG-1687: study activity). */
+  privacyDate: "7 de dezembro de 2026",
+  privacyDateEn: "December 7, 2026",
   forum: "São Paulo/SP",
 } as const;
 
