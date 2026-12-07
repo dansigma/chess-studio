@@ -2,6 +2,7 @@
 
 import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
+import { Dumbbell, GraduationCap } from "lucide-react";
 import type { ReactNode } from "react";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
@@ -72,8 +73,9 @@ export function LessonHeader({
             </h1>
             <span
               data-lesson-mode
-              className="rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text"
+              className="inline-flex items-center gap-1 rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text"
             >
+              {quiz || mode === "train" ? <Dumbbell size={12} aria-hidden="true" /> : <GraduationCap size={12} aria-hidden="true" />}
               {quiz ? tCourse(locale, quiz.color === "white" ? "course.lesson.quiz.white" : "course.lesson.quiz.black", {
                 current: formatInteger(locale, quiz.current),
                 total: formatInteger(locale, quiz.total),

@@ -107,17 +107,17 @@ export function CourseSyllabus({
                 <span className="flex shrink-0 items-center gap-3 text-caption text-studio-muted">
                   {hasVideo ? (
                     <Video
-                      size={16}
+                      size={14}
                       data-testid="chapter-video-icon"
                       aria-label={tCourse(locale, "course.syllabus.hasVideo")}
                       role="img"
                     />
                   ) : null}
                   <span className="flex items-center gap-1">
-                    <ListTree size={16} aria-hidden />
+                    <ListTree size={14} aria-hidden />
                     {linesLabel(locale, chapter.variations.length)}
                   </span>
-                  <ChevronDown size={16} aria-hidden className="transition-transform group-open:rotate-180" />
+                  <ChevronDown size={14} aria-hidden className="transition-transform group-open:rotate-180" />
                 </span>
               </summary>
               <div className="flex items-start justify-between gap-3 border-t border-studio-border px-4 py-3">

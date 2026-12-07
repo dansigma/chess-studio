@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Flame } from "lucide-react";
 import { COURSE_PROGRESS_KEY, isCourseProgressOwnedBy, readJsonCache } from "@/src/lib/local-cache";
 import { COURSE_PROGRESS_EVENT, readLocalCourseMoves } from "@/src/courses/move-store";
 import { dropOrphanLegacyProgress } from "@/src/courses/progress";
@@ -42,9 +43,10 @@ export function StreakBadge({ locale, userId }: { locale: SiteLocale; userId: st
   return (
     <span
       data-study-streak={streak}
-      className="shrink-0 rounded-md bg-studio-hover px-2 py-1 text-caption font-medium text-studio-fg"
+      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-studio-hover px-2 py-1 text-caption font-medium text-studio-fg"
     >
-      🔥 {tCommunity(locale, streak === 1 ? "community.streak.one" : "community.streak.other", { count: formatInteger(locale, streak) })}
+      <Flame size={13} aria-hidden="true" className="shrink-0" />
+      {tCommunity(locale, streak === 1 ? "community.streak.one" : "community.streak.other", { count: formatInteger(locale, streak) })}
     </span>
   );
 }

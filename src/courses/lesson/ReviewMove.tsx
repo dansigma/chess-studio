@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
-import { FlipVertical2 } from "lucide-react";
+import { ArrowUpDown } from "lucide-react";
 import { playMoveSound } from "@/src/chess/move-sound";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -220,7 +220,7 @@ export function ReviewMove({
       controls={
         <>
           <IconButton label={tCourse(locale, "course.lesson.flip")} onClick={() => setFlipped((value) => !value)}>
-            <FlipVertical2 size={15} />
+            <ArrowUpDown size={14} aria-hidden="true" />
           </IconButton>
           {answered ? (
             // Only once the move is answered: the position then includes the answer.
