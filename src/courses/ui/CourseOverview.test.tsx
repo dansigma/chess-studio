@@ -40,6 +40,8 @@ test("SIG-1685: author with only a name shows no author section", () => {
   const c = view();
   assert.equal(screen.queryByText("Sobre o autor"), null);
   assert.equal(c.querySelector("section"), null);
+  // The name still shows as the "por Nome" line under the title.
+  assert.ok(screen.getByText("por Ana"));
 });
 
 test("SIG-1685: author title, rating, photo or other courses each show the section", () => {

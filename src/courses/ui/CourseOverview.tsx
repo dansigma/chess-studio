@@ -16,8 +16,8 @@ import { VideoEmbed } from "./VideoEmbed";
  * description) plus the `aside` info card. On phones the card sits right
  * below the video, before the description; on wide screens it is a sticky
  * second column spanning both rows.
- * SIG-1685: the author section only renders with a photo, title, rating or
- * other courses — a name alone has nothing to say.
+ * SIG-1685: the title always carries a "por Nome" line; the author section
+ * only renders with a photo, title, rating or other courses.
  */
 export function CourseOverview({ course, locale, aside }: { course: Course; locale: SiteLocale; aside: ReactNode }) {
   const cover = courseImageUrl(course.coverUrl);
@@ -38,6 +38,11 @@ export function CourseOverview({ course, locale, aside }: { course: Course; loca
               {tCourse(locale, course.color === "black" ? "course.course.pieces.black" : "course.course.pieces.white")}
             </p>
             <h1 className="mt-1 text-2xl font-semibold text-studio-fg">{course.title}</h1>
+            {course.authorName ? (
+              <p className="mt-1 text-caption text-studio-muted">
+                {tCourse(locale, "course.catalog.by", { author: course.authorName })}
+              </p>
+            ) : null}
           </div>
         </div>
         <VideoEmbed url={course.videoUrl} title={course.title} />
