@@ -75,3 +75,9 @@ test("SIG-1685: author title, rating, photo or other courses each show the secti
     cleanup();
   }
 });
+
+test("SIG-1685: no author name → no author section even with title or rating", () => {
+  view({ authorName: undefined, authorTitle: "Grande Mestre", authorRating: 2400 });
+  assert.equal(screen.queryByText("Sobre o autor"), null);
+  assert.equal(screen.queryByText(/^por /), null);
+});
