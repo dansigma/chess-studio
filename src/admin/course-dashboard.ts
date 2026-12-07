@@ -224,6 +224,9 @@ export function buildDashboard(
   // SIG-1688: study milestones only count for students in the opened
   // (enrolled) set, so every funnel step stays <= 100% of "opened". Invalid
   // timestamps count as absent; duplicate rows keep the earliest time.
+  // reviewedFirst does not require a training: Learn already schedules moves
+  // for review, so a student can review without ever opening Train. Each
+  // step is a share of "opened", not of the previous step.
   const enrolledIds = new Set(enrolled.map((student) => student.userId));
   const milestoneByUser = new Map<string, { train: number | null; review: number | null }>();
   for (const milestone of milestones) {
