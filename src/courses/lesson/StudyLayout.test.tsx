@@ -89,8 +89,8 @@ test("the panel is height-capped below lg so only its body scrolls", () => {
   const { section } = panel(container);
   assert.match(section.className, /(^|\s)max-lg:max-h-\[45dvh\](\s|$)/);
   assert.match(section.className, /(^|\s)min-h-36(\s|$)/);
-  // Desktop keeps its own cap.
-  assert.match(section.className, /(^|\s)lg:max-h-\[calc\(100dvh-8rem\)\](\s|$)/);
+  // SIG-1699: desktop fills its grid row (the layout owns the height).
+  assert.match(section.className, /(^|\s)lg:max-h-full(\s|$)/);
 });
 
 test("without a footer no footer wrapper is rendered", () => {
@@ -163,7 +163,7 @@ test("boardControls render right under the board, outside the panel", () => {
   const boardWrapper = container.querySelector("[data-testid=board]")?.parentElement;
   assert.ok(boardWrapper);
   assert.equal(boardWrapper.nextElementSibling, row);
-  assert.match(boardWrapper.className, /size-\[min\(100cqw,calc\(100cqh-3rem\),520px\)\]/);
+  assert.match(boardWrapper.className, /(^|\s)lg:size-\[min\(100cqw,calc\(100cqh-3rem\),780px\)\](\s|$)/);
   assert.match(row.className, /(^|\s)justify-center(\s|$)/);
   // Phones: bigger touch targets and 16px icons.
   assert.match(row.className, /max-sm:\[&_button\]:size-9/);
@@ -177,7 +177,7 @@ test("without boardControls the board keeps its full size and no row renders", (
   assert.equal(container.querySelector("[data-board-controls]"), null);
   const boardWrapper = container.querySelector("[data-testid=board]")?.parentElement;
   assert.ok(boardWrapper);
-  assert.match(boardWrapper.className, /size-\[min\(100cqw,100cqh,520px\)\]/);
+  assert.match(boardWrapper.className, /(^|\s)lg:size-\[min\(100cqw,100cqh,780px\)\](\s|$)/);
 });
 
 test("without controls the panel has no header row", () => {
@@ -194,4 +194,29 @@ test("with controls the panel header row renders them", () => {
   const { container } = renderLayout();
   const header = container.querySelector("[data-panel-header]");
   assert.ok(header?.contains(container.querySelector("[data-testid=controls]")));
+});
+
+// SIG-1699: the board is the main element — up to 780px on desktop, full
+// width (minus the 12px gutters) on phones; the grid gives the panel a reading
+// column and the layout fills the shell.
+test("the board is capped at 780px on desktop and fills a phone's width", () => {
+  const { container } = renderLayout();
+  const boardWrapper = container.querySelector("[data-testid=board]")?.parentElement;
+  assert.ok(boardWrapper);
+  assert.match(boardWrapper.className, /(^|\s)size-\[min\(calc\(100vw-24px\),46dvh\)\](\s|$)/);
+  const grid = container.firstElementChild;
+  assert.ok(grid);
+  assert.match(grid.className, /(^|\s)max-w-\[1480px\](\s|$)/);
+  assert.match(grid.className, /(^|\s)flex-1(\s|$)/);
+  assert.match(grid.className, /(^|\s)lg:grid-cols-\[minmax\(0,1fr\)_420px\](\s|$)/);
+  assert.match(grid.className, /(^|\s)xl:grid-cols-\[minmax\(0,1fr\)_460px\](\s|$)/);
+  assert.match(grid.className, /(^|\s)2xl:grid-cols-\[minmax\(0,1fr\)_520px\](\s|$)/);
+  assert.match(grid.className, /(^|\s)px-3(\s|$)/);
+  // Desktop: the board column measures itself (cq units) and never scrolls.
+  const column = container.querySelector("[data-board-column]");
+  assert.ok(column && column.contains(boardWrapper));
+  assert.match(column.className, /lg:\[container-type:size\]/);
+  assert.match(grid.className, /(^|\s)lg:overflow-hidden(\s|$)/);
+  // The panel is top-aligned with the board.
+  assert.match(panel(container).section.className, /(^|\s)lg:self-start(\s|$)/);
 });

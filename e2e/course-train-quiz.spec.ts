@@ -69,7 +69,9 @@ test("Learn starts the quiz and a missed move comes back before results", async 
     await play("b1", "c3");
     await expect(mode).toHaveText("Quiz 1/1 – White to play");
     await page.getByRole("button", { name: "Hint", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Play the whole line" }).click();
+    // SIG-1699: secondary lesson actions live in the header's "⋯" menu.
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Play the whole line" }).click();
     await expect(mode).toHaveText("Quiz 1/2 – White to play");
     await play("e2", "e4");
     await expect(mode).toHaveText("Quiz 2/2 – White to play");
