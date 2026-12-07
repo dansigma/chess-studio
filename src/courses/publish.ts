@@ -910,12 +910,19 @@ export async function approveCourse(
       return { ok: false, error: changedAfterReview() };
     }
   } else {
-    const { error } = await gate.admin
+    // Guard on the status this check read: a submit landing in between
+    // (now in_review with a fresh fingerprint) must not be published unseen.
+    const { data, error } = await gate.admin
       .from("courses")
       .update({ status: "published", published_at: now, review_note: null, review_hash: null, updated_at: now })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("status", from)
+      .select("id");
     if (error) {
       return { ok: false, error: { key: databaseError(error) } };
+    }
+    if (!data?.length) {
+      return { ok: false, error: changedAfterReview() };
     }
   }
   await clearCompletionsIfMovesAdded(gate.admin, id, republishDiff);
