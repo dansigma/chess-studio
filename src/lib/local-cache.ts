@@ -9,11 +9,9 @@ export const COURSE_MOVE_PROGRESS_KEY = "xd-course-move-progress";
 export const COURSE_PROGRESS_KEY = "xd-course-progress";
 // SIG-1690: `{ [courseId]: { slug, title } }` for courses opened in this
 // browser, so the header badge can link straight to a course's review.
-// Public catalog data only (slug/title of published courses) — no personal
-// data — so, unlike the progress caches, it is deliberately NOT in
-// `USER_LOCAL_CACHE_KEYS`: purging it on an account change would only lose
-// the direct links, while the badge itself already gates on
-// `isCourseProgressOwnedBy` before reading any progress.
+// It can also hold titles of a user's own unpublished courses, so it is in
+// `USER_LOCAL_CACHE_KEYS` and purged on an account change (the badge then
+// falls back to `/courses` until the course is opened again).
 export const COURSE_INDEX_KEY = "xd-course-index";
 export const CUSTOM_COURSES_KEY = "xd-custom-courses";
 export const PUZZLE_PROGRESS_KEY = "xadrez-digital.puzzles";
@@ -45,6 +43,7 @@ export const USER_LOCAL_CACHE_KEYS = [
   DOCK_LAYOUTS_KEY,
   DOCK_LAYOUT_CURRENT_KEY,
   COURSE_PROGRESS_KEY,
+  COURSE_INDEX_KEY,
   COURSE_MOVE_PROGRESS_KEY,
   CUSTOM_COURSES_KEY,
   PUZZLE_PROGRESS_KEY,

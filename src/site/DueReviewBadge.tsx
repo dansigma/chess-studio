@@ -52,14 +52,14 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
       const progress = readJsonCache<Record<string, VariationProgress>>(COURSE_PROGRESS_KEY, {});
       const index = readCourseIndex();
       const unknownTitle = tCourse(locale, "course.chrome.dueReviews.unknownCourse");
-      const courses = dueMovesByCourse(progress, readLocalCourseMoves(), new Date()).map(({ courseId, count }) => ({
-        courseId,
-        count,
-        slug: index[courseId]?.slug ?? null,
-        title: index[courseId]?.title?.trim() ? index[courseId].title : unknownTitle,
-      }));
+      const courses = dueMovesByCourse(progress, readLocalCourseMoves(), new Date()).map(({ courseId, count }) => {
+        const entry = index[courseId];
+        return { courseId, count, slug: entry?.slug ?? null, title: entry?.title.trim() ? entry.title : unknownTitle };
+      });
       courses.sort((a, b) => b.count - a.count || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
       setDue(courses);
+      // The list only exists with 2+ courses; don't let it reopen by itself later.
+      if (courses.length <= 1) setOpen(false);
     }
     refresh();
     window.addEventListener(COURSE_PROGRESS_EVENT, refresh);
