@@ -49,6 +49,8 @@ test("moves learned yesterday come back as per-move reviews, with counts, badge 
     await page.clock.setSystemTime(new Date(Date.now() + 2 * 24 * 3_600_000));
     await page.goto(`${coursePath}?capitulo=1`);
     await expect(page.locator("[data-due-reviews]")).toHaveText("2 reviews due");
+    // SIG-1690: the single due course was opened in this browser, so the badge links straight to its review.
+    await expect(page.locator("[data-due-reviews]")).toHaveAttribute("href", `${coursePath}/revisar`);
     await expect(page.locator("a[data-line-review]")).toHaveText("Review 2");
     await expect(page.locator("a[data-line-review]")).toHaveAttribute("href", `${coursePath}/revisar?linha=line-1`);
 

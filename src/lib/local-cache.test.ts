@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  COURSE_INDEX_KEY,
   COURSE_PROGRESS_KEY,
   COURSE_PROGRESS_OWNER_KEY,
   CUSTOM_COURSES_KEY,
@@ -9,8 +10,10 @@ import {
   REPERTOIRE_PROGRESS_OWNER_KEY,
   isCourseProgressOwnedBy,
   purgeUserLocalCaches,
+  readCourseIndex,
   readCourseProgressOwner,
   readJsonCache,
+  rememberCourses,
   removeRawCache,
   writeCourseProgressOwner,
   writeRawCache,
@@ -130,6 +133,37 @@ describe("course progress owner guard", () => {
     writeCourseProgressOwner(null);
     assert.equal(readCourseProgressOwner(), null);
     assert.equal(isCourseProgressOwnedBy("user-b"), true);
+  });
+});
+
+describe("SIG-1690 course index (id -> slug/title)", () => {
+  it("rememberCourses writes once and reports a change only when the map changes", async () => {
+    await resetAll();
+    const course = { id: "course-1", slug: "alpha-course", title: "Alpha course" };
+    assert.equal(rememberCourses([course]), true);
+    assert.deepEqual(readCourseIndex(), { "course-1": { slug: "alpha-course", title: "Alpha course" } });
+
+    writes.length = 0;
+    assert.equal(rememberCourses([course]), false);
+    assert.deepEqual(writes, []);
+
+    // A renamed course overwrites its entry and merges with the rest.
+    assert.equal(rememberCourses([{ ...course, title: "Alpha course, second edition" }]), true);
+    assert.deepEqual(readCourseIndex(), { "course-1": { slug: "alpha-course", title: "Alpha course, second edition" } });
+  });
+
+  it("skips courses without an id or slug and drops malformed stored entries", async () => {
+    await resetAll();
+    assert.equal(rememberCourses([{ id: "", slug: "x", title: "X" }, { id: "c2", slug: "", title: "Y" }]), false);
+    assert.equal(storage.get(COURSE_INDEX_KEY), undefined);
+
+    writeRawCache(COURSE_INDEX_KEY, JSON.stringify({
+      good: { slug: "good-course", title: "Good" },
+      "no-slug": { slug: "", title: "No slug" },
+      "no-title": { slug: "no-title" },
+      junk: "nope",
+    }));
+    assert.deepEqual(readCourseIndex(), { good: { slug: "good-course", title: "Good" } });
   });
 });
 
