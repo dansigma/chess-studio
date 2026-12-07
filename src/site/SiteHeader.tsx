@@ -215,6 +215,8 @@ export function SiteHeader({
         <StreakBadge locale={locale} userId={user?.id ?? null} />
         <DueReviewBadge locale={locale} userId={user?.id ?? null} />
         {!user?.email ? (
+          // SIG-1693: signed-in users already have Settings in the avatar menu;
+          // keep the gear only for visitors who see just "Sign in".
           <button
             type="button"
             aria-label={tCourse(locale, "course.chrome.settings")}
