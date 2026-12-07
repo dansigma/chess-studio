@@ -1,3 +1,4 @@
+import { Star } from "lucide-react";
 import { formatDecimal1, formatInteger } from "@/src/i18n/format";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -51,7 +52,12 @@ export function courseFactRows(
 export function RatingSummary({ rating, locale }: { rating: CourseRating; locale: SiteLocale }) {
   return (
     <p className="text-caption text-studio-muted">
-      <span className="mr-1 text-studio-warning-fg" aria-hidden>★</span>
+      <Star
+        size={12}
+        aria-hidden="true"
+        className="mr-1 inline-block shrink-0 align-[-1px] text-studio-warning-fg"
+        fill={rating.average === null ? "none" : "currentColor"}
+      />
       {rating.average === null ? tCourse(locale, "course.rating.empty") : tCourse(locale, "course.rating.label", {
         average: formatDecimal1(locale, rating.average),
         count: formatInteger(locale, rating.count),

@@ -3,6 +3,8 @@
 import { withStudyFilter, type StudyFilter } from "../variation-types";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { GraduationCap } from "lucide-react";
+import { buttonClasses } from "@/src/studio/ui/Button";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -113,8 +115,9 @@ export function CourseInfoCard({
       </dl>
       {href ? <Link
         href={href}
-        className="mt-4 inline-flex h-8 w-full items-center justify-center rounded-lg bg-studio-accent px-3.5 text-body font-medium text-studio-accent-fg hover:bg-studio-accent-strong"
+        className={buttonClasses({ variant: "primary", block: true, className: "mt-4" })}
       >
+        <GraduationCap size={14} aria-hidden="true" />
         {tCourse(locale, hasProgress ? "course.info.continue" : "course.info.start")}
       </Link> : cta.kind === "empty" ? (
         <p className="mt-4 text-caption text-studio-muted">{tCourse(locale, "course.variation.noneToStudy")}</p>

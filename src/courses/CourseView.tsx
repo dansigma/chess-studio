@@ -5,6 +5,7 @@ import { STUDY_FILTER_PARAM, studyFilter, studyScope, withStudyFilter, type Stud
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { GitBranch } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
 import { writeCourseStudyImport } from "@/src/chess/share-board";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -260,6 +261,7 @@ function CourseBody({
               variations: addable(course.chapters.flatMap((chapter) => chapter.variations)),
             })}
           >
+            <GitBranch size={14} aria-hidden="true" />
             {tCourse(locale, "course.studio.addCourseToRepertoire")}
           </Button>
         </div>

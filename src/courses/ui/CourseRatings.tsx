@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
+import { Button } from "@/src/studio/ui/Button";
 import { loadCourseRatings, type CourseRating, type CourseReview } from "../ratings";
 import { RatingSummary } from "./CourseFacts";
 
@@ -116,9 +117,9 @@ function RatingForm({ id, hasProgress, locale, onSave }: {
           setStatus("idle");
         }} className={`${FIELD} block w-full`} />
       </label>
-      <button type="submit" disabled={!stars || status === "saving"} className="rounded-lg bg-studio-accent px-3 py-2 text-body font-medium text-studio-accent-fg disabled:opacity-50">
+      <Button type="submit" variant="primary" disabled={!stars || status === "saving"}>
         {tCourse(locale, "course.rating.save")}
-      </button>
+      </Button>
       {status === "saved" || status === "error" ? <p role="status" className="text-caption text-studio-muted">
         {tCourse(locale, status === "saved" ? "course.rating.saved" : "course.rating.error")}
       </p> : null}

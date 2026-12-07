@@ -5,7 +5,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  FlipVertical2,
+  ArrowUpDown,
   Keyboard,
 } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -75,7 +75,7 @@ export function StudyTransport({
         shortcut="F"
         onClick={onFlip}
       >
-        <FlipVertical2 size={15} />
+        <ArrowUpDown size={14} aria-hidden="true" />
       </IconButton>
       <IconButton label={tCourse(locale, "course.lesson.shortcuts.open")} shortcut="?" onClick={onHelp}>
         <Keyboard size={15} />

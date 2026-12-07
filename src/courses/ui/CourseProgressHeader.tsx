@@ -2,7 +2,8 @@
 
 import { studyScope, withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Check, GraduationCap, RotateCcw } from "lucide-react";
+import { buttonClasses } from "@/src/studio/ui/Button";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -13,7 +14,6 @@ import type { Course, VariationProgress } from "../types";
 import { CourseLearningStatus } from "./CourseLearningStatus";
 
 const FORECAST_WINDOWS = ["in4h", "in1d", "in3d", "in7d"] as const;
-const BUTTON = "inline-flex h-8 items-center justify-center rounded-lg px-3.5 text-body font-medium";
 
 /**
  * SIG-1361: shown above the course presentation. `ready`
@@ -77,8 +77,9 @@ export function CourseProgressHeader({
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {primaryHref ? <Link
           href={primaryHref}
-          className={`${BUTTON} bg-studio-accent text-studio-accent-fg hover:bg-studio-accent-strong`}
+          className={buttonClasses({ variant: "primary" })}
         >
+          {scopeComplete ? <RotateCcw size={14} aria-hidden="true" /> : <GraduationCap size={14} aria-hidden="true" />}
           {tCourse(locale, scopeComplete ? "course.progress.header.reviewCourse" : "course.progress.header.continue")}
         </Link> : scopeEmpty ? (
           <span className="text-caption text-studio-muted">{tCourse(locale, "course.variation.noneToStudy")}</span>
@@ -86,8 +87,9 @@ export function CourseProgressHeader({
         {scoped.due > 0 && reviewTarget ? (
           <Link
             href={reviewTarget}
-            className={`${BUTTON} bg-studio-hover-strong text-studio-fg hover:bg-studio-selected`}
+            className={buttonClasses({ variant: "secondary" })}
           >
+            <RotateCcw size={14} aria-hidden="true" />
             {tCourse(locale, "course.progress.header.review", { count: formatInteger(locale, scoped.due) })}
           </Link>
         ) : (

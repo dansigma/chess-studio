@@ -6,6 +6,7 @@ import { tCommunity } from "@/src/i18n/course-community-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { Button } from "@/src/studio/ui/Button";
+import { Segmented } from "@/src/studio/ui/Controls";
 import type { CourseMoveData } from "../move-progress";
 import {
   coursePoints, LEADERBOARD_PERIODS, type LeaderboardPeriod,
@@ -106,24 +107,31 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
     }
   }
 
-  const tab = (active: boolean) =>
-    `rounded-md px-2 py-1 text-caption ${active ? "bg-studio-accent-soft font-medium text-studio-fg" : "text-studio-muted hover:bg-studio-hover"}`;
-
   return (
     <section aria-labelledby="leaderboard-title" data-leaderboard className="space-y-2">
       <h3 id="leaderboard-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.leaderboard.title")}</h3>
-      <div className="flex flex-wrap gap-1" role="group">
-        {(["course", "chapter"] as const).map((value) => (
-          <button key={value} type="button" aria-pressed={scope === value} className={tab(scope === value)} onClick={() => setScope(value)}>
-            {tCommunity(locale, `community.leaderboard.scope.${value}`)}
-          </button>
-        ))}
-        <span className="mx-1 w-px bg-studio-border" aria-hidden />
-        {LEADERBOARD_PERIODS.map((value) => (
-          <button key={value} type="button" aria-pressed={period === value} className={tab(period === value)} onClick={() => setPeriod(value)}>
-            {tCommunity(locale, `community.leaderboard.period.${value}`)}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented
+          compact
+          ariaLabel={tCommunity(locale, "community.leaderboard.scope.label")}
+          value={scope}
+          options={(["course", "chapter"] as const).map((value) => ({
+            value,
+            label: tCommunity(locale, `community.leaderboard.scope.${value}`),
+          }))}
+          onChange={setScope}
+        />
+        <span className="h-5 w-px bg-studio-border" aria-hidden />
+        <Segmented
+          compact
+          ariaLabel={tCommunity(locale, "community.leaderboard.period.label")}
+          value={period}
+          options={LEADERBOARD_PERIODS.map((value) => ({
+            value,
+            label: tCommunity(locale, `community.leaderboard.period.${value}`),
+          }))}
+          onChange={setPeriod}
+        />
       </div>
       <p className="text-caption text-studio-muted">{tCommunity(locale, "community.leaderboard.yourPoints", { count: formatInteger(locale, own) })}</p>
       {failed ? <p role="alert" className="text-caption text-studio-warning-fg">{tCommunity(locale, "community.leaderboard.error")}</p> : null}

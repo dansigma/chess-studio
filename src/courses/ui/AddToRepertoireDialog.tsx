@@ -1,5 +1,6 @@
 "use client";
 
+import { GitBranch } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -41,6 +42,7 @@ export function AddToRepertoireDialog({
             {tCourse(locale, "course.studio.addDialog.cancel")}
           </Button>
           <Button variant="primary" onClick={onConfirm}>
+            <GitBranch size={14} aria-hidden="true" />
             {tCourse(locale, "course.studio.addDialog.confirm")}
           </Button>
         </>

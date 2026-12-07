@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { BookOpen } from "lucide-react";
 import { START_FEN } from "@/src/chess/tree";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -63,7 +64,7 @@ export function VariationReader({
         <Link href={courseHref} className="text-caption text-studio-muted hover:text-studio-fg">{courseTitle}</Link>
         <div className="flex items-center gap-2">
           <h1 className="text-body font-semibold text-studio-fg">{title}</h1>
-          <span className="text-caption text-studio-muted">{tCourse(locale, "course.variation.reader")}</span>
+          <span className="inline-flex items-center gap-1 text-caption text-studio-muted"><BookOpen size={14} aria-hidden="true" />{tCourse(locale, "course.variation.reader")}</span>
           {frame ? (
             <span className="ml-auto">
               <PlayFromHereButton locale={locale} title={`${courseTitle} — ${title}`} fen={frame.fen} side={color} />

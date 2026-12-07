@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { GraduationCap } from "lucide-react";
+import { buttonClasses } from "@/src/studio/ui/Button";
 import { hasStartedLine } from "../progress";
 import { CourseElo, courseFactRows, courseLinesLabel, RatingSummary } from "./CourseFacts";
 import { CourseCoverFallback } from "./CourseCoverFallback";
@@ -140,8 +142,9 @@ export function CourseCard({
                 aria-label={tCourse(locale, started ? "course.catalog.continueAria" : "course.catalog.startAria", {
                   title: course.title,
                 })}
-                className="mt-3 flex h-9 items-center justify-center rounded-lg bg-studio-accent px-4 text-body font-semibold text-studio-accent-fg hover:bg-studio-accent-strong"
+                className={buttonClasses({ variant: "primary", block: true, className: "mt-3" })}
               >
+                <GraduationCap size={14} aria-hidden="true" />
                 {tCourse(locale, started ? "course.catalog.continue" : "course.catalog.start")}
               </Link>
             </>

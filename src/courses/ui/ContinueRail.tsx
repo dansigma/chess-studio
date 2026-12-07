@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useMemo } from "react";
+import { RotateCcw } from "lucide-react";
 import type { CourseMoves } from "../move-store";
 import { continueRail } from "../continue-rail";
 import { CourseCoverFallback } from "./CourseCoverFallback";
@@ -93,7 +94,8 @@ export function ContinueRail({
                     })}
                     className="inline-block"
                   >
-                    <Badge tone="accent">
+                    <Badge tone="accent" className="gap-1">
+                      <RotateCcw size={12} aria-hidden="true" />
                       {tCourse(locale, "course.rail.review", { count: formatInteger(locale, item.dueCount) })}
                     </Badge>
                   </Link>
