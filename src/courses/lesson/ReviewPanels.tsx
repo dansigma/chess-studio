@@ -2,18 +2,18 @@
 
 import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
+import { Dumbbell, GraduationCap, RotateCcw } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { Button } from "@/src/studio/ui/Button";
+import { Button, buttonClasses } from "@/src/studio/ui/Button";
+import { Segmented } from "@/src/studio/ui/Controls";
 import type { NextStudyLine } from "../next-line";
 import { reviewDueLabel, type ReviewOrder } from "../review-queue";
 import { reviewResultText, type ReviewLineResult } from "./review-session";
 
-const PRIMARY_LINK =
-  "inline-flex h-8 items-center justify-center rounded-lg bg-studio-accent px-3.5 text-body font-medium text-studio-accent-fg hover:bg-studio-accent-strong";
-const SECONDARY_LINK =
-  "inline-flex h-8 items-center justify-center rounded-lg bg-studio-hover-strong px-3.5 text-body font-medium text-studio-fg hover:bg-studio-selected";
+const PRIMARY_LINK = buttonClasses({ variant: "primary" });
+const SECONDARY_LINK = buttonClasses({ variant: "secondary" });
 
 /**
  * SIG-1386: where a review leads. With a line left to learn, Continuar
@@ -52,10 +52,12 @@ function ReviewNextActions({
         {nextLine ? (
           <>
             <Link href={withStudyFilter(`${courseHref}/${nextLine.id}`, filter)} className={PRIMARY_LINK}>
+              <GraduationCap size={14} aria-hidden="true" />
               {tCourse(locale, "course.review.next.continue")}
             </Link>
             {onReviewAgain ? (
               <Button variant="secondary" onClick={onReviewAgain}>
+                <RotateCcw size={14} aria-hidden="true" />
                 {tCourse(locale, "course.review.again")}
               </Button>
             ) : null}
@@ -70,6 +72,7 @@ function ReviewNextActions({
             </Link>
             {onReviewAgain ? (
               <Button variant="secondary" onClick={onReviewAgain}>
+                <RotateCcw size={14} aria-hidden="true" />
                 {tCourse(locale, "course.review.again")}
               </Button>
             ) : null}
@@ -91,28 +94,18 @@ export function ReviewOrderToggle({
   onChange: (order: ReviewOrder) => void;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={tCourse(locale, "course.review.order.label")}
-      className="inline-flex items-center gap-1 text-caption"
-    >
+    <div className="inline-flex items-center gap-1.5 text-caption">
       <span className="text-studio-muted">{tCourse(locale, "course.review.order.label")}</span>
-      {(["learned", "random"] as const).map((value) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={order === value}
-          data-review-order={value}
-          onClick={() => onChange(value)}
-          className={`rounded-md px-2 py-1 font-medium ${
-            order === value
-              ? "bg-studio-selected text-studio-fg"
-              : "text-studio-muted hover:bg-studio-hover hover:text-studio-fg"
-          }`}
-        >
-          {tCourse(locale, `course.review.order.${value}`)}
-        </button>
-      ))}
+      <Segmented
+        compact
+        ariaLabel={tCourse(locale, "course.review.order.label")}
+        value={order}
+        options={(["learned", "random"] as const).map((value) => ({
+          value,
+          label: tCourse(locale, `course.review.order.${value}`),
+        }))}
+        onChange={onChange}
+      />
     </div>
   );
 }
@@ -162,7 +155,8 @@ export function ReviewHeader({
             total: formatInteger(locale, total),
           })}
         </h1>
-        <span className="rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text">
+        <span className="inline-flex items-center gap-1 rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text">
+          <Dumbbell size={12} aria-hidden="true" />
           {tCourse(locale, "course.lesson.mode.train")}
         </span>
       </div>

@@ -5,6 +5,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { tCourseAccess } from "@/src/i18n/course-access-strings";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
+import { buttonClasses } from "@/src/studio/ui/Button";
 import type { Course } from "./types";
 
 // SIG-1119: shown when the database refused course_content for this course
@@ -17,7 +18,7 @@ export function LockedLesson({ course, courseHref }: { course: Course; courseHre
       <p className="text-body text-studio-muted">{tCourseAccess(locale, "course.access.unavailable")}</p>
       <Link
         href={courseHref ?? `/courses/${course.slug}`}
-        className="mt-4 inline-flex items-center rounded-lg bg-studio-accent px-4 py-2 text-body font-semibold text-studio-on-accent"
+        className={buttonClasses({ variant: "primary", className: "mt-4" })}
       >
         {tCourse(locale, "course.lesson.backToCourse")}
       </Link>
