@@ -191,6 +191,8 @@ test("signed in: shows initials avatar, opens account menu without Studio-only i
   });
 
   render(<SiteHeader admin={false} isAdmin={false} />);
+  // SIG-1693: signed in, the header gear is hidden; Settings lives in the avatar menu.
+  assert.equal(screen.queryByRole("button", { name: "Settings" }), null);
   const chip = screen.getByRole("button", { name: "Account: Danilo Alves (danvalves@example.com)" });
   assert.equal(chip.getAttribute("title"), "Danilo Alves · danvalves@example.com");
   assert.equal(chip.textContent, "DA");
@@ -214,6 +216,45 @@ test("signed in: shows initials avatar, opens account menu without Studio-only i
   fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
   await waitFor(() => assert.equal(ctl.signOutCalls, 1));
   assert.equal(useStudioStore.getState().user, null);
+});
+
+test("signed-in header hides the Settings gear; signing out (and a user without e-mail) brings it back without remounting", () => {
+  act(() => {
+    useStudioStore.setState({
+      user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
+    });
+  });
+
+  render(<SiteHeader admin={false} isAdmin={false} />);
+  assert.equal(screen.queryByRole("button", { name: "Settings" }), null);
+  assert.ok(screen.getByRole("button", { name: "Account: Danilo Alves (danvalves@example.com)" }));
+
+  // Signing out updates the same mounted header: the gear reappears next to "Sign in".
+  act(() => {
+    useStudioStore.setState({ user: null });
+  });
+  const gear = screen.getByRole("button", { name: "Settings" });
+  assert.ok(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(gear);
+  assert.ok(screen.getByRole("dialog"));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  assert.equal(screen.queryByRole("dialog"), null);
+
+  // A user without an e-mail gets no avatar menu (AccountMenu shows "Sign in"),
+  // so the gear must stay for them too.
+  act(() => {
+    useStudioStore.setState({ user: { id: "u-no-email", email: null } });
+  });
+  assert.ok(screen.getByRole("button", { name: "Settings" }));
+  assert.ok(screen.getByRole("button", { name: "Sign in" }));
+
+  // Signing back in hides the gear again.
+  act(() => {
+    useStudioStore.setState({
+      user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
+    });
+  });
+  assert.equal(screen.queryByRole("button", { name: "Settings" }), null);
 });
 
 test("hydrates signed-in user from browser supabase session on pages outside Studio", async () => {
