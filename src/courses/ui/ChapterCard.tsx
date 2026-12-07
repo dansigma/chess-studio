@@ -2,7 +2,7 @@
 
 import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
-import { ListTree, Video } from "lucide-react";
+import { ListTree, RotateCcw, Video } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -30,7 +30,7 @@ const STATUS_CLASS: Record<ChapterStatus, string> = {
   review: "border-studio-border bg-studio-hover-subtle text-studio-warning-fg",
 };
 
-const STATUS_PILL = "inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-caption font-medium";
+const STATUS_PILL = "inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-caption font-medium";
 
 function linesLabel(locale: SiteLocale, count: number): string {
   return count === 1
@@ -126,6 +126,7 @@ export function ChapterCard({
               data-chapter-review
               className={`${STATUS_PILL} ${STATUS_CLASS.review} hover:bg-studio-hover-strong`}
             >
+              <RotateCcw size={12} aria-hidden="true" />
               {tCourse(locale, "course.chapter.status.review", { count: dueCount })}
             </Link>
           ) : (

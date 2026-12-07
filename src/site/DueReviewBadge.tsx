@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { RotateCcw } from "lucide-react";
 import { COURSE_PROGRESS_KEY, isCourseProgressOwnedBy, readCourseIndex, readJsonCache } from "@/src/lib/local-cache";
 import { COURSE_PROGRESS_EVENT, readLocalCourseMoves } from "@/src/courses/move-store";
 import { dueMovesByCourse } from "@/src/courses/due-total";
@@ -21,7 +22,7 @@ type DueCourse = {
 };
 
 const BADGE_CLASS =
-  "shrink-0 rounded-md bg-studio-accent-soft px-2 py-1 text-caption font-medium text-studio-fg transition-colors duration-150 hover:bg-studio-hover-strong";
+  "inline-flex shrink-0 items-center gap-1 rounded-md bg-studio-accent-soft px-2 py-1 text-caption font-medium text-studio-fg transition-colors duration-150 hover:bg-studio-hover-strong";
 
 /**
  * SIG-1640/SIG-1690: moves due for review across all courses, from the
@@ -108,6 +109,7 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
         data-due-reviews={count}
         className={BADGE_CLASS}
       >
+        <RotateCcw size={12} aria-hidden="true" />
         {label}
       </Link>
     );
@@ -141,6 +143,7 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
           }
         }}
       >
+        <RotateCcw size={12} aria-hidden="true" />
         {label}
       </button>
       {popoverOpen ? (

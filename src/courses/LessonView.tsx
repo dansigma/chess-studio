@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Chess, type Square } from "chess.js";
-import { ExternalLink } from "lucide-react";
+import { Dumbbell, ExternalLink, GitBranch, GraduationCap, Lightbulb } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
 import { START_FEN } from "@/src/chess/tree";
 import { isTestChapter } from "./types";
@@ -15,7 +15,7 @@ import { MARK_FILL } from "@/src/chess/marks";
 import { playMoveSound } from "@/src/chess/move-sound";
 import { shareBoardUrl, writeCourseStudyImport } from "@/src/chess/share-board";
 import { useStudioStore } from "@/src/store/studio-store";
-import { Button } from "@/src/studio/ui/Button";
+import { Button, buttonClasses } from "@/src/studio/ui/Button";
 import { AddToRepertoireDialog } from "./ui/AddToRepertoireDialog";
 import { PlayFromHereButton } from "./ui/PlayFromHereButton";
 import { repertoireImport } from "./studio-bridge";
@@ -626,6 +626,7 @@ export function LessonView({
             className="mt-0.5 shrink-0"
             onClick={() => setAddToRepertoire(true)}
           >
+            <GitBranch size={14} aria-hidden="true" />
             {tCourse(locale, "course.studio.addLineToRepertoire")}
           </Button>
           )}
@@ -751,8 +752,9 @@ export function LessonView({
                     <Link
                       href={nextHref}
                       data-lesson-next
-                      className="inline-flex h-8 items-center justify-center rounded-lg bg-studio-accent px-3.5 text-body font-medium text-studio-accent-fg hover:bg-studio-accent-strong max-sm:h-11"
+                      className={buttonClasses({ variant: "primary", className: "max-sm:h-11" })}
                     >
+                      <GraduationCap size={14} aria-hidden="true" />
                       {tCourse(locale, "course.lesson.summary.next")}
                     </Link>
                   ) : null}
@@ -779,6 +781,7 @@ export function LessonView({
                     className="max-sm:h-11"
                     onClick={() => startMode("train")}
                   >
+                    <Dumbbell size={14} aria-hidden="true" />
                     {tCourse(locale, "course.lesson.summary.review")}
                   </Button>
                 </>
@@ -805,6 +808,7 @@ export function LessonView({
                   disabled={session.hintLevel >= 2}
                   onClick={revealHint}
                 >
+                  <Lightbulb size={14} aria-hidden="true" />
                   {tCourse(locale, "course.lesson.hint")}
                 </Button>
                 <span className="text-caption text-studio-muted">

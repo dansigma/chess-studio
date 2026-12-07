@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink, GitBranch } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { MenuItem, MenuSurface } from "@/src/studio/ui/Menu";
@@ -63,6 +63,7 @@ export function ChapterStudioMenu({
           <MenuSurface label={tCourse(locale, "course.course.openInStudio")} onClose={() => setOpen(false)}>
             {onAddToRepertoire ? (
               <MenuItem
+                leading={<GitBranch size={14} aria-hidden="true" />}
                 label={tCourse(locale, "course.studio.addChapterToRepertoire")}
                 onClick={() => {
                   setOpen(false);
