@@ -59,9 +59,27 @@ test("summary: none, partial, some due, all learned", () => {
   assert.deepEqual([all.complete, all.percent, all.nextLineId, all.firstLineId], [true, 100, null, "a"]);
 });
 
-test("status is available before studying and hidden while progress loads", () => {
-  assert.match(view({}).textContent ?? "", /Não aprendida4 · 100%/);
+test("SIG-1685: no progress renders no panel at all; hidden while progress loads", () => {
+  const empty = view({});
+  assert.equal(empty.textContent, "");
+  assert.equal(empty.querySelector("section"), null);
+  assert.ok(!empty.textContent?.includes("Estado do aprendizado"));
+  assert.ok(!empty.textContent?.includes("Planejador de estudos"));
   assert.equal(view({ a: learned(FUTURE) }, false).textContent, "");
+});
+
+test("SIG-1685: with progress, status/planner sit inside a closed Study details <details>", () => {
+  const c = view({ a: learned(FUTURE) });
+  const text = c.textContent ?? "";
+  assert.ok(text.includes("Continuar"), text);
+  assert.ok(c.querySelector('[role="progressbar"]'), "progress bar present");
+  const details = c.querySelector("details");
+  assert.ok(details, "status/planner wrapped in a <details>");
+  assert.equal(details.hasAttribute("open"), false, "details starts collapsed");
+  assert.equal(details.querySelector("summary")?.textContent, "Detalhes do estudo");
+  assert.match(details.textContent ?? "", /Estado do aprendizado/);
+  assert.match(details.textContent ?? "", /Planejador de estudos/);
+  assert.ok(!(details.textContent ?? "").includes("Continuar"), "bar/actions stay outside the details");
 });
 
 test("partial progress with due lines: Continuar and Revisar (N)", () => {
