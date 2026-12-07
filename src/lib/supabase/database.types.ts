@@ -1286,6 +1286,15 @@ export type Database = {
           created_at: string;
         }>;
       };
+      // SIG-1688: per-student first train/review timestamps (service role only).
+      admin_course_study_milestones: {
+        Args: { p_course_id: string };
+        Returns: Array<{
+          user_id: string;
+          first_train_at: string | null;
+          first_review_at: string | null;
+        }>;
+      };
       // SIG-1656: admin courses overview, one row per course (service role only).
       admin_courses_overview: {
         Args: { p_days: number | null };

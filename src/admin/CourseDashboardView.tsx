@@ -195,8 +195,13 @@ export function CourseDashboardView({ courseId, title, dashboard }: { courseId: 
           <div className="space-y-3 p-3">
             <Bar label={t("admin.dashboard.funnel.opened")} value={funnel.opened} max={funnel.opened} />
             <Bar label={t("admin.dashboard.funnel.learnedFirst")} value={funnel.learnedFirst} max={funnel.opened} />
+            <Bar label={t("admin.dashboard.funnel.trainedFirst")} value={funnel.trainedFirst} max={funnel.opened} />
+            <Bar label={t("admin.dashboard.funnel.reviewedFirst")} value={funnel.reviewedFirst} max={funnel.opened} />
             <Bar label={t("admin.dashboard.funnel.half")} value={funnel.half} max={funnel.opened} />
             <Bar label={t("admin.dashboard.funnel.completed")} value={funnel.completed} max={funnel.opened} />
+            <p className="text-dense text-studio-muted">
+              {t("admin.dashboard.funnel.returnedWithin7", { returned: funnel.returnedWithin7, trained: funnel.trainedFirst })}
+            </p>
           </div>
         </Section>
         <Section title={t("admin.dashboard.chapters.title")}>

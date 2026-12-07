@@ -1,7 +1,9 @@
 // SIG-1655: pure aggregation for the admin course dashboard. The server
 // action feeds raw rows from the service-role SQL functions
-// (admin_course_students / admin_course_purchases) through `buildDashboard`;
-// nothing here touches the network, so every rule is unit-tested.
+// (admin_course_students / admin_course_purchases, plus the SIG-1688
+// admin_course_study_milestones when its migration is applied) through
+// `buildDashboard`; nothing here touches the network, so every rule is
+// unit-tested.
 
 export type OutlineChapter = { id: string; title: string; variations: Array<{ id: string; title: string }> };
 
@@ -15,6 +17,13 @@ export type StudentSourceRow = {
   learned_ids: string[];
   started_ids: string[];
   access_type: string;
+};
+
+/** SIG-1688: one row per student who has any study event in the course. */
+export type StudyMilestoneSourceRow = {
+  user_id: string;
+  first_train_at: string | null;
+  first_review_at: string | null;
 };
 
 export type PurchaseSourceRow = {
@@ -63,7 +72,16 @@ export type CourseDashboard = {
   purchasesPerWeek: WeekBucket[];
   students: DashboardStudent[];
   chapters: Array<{ id: string; title: string; reached: number; lines: number }>;
-  funnel: { opened: number; learnedFirst: number; half: number; completed: number };
+  funnel: {
+    opened: number;
+    learnedFirst: number;
+    trainedFirst: number;
+    reviewedFirst: number;
+    half: number;
+    completed: number;
+    /** Trained students whose first review came 0–7 days after their first training; denominator is `trainedFirst`. */
+    returnedWithin7: number;
+  };
 };
 
 export const DASHBOARD_WEEKS = 12;
@@ -151,6 +169,7 @@ export function buildDashboard(
   purchases: ReadonlyArray<PurchaseSourceRow>,
   outlineRaw: unknown,
   now: Date,
+  milestones: ReadonlyArray<StudyMilestoneSourceRow> = [],
 ): CourseDashboard {
   const outline = parseOutline(outlineRaw);
   const lineIds = new Set(outline.flatMap((chapter) => chapter.variations.map((v) => v.id)));
@@ -202,6 +221,42 @@ export function buildDashboard(
     moneyByCurrency.set(purchase.currency, totals);
   }
 
+  // SIG-1688: study milestones only count for students in the opened
+  // (enrolled) set, so every funnel step stays <= 100% of "opened". Invalid
+  // timestamps count as absent; duplicate rows keep the earliest time.
+  const enrolledIds = new Set(enrolled.map((student) => student.userId));
+  const milestoneByUser = new Map<string, { train: number | null; review: number | null }>();
+  for (const milestone of milestones) {
+    if (!enrolledIds.has(milestone.user_id)) continue;
+    const parse = (iso: string | null): number | null => {
+      if (!iso) return null;
+      const time = Date.parse(iso);
+      return Number.isNaN(time) ? null : time;
+    };
+    const train = parse(milestone.first_train_at);
+    const review = parse(milestone.first_review_at);
+    const current = milestoneByUser.get(milestone.user_id) ?? { train: null, review: null };
+    milestoneByUser.set(milestone.user_id, {
+      train: train === null ? current.train : current.train === null ? train : Math.min(current.train, train),
+      review: review === null ? current.review : current.review === null ? review : Math.min(current.review, review),
+    });
+  }
+  let trainedFirst = 0;
+  let reviewedFirst = 0;
+  let returnedWithin7 = 0;
+  for (const milestone of milestoneByUser.values()) {
+    if (milestone.train !== null) trainedFirst += 1;
+    if (milestone.review !== null) reviewedFirst += 1;
+    if (
+      milestone.train !== null &&
+      milestone.review !== null &&
+      milestone.review - milestone.train >= 0 &&
+      milestone.review - milestone.train <= 7 * DAY_MS
+    ) {
+      returnedWithin7 += 1;
+    }
+  }
+
   const startedBy = rows.map((row) => new Set(row.started_ids.concat(row.learned_ids)));
   const chapters = outline.map((chapter) => {
     const ids = chapter.variations.map((v) => v.id);
@@ -231,8 +286,11 @@ export function buildDashboard(
     funnel: {
       opened: enrolled.length,
       learnedFirst: enrolled.filter((s) => s.linesLearned >= 1 || s.completedAt !== null).length,
+      trainedFirst,
+      reviewedFirst,
       half: enrolled.filter((s) => s.progressPercent >= 50).length,
       completed: enrolled.filter((s) => s.completedAt !== null).length,
+      returnedWithin7,
     },
   };
 }

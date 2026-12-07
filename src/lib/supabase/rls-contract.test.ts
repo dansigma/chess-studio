@@ -1070,6 +1070,31 @@ describe("sig-1655 admin course dashboard migration", () => {
   });
 });
 
+describe("SIG-1688 admin course study milestones migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261207120000_admin_course_study_milestones.sql"),
+    "utf8",
+  );
+
+  it("public.admin_course_study_milestones is security definer, pinned, and service_role only", () => {
+    assert.ok(sql.includes("create or replace function public.admin_course_study_milestones(p_course_id uuid)"));
+    assert.ok(sql.includes("revoke execute on function public.admin_course_study_milestones(uuid) from public, anon, authenticated"));
+    assert.ok(sql.includes("grant execute on function public.admin_course_study_milestones(uuid) to service_role"));
+    assert.ok(!/grant execute on function public\.admin_course_study_milestones\(uuid\) to (public|anon|authenticated)/.test(sql));
+    assert.equal((sql.match(/security definer/g) ?? []).length, 1);
+    assert.equal((sql.match(/set search_path = ''/g) ?? []).length, 1);
+  });
+
+  it("derives the earliest train and review per student in the course and opens no RLS", () => {
+    assert.match(sql, /min\(e\.created_at\) filter \(where e\.mode = 'train'\) as first_train_at/);
+    assert.match(sql, /min\(e\.created_at\) filter \(where e\.mode = 'review'\) as first_review_at/);
+    assert.match(sql, /from public\.course_study_events e\s+where e\.course_id = p_course_id\s+group by e\.user_id/);
+    assert.match(sql, /returns table \(\s+user_id uuid,\s+first_train_at timestamptz,\s+first_review_at timestamptz\s+\)/);
+    assert.match(sql, /language sql\s+stable\s+security definer\s+set search_path = ''/);
+    assert.ok(!/create policy|alter table|grant select/i.test(sql), "milestones must not open client reads on course_study_events");
+  });
+});
+
 describe("SIG-1648 course community migration", () => {
   const sql = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204270000_course_community.sql"),
