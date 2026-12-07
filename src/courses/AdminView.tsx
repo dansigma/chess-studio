@@ -19,7 +19,7 @@ import { chapterPgnText, coursePgnText, pgnFileName } from "./export-pgn";
 import { downloadTextFile } from "@/src/lib/download-file";
 import { QualityPanel } from "./QualityPanel";
 import { CourseTeamPanel } from "./CourseTeamPanel";
-import { blockingQualityIssues, courseQualityWarnings, qualityChecklist } from "./quality";
+import { blockingFromChecklist, courseQualityWarnings, qualityChecklist } from "./quality";
 import { CourseDescriptionField, CourseInfoFields, CourseMediaFields } from "./CourseFields";
 import { CourseView } from "./CourseView";
 import { FieldAnchor, focusField } from "./FieldError";
@@ -282,14 +282,22 @@ export function AdminView({
   // SIG-1686: blockers disable the confirm (the server re-checks); course-wide
   // warnings stay non-blocking and render alongside the per-line checklist.
   const blockers = useMemo(
-    () => confirmRelease ? blockingQualityIssues(draft.chapters, draft.color) : [],
-    [confirmRelease, draft.chapters, draft.color],
+    () => blockingFromChecklist(draft.chapters, checklist),
+    [draft.chapters, checklist],
   );
   const courseWarnings = useMemo(
     () => confirmRelease ? courseQualityWarnings(draft) : [],
     [confirmRelease, draft],
   );
-  const blockingByLine = new Map(blockers.map((entry) => [entry.lineId, entry.warnings] as const));
+  const blockingByLine = useMemo(
+    () => new Map(blockers.map((entry) => [entry.lineId, entry.warnings] as const)),
+    [blockers],
+  );
+  const checklistSummaryKey = blockers.length
+    ? "course.admin.quality.checklistBlocked"
+    : checklist.length || courseWarnings.length
+      ? "course.admin.quality.checklistWarnings"
+      : "course.admin.quality.checklistClear";
   const reviewNote =
     draft.status === "rejected" && typeof draft.reviewNote === "string" && draft.reviewNote.trim()
       ? draft.reviewNote.trim()
@@ -862,7 +870,7 @@ export function AdminView({
             {confirmRelease === "publish" ? <p>{tCourseAdmin(locale, "course.admin.publishConfirm.body")}</p> : null}
             <section aria-label={tCourseAdmin(locale, "course.admin.quality.checklist")}>
               <h3 className="font-semibold">{tCourseAdmin(locale, "course.admin.quality.checklist")}</h3>
-              <p>{tCourseAdmin(locale, blockers.length ? "course.admin.quality.checklistBlocked" : checklist.length || courseWarnings.length ? "course.admin.quality.checklistWarnings" : "course.admin.quality.checklistClear")}</p>
+              <p>{tCourseAdmin(locale, checklistSummaryKey)}</p>
               {checklist.length ? (
                 <ul className="mt-2 max-h-60 space-y-2 overflow-y-auto">
                   {checklist.map((line) => {

@@ -247,11 +247,19 @@ export function blockingQualityIssues(
   chapters: readonly CourseChapter[],
   color: CourseColor,
 ): BlockingQualityIssue[] {
+  return blockingFromChecklist(chapters, qualityChecklist(chapters, color));
+}
+
+/** The blocking subset of an already computed `qualityChecklist` result. */
+export function blockingFromChecklist(
+  chapters: readonly CourseChapter[],
+  checklist: ReturnType<typeof qualityChecklist>,
+): BlockingQualityIssue[] {
   const informationalLineIds = new Set(
     chapters.flatMap((chapter) =>
       chapter.variations.filter((line) => !isTrainable(line)).map((line) => line.id)),
   );
-  return qualityChecklist(chapters, color).flatMap((entry) => {
+  return checklist.flatMap((entry) => {
     const warnings = entry.warnings.filter(
       (warning): warning is BlockingChecklistWarning =>
         warning === "duplicate" ||
@@ -278,7 +286,6 @@ function normalizeQualityCompare(value: string): string {
 export function courseQualityWarnings(course: {
   title: string;
   summary?: string;
-  description?: string;
   chapters: readonly CourseChapter[];
 }): CourseQualityWarning[] {
   const warnings: CourseQualityWarning[] = [];
@@ -296,7 +303,7 @@ export function courseQualityWarnings(course: {
     }
   }
   const description = normalizeQualityCompare(
-    courseSummaryText(course.summary ?? course.description ?? ""),
+    courseSummaryText(course.summary ?? ""),
   );
   const title = normalizeQualityCompare(course.title);
   if (description && title && description === title) {
