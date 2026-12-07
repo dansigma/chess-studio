@@ -221,6 +221,8 @@ export type CourseRow = {
   currency?: string | null;
   author_display_name?: string | null;
   review_note?: string | null;
+  /** SIG-1691: fingerprint of the submitted version (service reads only). */
+  review_hash?: string | null;
   /** SIG-1349: absent/unknown values read fail-open (beginner / pt-br / null). */
   level?: string | null;
   elo_min?: number | null;

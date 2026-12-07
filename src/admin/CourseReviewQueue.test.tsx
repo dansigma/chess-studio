@@ -8,15 +8,26 @@ import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { act, fireEvent, render, screen, cleanup, waitFor } from "@testing-library/react";
 import { useStudioStore } from "../store/studio-store.ts";
 import type { ReviewQueueRowData } from "@/app/admin/courses/actions.ts";
+import { routerStub } from "../test-utils/stubs/next-navigation.ts";
 
-const publishCtl = { approveOk: false };
+const publishCtl: {
+  approveOk: boolean;
+  approveErrorKey: "course.admin.error.serverUnavailable" | "course.admin.error.changedAfterReview";
+  lastApprove: [string, string | null] | null;
+} = {
+  approveOk: false,
+  approveErrorKey: "course.admin.error.serverUnavailable",
+  lastApprove: null,
+};
 
 mock.module("@/src/courses/publish.ts", {
   namedExports: {
-    approveCourse: async () =>
-      publishCtl.approveOk
+    approveCourse: async (id: string, reviewHash: string | null = null) => {
+      publishCtl.lastApprove = [id, reviewHash];
+      return publishCtl.approveOk
         ? ({ ok: true as const })
-        : ({ ok: false as const, error: { key: "course.admin.error.serverUnavailable" } }),
+        : ({ ok: false as const, error: { key: publishCtl.approveErrorKey } });
+    },
     rejectCourse: async () => ({ ok: false as const, error: { key: "course.admin.error.serverUnavailable" } }),
   },
 });
@@ -30,6 +41,7 @@ const ROW: ReviewQueueRowData = {
   tier: "free",
   priceCents: null,
   submittedAt: "2026-10-20",
+  reviewHash: "a".repeat(64),
 };
 
 function renderQueue() {
@@ -177,6 +189,74 @@ test("reports the remaining count as courses are decided", async () => {
     await waitFor(() => assert.deepEqual(counts, [2, 1]));
   } finally {
     publishCtl.approveOk = false;
+    cleanup();
+  }
+});
+
+// SIG-1691: approval sends the row's stored fingerprint, and a
+// changed-after-review refusal surfaces its own message (not "unavailable").
+test("approve passes the row's review hash to the server action", async () => {
+  act(() => {
+    useStudioStore.getState().setLocale("en");
+  });
+  try {
+    publishCtl.lastApprove = null;
+    renderQueue();
+    fireEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]);
+    await screen.findByRole("alert");
+    assert.deepEqual(publishCtl.lastApprove, [ROW.id, ROW.reviewHash]);
+  } finally {
+    cleanup();
+  }
+});
+
+test("changed-after-review refusal shows the reopen-preview message and keeps the row", async () => {
+  publishCtl.approveErrorKey = "course.admin.error.changedAfterReview";
+  act(() => {
+    useStudioStore.getState().setLocale("en");
+  });
+  const before = routerStub.refreshes;
+  try {
+    renderQueue();
+    fireEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]);
+    const alert = await screen.findByRole("alert");
+    assert.match(alert.textContent ?? "", /The course changed after review — open the preview again/);
+    assert.ok(screen.getAllByText("London System").length >= 1);
+    assert.ok(routerStub.refreshes > before, "refusal reloads the queue rows");
+  } finally {
+    publishCtl.approveErrorKey = "course.admin.error.serverUnavailable";
+    cleanup();
+  }
+});
+
+test("changed-after-review refusal shows the Portuguese message", async () => {
+  publishCtl.approveErrorKey = "course.admin.error.changedAfterReview";
+  act(() => {
+    useStudioStore.getState().setLocale("pt-br");
+  });
+  try {
+    renderQueue();
+    fireEvent.click(screen.getAllByRole("button", { name: "Aprovar" })[0]);
+    const alert = await screen.findByRole("alert");
+    assert.match(alert.textContent ?? "", /O curso mudou depois da revisão — abra a prévia de novo/);
+  } finally {
+    publishCtl.approveErrorKey = "course.admin.error.serverUnavailable";
+    act(() => {
+      useStudioStore.getState().setLocale("en");
+    });
+    cleanup();
+  }
+});
+
+test("returning to the queue tab reloads the rows (fresh review_hash after a preview)", () => {
+  try {
+    renderQueue();
+    const before = routerStub.refreshes;
+    act(() => {
+      fireEvent.focus(window);
+    });
+    assert.equal(routerStub.refreshes, before + 1);
+  } finally {
     cleanup();
   }
 });

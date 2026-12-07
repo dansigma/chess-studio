@@ -13,6 +13,7 @@ import { resetRevalidateCalls, revalidateCalls } from "@/src/test-utils/stubs/ne
 import type { Course } from "./types.ts";
 import { DEFAULT_CATALOG_FIELDS } from "./catalog-fields.ts";
 import { validateTierAndPrice } from "./author-actions.ts";
+import { courseContentHash } from "./review-hash.ts";
 
 const serverState: { server?: unknown } = {};
 const serviceState: { service?: unknown } = {};
@@ -65,6 +66,25 @@ function course(overrides: Partial<Course> = {}): Course {
   };
 }
 
+// SIG-1691: the reviewed-row content the fake course rows below carry, and
+// the fingerprint the server derives from exactly those fields.
+const REVIEW_ROW = {
+  title: "London System",
+  summary: "A solid opening.",
+  cover_url: null as string | null,
+  color: "white",
+  chapters: [{ id: "c1", title: "Basics", variations: [{ id: "v1", title: "Main", pgn: "1. d4 d5 2. Bf4" }] }],
+};
+function hashOf(row: typeof REVIEW_ROW = REVIEW_ROW): string {
+  return courseContentHash({
+    title: row.title,
+    summary: row.summary,
+    coverUrl: row.cover_url,
+    color: row.color,
+    chapters: row.chapters,
+  });
+}
+
 function wire(user: typeof COACH | null, profileRole: unknown, tables: Record<string, unknown> = {}) {
   const server = createFakeSupabase({
     tables: { profiles: { maybeSingle: profileRole === null ? null : { role: profileRole } }, ...tables },
@@ -103,16 +123,24 @@ test("coach saves onto rejected (resubmit flow) without clearing the note", asyn
   const updated = service.calls.update.find((call) => call.table === "courses");
   assert.equal((updated!.row as { status: string }).status, "draft");
   assert.ok(!("review_note" in (updated!.row as Record<string, unknown>)), "save must clear nothing else");
+  // SIG-1691: leaving review for draft clears the reviewed fingerprint.
+  assert.equal((updated!.row as { review_hash: unknown }).review_hash, null);
   assert.equal(revalidateCalls.length, 0);
 });
 
 test("coach submits draft for review and cannot touch published", async () => {
-  let wired = withCourseRow({ status: "draft" });
+  let wired = withCourseRow({ status: "draft", ...REVIEW_ROW });
   assert.deepEqual(await submitCourseForReview(COURSE_ID), { ok: true });
+  // SIG-1691: submission stamps the fingerprint of the submitted content.
   assert.deepEqual(
     wired.service.calls.update.map((call) => call.row),
-    [{ status: "in_review", updated_at: (wired.service.calls.update[0]!.row as { updated_at: string }).updated_at }],
+    [{
+      status: "in_review",
+      review_hash: hashOf(),
+      updated_at: (wired.service.calls.update[0]!.row as { updated_at: string }).updated_at,
+    }],
   );
+  assert.match(hashOf(), /^[0-9a-f]{64}$/);
 
   wired = withCourseRow({ status: "published" });
   assert.deepEqual(await submitCourseForReview(COURSE_ID), {
@@ -206,12 +234,18 @@ test("validateTierAndPrice still enforces the tier/price invariant", () => {
 });
 
 test("admin approves in_review and revalidates the public pages", async () => {
-  const { service } = withCourseRow({ status: "in_review" }, ADMIN, "admin");
-  assert.deepEqual(await approveCourse(COURSE_ID), { ok: true });
+  const { service } = withCourseRow(
+    { status: "in_review", ...REVIEW_ROW, review_hash: hashOf() },
+    ADMIN,
+    "admin",
+  );
+  assert.deepEqual(await approveCourse(COURSE_ID, hashOf()), { ok: true });
   const update = service.calls.update.find((call) => call.table === "courses");
   assert.ok(update);
   assert.equal((update!.row as { status: string }).status, "published");
   assert.equal((update!.row as { review_note: unknown }).review_note, null);
+  // SIG-1691: approval clears the fingerprint as the course leaves review.
+  assert.equal((update!.row as { review_hash: unknown }).review_hash, null);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
     ["/courses", "/courses/london-system"],
@@ -225,10 +259,12 @@ test("admin republish is idempotent and revalidates nothing", async () => {
 });
 
 test("admin rejects with a valid note and revalidates when demoting published", async () => {
-  const firstWired = withCourseRow({ status: "in_review" }, ADMIN, "admin");
+  const firstWired = withCourseRow({ status: "in_review", review_hash: hashOf() }, ADMIN, "admin");
   assert.deepEqual(await rejectCourse(COURSE_ID, "  Needs more lines.  "), { ok: true });
   const first = firstWired.service.calls.update.find((call) => call.table === "courses");
   assert.equal((first!.row as { review_note: string }).review_note, "Needs more lines.");
+  // SIG-1691: rejection clears the fingerprint.
+  assert.equal((first!.row as { review_hash: unknown }).review_hash, null);
   assert.equal(revalidateCalls.length, 0, "in_review was never public");
 
   withCourseRow({ status: "published" }, ADMIN, "admin");
@@ -266,6 +302,8 @@ test("admin unpublishes published back to draft with revalidation", async () => 
   assert.deepEqual(await unpublishCourse(COURSE_ID), { ok: true });
   const update = service.calls.update.find((call) => call.table === "courses");
   assert.equal((update!.row as { status: string }).status, "draft");
+  // SIG-1691: unpublishing back to draft clears the fingerprint.
+  assert.equal((update!.row as { review_hash: unknown }).review_hash, null);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
     ["/courses", "/courses/london-system"],
@@ -343,6 +381,8 @@ test("admin archives anything and always revalidates", async () => {
   const { service } = withCourseRow({ status: "in_review" }, ADMIN, "admin");
   assert.deepEqual(await archiveCourse(COURSE_ID), { ok: true });
   assert.equal((service.calls.update[0]!.row as { status: string }).status, "archived");
+  // SIG-1691: archiving out of review clears the fingerprint.
+  assert.equal((service.calls.update[0]!.row as { review_hash: unknown }).review_hash, null);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
     ["/courses", "/courses/london-system"],
@@ -390,6 +430,14 @@ test("admin draft save keeps the current status and never publishes (SIG-1369)",
     assert.equal(result.ok, true, `${status}: ${JSON.stringify(result)}`);
     const updated = service.calls.update.find((call) => call.table === "courses");
     assert.equal((updated!.row as { status: string }).status, status);
+    // SIG-1691: an admin save keeping in_review must NOT touch review_hash
+    // (approval then refuses until the preview is reopened); every other
+    // kept status is outside review, so the fingerprint is cleared.
+    if (status === "in_review") {
+      assert.ok(!("review_hash" in (updated!.row as Record<string, unknown>)), status);
+    } else {
+      assert.equal((updated!.row as { review_hash: unknown }).review_hash, null, status);
+    }
     assert.equal(result.ok && result.course.status, status);
     assert.equal(revalidateCalls.length, 0, status);
   }
@@ -680,12 +728,103 @@ test("approve of a previously published course logs the diff; a first approve do
   assert.equal(enrollmentClears(republished.service).length, 0);
   assert.deepEqual(activityDetail(republished.service, "approve"), { added: 0, removed: 0, kept: 2 });
 
+  const firstHash = courseContentHash({ color: "white", chapters: OLD_CHAPTERS });
   const first = withCourseRow(
-    { status: "in_review", published_at: null, color: "white", chapters: OLD_CHAPTERS },
+    { status: "in_review", published_at: null, color: "white", chapters: OLD_CHAPTERS, review_hash: firstHash },
     ADMIN,
     "admin",
   );
-  assert.deepEqual(await approveCourse(COURSE_ID), { ok: true });
+  // SIG-1691: the in_review approval carries the matching fingerprint.
+  assert.deepEqual(await approveCourse(COURSE_ID, firstHash), { ok: true });
   assert.equal(enrollmentClears(first.service).length, 0);
   assert.deepEqual(activityDetail(first.service, "approve"), {});
+});
+
+// SIG-1691: approval publishes exactly the version the reviewer saw. A
+// missing/stale hash, or content edited after submission, refuses with
+// changedAfterReview and writes nothing; direct publish needs no hash.
+const EDITED_ROW = {
+  ...REVIEW_ROW,
+  chapters: [{ id: "c1", title: "Basics", variations: [{ id: "v1", title: "Main", pgn: "1. d4 Nf6 2. Bf4" }] }],
+};
+const CHANGED = { ok: false, error: { key: "course.admin.error.changedAfterReview" } } as const;
+
+test("approve without a hash is refused for an in_review course (SIG-1691)", async () => {
+  const { service } = withCourseRow(
+    { status: "in_review", ...REVIEW_ROW, review_hash: hashOf() },
+    ADMIN,
+    "admin",
+  );
+  for (const missing of [undefined, null, ""] as const) {
+    assert.deepEqual(await approveCourse(COURSE_ID, missing), CHANGED);
+  }
+  assert.equal(service.calls.update.length, 0);
+  assert.equal(revalidateCalls.length, 0);
+});
+
+test("approve with a hash that is not the stored one is refused (SIG-1691)", async () => {
+  const { service } = withCourseRow(
+    { status: "in_review", ...REVIEW_ROW, review_hash: hashOf() },
+    ADMIN,
+    "admin",
+  );
+  assert.deepEqual(await approveCourse(COURSE_ID, hashOf(EDITED_ROW)), CHANGED);
+  assert.deepEqual(await approveCourse(COURSE_ID, "0".repeat(64)), CHANGED);
+  assert.equal(service.calls.update.length, 0);
+});
+
+test("content edited after submission refuses approval with the stored hash (SIG-1691)", async () => {
+  const { service } = withCourseRow(
+    { status: "in_review", ...EDITED_ROW, review_hash: hashOf() },
+    ADMIN,
+    "admin",
+  );
+  assert.deepEqual(await approveCourse(COURSE_ID, hashOf()), CHANGED);
+  assert.equal(service.calls.update.length, 0);
+});
+
+test("an in_review course with no stored hash refuses approval (SIG-1691)", async () => {
+  const { service } = withCourseRow(
+    { status: "in_review", ...REVIEW_ROW, review_hash: null },
+    ADMIN,
+    "admin",
+  );
+  assert.deepEqual(await approveCourse(COURSE_ID, hashOf()), CHANGED);
+  assert.equal(service.calls.update.length, 0);
+});
+
+test("approval compare-and-swap matching zero rows is refused as changed (SIG-1691)", async () => {
+  const { service } = wire(ADMIN, "admin", {
+    courses: {
+      maybeSingle: {
+        id: COURSE_ID,
+        created_by: ADMIN.id,
+        status: "in_review",
+        slug: "london-system",
+        ...REVIEW_ROW,
+        review_hash: hashOf(),
+      },
+      updatedRows: [],
+    },
+  });
+  assert.deepEqual(await approveCourse(COURSE_ID, hashOf()), CHANGED);
+  const update = service.calls.update.find((call) => call.table === "courses");
+  assert.ok(update, "the CAS update was attempted");
+  assert.equal((update!.row as { status: string }).status, "published");
+  assert.equal((update!.row as { review_hash: unknown }).review_hash, null);
+  assert.equal(revalidateCalls.length, 0);
+});
+
+test("direct publish needs no hash and clears the fingerprint (SIG-1691)", async () => {
+  const { service } = withCourseRow(
+    { status: "in_review", ...REVIEW_ROW, review_hash: hashOf(EDITED_ROW) },
+    ADMIN,
+    "admin",
+  );
+  const result = await publishCourse(course({ status: "in_review" }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const update = service.calls.update.find((call) => call.table === "courses");
+  assert.ok(update);
+  assert.equal((update!.row as { status: string }).status, "published");
+  assert.equal((update!.row as { review_hash: unknown }).review_hash, null);
 });

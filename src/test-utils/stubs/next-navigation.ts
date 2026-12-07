@@ -17,3 +17,18 @@ export function redirectUrl(error: unknown): string | null {
   if (!error.message.startsWith(REDIRECT_DIGEST_PREFIX)) return null;
   return error.message.slice(REDIRECT_DIGEST_PREFIX.length);
 }
+
+/** Counts `router.refresh()` calls so tests can assert server data reloads. */
+export const routerStub = { refreshes: 0 };
+
+export function useRouter() {
+  return {
+    push: () => {},
+    replace: () => {},
+    back: () => {},
+    prefetch: () => {},
+    refresh: () => {
+      routerStub.refreshes += 1;
+    },
+  };
+}

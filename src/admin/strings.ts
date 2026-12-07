@@ -106,6 +106,7 @@ export const ADMIN_USERS_STRING_KEYS = [
   "admin.review.error.invalidNote",
   "admin.review.error.unavailable",
   "admin.review.error.forbidden",
+  "admin.review.error.changedAfterReview",
 ] as const;
 
 export type AdminUsersStringKey = (typeof ADMIN_USERS_STRING_KEYS)[number];
@@ -209,6 +210,7 @@ const EN: Record<AdminUsersStringKey, string> = {
   "admin.review.error.invalidNote": "The review note must be 3–500 characters long.",
   "admin.review.error.unavailable": "The review service is unavailable. Try again later.",
   "admin.review.error.forbidden": "You need an admin role to review courses.",
+  "admin.review.error.changedAfterReview": "The course changed after review — open the preview again",
 };
 
 const PT_BR: Record<AdminUsersStringKey, string> = {
@@ -310,6 +312,7 @@ const PT_BR: Record<AdminUsersStringKey, string> = {
   "admin.review.error.invalidNote": "A nota de revisão deve ter de 3 a 500 caracteres.",
   "admin.review.error.unavailable": "O serviço de revisão está indisponível. Tente novamente mais tarde.",
   "admin.review.error.forbidden": "Você precisa do papel de admin para revisar cursos.",
+  "admin.review.error.changedAfterReview": "O curso mudou depois da revisão — abra a prévia de novo",
 };
 
 export const TABLES = { en: EN, "pt-br": PT_BR } as const;

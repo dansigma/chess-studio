@@ -1249,3 +1249,25 @@ describe("SIG-1665 public display name migration", () => {
     assert.match(sql, /notify pgrst, 'reload schema'/);
   });
 });
+
+describe("SIG-1691 course review hash migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261207130000_course_review_hash.sql"),
+    "utf8",
+  );
+
+  it("adds a nullable review_hash column and opens no RLS surface", () => {
+    assert.match(sql, /alter table public\.courses\s+add column if not exists review_hash text;/);
+    assert.doesNotMatch(sql, /create policy/);
+    assert.match(sql, /notify pgrst, 'reload schema'/);
+  });
+
+  it("keeps review_hash out of client grants (column-grant pattern, SIG-1120)", () => {
+    assert.match(
+      sql,
+      /revoke select \(review_hash\), insert \(review_hash\), update \(review_hash\) on public\.courses from anon, authenticated;/,
+    );
+    assert.doesNotMatch(sql, /grant[^;]*on public\.courses[^;]*review_hash/);
+    assert.doesNotMatch(sql, /grant (insert|update|delete)[^;]*on public\.courses to (anon|authenticated)/);
+  });
+});
