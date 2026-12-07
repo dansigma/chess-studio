@@ -148,9 +148,11 @@ async function clearCompletionsIfMovesAdded(admin: ServiceAdmin, courseId: strin
     return;
   }
   try {
-    await admin.from("course_enrollments").update({ completed_at: null }).eq("course_id", courseId);
-  } catch {
-    // Intentionally ignored — see above.
+    // PostgREST reports failures as { error } rather than throwing.
+    const { error } = await admin.from("course_enrollments").update({ completed_at: null }).eq("course_id", courseId);
+    if (error) console.warn("[publish] clearing course completions failed", error);
+  } catch (error) {
+    console.warn("[publish] clearing course completions failed", error);
   }
 }
 
