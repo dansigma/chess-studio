@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { approveCourse, rejectCourse } from "@/src/courses/publish";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { useStudioStore } from "@/src/store/studio-store";
@@ -76,6 +77,7 @@ export function CourseReviewQueue({
   onRemainingChange?: (remaining: number) => void;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
+  const router = useRouter();
   const [view, setView] = useState(emptyReviewQueueState());
   const [actionError, setActionError] = useState<ReviewQueueCode | null>(null);
 
@@ -84,6 +86,23 @@ export function CourseReviewQueue({
   useEffect(() => {
     onRemainingChange?.(remaining);
   }, [remaining, onRemainingChange]);
+
+  // SIG-1691: opening the preview (a new tab) re-stamps review_hash, so reload
+  // the server-rendered rows when the admin comes back; otherwise the queue
+  // keeps the hash it was first rendered with and approval keeps refusing.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState === "visible") {
+        router.refresh();
+      }
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [router]);
 
   // A stale approve/reject error must not follow the admin into a freshly
   // opened (or reopened) reject dialog.
@@ -104,7 +123,12 @@ export function CourseReviewQueue({
     const result = await approveCourse(id, reviewHash);
     if (!result.ok) {
       setView((current) => reviewQueueState(current, { type: "approve-failed", id }));
-      setActionError(courseAdminErrorToReviewCode(result.error));
+      const code = courseAdminErrorToReviewCode(result.error);
+      setActionError(code);
+      if (code === "changed_after_review") {
+        // Pick up the current hash so a re-preview → approve can succeed.
+        router.refresh();
+      }
       return;
     }
     setView((current) => reviewQueueState(current, { type: "approve-done", id }));

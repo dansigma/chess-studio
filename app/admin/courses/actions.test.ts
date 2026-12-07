@@ -140,7 +140,7 @@ function previewRow(overrides: Record<string, unknown> = {}) {
 test("preview re-stamps a stale review_hash to the previewed content", async () => {
   const row = previewRow();
   const { service } = wire(ADMIN, "admin", { courses: { maybeSingle: row } });
-  const result = await getReviewCourseAction(QUEUE_ID);
+  const result = await getReviewCourseAction(QUEUE_ID, { restamp: true });
   assert.equal(result.ok, true);
   const expected = previewHash(row);
   const update = service.calls.update.find((call) => call.table === "courses");
@@ -152,9 +152,18 @@ test("preview re-stamps a stale review_hash to the previewed content", async () 
 test("preview leaves a current review_hash untouched", async () => {
   const row = previewRow({ review_hash: previewHash(previewRow()) });
   const { service } = wire(ADMIN, "admin", { courses: { maybeSingle: row } });
+  const result = await getReviewCourseAction(QUEUE_ID, { restamp: true });
+  assert.equal(result.ok, true);
+  assert.equal(service.calls.update.length, 0);
+});
+
+test("editor loads (no restamp flag) never adopt a stale review_hash", async () => {
+  const row = previewRow();
+  const { service } = wire(ADMIN, "admin", { courses: { maybeSingle: row } });
   const result = await getReviewCourseAction(QUEUE_ID);
   assert.equal(result.ok, true);
   assert.equal(service.calls.update.length, 0);
+  assert.equal(result.ok && result.data.row.review_hash, "stale-hash");
 });
 
 test("preview returns the full row for admins", async () => {

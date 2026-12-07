@@ -146,6 +146,7 @@ interface FakeSelectable {
 interface FakeUpdateChain {
   select(...args: unknown[]): Promise<{ data: unknown; error: unknown }>;
   eq(col: string, val: unknown): FakeUpdateChain;
+  is(col: string, val: unknown): FakeUpdateChain;
   then<TResult1 = { data: unknown; error: unknown }, TResult2 = never>(
     onfulfilled?: ((value: { data: unknown; error: unknown }) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
@@ -290,6 +291,7 @@ export function createFakeSupabase(
               error: options.tables?.[table]?.updateError ?? null,
             }),
             eq: () => updateChain,
+            is: () => updateChain,
             then: (onfulfilled, onrejected) =>
               Promise.resolve({
                 data: [row],

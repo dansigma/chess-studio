@@ -128,7 +128,10 @@ export async function reviewQueueCountAction(): Promise<ReviewQueueActionResult<
  * (approveCourse re-checks and compare-and-swaps). A failed re-stamp never
  * blocks the preview — approval simply keeps refusing until it lands.
  */
-export async function getReviewCourseAction(id: string): Promise<ReviewQueueActionResult<{ row: PreviewCourseRow }>> {
+export async function getReviewCourseAction(
+  id: string,
+  options: { restamp?: boolean } = {},
+): Promise<ReviewQueueActionResult<{ row: PreviewCourseRow }>> {
   if (!isCourseId(id)) {
     return { ok: false, code: "invalid_id" };
   }
@@ -147,7 +150,9 @@ export async function getReviewCourseAction(id: string): Promise<ReviewQueueActi
     return { ok: false, code: "unavailable" };
   }
   const row = data as PreviewCourseRow;
-  if (row.status === "in_review") {
+  // Only the reviewer preview re-stamps; the course editor
+  // (/courses/admin?course=) also loads through here and must not adopt edits.
+  if (options.restamp && row.status === "in_review") {
     const currentHash = courseContentHash({
       title: row.title,
       summary: row.summary,

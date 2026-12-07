@@ -8,6 +8,7 @@ import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { act, fireEvent, render, screen, cleanup, waitFor } from "@testing-library/react";
 import { useStudioStore } from "../store/studio-store.ts";
 import type { ReviewQueueRowData } from "@/app/admin/courses/actions.ts";
+import { routerStub } from "../test-utils/stubs/next-navigation.ts";
 
 const publishCtl: {
   approveOk: boolean;
@@ -214,12 +215,14 @@ test("changed-after-review refusal shows the reopen-preview message and keeps th
   act(() => {
     useStudioStore.getState().setLocale("en");
   });
+  const before = routerStub.refreshes;
   try {
     renderQueue();
     fireEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]);
     const alert = await screen.findByRole("alert");
     assert.match(alert.textContent ?? "", /The course changed after review — open the preview again/);
     assert.ok(screen.getAllByText("London System").length >= 1);
+    assert.ok(routerStub.refreshes > before, "refusal reloads the queue rows");
   } finally {
     publishCtl.approveErrorKey = "course.admin.error.serverUnavailable";
     cleanup();
@@ -241,6 +244,19 @@ test("changed-after-review refusal shows the Portuguese message", async () => {
     act(() => {
       useStudioStore.getState().setLocale("en");
     });
+    cleanup();
+  }
+});
+
+test("returning to the queue tab reloads the rows (fresh review_hash after a preview)", () => {
+  try {
+    renderQueue();
+    const before = routerStub.refreshes;
+    act(() => {
+      fireEvent.focus(window);
+    });
+    assert.equal(routerStub.refreshes, before + 1);
+  } finally {
     cleanup();
   }
 });
