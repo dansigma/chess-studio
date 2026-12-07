@@ -16,8 +16,8 @@ import { VideoEmbed } from "./VideoEmbed";
  * description) plus the `aside` info card. On phones the card sits right
  * below the video, before the description; on wide screens it is a sticky
  * second column spanning both rows.
- * SIG-1685: the title always carries a "por Nome" line; the author section
- * only renders with a photo, title, rating or other courses.
+ * SIG-1685: the title carries a "por Nome" line when there is a name; the
+ * author section needs a name plus a photo, title, rating or other courses.
  */
 export function CourseOverview({ course, locale, aside }: { course: Course; locale: SiteLocale; aside: ReactNode }) {
   const cover = courseImageUrl(course.coverUrl);
