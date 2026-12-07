@@ -240,4 +240,9 @@ test("SIG-1684: courseFactRows default keeps zero rows (course page unchanged); 
     ["Quickstart", "1"],
     ["Words of instruction", "1,200"],
   ]);
+  // A depth that displays as "0.0" is hidden as well (filter at display precision).
+  assert.deepEqual(
+    courseFactRows({ ...stats, averageDepth: 0.04 }, "en", { hideZero: true }).map(([label]) => label),
+    ["Trainable", "Quickstart", "Words of instruction"],
+  );
 });

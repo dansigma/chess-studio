@@ -42,7 +42,9 @@ export function courseFactRows(
       : [[tCourse(locale, "course.stats.words"), formatInteger(locale, stats.instructionWords), stats.instructionWords] as const]),
   ];
   return rows
-    .filter(([, , value]) => !options?.hideZero || value !== 0)
+    // Compare at the displayed precision (one decimal), so a depth of 0.04
+    // shown as "0,0" is hidden too.
+    .filter(([, , value]) => !options?.hideZero || Math.round(value * 10) !== 0)
     .map(([label, value]) => [label, value] as const);
 }
 

@@ -31,7 +31,7 @@ export function CourseCoverFallback({
       data-theme={theme}
       className={`flex h-full w-full items-center justify-center px-4 ${THEME_BACKGROUNDS[theme]}`}
     >
-      <span className="text-center text-title font-semibold tracking-wide">
+      <span className="line-clamp-2 text-center text-title font-semibold">
         {courseThemeColorLabel({ theme, color }, locale)}
       </span>
     </div>
