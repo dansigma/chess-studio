@@ -983,7 +983,7 @@ describe("SIG-1687 course study events", () => {
     assert.match(sql, /alter table public\.course_study_events enable row level security/);
     assert.match(
       sql,
-      /create policy "course_study_events_insert_own" on public\.course_study_events\s+for insert to authenticated with check \(user_id = \(select auth\.uid\(\)\)\);/,
+      /create policy "course_study_events_insert_own" on public\.course_study_events\s+for insert to authenticated with check \(\s+user_id = \(select auth\.uid\(\)\)[\s\S]*?and public\.can_access_course\(course_id\)\s+\);/,
     );
     assert.deepEqual(
       sql.split("\n").filter((line) => /for (select|update|delete)/.test(line)),
