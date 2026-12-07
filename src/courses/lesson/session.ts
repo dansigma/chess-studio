@@ -202,15 +202,17 @@ export function lessonWaiting(
   );
 }
 
-/** Resume after showing the answer or autoplay a reply or known move. */
+/** Autoplay an opponent reply or known move; never auto-advance while paused on a mistake. */
 export function autoAdvance(
   state: LessonSession,
   frame: LessonFrame | undefined,
 ): boolean {
   return (
     state.phase === "playing" &&
+    !state.revealing &&
     state.viewStep === state.reachedStep &&
-    (state.revealing || (Boolean(frame?.move) && !lessonWaiting(state, frame)))
+    Boolean(frame?.move) &&
+    !lessonWaiting(state, frame)
   );
 }
 
@@ -220,12 +222,9 @@ export type LessonGuideArrow = {
   color: string;
 };
 
-/** The blue guide arrow of the move to play; only while the student is waiting. */
-export function guideArrows(
-  state: LessonSession,
-  frame: LessonFrame | undefined,
-): LessonGuideArrow[] {
-  if (state.mode !== "learn" || !lessonWaiting(state, frame) || !frame?.move) {
+/** Blue arrow for a frame's expected move; shared by Learn, Train hints/mistakes, and Review mistakes. */
+export function moveArrow(frame: LessonFrame | undefined): LessonGuideArrow[] {
+  if (!frame?.move) {
     return [];
   }
   return [
@@ -235,6 +234,17 @@ export function guideArrows(
       color: MARK_HEX.B,
     },
   ];
+}
+
+/** The blue guide arrow of the move to play; only while the student is waiting. */
+export function guideArrows(
+  state: LessonSession,
+  frame: LessonFrame | undefined,
+): LessonGuideArrow[] {
+  if (state.mode !== "learn" || !lessonWaiting(state, frame)) {
+    return [];
+  }
+  return moveArrow(frame);
 }
 
 /** The author's explanation of the move the student is about to play. */
@@ -262,8 +272,8 @@ export function hintSquares(
 }
 
 /**
- * The arrow of the second hint, from the piece to its destination. Empty
- * outside Treinar or before the ladder's second rung.
+ * The arrow of the second hint or a revealed mistake, from the piece to its
+ * destination. Empty outside Treinar or before the ladder's second rung.
  */
 export function hintArrows(
   state: LessonSession,
@@ -271,18 +281,11 @@ export function hintArrows(
 ): LessonGuideArrow[] {
   if (
     state.mode !== "train" ||
-    (!state.revealing && (state.hintLevel < 2 || !lessonWaiting(state, frame))) ||
-    !frame?.move
+    (!state.revealing && (state.hintLevel < 2 || !lessonWaiting(state, frame)))
   ) {
     return [];
   }
-  return [
-    {
-      startSquare: frame.move.from,
-      endSquare: frame.move.to,
-      color: MARK_HEX.B,
-    },
-  ];
+  return moveArrow(frame);
 }
 
 export type LessonSummary = {

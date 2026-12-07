@@ -82,14 +82,56 @@ test("the opponent's last move is played, then a right move answers true with no
   await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
 });
 
-test("a wrong move shows the right one and answers false", async () => {
-  const { answers, click } = setup(courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"), 1);
+test("a wrong move pauses with the arrow and author comment until Continue, without auto-advancing", async () => {
+  const { answers, click, container } = setup(
+    courseWith("1. e4 e5 2. Nf3 {Develops and attacks e5.} Nc6 *", "white"),
+    1,
+  );
   await wait(650);
+  // Before the mistake: no arrow, no author comment, no Continue button.
+  assert.equal(container.querySelector('[id*="-arrowhead-"]'), null);
+  assert.equal(screen.queryByText("Develops and attacks e5."), null);
+  assert.equal(screen.queryByRole("button", { name: "Continue" }), null);
+
   click("b1");
   click("c3");
   assert.equal(screen.getByRole("alert").textContent, "Nf3 is the correct move. This position will come back.");
+  assert.equal(container.querySelector("[data-review-reveal-comment]")?.textContent, "Develops and attacks e5.");
+  // The board stays on the position of the mistake (knight still on g1) with the expected-move arrow.
+  assert.ok(container.querySelector('[data-square="g1"] [data-piece]'));
+  assert.equal(container.querySelector('[data-square="f3"] [data-piece]'), null);
+  assert.ok(container.querySelector('[id*="-arrowhead-"][id$="-g1-f3"]'));
+
+  // Focus moves to Continue; waiting does not auto-advance.
+  const continueButton = screen.getByRole("button", { name: "Continue" });
+  assert.equal(document.activeElement, continueButton);
+  await wait(150);
   assert.deepEqual(answers, []);
-  await waitFor(() => assert.deepEqual(answers, [false]), { timeout: 3000 });
+
+  fireEvent.click(continueButton);
+  assert.deepEqual(answers, [false]);
+});
+
+test("Enter or Space continues after a mistake in Review without double-firing or hijacking inputs", async () => {
+  const { answers, click } = setup(courseWith("1. e4 e5 *", "white"), 0);
+  click("d2");
+  click("d4");
+  const continueButton = screen.getByRole("button", { name: "Continue" });
+  assert.equal(document.activeElement, continueButton);
+
+  // Focusing an input keeps Enter/Space out of the shortcut handler.
+  const input = document.createElement("input");
+  document.body.appendChild(input);
+  input.focus();
+  fireEvent.keyDown(input, { key: "Enter", bubbles: true });
+  assert.deepEqual(answers, []);
+  input.remove();
+
+  // Pressing Enter when focus is on body continues once.
+  document.body.focus();
+  fireEvent.keyDown(window, { key: "Enter" });
+  fireEvent.keyDown(window, { key: " " });
+  assert.deepEqual(answers, [false]);
 });
 
 test("an accepted alternative is a soft fail: a notice, no answer, and the right move still counts", async () => {
