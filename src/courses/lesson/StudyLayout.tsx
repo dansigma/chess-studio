@@ -36,8 +36,8 @@ export function StudyLayout({
   board: ReactNode;
   /** SIG-1698: the row centered right under the board (move bar + board tools). */
   boardControls?: ReactNode;
-  /** The panel header (e.g. the step counter). */
-  controls: ReactNode;
+  /** The panel header (e.g. the step counter); omitted → no header row. */
+  controls?: ReactNode;
   videoUrl: string | undefined;
   videoTitle: string;
   /** SIG-1642: line + chapter videos; when absent the chapter video above is used. */
@@ -70,9 +70,11 @@ export function StudyLayout({
         ) : null}
       </div>
       <section className="flex min-h-36 max-lg:max-h-[45dvh] flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome lg:max-h-[calc(100dvh-8rem)] lg:min-h-0 lg:self-start">
-        <div className="flex min-h-9 shrink-0 items-center border-b border-studio-border px-1.5 py-1">
-          {controls}
-        </div>
+        {controls ? (
+          <div data-panel-header="" className="flex min-h-9 shrink-0 items-center border-b border-studio-border px-1.5 py-1">
+            {controls}
+          </div>
+        ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <LessonVideoPanel locale={locale} videos={lessonVideos} watched={watched} onWatched={onWatched} />
           {children}

@@ -179,3 +179,19 @@ test("without boardControls the board keeps its full size and no row renders", (
   assert.ok(boardWrapper);
   assert.match(boardWrapper.className, /size-\[min\(100cqw,100cqh,520px\)\]/);
 });
+
+test("without controls the panel has no header row", () => {
+  const { container } = render(
+    <StudyLayout locale="en" board={<div data-testid="board" />} videoUrl={undefined} videoTitle="Chapter">
+      <p>Body</p>
+    </StudyLayout>,
+  );
+  assert.equal(container.querySelector("[data-panel-header]"), null);
+  assert.ok(container.querySelector("section"));
+});
+
+test("with controls the panel header row renders them", () => {
+  const { container } = renderLayout();
+  const header = container.querySelector("[data-panel-header]");
+  assert.ok(header?.contains(container.querySelector("[data-testid=controls]")));
+});

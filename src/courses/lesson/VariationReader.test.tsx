@@ -1,5 +1,5 @@
 // SIG-1698: the reading view shows the shared move bar under the board, with
-// flip + shortcuts next to it; the step counter stays in the panel header.
+// flip + shortcuts next to it. It has no step counter, so the panel has no header row.
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
@@ -43,27 +43,32 @@ test("the move bar, flip and shortcuts sit under the board, outside the panel", 
   assert.ok(row.querySelector("[role=separator][aria-orientation=vertical]"));
 });
 
-test("the buttons and keyboard shortcuts step through the line and update the header counter", () => {
+test("the panel has no header row: the reader has no step counter", () => {
   const { container } = renderReader();
-  const section = container.querySelector("section");
-  assert.ok(section);
-  assert.match(section.textContent ?? "", /1 \/ 4/);
+  assert.equal(container.querySelector("[data-panel-header]"), null);
+  assert.doesNotMatch(container.querySelector("section")?.textContent ?? "", /\d+ \/ \d+/);
+});
+
+test("the buttons and keyboard shortcuts step through the line", () => {
+  renderReader();
+  const current = () => document.querySelector("[aria-current=step]")?.textContent ?? "";
+  assert.equal(current(), "");
   assert.equal(button("Start").disabled, true);
   assert.equal(button("Back").disabled, true);
 
   fireEvent.click(button("Forward"));
-  assert.match(section.textContent ?? "", /2 \/ 4/);
+  assert.match(current(), /e4/);
   fireEvent.click(button("End"));
-  assert.match(section.textContent ?? "", /4 \/ 4/);
+  assert.match(current(), /Nf3/);
   assert.equal(button("Forward").disabled, true);
   assert.equal(button("End").disabled, true);
 
   fireEvent.keyDown(window, { key: "ArrowLeft" });
-  assert.match(section.textContent ?? "", /3 \/ 4/);
+  assert.match(current(), /e5/);
   fireEvent.keyDown(window, { key: "Home" });
-  assert.match(section.textContent ?? "", /1 \/ 4/);
+  assert.equal(current(), "");
   fireEvent.keyDown(window, { key: "End" });
-  assert.match(section.textContent ?? "", /4 \/ 4/);
+  assert.match(current(), /Nf3/);
   fireEvent.keyDown(window, { key: "?" });
   assert.ok(screen.getByRole("dialog"));
 });

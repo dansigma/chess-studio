@@ -5,7 +5,6 @@ import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { START_FEN } from "@/src/chess/tree";
 import { tCourse } from "@/src/i18n/course-strings";
-import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { MoveNavBar } from "@/src/studio/ui/MoveNavBar";
 import type { LessonFrame } from "../lesson";
@@ -109,16 +108,6 @@ export function VariationReader({
               onHelp={() => setShowShortcuts(true)}
             />
           </>
-        }
-        controls={
-          frames.length ? (
-            <span className="ml-auto px-2 text-caption tabular-nums text-studio-muted">
-              {tCourse(locale, "course.lesson.stepCounter", {
-                current: formatInteger(locale, Math.min(step, last) + 1),
-                total: formatInteger(locale, frames.length),
-              })}
-            </span>
-          ) : null
         }
       >
         <LessonMoveList {...moveList} />
