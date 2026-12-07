@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { CourseVariation, VariationProgress } from "../types.ts";
 
 before(() => setupDom());
@@ -109,11 +109,32 @@ test("menu pauses and resets (with confirmation)", async () => {
     onReset: async (id) => { calls.push(`reset ${id}`); return null; },
   });
   const { fireEvent } = await import("@testing-library/react");
-  fireEvent.click(c.querySelector("[data-line-pause]")!);
-  fireEvent.click(c.querySelector("[data-line-reset]")!);
+  fireEvent.click(screen.getByRole("button", { name: "Options for Abertura" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Pause line" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Reset progress" }));
   assert.deepEqual(calls, ["pause a true"]);
   fireEvent.click(c.querySelector("[data-line-reset-confirm]")!);
   assert.deepEqual(calls, ["pause a true", "reset a"]);
+});
+
+// SIG-1697: the ⋯ menu closes on Escape and on an outside click, like Studio menus.
+test("line menu closes on Escape and on an outside click", async () => {
+  const c = one({ onPause: async () => null, onReset: async () => null });
+  const { fireEvent } = await import("@testing-library/react");
+  const trigger = screen.getByRole("button", { name: "Options for Abertura" });
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  fireEvent.click(trigger);
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  assert.ok(screen.getByRole("menuitem", { name: "Pause line" }));
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  assert.equal(screen.queryByRole("menuitem", { name: "Pause line" }), null);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+
+  fireEvent.click(trigger);
+  assert.ok(screen.getByRole("menuitem", { name: "Pause line" }));
+  fireEvent.click(c.querySelector("button.fixed")!);
+  assert.equal(screen.queryByRole("menuitem", { name: "Pause line" }), null);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
 });
 
 test("a paused line offers Resume and no Learn/Review", () => {
@@ -123,7 +144,8 @@ test("a paused line offers Resume and no Learn/Review", () => {
   const paused = render(
     <ul><LineCard courseSlug="caro" variation={variations[0]} number={1} progress={{ a: { step: 1, learned: false, paused: true } }} newMoveCount={2} locale="en" now={NOW} onPause={async () => null} /></ul>,
   ).container;
-  assert.equal(paused.querySelector("[data-line-pause]")?.textContent, "Resume line");
+  fireEvent.click(screen.getByRole("button", { name: "Options for Abertura" }));
+  assert.equal(screen.getByRole("menuitem", { name: "Resume line" }).textContent, "Resume line");
   assert.equal(paused.querySelector("a[data-line-learn]"), null);
   assert.ok(paused.querySelector("a[data-line-view]"));
 });

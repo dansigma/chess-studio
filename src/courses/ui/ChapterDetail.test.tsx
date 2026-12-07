@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Course, CourseChapter } from "../types.ts";
 
 before(() => setupDom());
@@ -153,8 +153,9 @@ test("chapter menu pauses every line and asks before resetting", async () => {
       onResetLines={async (ids) => { calls.push(`reset ${ids.join(",")}`); return null; }}
     />,
   ).container;
-  fireEvent.click(c.querySelector("[data-chapter-pause]")!);
-  fireEvent.click(c.querySelector("[data-chapter-reset]")!);
+  fireEvent.click(screen.getByRole("button", { name: "Chapter options" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Pause chapter" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Reset chapter progress" }));
   assert.deepEqual(calls, ["pause a,b true"]);
   fireEvent.click(c.querySelector("[data-chapter-reset-confirm]")!);
   assert.deepEqual(calls, ["pause a,b true", "reset a,b"]);

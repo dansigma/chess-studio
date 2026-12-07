@@ -207,8 +207,8 @@ test("the next actions read in English too", () => {
 test("order toggle marks the current order and reports the other one", () => {
   const picked: string[] = [];
   render(<ReviewOrderToggle locale="pt-br" order="learned" onChange={(order) => picked.push(order)} />);
-  assert.equal(screen.getByRole("button", { name: "Ordem de aprendizado" }).getAttribute("aria-pressed"), "true");
-  assert.equal(screen.getByRole("button", { name: "Aleatória" }).getAttribute("aria-pressed"), "false");
-  fireEvent.click(screen.getByRole("button", { name: "Aleatória" }));
+  assert.equal(screen.getByRole("radio", { name: "Ordem de aprendizado" }).getAttribute("aria-checked"), "true");
+  assert.equal(screen.getByRole("radio", { name: "Aleatória" }).getAttribute("aria-checked"), "false");
+  fireEvent.click(screen.getByRole("radio", { name: "Aleatória" }));
   assert.deepEqual(picked, ["random"]);
 });
