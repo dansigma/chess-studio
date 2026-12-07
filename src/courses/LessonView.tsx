@@ -107,6 +107,9 @@ export function LessonView({
   const [lessonKey, setLessonKey] = useState<string | null>(null);
   // Moves first learned here keep the first-pass Train scheduling rule.
   const learnedInSession = useRef(new Map<string, Set<string>>());
+  const continueButtonRef = useRef<HTMLButtonElement>(null);
+  const boardContainerRef = useRef<HTMLDivElement>(null);
+  const wasRevealingRef = useRef(false);
   const locale = useStudioStore((state) => state.settings.locale);
   const moveSound = useStudioStore((state) => state.settings.moveSound);
   const {
@@ -276,6 +279,9 @@ export function LessonView({
 
   // Navigation only: never persists, never reveals frames past the reached one.
   function go(nextStep: number) {
+    if (session.revealing) {
+      return;
+    }
     if (moveSound && nextStep > session.viewStep && session.viewStep < Math.min(session.reachedStep, lastStep)) {
       playMoveSound();
     }
@@ -291,7 +297,7 @@ export function LessonView({
       go(session.viewStep + 1);
       return;
     }
-    if (autoAdvance(session, frame)) {
+    if (session.revealing || autoAdvance(session, frame)) {
       persist();
     }
   }
@@ -346,6 +352,7 @@ export function LessonView({
     startTrain: () => startMode("train"),
     step: session.viewStep,
     waiting,
+    revealing: Boolean(session.revealing),
     done: finished,
     mode: session.mode,
     nextHref,
@@ -360,6 +367,7 @@ export function LessonView({
       startTrain: () => startMode("train"),
       step: session.viewStep,
       waiting,
+      revealing: Boolean(session.revealing),
       done: finished,
       mode: session.mode,
       nextHref,
@@ -379,9 +387,9 @@ export function LessonView({
       if (!action) {
         return;
       }
-      // Space / Enter only act as the summary's primary button; while playing
-      // they keep their normal browser behaviour.
-      if (action === "primary" && !current.done) {
+      // Space / Enter act as Continue after a mistake or the summary's primary
+      // button; otherwise they keep their normal browser behaviour.
+      if (action === "primary" && !current.done && !current.revealing) {
         return;
       }
       event.preventDefault();
@@ -400,7 +408,9 @@ export function LessonView({
       } else if (action === "flip") {
         setFlipped((value) => !value);
       } else if (action === "primary") {
-        if (current.mode === "train") {
+        if (current.revealing) {
+          current.playExpected();
+        } else if (current.mode === "train") {
           router.push(current.nextHref);
         } else {
           current.startTrain();
@@ -412,6 +422,17 @@ export function LessonView({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [router]);
+
+  // SIG-1682: move focus to "Continuar" on a mistake so Enter/Space advances,
+  // and return focus to the board container once the student continues.
+  useEffect(() => {
+    if (session.revealing) {
+      continueButtonRef.current?.focus();
+    } else if (wasRevealingRef.current) {
+      boardContainerRef.current?.focus();
+    }
+    wasRevealingRef.current = Boolean(session.revealing);
+  }, [session.revealing]);
 
   // SIG-1373: the opponent answers by itself after a short pause. SIG-1374
   // keeps that rule in Treinar, where only the student's own moves wait.
@@ -429,10 +450,10 @@ export function LessonView({
       window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     const timer = window.setTimeout(
       () => actions.current.playExpected(),
-      session.revealing ? 1200 : reduced ? 0 : fastForward ? 100 : 500,
+      reduced ? 0 : fastForward ? 100 : 500,
     );
     return () => window.clearTimeout(timer);
-  }, [shouldAutoAdvance, fastForward, session.mode, session.viewStep, session.reachedStep, session.revealing]);
+  }, [shouldAutoAdvance, fastForward, session.mode, session.viewStep, session.reachedStep]);
 
   const dests = useMemo(() => {
     if (!selected || !frame || !waiting) {
@@ -568,8 +589,9 @@ export function LessonView({
         "radial-gradient(circle, rgba(0,0,0,0.28) 22%, transparent 23%)",
     };
   }
-  // Aprender's blue guide arrow and Treinar's second hint never overlap.
+  // Aprender's blue guide arrow and Treinar's second hint/mistake reveal never overlap.
   const arrows = [...guideArrows(session, frame), ...hintArrows(session, frame)];
+  const revealComment = session.revealing ? guideComment(frames, session.viewStep) : "";
   const orientation =
     (studentColor === "white") !== flipped ? "white" : "black";
   const segments = chapterSegments({
@@ -662,39 +684,41 @@ export function LessonView({
         watched={lessonVideos.watched}
         onWatched={lessonVideos.onWatched}
         board={
-          <StudyBoard
-            id={`lesson-${variationId}`}
-            fen={frame.fen}
-            orientation={orientation}
-            arrows={arrows}
-            marks={
-              finished
-                ? planMarks(frames)
-                : session.mode === "learn"
-                  ? frame.marks
-                  : undefined
-            }
-            squareStyles={squareStyles}
-            interactive={waiting}
-            canDragPiece={({ piece }) =>
-              (piece.pieceType.startsWith("w") ? "w" : "b") === studentSide
-            }
-            onMove={tryStudentMove}
-            onSquareClick={({ square, piece }) => {
-              if (selected && dests.includes(square)) {
-                tryStudentMove(selected, square);
-                return;
+          <div ref={boardContainerRef} tabIndex={-1} className="size-full outline-none">
+            <StudyBoard
+              id={`lesson-${variationId}`}
+              fen={frame.fen}
+              orientation={orientation}
+              arrows={arrows}
+              marks={
+                finished
+                  ? planMarks(frames)
+                  : session.mode === "learn"
+                    ? frame.marks
+                    : undefined
               }
-              if (piece) {
-                const color = piece.pieceType.startsWith("w") ? "w" : "b";
-                if (color === studentSide) {
-                  setSelected(square);
+              squareStyles={squareStyles}
+              interactive={waiting}
+              canDragPiece={({ piece }) =>
+                (piece.pieceType.startsWith("w") ? "w" : "b") === studentSide
+              }
+              onMove={tryStudentMove}
+              onSquareClick={({ square, piece }) => {
+                if (selected && dests.includes(square)) {
+                  tryStudentMove(selected, square);
                   return;
                 }
-              }
-              setSelected(null);
-            }}
-          />
+                if (piece) {
+                  const color = piece.pieceType.startsWith("w") ? "w" : "b";
+                  if (color === studentSide) {
+                    setSelected(square);
+                    return;
+                  }
+                }
+                setSelected(null);
+              }}
+            />
+          </div>
         }
         controls={
           <>
@@ -760,6 +784,16 @@ export function LessonView({
                 </>
               )}
             </div>
+          ) : session.revealing ? (
+            <Button
+              ref={continueButtonRef}
+              variant="primary"
+              className="max-sm:h-11"
+              data-lesson-continue
+              onClick={playExpected}
+            >
+              {tCourse(locale, "course.review.continue")}
+            </Button>
           ) : waiting ? (
             session.mode === "train" ? (
               <div className="flex flex-wrap items-center gap-2">
@@ -848,6 +882,11 @@ export function LessonView({
               className="rounded-lg bg-studio-warning-bg px-3 py-2 text-studio-warning-fg"
             >
               {notice}
+            </p>
+          ) : null}
+          {revealComment ? (
+            <p data-lesson-reveal-comment className="text-studio-comment">
+              {revealComment}
             </p>
           ) : null}
           {summary ? (

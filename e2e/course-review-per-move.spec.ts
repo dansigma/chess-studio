@@ -57,13 +57,16 @@ test("moves learned yesterday come back as per-move reviews, with counts, badge 
     await page.locator("a[data-line-review]").click();
     const heading = page.locator("[data-review-heading]");
     await expect(heading).toHaveText("Review · 1 of 2");
+    // SIG-1682: the header names the chapter and line being asked.
+    await expect(page.getByText("Main chapter · Main line")).toBeVisible();
     // No hint button, no prompt: only the board.
     await expect(page.getByRole("button", { name: "Hint" })).toHaveCount(0);
     await play("review-", "e2", "e4");
     await expect(heading).toHaveText("Review · 2 of 2");
-    // A wrong move shows the right one, then the move comes back at the end.
+    // A wrong move pauses with the right move until Continue, then comes back at the end.
     await play("review-", "b1", "c3");
     await expect(page.getByText("Nf3 is the correct move. This position will come back.")).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(heading).toHaveText("Review · 2 of 2");
     await play("review-", "g1", "f3");
 

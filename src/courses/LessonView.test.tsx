@@ -303,3 +303,92 @@ for (const mode of ["learn", "train"] as const) {
     }
   });
 }
+
+test("SIG-1682: a mistake in Train pauses with arrow, author comment, and Continue (Enter/Space), then re-queues the move", async () => {
+  const chapter = COURSE.chapters[0];
+  const variation = {
+    ...chapter.variations[0],
+    pgn: "1. e4 {Control the center.} e5 2. Nf3 {Develops the knight.}",
+  };
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [variation] }],
+  };
+  // Reduced motion makes opponent auto-play instant, while a mistake must still pause.
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  try {
+    setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element, square);
+      fireEvent.click(element);
+    };
+
+    // Before the mistake: no arrow, no author comment, no Continue button.
+    assert.equal(container.querySelector('[id*="-arrowhead-"]'), null);
+    assert.equal(screen.queryByText("Control the center."), null);
+    assert.equal(screen.queryByRole("button", { name: "Continue" }), null);
+
+    // Wrong move on step 0 (1. d4 instead of 1. e4).
+    clickSquare("d2");
+    clickSquare("d4");
+
+    assert.equal(screen.getByRole("alert").textContent, "e4 is the correct move. This position will come back.");
+    assert.equal(container.querySelector("[data-lesson-reveal-comment]")?.textContent, "Control the center.");
+    assert.ok(container.querySelector('[id*="-arrowhead-"][id$="-e2-e4"]'));
+    assert.ok(container.querySelector('[data-square="e2"] [data-piece]'));
+
+    // Focus moves to Continue; it does not auto-advance even with reduced motion.
+    const continueButton = screen.getByRole("button", { name: "Continue" });
+    assert.equal(document.activeElement, continueButton);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(screen.getByRole("button", { name: "Continue" }), continueButton);
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/2 – White to play");
+
+    // Pressing Enter inside an input does not trigger Continue.
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    fireEvent.keyDown(input, { key: "Enter", bubbles: true });
+    assert.ok(screen.getByRole("button", { name: "Continue" }));
+    input.remove();
+
+    // Clicking Continue advances to move 2 (1... e5 auto-plays immediately under reduced motion)
+    // and returns focus to the board container.
+    fireEvent.click(continueButton);
+    assert.notEqual(document.activeElement, document.body);
+    assert.equal(screen.queryByRole("alert"), null);
+    assert.equal(screen.queryByText("Control the center."), null);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 2/2 – White to play");
+
+    // Solve move 2 (2. Nf3) correctly -> missed move 1 (1. e4) comes back as retry.
+    clickSquare("g1");
+    clickSquare("f3");
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/2 – White to play");
+    assert.equal(container.querySelector("[data-lesson-summary]"), null);
+
+    // Miss again and continue via Space on body (no button focus).
+    clickSquare("d2");
+    clickSquare("d4");
+    assert.ok(screen.getByRole("button", { name: "Continue" }));
+    document.body.focus();
+    fireEvent.keyDown(window, { key: " " });
+    assert.equal(screen.queryByRole("button", { name: "Continue" }), null);
+
+    // Now play the right move (1. e4) -> summary.
+    clickSquare("e2");
+    clickSquare("e4");
+    assert.ok(container.querySelector("[data-lesson-summary]"));
+    assert.ok(screen.getByText("Right first time: 1"));
+    assert.ok(screen.getByText("Needed a retry: 1"));
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});

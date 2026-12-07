@@ -266,17 +266,26 @@ describe("lesson session", () => {
     assert.deepEqual(hintSquares(summary, frame(true)), []);
   });
 
-  it("reveals missed quiz moves and rotates retries until each is solved", () => {
+  it("reveals missed quiz moves without auto-advancing and rotates retries until each is solved", () => {
     const advance = { type: "advance", lastStep: 3 } as const;
     const wrong = { type: "wrong" } as const;
     const frames = [frame(true), frame(false), frame(true), frame(false)];
     const revealed = run([{ type: "start", mode: "train", lastStep: 3 }, wrong]);
     assert.equal(revealed.reachedStep, 0);
+    assert.equal(revealed.revealing, true);
     assert.equal(lessonWaiting(revealed, frames[0]), false);
     assert.equal(hintArrows(revealed, frames[0]).length, 1);
-    assert.equal(autoAdvance(revealed, frames[0]), true);
+    // SIG-1682: a mistake pauses for the student to read and click Continue.
+    assert.equal(autoAdvance(revealed, frames[0]), false);
 
-    const retry = [advance, advance, wrong, advance].reduce(lessonSessionReducer, revealed);
+    // Continuing clears revealing, advances to the next step, and queues the missed move.
+    const afterContinue = lessonSessionReducer(revealed, advance);
+    assert.equal(afterContinue.revealing, false);
+    assert.equal(afterContinue.reachedStep, 1);
+    assert.deepEqual(afterContinue.retryQueue, [0]);
+    assert.equal(autoAdvance(afterContinue, frames[1]), true);
+
+    const retry = [advance, wrong, advance].reduce(lessonSessionReducer, afterContinue);
     assert.equal(retry.phase, "playing");
     assert.equal(retry.reachedStep, 0);
     assert.deepEqual(retry.retryQueue, [0, 2]);

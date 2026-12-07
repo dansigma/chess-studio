@@ -104,12 +104,14 @@ export function ReviewSession({
   // The empty state uses the study target from the same snapshot as its queue.
   const [nextLine, setNextLine] = useState<NextStudyLine | null>(null);
   const [notice, setNotice] = useState("");
+  const [focusBoard, setFocusBoard] = useState(false);
   const queueKey = `${course.slug}#${chapterId ?? ""}#${lineId ?? ""}#${filter}`;
   if (ready && contentReady && queuedFor !== queueKey) {
     setQueuedFor(queueKey);
     setSession(startReviewSession(orderDueMoves(dueMoveQueue(scopedCourse, progress, new Date(), scope), order)));
     setNextLine(nextStudyLine(scopedCourse, progress, chapterId));
     setNotice("");
+    setFocusBoard(false);
   }
 
   if (!ready || !contentReady) {
@@ -214,6 +216,7 @@ export function ReviewSession({
         }
       });
     }
+    setFocusBoard(!correct);
     setSession(reviewSessionReducer(session, { type: "answer", correct }));
   }
 
@@ -226,6 +229,7 @@ export function ReviewSession({
     setSession(startReviewSession(orderDueMoves(dueMoveQueue(scopedCourse, saved, new Date(), scope), order)));
     setNextLine(nextStudyLine(scopedCourse, saved, chapterId));
     setNotice("");
+    setFocusBoard(false);
   }
 
   return (
@@ -237,6 +241,8 @@ export function ReviewSession({
         courseSlug={course.slug}
         courseTitle={course.title}
         filter={filter}
+        lineTitle={summary ? undefined : current?.move.variationTitle}
+        chapterTitle={summary ? undefined : current?.move.chapterTitle}
         position={summary ? total : Math.min(session.resolved + 1, total)}
         total={total}
         completed={session.resolved}
@@ -269,6 +275,7 @@ export function ReviewSession({
           locale={locale}
           course={effectiveCourse}
           item={current}
+          autoFocusBoard={focusBoard}
           onAnswer={answer}
         />
       )}
