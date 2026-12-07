@@ -23,6 +23,9 @@ export default defineConfig({
         "/engine/maia/maia3-23m-int8-v1.onnx",
         "/engine/maia/maia3-23m-ft-int8-v1.onnx",
         "/engine/maia/rerank-v2-23mft-mlp-v1.json",
+        // SIG-1695: uploaded course covers are served from R2 by
+        // app/media/[...path]; keep static assets from shadowing them.
+        "/media/course-covers/*",
       ],
     },
     domains: ["xadrez.digital", "www.xadrez.digital"],
