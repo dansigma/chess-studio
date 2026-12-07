@@ -14,6 +14,7 @@ import {
 } from "../lib/local-cache";
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isCourseAccessTier, isCourseColor, isCourseId, isCourseStatus, isCourseTheme, isMissingSchemaError, parseChapters, toCourse } from "./catalog";
 import { recordCompletion, shouldRecordCompletion } from "./enrollment";
+import { recordStudyEvents, studyEventRows } from "./study-events";
 import { dropOrphanLegacyProgress, mergeProgress } from "./progress";
 import { exclusiveMoveKeys, mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
 import { addActivityDay } from "./community/streak.ts";
@@ -627,6 +628,18 @@ export function saveVariationProgress(
   const supabase = createBrowserSupabase();
   if (!supabase) {
     return Promise.resolve(PROGRESS_BROWSER_ONLY);
+  }
+
+  // SIG-1687: one append-only study event per answered move, in a single
+  // batched insert when signed in on a real (non-builtin) course. Fire-and-
+  // forget on purpose: not awaited here and never throws (recordStudyEvents
+  // swallows failures), so a failed stats write cannot delay or break the
+  // progress save below, nor change its return value.
+  if (course && !course.builtin && result) {
+    const rows = studyEventRows(userId, course.id, variationId, result.mode, result.answers);
+    if (rows.length > 0) {
+      void recordStudyEvents(supabase, rows);
+    }
   }
 
   const write = progressWrites.then(async () => {

@@ -722,6 +722,41 @@ export type Database = {
         Update: { data?: Json; revision?: number };
         Relationships: [];
       };
+      // SIG-1687: append-only per-move study attempts. Clients may only
+      // insert their own rows (no select/update/delete grant or policy);
+      // admins read through server functions later (SIG-1688).
+      course_study_events: {
+        Row: {
+          id: number;
+          user_id: string;
+          course_id: string;
+          variation_id: string;
+          move_key: string;
+          mode: "learn" | "train" | "review";
+          mistakes: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          user_id: string;
+          course_id: string;
+          variation_id: string;
+          move_key: string;
+          mode: "learn" | "train" | "review";
+          mistakes: number;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          course_id?: string;
+          variation_id?: string;
+          move_key?: string;
+          mode?: "learn" | "train" | "review";
+          mistakes?: number;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       puzzle_progress: {
         Row: {
           user_id: string;
