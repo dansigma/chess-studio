@@ -5,7 +5,9 @@ import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { START_FEN } from "@/src/chess/tree";
 import { tCourse } from "@/src/i18n/course-strings";
+import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { MoveNavBar } from "@/src/studio/ui/MoveNavBar";
 import type { LessonFrame } from "../lesson";
 import type { CourseColor } from "../types";
 import { PlayFromHereButton } from "../ui/PlayFromHereButton";
@@ -14,7 +16,7 @@ import { LessonMoveList, LessonMoveStrip } from "./LessonMoveList";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import type { LessonVideo } from "./LessonVideoPanel";
 import { StudyLayout } from "./StudyLayout";
-import { StudyTransport } from "./StudyTransport";
+import { courseMoveNavLabels, StudyTransport } from "./StudyTransport";
 import { lessonShortcut } from "./model";
 
 export function VariationReader({
@@ -89,19 +91,34 @@ export function VariationReader({
             interactive={false}
           />
         }
+        boardControls={
+          <>
+            <MoveNavBar
+              atStart={step === 0}
+              canForward={step < last}
+              canEnd={step < last}
+              labels={courseMoveNavLabels(locale)}
+              onStart={() => setStep(0)}
+              onBack={() => setStep((value) => Math.max(0, value - 1))}
+              onForward={() => setStep((value) => Math.min(last, value + 1))}
+              onEnd={() => setStep(last)}
+            />
+            <StudyTransport
+              locale={locale}
+              onFlip={() => setFlipped(!flipped)}
+              onHelp={() => setShowShortcuts(true)}
+            />
+          </>
+        }
         controls={
-          <StudyTransport
-            locale={locale}
-            atStart={step === 0}
-            canForward={step < last}
-            canEnd={step < last}
-            onStart={() => setStep(0)}
-            onBack={() => setStep((value) => Math.max(0, value - 1))}
-            onForward={() => setStep((value) => Math.min(last, value + 1))}
-            onEnd={() => setStep(last)}
-            onFlip={() => setFlipped(!flipped)}
-            onHelp={() => setShowShortcuts(true)}
-          />
+          frames.length ? (
+            <span className="ml-auto px-2 text-caption tabular-nums text-studio-muted">
+              {tCourse(locale, "course.lesson.stepCounter", {
+                current: formatInteger(locale, Math.min(step, last) + 1),
+                total: formatInteger(locale, frames.length),
+              })}
+            </span>
+          ) : null
         }
       >
         <LessonMoveList {...moveList} />

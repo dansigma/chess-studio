@@ -138,3 +138,44 @@ test("a stored collapsed choice wins on desktop too", () => {
   assert.ok(toggle);
   assert.equal(toggle.getAttribute("aria-expanded"), "false");
 });
+
+// SIG-1698: the move bar sits centered right under the board, outside the panel.
+test("boardControls render right under the board, outside the panel", () => {
+  const { container } = render(
+    <StudyLayout
+      locale="en"
+      board={<div data-testid="board" />}
+      boardControls={<button type="button">Forward</button>}
+      controls={<span data-testid="counter">1 / 3</span>}
+      videoUrl={undefined}
+      videoTitle="Chapter"
+    >
+      <p>Body</p>
+    </StudyLayout>,
+  );
+  const { section } = panel(container);
+  const row = container.querySelector("[data-board-controls]");
+  assert.ok(row, "the board controls row renders");
+  const forward = row.querySelector("button");
+  assert.equal(forward?.textContent, "Forward");
+  assert.equal(section.contains(row), false);
+  // Board wrapper, then the controls row, inside the board column.
+  const boardWrapper = container.querySelector("[data-testid=board]")?.parentElement;
+  assert.ok(boardWrapper);
+  assert.equal(boardWrapper.nextElementSibling, row);
+  assert.match(boardWrapper.className, /size-\[min\(100cqw,calc\(100cqh-3rem\),520px\)\]/);
+  assert.match(row.className, /(^|\s)justify-center(\s|$)/);
+  // Phones: bigger touch targets and 16px icons.
+  assert.match(row.className, /max-sm:\[&_button\]:size-9/);
+  assert.match(row.className, /max-sm:\[&_svg\]:size-4/);
+  // The panel header keeps its own content (the step counter).
+  assert.ok(section.contains(container.querySelector("[data-testid=counter]")));
+});
+
+test("without boardControls the board keeps its full size and no row renders", () => {
+  const { container } = renderLayout();
+  assert.equal(container.querySelector("[data-board-controls]"), null);
+  const boardWrapper = container.querySelector("[data-testid=board]")?.parentElement;
+  assert.ok(boardWrapper);
+  assert.match(boardWrapper.className, /size-\[min\(100cqw,100cqh,520px\)\]/);
+});
