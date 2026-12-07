@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { hasStartedLine } from "../progress";
 import { CourseElo, courseFactRows, courseLinesLabel, RatingSummary } from "./CourseFacts";
+import { CourseCoverFallback } from "./CourseCoverFallback";
 import { CourseEditLink } from "./CourseEditLink";
-import { catalogCoursePercent, courseThemeLabel } from "../catalog";
+import { catalogCoursePercent, courseThemeColorLabel } from "../catalog";
 import { courseSummaryText } from "../description";
 import { courseImageUrl } from "../media";
 import { nextLineId } from "../next-line";
@@ -42,25 +43,24 @@ export function CourseCard({
   const courseHref = `/courses/${course.slug}`;
   const chapters = course.chapterIndex?.length ?? course.chapterCount;
   const lines = course.stats ? course.stats.trainable + course.stats.informational : course.moveCount;
+  // SIG-1684: the card's numbers collapse into a <details> and hide zero rows;
+  // the course page (CourseInfoCard) keeps the full table via the default.
+  const factRows = course.stats ? courseFactRows(course.stats, locale, { hideZero: true }) : [];
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome hover:border-studio-border-strong">
       <div className="aspect-video bg-studio-hover">
         {cover ? (
           // eslint-disable-next-line @next/next/no-img-element -- cover is an arbitrary user-supplied https URL; next/image would need a per-host remotePatterns allowlist
           <img src={cover} alt="" className="h-full w-full object-cover" />
-        ) : null}
+        ) : (
+          <CourseCoverFallback theme={course.theme} color={course.color} locale={locale} />
+        )}
       </div>
       <div className="flex flex-1 flex-col p-5">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone="accent">{tCourse(locale, `course.catalog.level.${course.level}`)}</Badge>
           <span className="text-caption uppercase tracking-wide text-studio-accent-text">
-            {tCourse(locale, "course.catalog.cardThemeColor", {
-              theme: courseThemeLabel(course.theme, locale),
-              color: tCourse(
-                locale,
-                course.color === "black" ? "course.catalog.color.black" : "course.catalog.color.white",
-              ),
-            })}
+            {courseThemeColorLabel(course, locale)}
           </span>
         </div>
         <h2 className="mt-2 text-lg font-semibold text-studio-fg">
@@ -75,7 +75,7 @@ export function CourseCard({
         ) : null}
         <CourseElo course={course} locale={locale} />
         {course.rating ? <div className="mt-2"><RatingSummary rating={course.rating} locale={locale} /></div> : null}
-        <p className="mt-2 truncate text-body text-studio-muted">{courseSummaryText(course.summary)}</p>
+        <p className="mt-2 line-clamp-2 text-body text-studio-muted">{courseSummaryText(course.summary)}</p>
         <div className="mt-4 text-caption text-studio-faint">
           {tCourse(locale, "course.catalog.counts", {
             chapters: chapters === 1
@@ -85,15 +85,18 @@ export function CourseCard({
           })}
           {course.durationMinutes ? ` · ${formatCourseDuration(locale, course.durationMinutes)}` : null}
         </div>
-        {course.stats ? (
-          <dl className="mt-2 grid grid-cols-2 gap-x-3 text-caption text-studio-muted">
-            {courseFactRows(course.stats, locale).map(([label, value]) => (
-              <div key={label} className="flex justify-between gap-2">
-                <dt>{label}</dt>
-                <dd className="tabular-nums text-studio-fg">{value}</dd>
-              </div>
-            ))}
-          </dl>
+        {factRows.length ? (
+          <details className="mt-3 border-t border-studio-border pt-2 text-caption text-studio-muted">
+            <summary className="cursor-pointer">{tCourse(locale, "course.stats.heading")}</summary>
+            <dl className="mt-2 grid grid-cols-2 gap-x-3">
+              {factRows.map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-2">
+                  <dt>{label}</dt>
+                  <dd className="tabular-nums text-studio-fg">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         ) : null}
         {course.chapterIndex?.length ? (
           <details className="mt-3 border-t border-studio-border pt-2 text-caption text-studio-muted">

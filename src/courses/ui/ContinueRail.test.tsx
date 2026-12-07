@@ -72,6 +72,30 @@ test("hidden for visitors, before ready, and without progress", () => {
   }
 });
 
+test("SIG-1684: no cover shows the default cover fallback with theme · colour on the rail", () => {
+  try {
+    const { container } = render(<ContinueRail courses={[course]} progress={{ a: due }} locale="pt-br" ready signedIn />);
+    const fallback = screen.getByTestId("course-cover-fallback");
+    assert.equal(fallback.textContent, "Aberturas · Pretas");
+    assert.equal(fallback.getAttribute("data-theme"), "openings");
+    assert.equal(container.querySelector("img"), null);
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1684: a cover URL renders the img and no fallback on the rail", () => {
+  try {
+    const { container } = render(
+      <ContinueRail courses={[{ ...course, coverUrl: "https://example.com/cover.jpg" }]} progress={{ a: due }} locale="en" ready signedIn />,
+    );
+    assert.equal(screen.queryByTestId("course-cover-fallback"), null);
+    assert.equal(container.querySelector("img")?.getAttribute("src"), "https://example.com/cover.jpg");
+  } finally {
+    cleanup();
+  }
+});
+
 test("everything learned: links to the course page without Next", () => {
   try {
     render(

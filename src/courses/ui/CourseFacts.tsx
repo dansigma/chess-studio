@@ -24,12 +24,28 @@ export function CourseElo({ course, locale }: { course: Course | CatalogCourse; 
   );
 }
 
-export function courseFactRows(stats: CourseStats, locale: SiteLocale) {
-  return [
-    ...LINE_KINDS.map((kind) => [tCourse(locale, `course.variation.${kind}`), formatInteger(locale, stats[kind])] as const),
-    ...(stats.averageDepth === null ? [] : [[tCourse(locale, "course.stats.depth"), formatDecimal1(locale, stats.averageDepth)] as const]),
-    ...(stats.instructionWords === null ? [] : [[tCourse(locale, "course.stats.words"), formatInteger(locale, stats.instructionWords)] as const]),
+export function courseFactRows(
+  stats: CourseStats,
+  locale: SiteLocale,
+  options?: { hideZero?: boolean },
+) {
+  const rows = [
+    ...LINE_KINDS.map(
+      (kind) =>
+        [tCourse(locale, `course.variation.${kind}`), formatInteger(locale, stats[kind]), stats[kind]] as const,
+    ),
+    ...(stats.averageDepth === null
+      ? []
+      : [[tCourse(locale, "course.stats.depth"), formatDecimal1(locale, stats.averageDepth), stats.averageDepth] as const]),
+    ...(stats.instructionWords === null
+      ? []
+      : [[tCourse(locale, "course.stats.words"), formatInteger(locale, stats.instructionWords), stats.instructionWords] as const]),
   ];
+  return rows
+    // Compare at the displayed precision (one decimal), so a depth of 0.04
+    // shown as "0,0" is hidden too.
+    .filter(([, , value]) => !options?.hideZero || Math.round(value * 10) !== 0)
+    .map(([label, value]) => [label, value] as const);
 }
 
 export function RatingSummary({ rating, locale }: { rating: CourseRating; locale: SiteLocale }) {
