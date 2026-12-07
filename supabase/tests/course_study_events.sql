@@ -21,7 +21,10 @@ insert into public.courses (id, slug, title, summary, color, theme, chapters, ac
 values
   ('16870000-0000-4000-8000-000000000101', 'sig-1687-study-events', 'Study Events', '', 'white', 'openings',
    '[{"id":"ch1","title":"One","variations":[{"id":"l1","title":"Line 1","pgn":"1. e4 e5"}]}]',
-   'free', 'published', '16870000-0000-4000-8000-000000000001');
+   'free', 'published', '16870000-0000-4000-8000-000000000001'),
+  ('16870000-0000-4000-8000-000000000102', 'sig-1687-study-events-premium', 'Premium Events', '', 'white', 'openings',
+   '[{"id":"ch1","title":"One","variations":[{"id":"l1","title":"Line 1","pgn":"1. e4 e5"}]}]',
+   'premium', 'published', '16870000-0000-4000-8000-000000000001');
 
 create or replace function pg_temp.as_role(role_name text, user_id text) returns void
 language plpgsql as $$
@@ -68,6 +71,20 @@ begin
     raise exception 'inserted a study event as another user';
   exception when insufficient_privilege then null;
   end;
+
+  reset role;
+
+  -- Cannot record events for a course the student cannot access (premium,
+  -- no subscription, not the owner).
+  perform pg_temp.as_role('authenticated', s2);
+  begin
+    insert into public.course_study_events (user_id, course_id, variation_id, move_key, mode, mistakes)
+    values (s2::uuid, '16870000-0000-4000-8000-000000000102', 'l1', 'move-a', 'train', 0);
+    raise exception 'inserted a study event for an inaccessible course';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+  perform pg_temp.as_role('authenticated', s1);
 
   -- Mode and mistakes are checked by the database.
   begin

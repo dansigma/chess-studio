@@ -32,7 +32,12 @@ create index course_study_events_user_created_idx
 alter table public.course_study_events enable row level security;
 
 create policy "course_study_events_insert_own" on public.course_study_events
-  for insert to authenticated with check (user_id = (select auth.uid()));
+  for insert to authenticated with check (
+    user_id = (select auth.uid())
+    -- Only for a course the student can actually study (same gate as the
+    -- course content and comments), so nobody can pad another course's stats.
+    and public.can_access_course(course_id)
+  );
 
 revoke all on public.course_study_events from public, anon, authenticated;
 grant insert on public.course_study_events to authenticated;
