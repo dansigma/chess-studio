@@ -16,12 +16,14 @@ async function loadPublishedCourses(): Promise<SitemapCourseInput[]> {
       .select("slug, status, published_at, updated_at")
       .eq("status", "published");
     if (error || !data) {
+      if (error) console.error("[sitemap] Published courses could not be loaded:", error.message);
       // Degrade to the static URLs rather than 500-ing /sitemap.xml
       // (e.g. unconfigured or unreachable Supabase locally).
       return [];
     }
     return data;
-  } catch {
+  } catch (cause) {
+    console.error("[sitemap] Published courses could not be loaded:", cause);
     return [];
   }
 }

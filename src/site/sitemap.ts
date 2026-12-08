@@ -4,6 +4,8 @@
 // static public pages plus published course pages only — never lessons,
 // redirects, noindex, or private routes.
 
+import { isPublishedCourse } from "@/src/courses/catalog";
+
 export const SITE_URL = "https://xadrez.digital" as const;
 
 export const SITEMAP_URL = `${SITE_URL}/sitemap.xml` as const;
@@ -37,13 +39,10 @@ export type SitemapCourseInput = {
   updated_at?: string | Date | null;
 };
 
-/** Mirrors isPublishedCourse in src/courses/catalog.ts (status wins,
- * published_at fallback for rows without a status). */
+/** Same rule as the course pages (status wins, published_at fallback). */
 function isPublished(input: SitemapCourseInput): boolean {
-  if (input.status !== undefined && input.status !== null) {
-    return input.status === "published";
-  }
-  return input.published_at !== undefined && input.published_at !== null && input.published_at !== "";
+  const publishedAt = input.published_at instanceof Date ? input.published_at.toISOString() : input.published_at || null;
+  return isPublishedCourse({ status: input.status, published_at: publishedAt });
 }
 
 function toLastModified(value: string | Date | null | undefined): string | undefined {
