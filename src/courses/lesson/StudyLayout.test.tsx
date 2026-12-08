@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, beforeEach, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 // The component reads `window.matchMedia` (happy-dom's own), which
@@ -32,7 +32,8 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-const { StudyLayout, VIDEO_COLLAPSED_KEY } = await import("./StudyLayout.tsx");
+const { StudyLayout, VIDEO_COLLAPSED_KEY, STUDY_PANEL_WIDTH_KEY, STUDY_PANEL_DEFAULT_WIDTH } =
+  await import("./StudyLayout.tsx");
 
 const VIDEO_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 
@@ -235,9 +236,12 @@ test("the board is capped at 780px on desktop and fills a phone's width", () => 
   assert.ok(grid);
   assert.match(grid.className, /(^|\s)max-w-\[1480px\](\s|$)/);
   assert.match(grid.className, /(^|\s)flex-1(\s|$)/);
-  assert.match(grid.className, /(^|\s)lg:grid-cols-\[minmax\(0,1fr\)_420px\](\s|$)/);
-  assert.match(grid.className, /(^|\s)xl:grid-cols-\[minmax\(0,1fr\)_460px\](\s|$)/);
-  assert.match(grid.className, /(^|\s)2xl:grid-cols-\[minmax\(0,1fr\)_520px\](\s|$)/);
+  // SIG-1704: the panel track is the `--study-panel-w` variable (420px default
+  // at this viewport) instead of the old fixed `xl`/`2xl` widths.
+  assert.match(grid.className, /(^|\s)lg:grid-cols-\[minmax\(0,1fr\)_auto_min\(var\(--study-panel-w,420px\),45vw\)\](\s|$)/);
+  assert.equal(grid.className.includes("xl:grid-cols"), false);
+  assert.equal(grid.className.includes("2xl:grid-cols"), false);
+  assert.equal((grid as HTMLElement).style.getPropertyValue("--study-panel-w"), "420px");
   assert.match(grid.className, /(^|\s)px-3(\s|$)/);
   // Desktop: the board column measures itself (cq units) and never scrolls.
   const column = container.querySelector("[data-board-column]");
@@ -246,4 +250,97 @@ test("the board is capped at 780px on desktop and fills a phone's width", () => 
   assert.match(grid.className, /(^|\s)lg:overflow-hidden(\s|$)/);
   // The panel is top-aligned with the board.
   assert.match(panel(container).section.className, /(^|\s)lg:self-start(\s|$)/);
+});
+
+// SIG-1704: the divider between the board and the panel.
+function separator(container: HTMLElement) {
+  const handle = container.querySelector('[role="separator"]');
+  assert.ok(handle, "the resize separator renders");
+  return handle as HTMLElement;
+}
+
+test("the divider is a labelled separator between the board and the panel, hidden below lg", () => {
+  const { container } = renderLayout();
+  const handle = separator(container);
+  assert.equal(handle.getAttribute("aria-label"), "Redimensionar painel da lição");
+  assert.equal(handle.getAttribute("aria-orientation"), "vertical");
+  assert.equal(handle.getAttribute("aria-valuemin"), "340");
+  assert.equal(handle.getAttribute("aria-valuemax"), "620");
+  // The wrapper (the grid item) only shows on desktop.
+  const wrapper = handle.parentElement;
+  assert.ok(wrapper);
+  assert.match(wrapper.className, /(^|\s)hidden(\s|$)/);
+  assert.match(wrapper.className, /(^|\s)lg:flex(\s|$)/);
+  // Board column, wrapper, panel section — in that order.
+  const boardColumn = container.querySelector("[data-board-column]");
+  const { section } = panel(container);
+  assert.ok(boardColumn);
+  assert.equal(boardColumn.compareDocumentPosition(wrapper) & 4, 4);
+  assert.equal(wrapper.compareDocumentPosition(section) & 4, 4);
+});
+
+test("a stored panel width is applied on mount", () => {
+  window.localStorage.setItem(STUDY_PANEL_WIDTH_KEY, "500");
+  const { container } = renderLayout();
+  assert.equal(separator(container).getAttribute("aria-valuenow"), "500");
+  const grid = container.firstElementChild as HTMLElement;
+  assert.equal(grid.style.getPropertyValue("--study-panel-w"), "500px");
+  assert.match(grid.className, /var\(--study-panel-w,420px\)/);
+});
+
+test("a stored panel width is clamped to 340–620px", () => {
+  window.localStorage.setItem(STUDY_PANEL_WIDTH_KEY, "9999");
+  const wide = renderLayout();
+  assert.equal(separator(wide.container).getAttribute("aria-valuenow"), "620");
+  cleanup();
+  window.localStorage.setItem(STUDY_PANEL_WIDTH_KEY, "10");
+  const narrow = renderLayout();
+  assert.equal(separator(narrow.container).getAttribute("aria-valuenow"), "340");
+});
+
+test("an absent or unparsable stored width falls back to the default", () => {
+  const absent = renderLayout();
+  assert.equal(separator(absent.container).getAttribute("aria-valuenow"), String(STUDY_PANEL_DEFAULT_WIDTH));
+  cleanup();
+  window.localStorage.setItem(STUDY_PANEL_WIDTH_KEY, "not-a-number");
+  const broken = renderLayout();
+  assert.equal(separator(broken.container).getAttribute("aria-valuenow"), String(STUDY_PANEL_DEFAULT_WIDTH));
+});
+
+test("storage that throws on read falls back to the default", () => {
+  const realStorage = window.localStorage;
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: () => {
+        throw new Error("storage unavailable");
+      },
+      setItem: () => {},
+      removeItem: () => {},
+      clear: () => {},
+      key: () => null,
+      length: 0,
+    },
+  });
+  try {
+    const { container } = renderLayout();
+    assert.equal(separator(container).getAttribute("aria-valuenow"), String(STUDY_PANEL_DEFAULT_WIDTH));
+  } finally {
+    Object.defineProperty(window, "localStorage", { configurable: true, writable: true, value: realStorage });
+  }
+});
+
+test("arrow keys resize in 16px steps, persist, and a double-click resets and clears storage", () => {
+  const { container } = renderLayout();
+  const handle = separator(container);
+  // The panel is on the right: ArrowLeft moves the divider left and widens it.
+  fireEvent.keyDown(handle, { key: "ArrowLeft" });
+  assert.equal(handle.getAttribute("aria-valuenow"), String(STUDY_PANEL_DEFAULT_WIDTH + 16));
+  assert.equal(window.localStorage.getItem(STUDY_PANEL_WIDTH_KEY), String(STUDY_PANEL_DEFAULT_WIDTH + 16));
+  fireEvent.keyDown(handle, { key: "ArrowRight" });
+  assert.equal(handle.getAttribute("aria-valuenow"), String(STUDY_PANEL_DEFAULT_WIDTH));
+  fireEvent.keyDown(handle, { key: "ArrowLeft" });
+  fireEvent.doubleClick(handle);
+  assert.equal(handle.getAttribute("aria-valuenow"), String(STUDY_PANEL_DEFAULT_WIDTH));
+  assert.equal(window.localStorage.getItem(STUDY_PANEL_WIDTH_KEY), null);
 });

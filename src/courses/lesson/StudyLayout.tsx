@@ -1,10 +1,45 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { ResizeHandle } from "@/src/studio/ui/ResizeHandle";
 import { LessonVideoPanel, VIDEO_COLLAPSED_KEY, type LessonVideo } from "./LessonVideoPanel";
+import { useStoredNumber } from "./stored-width";
 
 export { VIDEO_COLLAPSED_KEY };
+
+/** SIG-1704: where the chosen study-panel width is remembered on this device. */
+export const STUDY_PANEL_WIDTH_KEY = "courses.studyPanelWidth";
+export const STUDY_PANEL_MIN_WIDTH = 340;
+export const STUDY_PANEL_MAX_WIDTH = 620;
+/** SIG-1699 `lg` panel width; also the pre-hydration/SSR width. */
+export const STUDY_PANEL_DEFAULT_WIDTH = 420;
+
+export function clampStudyPanelWidth(width: number): number {
+  if (!Number.isFinite(width)) {
+    return STUDY_PANEL_DEFAULT_WIDTH;
+  }
+  return Math.max(STUDY_PANEL_MIN_WIDTH, Math.min(Math.round(width), STUDY_PANEL_MAX_WIDTH));
+}
+
+/**
+ * SIG-1699's panel width for the current viewport (420px, 460px at `xl`,
+ * 520px at `2xl`) — the width used until the student drags the divider, and
+ * the width a double-click resets to.
+ */
+export function studyPanelDefaultWidth(): number {
+  if (typeof window === "undefined") {
+    return STUDY_PANEL_DEFAULT_WIDTH;
+  }
+  if (window.innerWidth >= 1536) {
+    return 520;
+  }
+  if (window.innerWidth >= 1280) {
+    return 460;
+  }
+  return STUDY_PANEL_DEFAULT_WIDTH;
+}
 
 /**
  * Board on the left, panel on the right (stacked below the board on phones).
@@ -17,6 +52,14 @@ export { VIDEO_COLLAPSED_KEY };
  * The board takes `min(100cqw, 100cqh − nav row, 780px)` of its column and
  * never scrolls; only the panel body does. On phones the board is
  * `min(100vw − 24px, 46dvh)` and the panel takes the remaining height.
+ *
+ * SIG-1704: on `lg+` the student can drag the divider between the board and
+ * the panel (or use its arrow keys) to set the panel width between 340px and
+ * 620px; the `1fr` board track — and the board, sized from it with container
+ * queries — follows. The chosen width is remembered in localStorage; before
+ * the student drags (and after a double-click reset) the SIG-1699
+ * viewport-based width above applies. Below `lg` the divider is hidden and
+ * the stacked layout is unchanged.
  *
  * Below `lg` the panel is capped (`max-lg:max-h-[45dvh]`) so only its body
  * scrolls; the optional `footer` (the lesson/review action row) sits after the
@@ -63,8 +106,41 @@ export function StudyLayout({
   const lessonVideos: LessonVideo[] = videos ?? [
     { id: "chapter", url: videoUrl, title: videoTitle, heading: "course.lesson.video.heading" },
   ];
+  const panelRef = useRef<HTMLElement | null>(null);
+  // SIG-1704 (the stored-flag pattern): the remembered width, read through
+  // `useSyncExternalStore` so the server render (the default) hydrates
+  // without a mismatch and broken/unavailable storage just falls back.
+  const [storedPanelWidth, setStoredPanelWidth, clearStoredPanelWidth] = useStoredNumber(
+    STUDY_PANEL_WIDTH_KEY,
+    clampStudyPanelWidth,
+  );
+  // Until the student chooses a width, follow the SIG-1699 breakpoints if
+  // the window itself is resized across them.
+  const viewportDefaultWidth = useSyncExternalStore(
+    (notify) => {
+      window.addEventListener("resize", notify);
+      return () => window.removeEventListener("resize", notify);
+    },
+    () => studyPanelDefaultWidth(),
+    () => STUDY_PANEL_DEFAULT_WIDTH,
+  );
+  const panelWidth = storedPanelWidth ?? viewportDefaultWidth;
+
+  const handlePanelResize = (width: number) => {
+    setStoredPanelWidth(clampStudyPanelWidth(width));
+  };
+
+  const resetPanelWidth = () => {
+    clearStoredPanelWidth();
+  };
+
   return (
-    <div className="mx-auto grid min-h-0 w-full max-w-[1480px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-y-auto px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-1 lg:gap-6 lg:overflow-hidden lg:px-6 lg:pb-4 xl:grid-cols-[minmax(0,1fr)_460px] 2xl:grid-cols-[minmax(0,1fr)_520px]">
+    <div
+      // The 45vw cap keeps the board usable when a wide stored width meets a
+      // narrow `lg` window (e.g. 620px at 1024px wide).
+      style={{ "--study-panel-w": `${panelWidth}px` } as CSSProperties}
+      className="mx-auto grid min-h-0 w-full max-w-[1480px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-y-auto px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)] lg:grid-rows-1 lg:gap-x-2 lg:overflow-hidden lg:px-6 lg:pb-4"
+    >
       <div
         data-board-column=""
         className="flex min-h-0 w-full flex-col items-center lg:h-full lg:items-end lg:[container-type:size]"
@@ -87,7 +163,26 @@ export function StudyLayout({
           ) : null}
         </div>
       </div>
-      <section className="flex min-h-36 max-lg:max-h-[45dvh] flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome lg:max-h-full lg:min-h-0 lg:self-start">
+      {/* SIG-1704: the divider; hidden below `lg` (the wrapper is the grid
+          item, the handle inside it stretches to its height). */}
+      <div className="hidden lg:flex">
+        <ResizeHandle
+          panelRef={panelRef}
+          value={panelWidth}
+          onResize={handlePanelResize}
+          onReset={resetPanelWidth}
+          min={STUDY_PANEL_MIN_WIDTH}
+          max={STUDY_PANEL_MAX_WIDTH}
+          defaultWidth={STUDY_PANEL_DEFAULT_WIDTH}
+          side="right"
+          keyboardStep={16}
+          ariaLabel={tCourse(locale, "course.lesson.resizePanel")}
+        />
+      </div>
+      <section
+        ref={panelRef}
+        className="flex min-h-36 max-lg:max-h-[45dvh] flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome lg:max-h-full lg:min-h-0 lg:self-start"
+      >
         {controls ? (
           <div data-panel-header="" className="flex min-h-9 shrink-0 items-center border-b border-studio-border px-1.5 py-1">
             {controls}
