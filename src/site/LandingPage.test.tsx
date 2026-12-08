@@ -1,0 +1,101 @@
+// SIG-1713: the pt-BR landing at `/` — server-rendered hero, feature
+// links, published-course cards, and legal footer links, all present
+// without any client state.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { setupDom, teardownDom } from "../test-utils/dom.ts";
+import { cleanup, render, screen } from "@testing-library/react";
+import { LandingPage } from "./LandingPage.tsx";
+import type { CatalogCourse } from "@/src/courses/types";
+
+function fakeCourse(overrides: Partial<CatalogCourse> = {}): CatalogCourse {
+  return {
+    id: "11111111-1111-4111-8111-111111111111",
+    slug: "aberturas-basicas",
+    title: "Aberturas Básicas",
+    summary: "<p>Os fundamentos das <strong>aberturas</strong>.</p>",
+    theme: "openings",
+    color: "white",
+    accessTier: "free",
+    priceCents: null,
+    authorName: "Ada Jogadora",
+    level: "beginner",
+    eloMin: null,
+    eloMax: null,
+    language: "pt-br",
+    durationMinutes: 90,
+    chapterCount: 2,
+    moveCount: 12,
+    variationIds: ["line-1"],
+    variationTitles: { "line-1": "Italiana" },
+    ...overrides,
+  };
+}
+
+before(() => {
+  setupDom();
+});
+
+after(async () => {
+  await teardownDom();
+});
+
+test("renders the pt-BR hero with the Studio CTA and courses/puzzles links", () => {
+  try {
+    render(<LandingPage courses={[]} />);
+    const heading = screen.getByRole("heading", { level: 1 });
+    assert.match(heading.textContent ?? "", /Analise partidas/);
+    assert.equal(screen.getByRole("link", { name: "Abrir o Studio" }).getAttribute("href"), "/studio");
+    assert.equal(screen.getByRole("link", { name: "Ver cursos" }).getAttribute("href"), "/courses");
+    assert.equal(screen.getByRole("link", { name: "Treinar puzzles" }).getAttribute("href"), "/puzzles");
+    assert.equal(screen.getByRole("link", { name: "Privacidade" }).getAttribute("href"), "/privacidade");
+    assert.equal(screen.getByRole("link", { name: "Termos" }).getAttribute("href"), "/termos");
+  } finally {
+    cleanup();
+  }
+});
+
+test("renders a card linking to each published course, from the given data", () => {
+  try {
+    render(
+      <LandingPage
+        courses={[
+          fakeCourse(),
+          fakeCourse({
+            id: "22222222-2222-4222-8222-222222222222",
+            slug: "taticas-diarias",
+            title: "Táticas Diárias",
+            theme: "tactics",
+            color: "black",
+            level: "intermediate",
+            coverUrl: "https://images.unsplash.com/photo-1",
+            summary: "Garfos, cravadas e mais.",
+          }),
+        ]}
+      />,
+    );
+    assert.ok(screen.getByRole("heading", { name: "Cursos publicados" }));
+    const first = screen.getByRole("link", { name: "Aberturas Básicas" });
+    assert.equal(first.getAttribute("href"), "/courses/aberturas-basicas");
+    const second = screen.getByRole("link", { name: "Táticas Diárias" });
+    assert.equal(second.getAttribute("href"), "/courses/taticas-diarias");
+    // Card body: pt-BR author line, plain-text summary, counts, CTA.
+    assert.equal(screen.getAllByText(/por Ada Jogadora/).length, 2);
+    assert.ok(screen.getByText(/Os fundamentos das aberturas\./));
+    assert.equal(screen.getAllByText(/2 capítulos/).length, 2);
+    assert.ok(screen.getByRole("link", { name: "Começar Aberturas Básicas" }));
+    assert.ok(screen.getByRole("link", { name: "Começar Táticas Diárias" }));
+  } finally {
+    cleanup();
+  }
+});
+
+test("omits the course section when there are no published courses", () => {
+  try {
+    render(<LandingPage courses={[]} />);
+    assert.equal(screen.queryByRole("heading", { name: "Cursos publicados" }), null);
+    assert.equal(screen.queryByRole("link", { name: /Começar/ }), null);
+  } finally {
+    cleanup();
+  }
+});

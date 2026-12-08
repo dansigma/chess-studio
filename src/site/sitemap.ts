@@ -17,8 +17,9 @@ export const SITEMAP_URL = `${SITE_URL}/sitemap.xml` as const;
  */
 export const ROBOTS_DISALLOW_PATHS = ["/api/", "/auth/", "/engine/", "/book/"] as const;
 
-/** Public static routes. Excludes `/` (redirects for now; SIG-1713). */
+/** Public static routes. `/` first (SIG-1713: the indexable landing page). */
 export const STATIC_SITEMAP_PATHS = [
+  "/",
   "/studio",
   "/courses",
   "/puzzles",
