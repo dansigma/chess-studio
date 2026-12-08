@@ -6,17 +6,20 @@ type RpcCall = { fn: string; args: Record<string, unknown> };
 
 const state = {
   supabaseConfigured: true,
+  serviceConfigured: true,
   rpcCalls: [] as RpcCall[],
+  serviceRpcCalls: [] as RpcCall[],
+  publicRpcCalls: [] as RpcCall[],
   searchResult: { data: [] as unknown[] | null, error: null as unknown },
   renameResult: { data: [] as unknown[] | null, error: null as unknown },
   queueResult: { data: 0 as number | null, error: null as unknown },
   throwOnRpc: false,
 };
 
-function fakeClient() {
+function makeFakeClient(log: RpcCall[]) {
   return {
     rpc: async (fn: string, args: Record<string, unknown>) => {
-      state.rpcCalls.push({ fn, args });
+      log.push({ fn, args });
       if (state.throwOnRpc) {
         throw new Error("supabase rpc exploded");
       }
@@ -34,10 +37,20 @@ function fakeClient() {
   };
 }
 
+function fakeClient() {
+  return makeFakeClient(state.rpcCalls);
+}
+
 mock.module("@/src/lib/supabase/server.ts", {
   namedExports: {
     createServerSupabase: async () => (state.supabaseConfigured ? fakeClient() : null),
-    createPublicServerSupabase: () => (state.supabaseConfigured ? fakeClient() : null),
+    createPublicServerSupabase: () => (state.supabaseConfigured ? makeFakeClient(state.publicRpcCalls) : null),
+  },
+});
+
+mock.module("@/src/lib/supabase/admin.ts", {
+  namedExports: {
+    createServiceSupabase: () => (state.serviceConfigured ? makeFakeClient(state.serviceRpcCalls) : null),
   },
 });
 
@@ -53,7 +66,10 @@ const {
 
 function resetState() {
   state.supabaseConfigured = true;
+  state.serviceConfigured = true;
   state.rpcCalls = [];
+  state.serviceRpcCalls = [];
+  state.publicRpcCalls = [];
   state.searchResult = { data: [], error: null };
   state.renameResult = { data: [], error: null };
   state.queueResult = { data: 0, error: null };
@@ -282,9 +298,11 @@ test("queueOnlinePlayers normalizes, dedupes, filters invalid names, and caps at
   ];
   const count = await queueOnlinePlayers("chesscom", many, "opponent");
   assert.equal(count, 50);
-  assert.equal(state.rpcCalls.length, 1);
-  assert.equal(state.rpcCalls[0].fn, "queue_online_players");
-  const args = state.rpcCalls[0].args as { p_source: string; p_usernames: string[]; p_reason: string };
+  assert.equal(state.serviceRpcCalls.length, 1);
+  assert.equal(state.serviceRpcCalls[0].fn, "queue_online_players");
+  assert.equal(state.publicRpcCalls.length, 0);
+  assert.equal(state.rpcCalls.length, 0);
+  const args = state.serviceRpcCalls[0].args as { p_source: string; p_usernames: string[]; p_reason: string };
   assert.equal(args.p_source, "chesscom");
   assert.equal(args.p_reason, "opponent");
   assert.equal(args.p_usernames.length, 50);
@@ -293,15 +311,27 @@ test("queueOnlinePlayers normalizes, dedupes, filters invalid names, and caps at
   assert.equal(args.p_usernames[49], "player_48");
 });
 
+test("queueOnlinePlayers returns 0 and makes no RPC call when the service client is unavailable", async () => {
+  resetState();
+  state.serviceConfigured = false;
+  state.queueResult = { data: 1, error: null };
+  assert.equal(await queueOnlinePlayers("lichess", ["hikaru"], "search"), 0);
+  assert.deepEqual(state.serviceRpcCalls, []);
+  assert.deepEqual(state.publicRpcCalls, []);
+  assert.deepEqual(state.rpcCalls, []);
+});
+
 test("queueOnlinePlayers skips non-online sources, empty lists, and swallows errors", async () => {
   resetState();
   assert.equal(await queueOnlinePlayers("studio", ["hikaru"], "games"), 0);
   assert.equal(await queueOnlinePlayers("xadrez-digital", ["hikaru"], "games"), 0);
   assert.equal(await queueOnlinePlayers("lichess", ["bad name!", "a"], "search"), 0);
+  assert.equal(state.serviceRpcCalls.length, 0);
   assert.equal(state.rpcCalls.length, 0);
 
-  state.supabaseConfigured = false;
+  state.serviceConfigured = false;
   assert.equal(await queueOnlinePlayers("lichess", ["hikaru"], "search"), 0);
+  assert.equal(state.publicRpcCalls.length, 0);
 
   resetState();
   state.queueResult = { data: null, error: { message: "rpc error" } };

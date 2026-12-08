@@ -1,7 +1,8 @@
 import { getRequestExecutionContext } from "vinext/shims/request-context";
 import { usableDisplayName } from "@/src/lib/player-search";
 import type { PlayerGame, PlayerHit } from "@/src/lib/player-types";
-import { createPublicServerSupabase, createServerSupabase } from "@/src/lib/supabase/server";
+import { createServiceSupabase } from "@/src/lib/supabase/admin";
+import { createServerSupabase } from "@/src/lib/supabase/server";
 
 const USERNAME_RE = /^[A-Za-z0-9_-]{2,30}$/;
 const QUEUE_MAX_USERNAMES = 50;
@@ -160,9 +161,11 @@ export async function queueOnlinePlayers(
     return 0;
   }
   try {
-    // Cookie-free client: this runs inside waitUntil after the response,
-    // where cookies() is no longer available. The RPC is granted to anon.
-    const supabase = createPublicServerSupabase();
+    // Cookie-free secret-key client: this runs inside waitUntil after the
+    // response, where cookies() is no longer available. The RPC is no
+    // longer granted to anon/authenticated, so it must go through the
+    // server-only secret key (SIG-1705).
+    const supabase = createServiceSupabase();
     if (!supabase) {
       return 0;
     }

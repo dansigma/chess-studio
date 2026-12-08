@@ -32,7 +32,7 @@ const fakeClient = {
     return { data: 1, error: null };
   },
 };
-const supabaseState: FakeSupabaseState = { server: fakeClient, public: fakeClient };
+const supabaseState: FakeSupabaseState = { server: fakeClient, public: fakeClient, service: fakeClient };
 mockSupabaseModules(supabaseState);
 
 const { GET } = await import("./route.ts");
