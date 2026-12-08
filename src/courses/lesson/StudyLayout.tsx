@@ -136,8 +136,10 @@ export function StudyLayout({
 
   return (
     <div
+      // The 45vw cap keeps the board usable when a wide stored width meets a
+      // narrow `lg` window (e.g. 620px at 1024px wide).
       style={{ "--study-panel-w": `${panelWidth}px` } as CSSProperties}
-      className="mx-auto grid min-h-0 w-full max-w-[1480px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-y-auto px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_auto_var(--study-panel-w,420px)] lg:grid-rows-1 lg:gap-x-2 lg:overflow-hidden lg:px-6 lg:pb-4"
+      className="mx-auto grid min-h-0 w-full max-w-[1480px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-y-auto px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)] lg:grid-rows-1 lg:gap-x-2 lg:overflow-hidden lg:px-6 lg:pb-4"
     >
       <div
         data-board-column=""

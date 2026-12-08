@@ -238,7 +238,7 @@ test("the board is capped at 780px on desktop and fills a phone's width", () => 
   assert.match(grid.className, /(^|\s)flex-1(\s|$)/);
   // SIG-1704: the panel track is the `--study-panel-w` variable (420px default
   // at this viewport) instead of the old fixed `xl`/`2xl` widths.
-  assert.match(grid.className, /(^|\s)lg:grid-cols-\[minmax\(0,1fr\)_auto_var\(--study-panel-w,420px\)\](\s|$)/);
+  assert.match(grid.className, /(^|\s)lg:grid-cols-\[minmax\(0,1fr\)_auto_min\(var\(--study-panel-w,420px\),45vw\)\](\s|$)/);
   assert.equal(grid.className.includes("xl:grid-cols"), false);
   assert.equal(grid.className.includes("2xl:grid-cols"), false);
   assert.equal((grid as HTMLElement).style.getPropertyValue("--study-panel-w"), "420px");
