@@ -2,10 +2,21 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import type { Course, VariationProgress } from "./types.ts";
 
-let query = "";
 let pushedUrls: string[] = [];
+
+/**
+ * SIG-1712: CourseView reads the URL params from window.location on mount.
+ * The test Window starts on about:blank, where relative history URLs are a
+ * no-op; give it a real origin first (use-workspace-view-url.test.tsx grain).
+ */
+function setUrlSearch(search: string) {
+  (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(
+    `http://localhost/courses/london-review${search}`,
+  );
+}
 let recordEnrollmentCalls = 0;
 let checkCourseAccessCalls = 0;
 let canRate = false;
@@ -26,11 +37,11 @@ mock.module("next/navigation", {
     useRouter: () => ({
       push: (url: string) => {
         pushedUrls.push(url);
-        query = url.includes("?") ? url.slice(url.indexOf("?") + 1) : "";
+        window.history.replaceState(null, "", url);
       },
     }),
     usePathname: () => "/admin/courses/c1/preview",
-    useSearchParams: () => new URLSearchParams(query),
+    useSearchParams: () => new URLSearchParams(typeof window === "undefined" ? "" : window.location.search),
   },
 });
 
@@ -130,7 +141,7 @@ after(async () => {
 
 beforeEach(() => {
   cleanup();
-  query = "";
+  setUrlSearch("");
   pushedUrls = [];
   recordEnrollmentCalls = 0;
   checkCourseAccessCalls = 0;
@@ -208,7 +219,7 @@ test("CourseView without preview props records enrollment and uses public /cours
 });
 
 test("the course page keeps full counts while scoping Learn and Review links to the URL filter", () => {
-  query = "linhas=quickstart";
+  setUrlSearch("?linhas=quickstart");
   const chapter = COURSE.chapters[0];
   const course: Course = {
     ...COURSE,
@@ -255,7 +266,7 @@ test("CourseView links admins to the course editor without creating an enrollmen
 
 test("an eligible student can edit a rating and see the refreshed public review", async () => {
   // SIG-1702: ratings live on the "Sobre o curso" tab for returning students.
-  query = "aba=sobre";
+  setUrlSearch("?aba=sobre");
   canRate = true;
   savedRating = { stars: 4, review: "Earlier review" };
   render(<CourseView course={{ ...COURSE, status: "published" }} />);
@@ -302,7 +313,7 @@ test("SIG-1702: a returning student gets the compact bar and tabs; switching tab
 });
 
 test("SIG-1702: ?aba=sobre deep link opens the presentation tab for a returning student", () => {
-  query = "aba=sobre";
+  setUrlSearch("?aba=sobre");
   const { container } = render(<CourseView course={{ ...COURSE, status: "published" }} />);
   assert.equal(screen.getByRole("radio", { name: "About the course" }).getAttribute("aria-checked"), "true");
   assert.equal(screen.getAllByRole("heading", { name: "London System" }).length, 1, "only the compact bar carries the h1");
@@ -326,11 +337,79 @@ test("SIG-1702: a first-time visitor keeps the presentation page with no tabs an
 
 test("SIG-1702: a ?capitulo=N deep link puts even a student without progress in chapter mode", () => {
   fakeCourseData = { ...fakeCourseData, progress: {} };
-  query = "capitulo=1";
+  setUrlSearch("?capitulo=1");
   render(<CourseView course={{ ...COURSE, status: "published" }} />);
   assert.equal(screen.getByRole("radio", { name: "Chapters" }).getAttribute("aria-checked"), "true");
   assert.ok(screen.getByText(/^Chapters › Ch\. 1 · \S/));
   assert.equal(screen.getAllByRole("link", { name: "Continue" }).length, 1);
   assert.ok(screen.getByRole("link", { name: "All chapters" }));
   assert.equal(screen.queryByText("Solid opening."), null);
+});
+
+test("SIG-1712: the study filter is read from the URL on mount, follows the select writer, and re-reads on popstate", () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    chapters: [{
+      ...chapter,
+      variations: [
+        { ...chapter.variations[0], quickstart: true },
+        { ...chapter.variations[1], priority: true },
+      ],
+    }],
+  };
+  fakeCourseData = { ...fakeCourseData, progress: {} };
+  setUrlSearch("?linhas=quickstart");
+  const { container } = render(<CourseView course={course} />);
+
+  // Mount read: the deep-linked filter scopes the syllabus links.
+  const filter = screen.getByRole("combobox", { name: "Study lines" }) as HTMLSelectElement;
+  assert.equal(filter.value, "quickstart");
+  assert.ok(container.querySelector('a[href="/courses/london-review/v1?linhas=quickstart"]'));
+  assert.equal(container.querySelector('a[href="/courses/london-review/v2"]'), null, "unscoped v2 link is scoped out");
+
+  // Changing the select writes the URL (router.push) and updates the page
+  // in step, without waiting for a popstate that never fires for pushState.
+  fireEvent.change(filter, { target: { value: "priority" } });
+  assert.deepEqual(pushedUrls, ["/courses/london-review?linhas=priority"]);
+  assert.equal(filter.value, "priority");
+  assert.ok(container.querySelector('a[href="/courses/london-review/v2?linhas=priority"]'));
+
+  // Back/forward: popstate re-reads the address.
+  act(() => {
+    setUrlSearch("?linhas=quickstart");
+    window.dispatchEvent(new window.Event("popstate"));
+  });
+  assert.equal((screen.getByRole("combobox", { name: "Study lines" }) as HTMLSelectElement).value, "quickstart");
+  assert.ok(container.querySelector('a[href="/courses/london-review/v1?linhas=quickstart"]'));
+});
+
+test("SIG-1712: public course content renders without client data ready (server pass included)", () => {
+  fakeCourseData = {
+    ...fakeCourseData,
+    progress: {},
+    ready: false,
+    signedIn: false,
+    userId: null,
+    isAdmin: false,
+    admin: false,
+  };
+  const course: Course = { ...COURSE, status: "published", authorName: "Ada Lovelace" };
+
+  // The initial/server pass (no effects, ready=false) already carries the
+  // title as h1, the summary, the author and the lesson links.
+  const html = renderToString(<CourseView course={course} />);
+  assert.match(html, /<h1[^>]*>London System<\/h1>/);
+  assert.match(html, /Solid opening\./);
+  assert.match(html, /Ada Lovelace/);
+  assert.match(html, /href="\/courses\/london-review\/v1"/);
+  assert.match(html, /href="\/courses\/london-review\/v2"/);
+  assert.doesNotMatch(html, /BAILOUT_TO_CLIENT_SIDE_RENDERING/);
+
+  const { container } = render(<CourseView course={course} />);
+  const heading = screen.getByRole("heading", { name: "London System" });
+  assert.equal(heading.tagName, "H1");
+  assert.ok(screen.getByText("Solid opening."));
+  assert.ok(container.querySelector('a[href="/courses/london-review/v1"]'));
+  assert.ok(container.querySelector('a[href="/courses/london-review/v2"]'));
 });
