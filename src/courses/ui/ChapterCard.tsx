@@ -1,36 +1,20 @@
 "use client";
 
-import { withStudyFilter, type StudyFilter } from "../variation-types";
+import { isTrainable, withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
-import { ListTree, RotateCcw, Video } from "lucide-react";
+import { BookOpen, GraduationCap, ListTree, RotateCcw, Video } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { ProgressBar } from "@/src/site/ui/ProgressBar";
+import { buttonClasses } from "@/src/studio/ui/Button";
 import { CHAPTER_PARAM, chapterParam } from "../chapter-param";
 import { TestScoreLabel } from "./TestScoreLabel";
-import { chapterSummary, type ChapterStatus } from "../progress-summary";
+import { chapterSummary } from "../progress-summary";
 import { reviewHref } from "../review-queue";
 import type { Course, CourseChapter, VariationProgress } from "../types";
 import { chapterVideoId } from "../video-progress";
 import { useVideoWatched } from "./use-video-watch";
-
-const STATUS_KEY = {
-  new: "course.chapter.status.new",
-  inProgress: "course.chapter.status.inProgress",
-  done: "course.chapter.status.done",
-  review: "course.chapter.status.review",
-} as const;
-
-// Done reads green and reviews read amber; in progress and new stay neutral.
-const STATUS_CLASS: Record<ChapterStatus, string> = {
-  new: "border-studio-border bg-studio-hover-subtle text-studio-muted",
-  inProgress: "border-studio-accent-soft bg-studio-accent-soft text-studio-accent-text",
-  done: "border-studio-border bg-studio-hover-subtle text-studio-success",
-  review: "border-studio-border bg-studio-hover-subtle text-studio-warning-fg",
-};
-
-const STATUS_PILL = "inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-caption font-medium";
 
 function linesLabel(locale: SiteLocale, count: number): string {
   return count === 1
@@ -40,10 +24,11 @@ function linesLabel(locale: SiteLocale, count: number): string {
 
 /**
  * SIG-1362: one chapter in the study grid: position and title, line count, a
- * mini learned/total bar, the video icon and the chapter status. The card
- * opens the chapter view through `?capitulo=N`; a chapter with reviews due
- * replaces its status pill with a link to that chapter's review session
- * (SIG-1375).
+ * mini learned/total bar and the video icon. The card opens the chapter view
+ * through `?capitulo=N`. SIG-1703: the status pill becomes the same single
+ * contextual CTA as the line cards — Revisar (N) (warning) while reviews are
+ * due (SIG-1375), else Aprender (primary) for the first line still to learn,
+ * else Ver (secondary) for a completed chapter.
  */
 export function ChapterCard({
   course,
@@ -72,11 +57,15 @@ export function ChapterCard({
   const dueCount = formatInteger(locale, summary.due);
   const base = courseHref ?? `/courses/${course.slug}`;
   const isCustomBase = courseHref !== undefined && courseHref !== `/courses/${course.slug}`;
+  const chapterHref = withStudyFilter(`${base}?${CHAPTER_PARAM}=${chapterParam(index)}`, filter);
+  const firstNew = chapter.variations.find(
+    (variation) => isTrainable(variation) && !progress[variation.id]?.learned && !progress[variation.id]?.paused,
+  );
   return (
     <li className="min-w-0">
       <div className="flex h-full flex-col rounded-xl border border-studio-border bg-studio-chrome p-4 hover:border-studio-border-strong">
         <Link
-          href={withStudyFilter(`${base}?${CHAPTER_PARAM}=${chapterParam(index)}`, filter)}
+          href={chapterHref}
           data-chapter-open
           className="flex flex-1 flex-col"
         >
@@ -124,15 +113,29 @@ export function ChapterCard({
             <Link
               href={withStudyFilter(reviewHref(course.slug, index), filter)}
               data-chapter-review
-              className={`${STATUS_PILL} ${STATUS_CLASS.review} hover:bg-studio-hover-strong`}
+              className={buttonClasses({ variant: "review", size: "sm" })}
             >
-              <RotateCcw size={12} aria-hidden="true" />
+              <RotateCcw size={14} aria-hidden="true" />
               {tCourse(locale, "course.chapter.status.review", { count: dueCount })}
             </Link>
+          ) : firstNew ? (
+            <Link
+              href={withStudyFilter(`${base}/${firstNew.id}`, filter)}
+              data-chapter-learn
+              className={buttonClasses({ variant: "primary", size: "sm" })}
+            >
+              <GraduationCap size={14} aria-hidden="true" />
+              {tCourse(locale, "course.chapter.learn")}
+            </Link>
           ) : (
-            <span className={`${STATUS_PILL} ${STATUS_CLASS[summary.status]}`}>
-              {tCourse(locale, STATUS_KEY[summary.status], { count: dueCount })}
-            </span>
+            <Link
+              href={chapterHref}
+              data-chapter-view
+              className={buttonClasses({ variant: "secondary", size: "sm" })}
+            >
+              <BookOpen size={14} aria-hidden="true" />
+              {tCourse(locale, "course.line.view")}
+            </Link>
           )}
         </div> : null}
       </div>

@@ -79,24 +79,34 @@ test("a chapter with reviews due links its Revisar (N) to that chapter's session
   );
 });
 
-test("chapter card shows the line count, learned/total bar and the chapter status", () => {
+test("SIG-1703: chapter card shows the line count, learned/total bar and one contextual CTA", () => {
   const c = view();
   const [first, second, third, fourth] = [...c.querySelectorAll("li")];
   const firstText = first.textContent ?? "";
   assert.match(firstText, /2 linhas/);
   assert.match(firstText, /1\/2/);
-  assert.match(firstText, /Em andamento/);
+  // In progress with a line still to learn: Aprender (primary), to that line.
+  const learnFirst = first.querySelector("a[data-chapter-learn]");
+  assert.equal(learnFirst?.textContent, "Aprender");
+  assert.equal(learnFirst?.getAttribute("href"), "/courses/caro/b");
+  assert.ok(learnFirst?.className.includes("bg-studio-accent-solid"), "Aprender is primary");
+  assert.ok(learnFirst?.querySelector("svg"), "Aprender carries the GraduationCap icon");
   assert.equal(first.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow"), "1");
   assert.equal(first.querySelector("[role='progressbar']")?.getAttribute("aria-valuemax"), "2");
 
   assert.match(second.textContent ?? "", /1 linha/);
   assert.match(second.textContent ?? "", /Revisar \(1\)/);
+  assert.ok(second.querySelector("a[data-chapter-review]")?.className.includes("bg-studio-warning-bg"), "Revisar is the warning variant");
 
-  assert.match(third.textContent ?? "", /Não iniciado/);
+  // Not started: Aprender to its only line. Completed: Ver (secondary + BookOpen).
+  assert.equal(third.querySelector("a[data-chapter-learn]")?.getAttribute("href"), "/courses/caro/d");
   assert.match(third.textContent ?? "", /0\/1/);
+  const viewFourth = fourth.querySelector("a[data-chapter-view]");
+  assert.equal(viewFourth?.textContent, "Ver");
+  assert.equal(viewFourth?.getAttribute("href"), "/courses/caro?capitulo=4");
+  assert.ok(viewFourth?.querySelector("svg"), "Ver carries the BookOpen icon");
 
   assert.match(fourth.textContent ?? "", /2\/2/);
-  assert.match(fourth.textContent ?? "", /Concluído/);
 });
 
 test("video icon only on chapters with a video lesson", () => {
@@ -113,8 +123,7 @@ test("grid labels render in English too", () => {
   assert.match(text, /Chapters/);
   assert.match(text, /Chapter 1/);
   assert.match(text, /2 lines/);
-  assert.match(text, /In progress/);
+  assert.match(text, /Learn/);
   assert.match(text, /Review \(1\)/);
-  assert.match(text, /Completed/);
-  assert.match(text, /Not started/);
+  assert.match(text, /View/);
 });

@@ -207,6 +207,54 @@ test("SIG-1684: zero rows are hidden on the card, inside a collapsed Course numb
   }
 });
 
+test("SIG-1703: no rating line when count is 0, and theme/color is not repeated in the card body", () => {
+  try {
+    const { container } = render(
+      <CourseCard
+        course={course({ theme: "strategy", color: "white", coverUrl: "https://example.com/cover.jpg", rating: { average: null, count: 0 } })}
+        locale="pt-br"
+        progress={{}}
+        ready
+      />,
+    );
+    assert.equal(screen.queryByText(/Ainda sem avaliações/), null, "no empty rating line");
+    assert.equal(screen.queryByText(/de 5/), null);
+    // The cover art is an <img>; the old "Estratégia · Brancas" caption is gone entirely.
+    assert.equal(container.querySelector("img")?.getAttribute("src"), "https://example.com/cover.jpg");
+    assert.ok(!(container.textContent ?? "").includes("Estratégia · Brancas"));
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1703: the stats/index disclosures carry the site chevron summary pattern", () => {
+  try {
+    render(
+      <CourseCard
+        course={course({
+          stats: { trainable: 3, informational: 0, priority: 0, quickstart: 1, averageDepth: null, instructionWords: 0 },
+          chapterIndex: [{ id: "notes", title: "Opening ideas", lineCount: 2 }],
+        })}
+        locale="en"
+        progress={{}}
+        ready
+      />,
+    );
+    for (const heading of ["Course numbers", "Chapter index"]) {
+      const details = screen.getByText(heading).closest("details");
+      assert.ok(details?.className.includes("group"), `${heading}: details is a group`);
+      const summary = details?.querySelector("summary");
+      assert.ok(summary?.className.includes("[&::-webkit-details-marker]:hidden"), `${heading}: marker hidden`);
+      const chevron = summary?.querySelector("svg");
+      assert.ok(chevron?.getAttribute("class")?.includes("group-open:rotate-180"), `${heading}: chevron rotates open`);
+    }
+    // Stats themselves are kept, just compacted into the disclosure.
+    assert.match(screen.getByText("Course numbers").closest("details")?.textContent ?? "", /Trainable3/);
+  } finally {
+    cleanup();
+  }
+});
+
 test("SIG-1684: all-zero stats render no numbers details at all on the card", () => {
   try {
     render(
