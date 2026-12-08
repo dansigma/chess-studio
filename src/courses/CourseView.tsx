@@ -2,9 +2,9 @@
 
 import { StudyFilterSelect } from "./ui/StudyFilterSelect";
 import { STUDY_FILTER_PARAM, isTrainable, studyFilter, studyScope, withStudyFilter, type StudyFilter } from "./variation-types";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { GitBranch } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
 import { writeCourseStudyImport } from "@/src/chess/share-board";
@@ -26,7 +26,7 @@ import { Button } from "@/src/studio/ui/Button";
 import { ChapterDetail } from "./ui/ChapterDetail";
 import { ChapterGrid } from "./ui/ChapterGrid";
 import { CHAPTER_PARAM, chapterIndex } from "./chapter-param";
-import { COURSE_TAB_PARAM, courseTab, withCourseTab, type CourseTab } from "./course-tab-param";
+import { COURSE_TAB_ABOUT, COURSE_TAB_PARAM, courseTab, withCourseTab, type CourseTab } from "./course-tab-param";
 import { Segmented } from "@/src/studio/ui/Controls";
 import { hasCourseProgress } from "./progress-summary";
 import { courseVariationIds, resetCourseLines, setCourseLinePaused, setCourseLinesPaused } from "./store";
@@ -67,6 +67,62 @@ export function CourseView({
   );
   const effectiveProgress = useProjectedCourseProgress(studyCourse, progress, moveProgress, effectiveReady);
 
+  // SIG-1712: the URL params (?linhas/?capitulo/?aba) live in state, read on
+  // mount — following CatalogView (SIG-1356) instead of useSearchParams,
+  // which suspended this tree into a client-side-render bailout and left the
+  // ISR prerender with only the site chrome (no h1, no syllabus links).
+  // Initial state is empty so the server render and the first client render
+  // agree (filter "all", chapter grid closed); the effect then syncs from
+  // the address. popstate covers Back/Forward; the document click listener
+  // covers same-page <Link> navigations (?capitulo=…), which Next soft-
+  // navigates via history.pushState without firing popstate — the anchor's
+  // href is the target either way. The router.push writers inside the body
+  // (study filter, tabs) update this state at the write site instead.
+  const [urlParams, setUrlParams] = useState<URLSearchParams>(() => new URLSearchParams());
+  useEffect(() => {
+    const readUrl = () => setUrlParams(new URLSearchParams(window.location.search));
+    const onClick = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) {
+        return;
+      }
+      const href = new URL(anchor.href, window.location.href);
+      if (
+        href.origin === window.location.origin &&
+        href.pathname === window.location.pathname &&
+        href.search !== window.location.search
+      ) {
+        setUrlParams(new URLSearchParams(href.search));
+      }
+    };
+    readUrl();
+    window.addEventListener("popstate", readUrl);
+    document.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("popstate", readUrl);
+      document.removeEventListener("click", onClick);
+    };
+  }, []);
+  const onFilterChange = (next: StudyFilter) => {
+    setUrlParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === "all") params.delete(STUDY_FILTER_PARAM);
+      else params.set(STUDY_FILTER_PARAM, next);
+      return params;
+    });
+  };
+  const onTabParamChange = (tab: CourseTab) => {
+    setUrlParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (tab === "sobre") params.set(COURSE_TAB_PARAM, COURSE_TAB_ABOUT);
+      else params.delete(COURSE_TAB_PARAM);
+      return params;
+    });
+  };
+
   // SIG-1052: first open per signed-in user and course. Fires once per
   // session via the module guard inside recordEnrollment; anonymous visitors
   // and built-in seed courses record nothing. SIG-1177: gated on course
@@ -93,6 +149,10 @@ export function CourseView({
   const body = {
     course, studyCourse, courseHref, progress: effectiveProgress, ready: effectiveReady,
     locale, isPreview, source, signedIn, isAdmin, userId,
+    filter: studyFilter(urlParams.get(STUDY_FILTER_PARAM)),
+    chapterParam: urlParams.get(CHAPTER_PARAM),
+    tabParam: urlParams.get(COURSE_TAB_PARAM),
+    onFilterChange, onTabParamChange,
     onPause: async (id: string, paused: boolean) => {
       const result = setCourseLinePaused(studyCourse, id, paused);
       refreshProgress();
@@ -120,27 +180,9 @@ export function CourseView({
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
       {previewQueueHref ? <AdminPreviewBanner href={previewQueueHref} locale={locale} /> : null}
-      <Suspense fallback={<CourseSkeleton />}>
-        <CourseBodyFromUrl {...body} />
-      </Suspense>
+      <CourseBody {...body} />
     </div>
   );
-}
-
-/** Neutral first paint while the URL (filter, chapter) is not known yet. */
-function CourseSkeleton() {
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-8" aria-busy="true">
-      <div className="h-8 w-2/3 animate-pulse rounded-lg bg-studio-hover-subtle" />
-      <div className="mt-4 h-24 animate-pulse rounded-xl bg-studio-hover-subtle" />
-      <div className="mt-6 h-40 animate-pulse rounded-xl bg-studio-hover-subtle" />
-    </main>
-  );
-}
-
-function CourseBodyFromUrl(props: CourseBodyProps) {
-  const params = useSearchParams();
-  return <CourseBody {...props} filter={studyFilter(params?.get(STUDY_FILTER_PARAM))} chapterParam={params?.get(CHAPTER_PARAM)} tabParam={params?.get(COURSE_TAB_PARAM)} />;
 }
 
 type CourseBodyProps = {
@@ -162,11 +204,14 @@ type CourseBodyProps = {
   filter?: StudyFilter;
   chapterParam?: string | null;
   tabParam?: string | null;
+  /** SIG-1712: keep the URL-param state in step with the router.push writers. */
+  onFilterChange?: (filter: StudyFilter) => void;
+  onTabParamChange?: (tab: CourseTab) => void;
 };
 
 function CourseBody({
   course, studyCourse, courseHref, progress, ready, locale, isPreview, source, signedIn, isAdmin, userId,
-  filter = "all", chapterParam, tabParam, onPause, onPauseLines, onResetLines,
+  filter = "all", chapterParam, tabParam, onPause, onPauseLines, onResetLines, onFilterChange, onTabParamChange,
 }: CourseBodyProps) {
   const router = useRouter();
   // SIG-1646: what the student is about to add to the repertoire (course or chapter).
@@ -221,6 +266,7 @@ function CourseBody({
   const returning = !isPreview && ready && (studentGrid || openChapterIndex !== null);
   const onTabChange = (value: CourseTab) => {
     setActiveTab(value);
+    onTabParamChange?.(value);
     const params = new URLSearchParams();
     if (chapterParam) params.set(CHAPTER_PARAM, chapterParam);
     if (filter !== "all") params.set(STUDY_FILTER_PARAM, filter);
@@ -240,6 +286,7 @@ function CourseBody({
           locale={locale}
           href={chapterParam ? `${courseHref}?${CHAPTER_PARAM}=${encodeURIComponent(chapterParam)}` : courseHref}
           filter={filter}
+          onChange={onFilterChange}
         />
       ) : null}
       {showRepertoire ? (
