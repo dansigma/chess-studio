@@ -20,6 +20,8 @@ import { SiteHeader } from "@/src/site/SiteHeader";
 // courses appearing within the window.
 export const revalidate = 300;
 
+const LANDING_COURSE_LIMIT = 6;
+
 export const metadata: Metadata = {
   title: { absolute: `${SITE_NAME} – análise de xadrez com engine` },
   description:
@@ -42,7 +44,10 @@ async function loadPublishedCourses(): Promise<CatalogCourse[]> {
     const { data, error } = await supabase
       .from("courses")
       .select(COURSE_SELECT_FIELDS)
-      .eq("status", "published");
+      .eq("status", "published")
+      // Newest first, capped: the landing highlights courses, the catalog lists them all.
+      .order("published_at", { ascending: false })
+      .limit(LANDING_COURSE_LIMIT);
     if (error) {
       if (!isMissingSchemaError(error)) {
         console.error("[landing] Published courses could not be loaded:", error.message);

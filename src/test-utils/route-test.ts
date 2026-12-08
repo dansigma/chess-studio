@@ -136,6 +136,9 @@ export interface SupabaseCallLog {
 
 interface FakeSelectable {
   eq(col: string, val: unknown): FakeSelectable;
+  /** Pass-through like `eq`: tests feed already-ordered `selectRows`. */
+  order(col: string, opts?: unknown): FakeSelectable;
+  limit(count: number): FakeSelectable;
   maybeSingle(): Promise<{ data: unknown; error: unknown }>;
   then<TResult1 = { data: unknown; error: unknown }, TResult2 = never>(
     onfulfilled?: ((value: { data: unknown; error: unknown }) => TResult1 | PromiseLike<TResult1>) | null,
@@ -244,6 +247,8 @@ export function createFakeSupabase(
     // select rows — the real client is thenable the same way.
     const chain: FakeSelectable = {
       eq: () => chain,
+      order: () => chain,
+      limit: () => chain,
       maybeSingle: async () => resolveMaybeSingle(table),
       then: (onfulfilled, onrejected) =>
         Promise.resolve({
