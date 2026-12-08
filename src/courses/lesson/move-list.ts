@@ -116,24 +116,26 @@ export function pinnedCommentModel(
   const showComments = opts.showComments ?? true;
   const showOpening = opts.showOpening ?? showComments;
   const model = moveListModel(frames, reached, view);
+  // Treinar hides every author comment, the Learn guide included.
+  const guide = showComments ? opts.guide : undefined;
   if (view <= 0) {
     // The opening wins at the start; without one, the first move's guide
     // explanation (Learn waiting) is the thing to pin instead.
     if (showOpening && model.opening) {
       return { label: null, comment: model.opening };
     }
-    if (opts.guide !== undefined) {
+    if (guide !== undefined) {
       return {
         label: moveLabel(frames[0], frames[1]),
-        comment: stripMarkTokens(opts.guide),
+        comment: stripMarkTokens(guide),
       };
     }
     return { label: null, comment: "" };
   }
-  if (opts.guide !== undefined) {
+  if (guide !== undefined) {
     return {
       label: moveLabel(frames[view], frames[view + 1]),
-      comment: stripMarkTokens(opts.guide),
+      comment: stripMarkTokens(guide),
     };
   }
   const entry = model.entries.find((candidate) => candidate.step === view);

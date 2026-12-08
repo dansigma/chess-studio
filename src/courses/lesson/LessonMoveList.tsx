@@ -81,28 +81,28 @@ export function LessonMoveList({
           // waits: then the pinned block explains the move to play instead.
           const commentPinned = entry.current && guide === undefined;
           return (
-          <span key={entry.step} className="contents">
-            {entry.showNumber ? (
-              <span className="pl-1 text-sm tabular-nums text-studio-muted">
-                {entry.label}
-              </span>
-            ) : null}
-            <button
-              type="button"
-              ref={entry.current ? currentRef : undefined}
-              data-move-step={entry.step}
-              aria-current={entry.current ? "step" : undefined}
-              onClick={() => onSelect(entry.step)}
-              className={moveClass(entry.current)}
-            >
-              {entry.san}
-            </button>
-            {showComments && entry.comment && !commentPinned ? (
-              <p className="my-1 basis-full text-body leading-relaxed text-studio-muted">
-                {entry.comment}
-              </p>
-            ) : null}
-          </span>
+            <span key={entry.step} className="contents">
+              {entry.showNumber ? (
+                <span className="pl-1 text-sm tabular-nums text-studio-muted">
+                  {entry.label}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                ref={entry.current ? currentRef : undefined}
+                data-move-step={entry.step}
+                aria-current={entry.current ? "step" : undefined}
+                onClick={() => onSelect(entry.step)}
+                className={moveClass(entry.current)}
+              >
+                {entry.san}
+              </button>
+              {showComments && entry.comment && !commentPinned ? (
+                <p className="my-1 basis-full text-body leading-relaxed text-studio-muted">
+                  {entry.comment}
+                </p>
+              ) : null}
+            </span>
           );
         })}
         {model.pending ? (
