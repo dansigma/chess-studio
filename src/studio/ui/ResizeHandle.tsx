@@ -114,7 +114,9 @@ export function ResizeHandle({
       } else {
         anchorLeft = rect.left;
       }
-    } else if (side !== "right") {
+    } else if (side === "right") {
+      anchorRight = event.clientX + currentWidth;
+    } else {
       anchorLeft = event.clientX - currentWidth;
     }
 
