@@ -248,7 +248,7 @@ test("admin approves in_review and revalidates the public pages", async () => {
   assert.equal((update!.row as { review_hash: unknown }).review_hash, null);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
-    ["/courses", "/courses/london-system"],
+    ["/", "/courses", "/courses/london-system"],
   );
 });
 
@@ -271,7 +271,7 @@ test("admin rejects with a valid note and revalidates when demoting published", 
   assert.deepEqual(await rejectCourse(COURSE_ID, "Outdated theory."), { ok: true });
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
-    ["/courses", "/courses/london-system"],
+    ["/", "/courses", "/courses/london-system"],
   );
 });
 
@@ -306,7 +306,7 @@ test("admin unpublishes published back to draft with revalidation", async () => 
   assert.equal((update!.row as { review_hash: unknown }).review_hash, null);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
-    ["/courses", "/courses/london-system"],
+    ["/", "/courses", "/courses/london-system"],
   );
 });
 
@@ -329,14 +329,14 @@ test("admin deletion passes the typed title to the atomic RPC and revalidates th
   ]);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
-    ["/courses", "/courses/london-system"],
+    ["/", "/courses", "/courses/london-system"],
   );
 });
 
 test("admin removes a row without a slug and still revalidates the list", async () => {
   mockDeleteRpc("deleted", null);
   assert.deepEqual(await removePublishedCourse(COURSE_ID, "London System"), { ok: true });
-  assert.deepEqual(revalidateCalls.map((call) => call.path), ["/courses"]);
+  assert.deepEqual(revalidateCalls.map((call) => call.path).sort(), ["/", "/courses"]);
 });
 
 test("admin deletion returns retention counts without invalidating the course", async () => {
@@ -365,7 +365,7 @@ test("admin republish of edited published content revalidates, including slug ch
   assert.equal(sameSlug.ok, true);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
-    ["/courses", "/courses/london-system"],
+    ["/", "/courses", "/courses/london-system"],
   );
 
   withCourseRow({ status: "published" }, ADMIN, "admin");
@@ -373,7 +373,7 @@ test("admin republish of edited published content revalidates, including slug ch
   assert.equal(renamed.ok, true);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
-    ["/courses", "/courses/jobava-london", "/courses/london-system"],
+    ["/", "/courses", "/courses/jobava-london", "/courses/london-system"],
   );
 });
 
@@ -385,7 +385,7 @@ test("admin archives anything and always revalidates", async () => {
   assert.equal((service.calls.update[0]!.row as { review_hash: unknown }).review_hash, null);
   assert.deepEqual(
     revalidateCalls.map((call) => call.path).sort(),
-    ["/courses", "/courses/london-system"],
+    ["/", "/courses", "/courses/london-system"],
   );
 });
 

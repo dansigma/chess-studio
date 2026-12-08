@@ -84,6 +84,8 @@ function rowOwner(row: CourseStatusRow | null | undefined, userId: string, super
  */
 function revalidateCourse(slug: string, oldSlug?: string): void {
   revalidatePath("/courses");
+  // SIG-1713: the landing at / highlights the newest published courses.
+  revalidatePath("/");
   revalidatePath(`/courses/${slug}`, "layout");
   if (oldSlug && oldSlug !== slug) {
     revalidatePath(`/courses/${oldSlug}`, "layout");
@@ -582,6 +584,8 @@ export async function removePublishedCourse(
         revalidateCourse(result.slug);
       } else {
         revalidatePath("/courses");
+        // SIG-1713: the landing at / highlights the newest published courses.
+        revalidatePath("/");
       }
       return { ok: true };
     case "missing":
@@ -996,6 +1000,8 @@ export async function archiveCourse(id: string): Promise<{ ok: true } | { ok: fa
     revalidateCourse(read.row.slug);
   } else {
     revalidatePath("/courses");
+    // SIG-1713: the landing at / highlights the newest published courses.
+    revalidatePath("/");
   }
   return { ok: true };
 }
