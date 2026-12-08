@@ -25,12 +25,16 @@ export { VIDEO_COLLAPSED_KEY };
  * SIG-1698: the optional `boardControls` (move bar, flip, shortcuts) sit
  * centered right below the board; the board shrinks to leave room for them.
  * On phones (< sm) their buttons are `size-9` with 16px icons.
+ *
+ * SIG-1700: the optional `pinned` block sits between the panel header and
+ * the scrolling body, outside the scroll, so it never leaves view.
  */
 export function StudyLayout({
   locale,
   board,
   boardControls,
   controls,
+  pinned,
   videoUrl,
   videoTitle,
   videos,
@@ -45,6 +49,8 @@ export function StudyLayout({
   boardControls?: ReactNode;
   /** The panel header (e.g. the step counter); omitted → no header row. */
   controls?: ReactNode;
+  /** SIG-1700: fixed block under the header, outside the scrolling body. */
+  pinned?: ReactNode;
   videoUrl: string | undefined;
   videoTitle: string;
   /** SIG-1642: line + chapter videos; when absent the chapter video above is used. */
@@ -87,6 +93,9 @@ export function StudyLayout({
             {controls}
           </div>
         ) : null}
+        {/* Capped so a long author comment scrolls inside the block instead of
+            squeezing the move list (the phone panel is only 45dvh tall). */}
+        {pinned ? <div className="max-h-[22dvh] shrink-0 overflow-y-auto lg:max-h-[40dvh]">{pinned}</div> : null}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <LessonVideoPanel locale={locale} videos={lessonVideos} watched={watched} onWatched={onWatched} />
           {children}

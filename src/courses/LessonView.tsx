@@ -53,6 +53,8 @@ import { useLessonVideos } from "./lesson/use-lesson-videos";
 import { courseMoveNavLabels, StudyTransport } from "./lesson/StudyTransport";
 import { ShortcutsDialog } from "./lesson/ShortcutsDialog";
 import { LessonMoveList, LessonMoveStrip } from "./lesson/LessonMoveList";
+import { LessonPinnedComment } from "./lesson/LessonPinnedComment";
+import { Segmented } from "@/src/studio/ui/Controls";
 import { LessonSummaryPanel } from "./lesson/LessonSummary";
 import { chapterSegments, lessonShortcut } from "./lesson/model";
 import {
@@ -106,6 +108,9 @@ export function LessonView({
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [addToRepertoire, setAddToRepertoire] = useState(false);
   const [lessonKey, setLessonKey] = useState<string | null>(null);
+  // SIG-1700: panel tabs live in session state only (never persisted).
+  const [panelTab, setPanelTab] = useState<"lesson" | "discussion">("lesson");
+  const [discussionCount, setDiscussionCount] = useState<number | null>(null);
   // Moves first learned here keep the first-pass Train scheduling rule.
   const learnedInSession = useRef(new Map<string, Set<string>>());
   const continueButtonRef = useRef<HTMLButtonElement>(null);
@@ -185,6 +190,8 @@ export function LessonView({
     setShowShortcuts(false);
     setNotice("");
     setSelected(null);
+    setPanelTab("lesson");
+    setDiscussionCount(null);
   }
 
   const frame = frames[Math.min(session.viewStep, lastStep)];
@@ -599,6 +606,31 @@ export function LessonView({
     variations: loaded.chapter.variations.filter((line) => isTrainable(line) && matchesStudyFilter(line, filter)),
   }, effectiveProgress, variationId);
 
+  // SIG-1700: the guidance line lives only in the pinned block; the footer
+  // renders only when it holds an interactive control. Tabs appear only
+  // where the community block itself renders (signed-in, published course).
+  const communityUserId = isPreview ? null : userId;
+  const showCommunityTabs = Boolean(
+    communityUserId && !loaded.course.builtin && loaded.course.status === "published",
+  );
+  const activePanelTab = showCommunityTabs ? panelTab : "lesson";
+  const lessonGuide =
+    waiting && session.mode === "learn" ? guideComment(frames, session.viewStep) : undefined;
+  const guidance = waiting
+    ? tCourse(
+        locale,
+        session.mode === "train" && session.hintLevel === 0
+          ? "course.lesson.hintHidden"
+          : "course.lesson.hintShown",
+      )
+    : null;
+  const discussionLabel =
+    discussionCount === null
+      ? tCourse(locale, "course.lesson.tab.discussion")
+      : tCourse(locale, "course.lesson.tab.discussionCount", {
+          count: formatInteger(locale, discussionCount),
+        });
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
@@ -737,12 +769,42 @@ export function LessonView({
           </>
         }
         controls={
-          <span className="ml-auto px-2 text-caption tabular-nums text-studio-muted">
-            {tCourse(locale, "course.lesson.stepCounter", {
-              current: formatInteger(locale, session.viewStep + 1),
-              total: formatInteger(locale, frames.length),
-            })}
-          </span>
+          <>
+            {showCommunityTabs ? (
+              <Segmented
+                compact
+                ariaLabel={tCourse(locale, "course.lesson.panelTabs")}
+                value={panelTab}
+                options={[
+                  {
+                    value: "lesson",
+                    label: tCourse(locale, "course.lesson.tab.lesson"),
+                  },
+                  { value: "discussion", label: discussionLabel },
+                ]}
+                onChange={setPanelTab}
+              />
+            ) : null}
+            <span className="ml-auto px-2 text-caption tabular-nums text-studio-muted">
+              {tCourse(locale, "course.lesson.stepCounter", {
+                current: formatInteger(locale, session.viewStep + 1),
+                total: formatInteger(locale, frames.length),
+              })}
+            </span>
+          </>
+        }
+        pinned={
+          activePanelTab === "lesson" ? (
+            <LessonPinnedComment
+              frames={frames}
+              reachedStep={session.reachedStep}
+              viewStep={session.viewStep}
+              showComments={session.mode === "learn" || isTest}
+              showOpening={session.mode === "learn" || (isTest && finished)}
+              guide={lessonGuide}
+              guidance={guidance}
+            />
+          ) : undefined
         }
         footer={
           summary ? (
@@ -799,33 +861,21 @@ export function LessonView({
               {tCourse(locale, "course.review.continue")}
             </Button>
           ) : waiting ? (
+            // SIG-1700: Learn waiting has no footer control (the guidance
+            // line is in the pinned block); Train keeps the Hint button only.
             session.mode === "train" ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="secondary"
-                  className="max-sm:h-11"
-                  data-lesson-hint
-                  data-hint-level={session.hintLevel}
-                  disabled={session.hintLevel >= 2}
-                  onClick={revealHint}
-                >
-                  <Lightbulb size={14} aria-hidden="true" />
-                  {tCourse(locale, "course.lesson.hint")}
-                </Button>
-                <span className="text-caption text-studio-muted">
-                  {tCourse(
-                    locale,
-                    session.hintLevel === 0
-                      ? "course.lesson.hintHidden"
-                      : "course.lesson.hintShown",
-                  )}
-                </span>
-              </div>
-            ) : (
-              <p className="text-caption text-studio-muted">
-                {tCourse(locale, "course.lesson.hintShown")}
-              </p>
-            )
+              <Button
+                variant="secondary"
+                className="max-sm:h-11"
+                data-lesson-hint
+                data-hint-level={session.hintLevel}
+                disabled={session.hintLevel >= 2}
+                onClick={revealHint}
+              >
+                <Lightbulb size={14} aria-hidden="true" />
+                {tCourse(locale, "course.lesson.hint")}
+              </Button>
+            ) : undefined
           ) : finished ? (
             <Link
               href={backHref}
@@ -844,72 +894,66 @@ export function LessonView({
           )
         }
       >
-        <LessonMoveList
-          locale={locale}
-          frames={frames}
-          reachedStep={session.reachedStep}
-          viewStep={session.viewStep}
-          onSelect={go}
-          showComments={session.mode === "learn" || isTest}
-          showOpening={session.mode === "learn" || (isTest && finished)}
-        />
-        <LessonMoveStrip
-          locale={locale}
-          frames={frames}
-          reachedStep={session.reachedStep}
-          viewStep={session.viewStep}
-          onSelect={go}
-          showComments={session.mode === "learn" || isTest}
-          showOpening={session.mode === "learn" || (isTest && finished)}
-        />
-        <div className="space-y-3 p-4 text-body leading-relaxed text-studio-fg">
-          {frame.alternatives?.length ? (
-            <p className="text-caption text-studio-muted">
-              {tCourse(locale, "course.lesson.alsoAccepted", {
-                moves: frame.alternatives.map(({ san }) => san).join(", "),
-              })}
-            </p>
-          ) : null}
-          {waiting && session.mode === "learn" ? (
-            <p data-lesson-guide className="text-studio-comment">
-              {guideComment(frames, session.viewStep) ||
-                tCourse(locale, "course.lesson.hintShown")}
-            </p>
-          ) : null}
-          {waiting && session.mode === "train" && session.hintLevel === 0 ? (
-            <p className="font-medium text-studio-accent-text lg:hidden">
-              {tCourse(locale, "course.lesson.yourTurn")}
-            </p>
-          ) : null}
-          {notice ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-studio-warning-bg px-3 py-2 text-studio-warning-fg"
-            >
-              {notice}
-            </p>
-          ) : null}
-          {revealComment ? (
-            <p data-lesson-reveal-comment className="text-studio-comment">
-              {revealComment}
-            </p>
-          ) : null}
-          {summary ? (
-            <LessonSummaryPanel
-              locale={locale}
-              moves={summary.moves}
-              mistakes={summary.mistakes}
-              quiz={session.mode === "train" ? quizResults(session, frames) : undefined}
-              comment={summary.comment}
-            />
-          ) : null}
-          {finished && !summary ? (
-            <p className="rounded-lg bg-studio-hover px-3 py-2 text-studio-success">
-              {tCourse(locale, "course.lesson.complete")}
-            </p>
-          ) : null}
+        <div className={activePanelTab === "lesson" ? undefined : "hidden"}>
+          <LessonMoveList
+            locale={locale}
+            frames={frames}
+            reachedStep={session.reachedStep}
+            viewStep={session.viewStep}
+            onSelect={go}
+            showComments={session.mode === "learn" || isTest}
+            showOpening={session.mode === "learn" || (isTest && finished)}
+            guide={lessonGuide}
+          />
+          <LessonMoveStrip
+            locale={locale}
+            frames={frames}
+            reachedStep={session.reachedStep}
+            viewStep={session.viewStep}
+            onSelect={go}
+          />
+          <div className="space-y-3 p-4 text-body leading-relaxed text-studio-fg">
+            {frame.alternatives?.length ? (
+              <p className="text-caption text-studio-muted">
+                {tCourse(locale, "course.lesson.alsoAccepted", {
+                  moves: frame.alternatives.map(({ san }) => san).join(", "),
+                })}
+              </p>
+            ) : null}
+            {notice ? (
+              <p
+                role="alert"
+                className="rounded-lg bg-studio-warning-bg px-3 py-2 text-studio-warning-fg"
+              >
+                {notice}
+              </p>
+            ) : null}
+            {revealComment ? (
+              <p data-lesson-reveal-comment className="text-studio-comment">
+                {revealComment}
+              </p>
+            ) : null}
+            {summary ? (
+              <LessonSummaryPanel
+                locale={locale}
+                moves={summary.moves}
+                mistakes={summary.mistakes}
+                quiz={session.mode === "train" ? quizResults(session, frames) : undefined}
+                comment={summary.comment}
+              />
+            ) : null}
+            {finished && !summary ? (
+              <p className="rounded-lg bg-studio-hover px-3 py-2 text-studio-success">
+                {tCourse(locale, "course.lesson.complete")}
+              </p>
+            ) : null}
+          </div>
         </div>
-        <LineCommunity course={loaded.course} chapter={loaded.chapter} variation={loaded.variation} locale={locale} userId={isPreview ? null : userId} isAdmin={isAdmin} moveData={moveProgress?.[loaded.course.id]} />
+        {showCommunityTabs ? (
+          <div className={activePanelTab === "discussion" ? undefined : "hidden"}>
+            <LineCommunity course={loaded.course} chapter={loaded.chapter} variation={loaded.variation} locale={locale} userId={communityUserId} isAdmin={isAdmin} moveData={moveProgress?.[loaded.course.id]} onCommentsCount={setDiscussionCount} />
+          </div>
+        ) : null}
       </StudyLayout>
       {showShortcuts ? (
         <ShortcutsDialog

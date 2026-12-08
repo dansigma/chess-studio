@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clampViewStep, moveListModel } from "./move-list.ts";
+import { clampViewStep, moveListModel, pinnedCommentModel } from "./move-list.ts";
 import type { LessonFrame } from "../lesson.ts";
 
 const W = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -61,6 +61,45 @@ test("a line starting with Black numbers from the start FEN", () => {
       ["2.", true],
     ],
   );
+});
+
+// SIG-1700: the pinned block follows the viewed step; the list suppresses the
+// entry it shows. Learn waiting guides the move to play instead.
+test("pinned model shows the viewed entry, the opening, or the guide", () => {
+  assert.deepEqual(pinnedCommentModel(frames, 2, 2), {
+    label: "1… e5",
+    comment: "",
+  });
+  assert.deepEqual(pinnedCommentModel(frames, 2, 1), {
+    label: "1. e4",
+    comment: "Center",
+  });
+  assert.deepEqual(pinnedCommentModel(frames, 2, 0), {
+    label: null,
+    comment: "Open it",
+  });
+  assert.deepEqual(pinnedCommentModel(frames, 2, 0, { showOpening: false }), {
+    label: null,
+    comment: "",
+  });
+  // The guide (learn waiting at step 1: Black to play e5) wins over the entry.
+  assert.deepEqual(pinnedCommentModel(frames, 1, 1, { guide: "Reply [%cal Ge7e5]" }), {
+    label: "1… e5",
+    comment: "Reply",
+  });
+  // At the start the opening wins over the guide.
+  assert.equal(pinnedCommentModel(frames, 0, 0, { guide: "Center" }).comment, "Open it");
+  // Without an opening, the guide explains the first move instead.
+  const noOpening = frames.map((frame, i) => (i === 0 ? { ...frame, comment: "" } : frame));
+  assert.deepEqual(pinnedCommentModel(noOpening, 0, 0, { guide: "Center" }), {
+    label: "1. e4",
+    comment: "Center",
+  });
+  // Treinar hides the comment (and nothing is suppressed from a hidden list).
+  assert.deepEqual(pinnedCommentModel(frames, 2, 1, { showComments: false }), {
+    label: "1. e4",
+    comment: "",
+  });
 });
 
 test("clampViewStep never goes past the reached step", () => {

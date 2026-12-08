@@ -1,4 +1,5 @@
 // SIG-1371: the move list only reports the viewed step and hides unreached moves.
+// SIG-1700: past comments are muted; the viewed comment lives in the pinned block.
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
@@ -19,7 +20,7 @@ const mv = (student: boolean) => ({ uci: "x", san: "?", from: "a1", to: "a2", st
 const frames: LessonFrame[] = [
   { fen: W, comment: "Start [%cal Ge2e4]", san: null, move: mv(false) },
   { fen: B, comment: "Center", san: "e4", move: mv(true) },
-  { fen: W2, comment: "", san: "e5", move: mv(false) },
+  { fen: W2, comment: "Reply", san: "e5", move: mv(false) },
   { fen: W2, comment: "", san: "Nf3", move: null },
 ];
 
@@ -51,8 +52,10 @@ test("lists reached moves with comments, hides the rest, marks Sua vez", () => {
       onSelect={(step) => selected.push(step)}
     />,
   );
+  // SIG-1700: the opening stays muted in the list; the viewed move's comment
+  // ("Center") is pinned above instead of repeated here.
   assert.ok(queryByText("Start"));
-  assert.ok(queryByText("Center"));
+  assert.equal(queryByText("Center"), null);
   assert.equal(queryByText("e5"), null);
   assert.ok(getByText("Sua vez"));
   fireEvent.click(getByText("e4"));
@@ -61,4 +64,57 @@ test("lists reached moves with comments, hides the rest, marks Sua vez", () => {
     container.querySelector('[aria-current="step"]')?.textContent,
     "e4",
   );
+});
+
+test("the opening leaves the list at the start; past comments are muted", () => {
+  const { queryByText, getByText } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={frames}
+      reachedStep={2}
+      viewStep={0}
+      onSelect={() => {}}
+    />,
+  );
+  // At viewStep 0 the pinned block shows the opening, so the list skips it.
+  assert.equal(queryByText("Start"), null);
+  const past = getByText("Center");
+  assert.match(past.className, /text-studio-muted/);
+  assert.match(past.className, /text-body/);
+});
+
+test("past comments use the muted class and tokens are 13px semibold", () => {
+  const { getByText, queryByText } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={frames}
+      reachedStep={2}
+      viewStep={1}
+      onSelect={() => {}}
+    />,
+  );
+  const opening = getByText("Start");
+  assert.match(opening.className, /text-studio-muted/);
+  const past = getByText("Reply");
+  assert.match(past.className, /text-studio-muted/);
+  assert.equal(queryByText("Center"), null);
+  const token = getByText("e4");
+  assert.match(token.className, /text-\[13px\]/);
+  assert.match(token.className, /font-semibold/);
+});
+
+test("while Learn waits on the guide, the viewed entry keeps its muted comment", () => {
+  const { getByText } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={frames}
+      reachedStep={1}
+      viewStep={1}
+      onSelect={() => {}}
+      guide="Attack e5"
+    />,
+  );
+  // The pinned block shows the guide for the move to play, so "Center"
+  // (the previous move) stays in the list instead of being suppressed.
+  assert.match(getByText("Center").className, /text-studio-muted/);
 });

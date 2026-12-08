@@ -23,6 +23,16 @@ export type MoveListModel = {
   pending: { label: string; color: "w" | "b" } | null;
 };
 
+/**
+ * SIG-1700: what the pinned block explains. `label` is the move the comment
+ * belongs to ("4. c3"); at the start there is no move yet, so it is null and
+ * the comment is the author's opening text.
+ */
+export type PinnedCommentModel = {
+  label: string | null;
+  comment: string;
+};
+
 function parseFen(fen: string): { color: "w" | "b"; fullmove: number } {
   const parts = fen.split(/\s+/);
   const fullmove = Number.parseInt(parts[5] ?? "1", 10);
@@ -73,5 +83,64 @@ export function moveListModel(
     opening: frames[0] ? stripMarkTokens(frames[0].comment) : "",
     entries,
     pending,
+  };
+}
+
+/** "4. c3" / "4… c6": the move played from `before`, or null when there is none. */
+function moveLabel(before: LessonFrame | undefined, next: LessonFrame | undefined): string | null {
+  if (!before || !next?.san) return null;
+  const { color, fullmove } = parseFen(before.fen);
+  return `${labelFor(color, fullmove)} ${next.san}`;
+}
+
+/**
+ * SIG-1700: the comment pinned above the move list for the viewed step.
+ * Browsing shows the viewed move's own comment (the move that produced the
+ * position). While the student must play in Learn, `guide` carries the
+ * explanation of the move to play instead — the same label + comment the
+ * pinned block shows once that move is played, so nothing repeats in the
+ * list. At the start the opening text wins over the guide.
+ */
+export function pinnedCommentModel(
+  frames: LessonFrame[],
+  reached: number,
+  view: number,
+  opts: {
+    showComments?: boolean;
+    /** SIG-1647: the author's intro; a Test chapter keeps it back until the end. */
+    showOpening?: boolean;
+    /** Learn waiting only: explanation of the move to play (`guideComment`). */
+    guide?: string;
+  } = {},
+): PinnedCommentModel {
+  const showComments = opts.showComments ?? true;
+  const showOpening = opts.showOpening ?? showComments;
+  const model = moveListModel(frames, reached, view);
+  // Treinar hides every author comment, the Learn guide included.
+  const guide = showComments ? opts.guide : undefined;
+  if (view <= 0) {
+    // The opening wins at the start; without one, the first move's guide
+    // explanation (Learn waiting) is the thing to pin instead.
+    if (showOpening && model.opening) {
+      return { label: null, comment: model.opening };
+    }
+    if (guide !== undefined) {
+      return {
+        label: moveLabel(frames[0], frames[1]),
+        comment: stripMarkTokens(guide),
+      };
+    }
+    return { label: null, comment: "" };
+  }
+  if (guide !== undefined) {
+    return {
+      label: moveLabel(frames[view], frames[view + 1]),
+      comment: stripMarkTokens(guide),
+    };
+  }
+  const entry = model.entries.find((candidate) => candidate.step === view);
+  return {
+    label: entry ? `${entry.label} ${entry.san}` : null,
+    comment: showComments ? (entry?.comment ?? "") : "",
   };
 }

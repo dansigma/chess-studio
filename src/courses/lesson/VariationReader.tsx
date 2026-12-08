@@ -12,6 +12,7 @@ import type { CourseColor } from "../types";
 import { playFromHere } from "../ui/PlayFromHereButton";
 import { StudyBoard } from "../ui/StudyBoard";
 import { LessonMoveList, LessonMoveStrip } from "./LessonMoveList";
+import { LessonPinnedComment } from "./LessonPinnedComment";
 import { LessonActionsMenu } from "./LessonActionsMenu";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import type { LessonVideo } from "./LessonVideoPanel";
@@ -59,7 +60,7 @@ export function VariationReader({
     return () => window.removeEventListener("keydown", onKey);
   }, [last, showShortcuts]);
 
-  const moveList = { locale, frames, reachedStep: last, viewStep: step, onSelect: setStep, showComments: true };
+  const moveList = { locale, frames, reachedStep: last, viewStep: step, onSelect: setStep };
   return (
     <>
       {/* SIG-1699: one line, like the lesson header; secondary actions in "⋯". */}
@@ -103,6 +104,10 @@ export function VariationReader({
         videos={videos}
         watched={watched}
         onWatched={onWatched}
+        pinned={
+          // SIG-1700: the shared list no longer repeats the viewed comment.
+          <LessonPinnedComment frames={frames} reachedStep={last} viewStep={step} />
+        }
         board={
           <StudyBoard
             id={`reader-${id}`}

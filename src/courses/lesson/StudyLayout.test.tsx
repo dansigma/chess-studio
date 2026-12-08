@@ -61,7 +61,7 @@ function renderLayout({
 function panel(container: HTMLElement) {
   const section = container.querySelector("section");
   assert.ok(section, "the panel section renders");
-  const scrolling = section.querySelector(".overflow-y-auto");
+  const scrolling = section.querySelector(".flex-1.overflow-y-auto");
   assert.ok(scrolling, "the panel body scrolls");
   return { section, scrolling };
 }
@@ -91,6 +91,33 @@ test("the panel is height-capped below lg so only its body scrolls", () => {
   assert.match(section.className, /(^|\s)min-h-36(\s|$)/);
   // SIG-1699: desktop fills its grid row (the layout owns the height).
   assert.match(section.className, /(^|\s)lg:max-h-full(\s|$)/);
+});
+
+// SIG-1700: the pinned block sits between the header and the scrolling body.
+test("the pinned block renders outside the scrolling body, under the header", () => {
+  const { container } = render(
+    <StudyLayout
+      locale="en"
+      board={<div data-testid="board" />}
+      controls={<div data-testid="controls" />}
+      pinned={<p data-testid="pinned">Pinned comment</p>}
+      videoUrl={undefined}
+      videoTitle="Chapter"
+    >
+      <p data-testid="body">Body</p>
+    </StudyLayout>,
+  );
+  const { section, scrolling } = panel(container);
+  const pinned = container.querySelector("[data-testid=pinned]");
+  assert.ok(pinned, "the pinned block renders");
+  assert.equal(scrolling.contains(pinned), false);
+  assert.equal(section.contains(pinned), true);
+  const header = container.querySelector("[data-panel-header]");
+  assert.ok(header);
+  assert.equal(header.compareDocumentPosition(pinned) & 4, 4);
+  const firstInScroll = scrolling.firstElementChild;
+  assert.ok(firstInScroll);
+  assert.equal(pinned.compareDocumentPosition(firstInScroll) & 4, 4);
 });
 
 test("without a footer no footer wrapper is rendered", () => {
