@@ -7,6 +7,12 @@ const isolation = [
 ];
 
 const nextConfig: NextConfig = {
+  // Always render metadata into <head> (no streaming metadata). vinext's ISR
+  // cache does not vary by User-Agent, so the first variant cached for a page
+  // was served to everyone: when a browser warmed it, Bingbot/facebookexternalhit/
+  // WhatsApp got <title>, canonical and og:image only inside <body>. Blocking
+  // metadata for every UA keeps the cached HTML identical; ISR hides the TTFB cost.
+  htmlLimitedBots: /.*/,
   // SIG-1057: English aliases for the (Portuguese) legal routes.
   async redirects() {
     return [
