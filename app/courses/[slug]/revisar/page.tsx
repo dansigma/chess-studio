@@ -25,9 +25,10 @@ export async function generateMetadata({
     course = null;
   }
   if (!course) {
-    return { title: "Revisão não encontrada" };
+    return { title: "Revisão não encontrada", robots: { index: false, follow: false } };
   }
-  return { title: `Revisar · ${course.title}` };
+  // SIG-1711: review sessions are per-student progress, never indexable.
+  return { title: `Revisar · ${course.title}`, robots: { index: false, follow: false } };
 }
 
 export default async function ReviewPage({

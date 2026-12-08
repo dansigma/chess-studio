@@ -5,6 +5,12 @@ import { toPreviewCourse } from "@/src/courses/catalog";
 import { parseTrash } from "@/src/courses/trash";
 import { currentUserCanAuthor } from "@/src/courses/publish";
 
+// SIG-1711: author-only route (non-authors are redirected below), but keep
+// it out of the index like the other admin pages under app/admin/**.
+export const metadata = {
+  robots: { index: false, follow: false },
+};
+
 export default async function CourseAdminPage({
   searchParams,
 }: {
