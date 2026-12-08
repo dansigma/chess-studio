@@ -993,12 +993,12 @@ function syncModeUrl(mode: LessonMode) {
 }
 
 function LessonSkeleton({ label }: { label: string }) {
-  // SIG-1699: mirrors StudyLayout (board track `1fr`, 420/460/520px panel).
+  // SIG-1699/1704: mirrors StudyLayout (board track `1fr`, default 420px panel).
   return (
     <main
       role="status"
       aria-label={label}
-      className="mx-auto grid w-full max-w-[1480px] gap-3 px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:px-6 xl:grid-cols-[minmax(0,1fr)_460px] 2xl:grid-cols-[minmax(0,1fr)_520px]"
+      className="mx-auto grid w-full max-w-[1480px] gap-3 px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:px-6"
     >
       <Skeleton className="aspect-square w-full max-w-[min(calc(100vw-24px),46dvh)] justify-self-center lg:max-w-[780px] lg:justify-self-end" />
       <div className="space-y-3">
