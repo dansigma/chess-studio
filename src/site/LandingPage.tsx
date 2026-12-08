@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BookOpen, Compass, Cpu, Puzzle, type LucideIcon } from "lucide-react";
 import { courseSummaryText } from "@/src/courses/description";
 import type { CatalogCourse } from "@/src/courses/types";
+import { courseImageUrl } from "@/src/courses/media";
 import { CourseCoverFallback } from "@/src/courses/ui/CourseCoverFallback";
 import { courseLinesLabel } from "@/src/courses/ui/CourseFacts";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -50,15 +51,17 @@ const FOOTER_LINK =
  * summary, fit) linking to the course page. The catalog `CourseCard`
  * carries progress/skeleton states that only make sense logged-in. */
 function LandingCourseCard({ course }: { course: CatalogCourse }) {
-  const href = `/courses/${course.slug}`;
+  const href = `/courses/${encodeURIComponent(course.slug)}`;
+  // Same normalisation as the catalog card (uploaded path or https only).
+  const cover = courseImageUrl(course.coverUrl);
   const chapters = course.chapterIndex?.length ?? course.chapterCount;
   const lines = course.stats ? course.stats.trainable + course.stats.informational : course.moveCount;
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome hover:border-studio-border-strong">
       <div className="aspect-video bg-studio-hover">
-        {course.coverUrl ? (
+        {cover ? (
           // eslint-disable-next-line @next/next/no-img-element -- cover is an arbitrary user-supplied https URL; next/image would need a per-host remotePatterns allowlist
-          <img src={course.coverUrl} alt="" className="h-full w-full object-cover" />
+          <img src={cover} alt="" className="h-full w-full object-cover" />
         ) : (
           <CourseCoverFallback theme={course.theme} color={course.color} locale={LOCALE} />
         )}
