@@ -47,6 +47,7 @@ mock.module("@/src/courses/publish.ts", {
 });
 
 const { default: AdminCourseVariationPreviewPage } = await import("./page.tsx");
+const { useStudioStore } = await import("@/src/store/studio-store.ts");
 
 const COURSE_ID = "11111111-1111-4111-8111-111111111111";
 const ADMIN = { id: "admin-1", email: "boss@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" };
@@ -88,6 +89,8 @@ after(async () => {
 
 beforeEach(() => {
   cleanup();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
   serverState.server = undefined;
   serviceState.service = undefined;
 });

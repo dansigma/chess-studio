@@ -12,7 +12,8 @@ function reset(): void {
   useStudioStore.setState({
     boards: [board],
     activeBoardId: board.id,
-    settings: { ...DEFAULT_SETTINGS },
+    // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+    settings: { ...DEFAULT_SETTINGS, locale: "en" },
     setupMode: false,
     training: false,
     statusMessage: null,

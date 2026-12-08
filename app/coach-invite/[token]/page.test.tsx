@@ -62,9 +62,12 @@ mock.module("@/app/coach-invite/[token]/actions.ts", {
 });
 
 const { default: CoachInvitePage } = await import("./page.tsx");
+const { useStudioStore } = await import("@/src/store/studio-store.ts");
 
 before(() => {
   setupDom();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
 });
 
 after(async () => {

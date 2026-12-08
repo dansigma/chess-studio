@@ -84,10 +84,13 @@ test("switching back to English through Settings restores English panels without
     .toBe("en");
 });
 
-test("studio panels default to English without a stored locale", async ({ page }) => {
+test("studio panels default to Portuguese (pt-BR) without a stored locale (SIG-1709)", async ({ page }) => {
   await page.goto("/studio");
 
-  await expect(page.getByRole("tab", { name: "Notation", exact: true }).first()).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+  await expect(page.getByRole("tab", { name: "Notação" }).first()).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Notation", exact: true })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Engine", exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Engine paused — press play")).toBeVisible();
+  await page.getByRole("tab", { name: "Engine" }).first().click();
+  await expect(page.getByText("Engine em pausa — pressione o play")).toBeVisible();
 });

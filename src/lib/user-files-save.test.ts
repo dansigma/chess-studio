@@ -416,7 +416,8 @@ test("sign-in uploads local databases once, skips duplicates, and keeps rejected
   };
   try {
     await saveLocalFiles(local);
-    useStudioStore.setState({ files: EMPTY_FILES, filesHydrated: false });
+    // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+    useStudioStore.setState({ files: EMPTY_FILES, filesHydrated: false, settings: { ...useStudioStore.getState().settings, locale: "en" } });
     useStudioStore.getState().setUser({ id: "user-1", email: null });
     await useStudioStore.getState().uploadLocalDatabases(remote);
 
@@ -496,10 +497,12 @@ test("sign-in joins an in-flight first upload and an append queues one game writ
       return fake.rpc(name, args);
     },
   };
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
   useStudioStore.setState({
     files: { folders: [], databases: [] },
     filesHydrated: true,
     user: { id: "user-1", email: null },
+    settings: { ...useStudioStore.getState().settings, locale: "en" },
   });
   const state = useStudioStore.getState();
   const id = state.importParsedDatabase("New", [makePgnGame(0)]);

@@ -6,7 +6,11 @@ import { setupDom, teardownDom } from "../test-utils/dom";
 import { useStudioStore } from "../store/studio-store";
 import { GroupHeaderActions } from "./GroupHeaderActions";
 
-before(() => setupDom());
+before(() => {
+  setupDom();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
+});
 afterEach(() => cleanup());
 after(() => teardownDom());
 

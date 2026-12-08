@@ -15,9 +15,12 @@ test("courses renders Portuguese with the pt-br locale stored", async ({ page, c
   await expect(page.locator("main").getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
 });
 
-/** SIG-1071: the default locale keeps the English courses catalog. */
-test("courses renders English by default", async ({ page }) => {
+/** SIG-1709: without a stored locale the courses catalog renders in pt-BR (the site default). */
+test("courses renders Portuguese by default", async ({ page }) => {
   await page.goto("/courses");
-  await expect(page.locator("main").getByRole("heading", { name: "Courses" })).toBeVisible();
-  await expect(page.locator("main").getByText("Cursos")).toHaveCount(0);
+  await expect(page.locator("main").getByRole("heading", { name: "Cursos" })).toBeVisible();
+  await expect(page.locator("header nav").getByRole("link", { name: "Cursos" })).toBeVisible();
+  await expect(page.locator("main").getByText("Courses")).toHaveCount(0);
+  // The <title> comes from the pt-BR template without repeating the site name.
+  await expect(page).toHaveTitle("Cursos · Xadrez Digital");
 });

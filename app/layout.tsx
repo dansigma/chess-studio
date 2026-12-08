@@ -20,14 +20,18 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: SITE_NAME,
-  description: "Chess analysis studio with board, engine, notation, and opening explorer",
+  title: {
+    default: `${SITE_NAME} – análise de xadrez com engine`,
+    template: `%s · ${SITE_NAME}`,
+  },
+  description:
+    "Análise de xadrez com tabuleiro, engine, notação, explorador de aberturas, cursos e puzzles.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
-      lang="en"
+      lang="pt-BR"
       suppressHydrationWarning
       data-color-scheme="dark"
       className={`${geistSans.variable} ${geistMono.variable} h-full dark`}

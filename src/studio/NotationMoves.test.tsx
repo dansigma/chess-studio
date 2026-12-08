@@ -8,9 +8,14 @@ import { importPgn } from "@/src/chess/pgn";
 import type { Path } from "@/src/chess/tree";
 import { INLINE_FROM_DEPTH, Line, TableMainline, moveWeightClass, variationClass } from "./NotationMoves";
 import { isPlaceholderPlayer } from "./NotationHeader";
+import { useStudioStore } from "../store/studio-store";
 import { pathKey } from "./notation-format";
 
-before(() => setupDom());
+before(() => {
+  setupDom();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
+});
 afterEach(() => cleanup());
 after(() => teardownDom());
 

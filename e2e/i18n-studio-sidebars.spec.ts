@@ -2,9 +2,10 @@ import { expect, test } from "@playwright/test";
 
 /**
  * SIG-1074: with the pt-br locale stored, /studio renders Portuguese sidebar
- * strings — and with default settings everything stays English (so the EN
- * selectors in e2e/pgn-import-export.spec.ts keep working). Asserts only the
- * Library folder/import controls plus one sidebar title, never full slices.
+ * strings. (SIG-1709: pt-BR is also the no-stored-locale default; the EN
+ * selectors in e2e/pgn-import-export.spec.ts now seed locale "en" explicitly.)
+ * Asserts only the Library folder/import controls plus one sidebar title,
+ * never full slices.
  */
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
