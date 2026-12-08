@@ -169,7 +169,7 @@ export function SiteHeader({
       >
         <BrandLockup compact />
       </Link>
-      <nav className="relative z-20 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap text-body [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <nav className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto sm:gap-1 whitespace-nowrap text-body [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {siteSections(locale).map((section) => {
           const active = pathname === section.href || pathname.startsWith(`${section.href}/`);
           return (
@@ -177,7 +177,7 @@ export function SiteHeader({
               key={section.href}
               href={section.href}
               aria-current={active ? "page" : undefined}
-              className={`shrink-0 rounded-md px-2 py-1 transition-colors duration-150 ${
+              className={`shrink-0 rounded-md px-1.5 py-1 transition-colors sm:px-2 duration-150 ${
                 active
                   ? "bg-studio-accent-soft text-studio-fg"
                   : "text-studio-muted hover:bg-studio-hover-strong hover:text-studio-fg"

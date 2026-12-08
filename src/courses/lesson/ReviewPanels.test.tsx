@@ -63,6 +63,28 @@ test("header shows Revisão · X de N, Treinar and one segment per line", () => 
   );
 });
 
+test("SIG-1701: filter controls merge into the header, right of the heading", () => {
+  const { container } = render(
+    <ReviewHeader
+      locale="pt-br"
+      courseSlug="caro"
+      courseTitle="Caro-Kann"
+      lineTitle="Avanço"
+      chapterTitle="Capítulo um"
+      position={1}
+      total={2}
+      completed={0}
+      controls={<span>Controles do filtro</span>}
+    />,
+  );
+  const controls = container.querySelector("[data-review-header-controls]");
+  assert.ok(controls, "controls render inside the header");
+  assert.match(controls?.textContent ?? "", /Controles do filtro/);
+  assert.ok(controls?.className.includes("sm:ml-auto"), "desktop: controls sit at the right");
+  // The heading stays the header's title, above the progress segments.
+  screen.getByText("Revisão · 1 de 2");
+});
+
 test("summary lists every reviewed line with its result and next due date", () => {
   const { container } = render(
     <ReviewSummary
