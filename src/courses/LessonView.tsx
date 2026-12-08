@@ -545,7 +545,9 @@ export function LessonView({
     // same markup the first client render produces, so hydration matches
     // and no-JS crawlers get the title, prose and move list — instead of
     // a skeleton. The interactive board swaps in once progress resolves.
-    if (loaded && frames.length > 0) {
+    // A Test chapter's text is the quiz solution (SIG-1647): never print it
+    // before the student answers, so those keep the skeleton.
+    if (loaded && frames.length > 0 && !isTest) {
       return (
         <div className="min-h-full bg-studio-bg">
           <CourseChrome admin={admin} isAdmin={isAdmin} />
