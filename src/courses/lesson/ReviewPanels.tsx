@@ -177,7 +177,7 @@ export function ReviewHeader({
           ) : null}
         </div>
         {controls ? (
-          <div data-review-header-controls="" className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-auto sm:flex-nowrap sm:justify-end">
+          <div data-review-header-controls="" className="flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:basis-full sm:ml-auto sm:flex-nowrap sm:justify-end">
             {controls}
           </div>
         ) : null}

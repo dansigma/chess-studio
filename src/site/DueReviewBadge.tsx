@@ -112,8 +112,8 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
   const badgeContent = (
     <>
       <RotateCcw size={12} aria-hidden="true" className="shrink-0" />
-      <span data-due-reviews-count="" className="tabular-nums sm:hidden">{formatInteger(locale, count)}</span>
-      <span className="max-sm:hidden">{label}</span>
+      <span data-due-reviews-count="" aria-hidden="true" className="tabular-nums sm:hidden">{formatInteger(locale, count)}</span>
+      <span aria-hidden="true" className="max-sm:hidden">{label}</span>
     </>
   );
 
