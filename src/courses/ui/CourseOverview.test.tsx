@@ -76,6 +76,21 @@ test("SIG-1685: author title, rating, photo or other courses each show the secti
   }
 });
 
+test("SIG-1702: without a cover the fallback cover renders instead of a blank box", () => {
+  const c = view();
+  assert.ok(c.querySelector('[data-testid="course-cover-fallback"]'));
+  cleanup();
+  const covered = view({ coverUrl: "https://example.com/cover.jpg" });
+  assert.equal(covered.querySelector('[data-testid="course-cover-fallback"]'), null);
+  assert.equal(covered.querySelector('img[src="https://example.com/cover.jpg"]')?.getAttribute("alt"), "");
+});
+
+test("SIG-1702: showTitleHeading=false demotes the title when the compact bar already carries the h1", () => {
+  render(<CourseOverview course={course()} locale="pt-br" aside={null} showTitleHeading={false} />);
+  assert.equal(screen.queryByRole("heading", { name: "Caro" }), null);
+  assert.ok(screen.getByText("Caro"));
+});
+
 test("SIG-1685: no author name → no author section even with title or rating", () => {
   view({ authorName: undefined, authorTitle: "Grande Mestre", authorRating: 2400 });
   assert.equal(screen.queryByText("Sobre o autor"), null);

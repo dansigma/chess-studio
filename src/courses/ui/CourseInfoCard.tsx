@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { GraduationCap } from "lucide-react";
 import { buttonClasses } from "@/src/studio/ui/Button";
+import { Panel } from "@/src/studio/ui/Panel";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -52,6 +53,7 @@ export function CourseInfoCard({
   ready,
   locale,
   filter = "all",
+  showCta = true,
 }: {
   course: Course;
   courseHref?: string;
@@ -59,6 +61,11 @@ export function CourseInfoCard({
   ready: boolean;
   locale: SiteLocale;
   filter?: StudyFilter;
+  /**
+   * SIG-1702: the returning student's compact bar already carries the one
+   * primary continue action, so the "Sobre o curso" tab hides this card's.
+   */
+  showCta?: boolean;
 }) {
   const chapters = course.chapters.filter((chapter) => chapter.variations.length > 0);
   const stats = course.stats ?? outlineStats(course.chapters);
@@ -79,7 +86,7 @@ export function CourseInfoCard({
       : tCourse(locale, "course.catalog.chapters.other", { count: formatInteger(locale, chapters.length) });
 
   return (
-    <aside className="rounded-xl border border-studio-border bg-studio-chrome p-4 lg:sticky lg:top-6">
+    <Panel as="aside" className="border border-studio-border p-4 lg:sticky lg:top-6">
       <div role="img" aria-label={tCourse(locale, "course.info.levelAria", { level: levelLabel })}>
         <ol className="grid grid-cols-3 gap-1" aria-hidden>
           {LEVELS.map((level, index) => (
@@ -101,7 +108,8 @@ export function CourseInfoCard({
         <Row label={tCourse(locale, "course.info.content")}>
           {lineCount} · {chapterCount}
         </Row>
-        {courseFactRows(stats, locale).map(([label, value]) => <Row key={label} label={label}>{value}</Row>)}
+        {/* SIG-1702: zero-value rows (e.g. "Informativas: 0") are hidden, as on the catalog card. */}
+        {courseFactRows(stats, locale, { hideZero: true }).map(([label, value]) => <Row key={label} label={label}>{value}</Row>)}
         {course.durationMinutes !== null ? (
           <Row label={tCourse(locale, "course.info.duration")}>{durationLabel(locale, course.durationMinutes)}</Row>
         ) : null}
@@ -113,15 +121,15 @@ export function CourseInfoCard({
         </Row>
         <Row label={tCourse(locale, "course.info.theme")}>{courseThemeLabel(course.theme, locale)}</Row>
       </dl>
-      {href ? <Link
+      {showCta && href ? <Link
         href={href}
         className={buttonClasses({ variant: "primary", block: true, className: "mt-4" })}
       >
         <GraduationCap size={14} aria-hidden="true" />
         {tCourse(locale, hasProgress ? "course.info.continue" : "course.info.start")}
-      </Link> : cta.kind === "empty" ? (
+      </Link> : showCta && cta.kind === "empty" ? (
         <p className="mt-4 text-caption text-studio-muted">{tCourse(locale, "course.variation.noneToStudy")}</p>
       ) : null}
-    </aside>
+    </Panel>
   );
 }

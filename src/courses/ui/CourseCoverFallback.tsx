@@ -19,19 +19,22 @@ export function CourseCoverFallback({
   theme,
   color,
   locale,
+  compact = false,
 }: {
   theme: CourseTheme;
   color: CourseColor;
   locale: SiteLocale;
+  /** SIG-1702: small caption type for thumbnail-size covers (48–64px boxes). */
+  compact?: boolean;
 }) {
   return (
     <div
       aria-hidden
       data-testid="course-cover-fallback"
       data-theme={theme}
-      className={`flex h-full w-full items-center justify-center px-4 ${THEME_BACKGROUNDS[theme]}`}
+      className={`flex h-full w-full items-center justify-center ${compact ? "px-1" : "px-4"} ${THEME_BACKGROUNDS[theme]}`}
     >
-      <span className="line-clamp-2 text-center text-title font-semibold">
+      <span className={`line-clamp-2 text-center font-semibold ${compact ? "text-caption leading-tight" : "text-title"}`}>
         {courseThemeColorLabel({ theme, color }, locale)}
       </span>
     </div>
