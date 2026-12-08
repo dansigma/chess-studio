@@ -4,6 +4,7 @@ import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
 import { LessonRouteView } from "@/src/courses/LessonRouteView";
 import { COURSE_SELECT_FIELDS, isPublishedCourse, toCourse } from "@/src/courses/catalog";
 import { loadCourse } from "@/src/courses/load-course";
+import { lessonPageMetadata } from "@/src/courses/course-metadata";
 import { findVariation } from "@/src/courses/store";
 import type { Course } from "@/src/courses/types";
 import { isSupabaseConfigured } from "@/src/lib/supabase/env";
@@ -46,25 +47,15 @@ export async function generateStaticParams(): Promise<{ slug: string; variationI
   }
 }
 
+// SIG-1710: branch policy lives in lessonPageMetadata (unit-tested
+// there); both not-found branches are noindex with no canonical/og:url.
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ slug: string; variationId: string }>;
 }): Promise<Metadata> {
   const { slug, variationId } = await params;
-  let course: Course | null = null;
-  try {
-    ({ course } = await loadCourse(slug));
-  } catch {
-    course = null;
-  }
-  const found = course ? findVariation(course, variationId) : null;
-  if (!course || !found) {
-    return { title: "Linha não encontrada", robots: { index: false, follow: false } };
-  }
-  return {
-    title: `${found.variation.title} · ${course.title}`,
-  };
+  return lessonPageMetadata(slug, variationId);
 }
 
 export default async function LessonPage({
