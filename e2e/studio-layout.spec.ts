@@ -252,7 +252,8 @@ test.describe("studio site navigation (SIG-1201)", () => {
     await expect(brand).not.toHaveAttribute("aria-haspopup", /.*/);
     await brand.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
-    // "/" redirects back to /studio.
-    await expect(page).toHaveURL(/\/studio$/);
+    // SIG-1713: "/" is the pt-BR landing page now (no redirect to /studio).
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 });

@@ -13,7 +13,7 @@ export function LegalDocument({ pt, en }: { pt: LegalText; en: LegalText }) {
   return (
     <div className="min-h-screen bg-studio-bg text-studio-fg">
       <header className="flex h-12 items-center border-b border-studio-border bg-studio-chrome px-4">
-        <Link href="/studio" className="text-body font-semibold">
+        <Link href="/" className="text-body font-semibold">
           {SITE_NAME}
         </Link>
       </header>

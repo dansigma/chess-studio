@@ -1,5 +1,76 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import {
+  COURSE_SELECT_FIELDS,
+  isMissingSchemaError,
+  isPublishedCourse,
+  toCatalogCourses,
+  toCourse,
+} from "@/src/courses/catalog";
+import type { CatalogCourse, Course } from "@/src/courses/types";
+import { createPublicServerSupabase } from "@/src/lib/supabase/server";
+import { LandingPage } from "@/src/site/LandingPage";
+import { SITE_NAME } from "@/src/site/sections";
+import { SiteHeader } from "@/src/site/SiteHeader";
 
-export default function Home() {
-  redirect("/studio");
+// SIG-1713: `/` is a real pt-BR landing page instead of a 307 to `/studio` —
+// it is the only URL Google has indexed, and it now carries indexable
+// content. The fetch uses the cookie-free public client (no `cookies()` or
+// session read in the render path, and no redirect for signed-in users), so
+// the route stays statically renderable; `revalidate` keeps newly published
+// courses appearing within the window.
+export const revalidate = 300;
+
+export const metadata: Metadata = {
+  title: { absolute: `${SITE_NAME} – análise de xadrez com engine` },
+  description:
+    "Estúdio de análise de xadrez com engine e explorador de aberturas, além de cursos completos e puzzles de tática.",
+  alternates: { canonical: "/" },
+};
+
+/**
+ * Published courses for the landing highlight, via the same public query
+ * pattern as the catalog (`status = 'published'`, then the canonical
+ * row → Course mapping). Degrades to no course section when Supabase is
+ * unconfigured/unreachable — the landing itself must never 500 over it.
+ */
+async function loadPublishedCourses(): Promise<CatalogCourse[]> {
+  const supabase = createPublicServerSupabase();
+  if (!supabase) {
+    return [];
+  }
+  try {
+    const { data, error } = await supabase
+      .from("courses")
+      .select(COURSE_SELECT_FIELDS)
+      .eq("status", "published");
+    if (error) {
+      if (!isMissingSchemaError(error)) {
+        console.error("[landing] Published courses could not be loaded:", error.message);
+      }
+      return [];
+    }
+    const published: Course[] = [];
+    for (const row of data ?? []) {
+      const course = toCourse(row);
+      // SIG-861: RLS already returns only published rows to anon, but belt
+      // and suspenders — never highlight a draft on the landing.
+      if (course && isPublishedCourse(course)) {
+        published.push(course);
+      }
+    }
+    return toCatalogCourses(published);
+  } catch (cause) {
+    console.error("[landing] Published courses could not be loaded:", cause);
+    return [];
+  }
+}
+
+export default async function Home() {
+  const courses = await loadPublishedCourses();
+  return (
+    <>
+      <SiteHeader />
+      <LandingPage courses={courses} />
+    </>
+  );
 }

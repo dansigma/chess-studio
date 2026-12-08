@@ -19,6 +19,7 @@ describe("sitemap entries (SIG-1707)", () => {
     assert.deepEqual(
       entries.map((entry) => entry.url),
       [
+        "https://xadrez.digital/",
         "https://xadrez.digital/studio",
         "https://xadrez.digital/courses",
         "https://xadrez.digital/puzzles",
@@ -62,7 +63,7 @@ describe("sitemap entries (SIG-1707)", () => {
       assert.ok(!pathname.startsWith("/admin"), pathname);
       assert.ok(!pathname.startsWith("/login"), pathname);
       assert.ok(!pathname.startsWith("/puzzles/play"), pathname);
-      assert.notEqual(pathname, "/");
+      // SIG-1713: `/` is the indexable landing page now, listed exactly once.
       assert.notEqual(pathname, "/cursos");
     }
     const urls = entries.map((entry) => entry.url);
