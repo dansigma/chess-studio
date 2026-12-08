@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { GraduationCap } from "lucide-react";
+import { ChevronDown, GraduationCap } from "lucide-react";
 import { buttonClasses } from "@/src/studio/ui/Button";
 import { hasStartedLine } from "../progress";
 import { CourseElo, courseFactRows, courseLinesLabel, RatingSummary } from "./CourseFacts";
 import { CourseCoverFallback } from "./CourseCoverFallback";
 import { CourseEditLink } from "./CourseEditLink";
-import { catalogCoursePercent, courseThemeColorLabel } from "../catalog";
+import { catalogCoursePercent } from "../catalog";
 import { courseSummaryText } from "../description";
 import { courseImageUrl } from "../media";
 import { nextLineId } from "../next-line";
@@ -19,8 +19,11 @@ import { Badge } from "@/src/studio/ui/Controls";
 
 /**
  * Catalog card: fit metadata (level, color, size, duration) and the next
- * action. Progress renders
- * only once `ready`, so a card never shows 0% and then jumps.
+ * action. Progress renders only once `ready`, so a card never shows 0%
+ * and then jumps. SIG-1703: the theme/color caption is gone (the cover
+ * shows it), an unrated course shows no rating line, and both disclosures
+ * (numbers, chapter index) use the site's chevron summary pattern — the
+ * stats themselves are unchanged, only compacted.
  */
 export function CourseCard({
   course,
@@ -59,11 +62,9 @@ export function CourseCard({
         )}
       </div>
       <div className="flex flex-1 flex-col p-5">
+        {/* SIG-1703: theme/color are not repeated here — a cover (or its fallback) already shows them. */}
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone="accent">{tCourse(locale, `course.catalog.level.${course.level}`)}</Badge>
-          <span className="text-caption uppercase tracking-wide text-studio-accent-text">
-            {courseThemeColorLabel(course, locale)}
-          </span>
         </div>
         <h2 className="mt-2 text-lg font-semibold text-studio-fg">
           <Link href={courseHref} className="hover:underline">
@@ -76,7 +77,8 @@ export function CourseCard({
           </p>
         ) : null}
         <CourseElo course={course} locale={locale} />
-        {course.rating ? <div className="mt-2"><RatingSummary rating={course.rating} locale={locale} /></div> : null}
+        {/* SIG-1703: no rating line at all while nobody has rated the course. */}
+        {course.rating && course.rating.count > 0 ? <div className="mt-2"><RatingSummary rating={course.rating} locale={locale} /></div> : null}
         <p className="mt-2 line-clamp-2 text-body text-studio-muted">{courseSummaryText(course.summary)}</p>
         <div className="mt-4 text-caption text-studio-faint">
           {tCourse(locale, "course.catalog.counts", {
@@ -88,9 +90,12 @@ export function CourseCard({
           {course.durationMinutes ? ` · ${formatCourseDuration(locale, course.durationMinutes)}` : null}
         </div>
         {factRows.length ? (
-          <details className="mt-3 border-t border-studio-border pt-2 text-caption text-studio-muted">
-            <summary className="cursor-pointer">{tCourse(locale, "course.stats.heading")}</summary>
-            <dl className="mt-2 grid grid-cols-2 gap-x-3">
+          <details className="group mt-3 border-t border-studio-border pt-2 text-caption text-studio-muted">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+              <span>{tCourse(locale, "course.stats.heading")}</span>
+              <ChevronDown size={14} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <dl className="mt-1.5 grid grid-cols-2 gap-x-3">
               {factRows.map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-2">
                   <dt>{label}</dt>
@@ -101,9 +106,12 @@ export function CourseCard({
           </details>
         ) : null}
         {course.chapterIndex?.length ? (
-          <details className="mt-3 border-t border-studio-border pt-2 text-caption text-studio-muted">
-            <summary className="cursor-pointer">{tCourse(locale, "course.index.heading")}</summary>
-            <ul className="mt-2 space-y-1">
+          <details className="group mt-3 border-t border-studio-border pt-2 text-caption text-studio-muted">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+              <span>{tCourse(locale, "course.index.heading")}</span>
+              <ChevronDown size={14} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <ul className="mt-1.5 space-y-1">
               {course.chapterIndex.map(({ id, title, lineCount }) => (
                 <li key={id} className="flex justify-between gap-3">
                   <span>{title}</span>

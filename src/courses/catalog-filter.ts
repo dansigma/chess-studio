@@ -31,6 +31,20 @@ export function normalizeSearch(value: string): string {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
 
+/**
+ * SIG-1703: filters living behind the "Filtros (N)" popover/sheet (color,
+ * level, language, Meus cursos). Search, theme chips, position and sort
+ * stay in the toolbar itself and are not counted here.
+ */
+export function activeCatalogFilterCount(query: CatalogQuery): number {
+  return query.colors.length + query.levels.length + query.languages.length + (query.mine ? 1 : 0);
+}
+
+/** SIG-1703: clear only the popover filters, keeping search/theme/position/sort. */
+export function clearCatalogPopoverFilters(query: CatalogQuery): CatalogQuery {
+  return { ...query, colors: [], levels: [], languages: [], mine: false };
+}
+
 export function isCatalogQueryEmpty(query: CatalogQuery): boolean {
   return normalizeSearch(query.q) === "" && !query.colors.length && !query.levels.length && !query.themes.length
     && !query.languages.length && !query.mine && !query.position && query.sort === "new";

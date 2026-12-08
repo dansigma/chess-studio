@@ -94,6 +94,30 @@ test("one contextual button: Learn N, Review N or View", () => {
   assert.equal(one({}, variations[1]).querySelector("a[data-line-view]")?.textContent, "View");
 });
 
+test("SIG-1703: Aprender CTA hides the default Não aprendida pill", () => {
+  const c = one({ newMoveCount: 3 });
+  assert.ok(c.querySelector("a[data-line-learn]"), "Aprender CTA shows");
+  assert.equal(c.querySelector("a[data-line-learn]")?.textContent, "Learn 3");
+  assert.ok(!(c.textContent ?? "").includes("Not learned"), "status pill hidden while CTA is Learn");
+  cleanup();
+  // Without new moves the CTA is Ver and the pill is back.
+  const view = one({});
+  assert.ok(view.querySelector("a[data-line-view]"));
+  assert.match(view.textContent ?? "", /Not learned/);
+  assert.ok(view.querySelector("a[data-line-view] svg"), "Ver carries the BookOpen icon");
+});
+
+test("SIG-1703: notation is dense tabular text with muted move numbers", () => {
+  const c = one({ notation: "1. e4 c6 2. d4 d5" });
+  const notation = c.querySelector("[data-line-notation]");
+  assert.equal(notation?.textContent, "1. e4 c6 2. d4 d5");
+  assert.ok(notation?.className.includes("text-dense"), "dense notation");
+  assert.ok(notation?.className.includes("tabular-nums"), "tabular numbers");
+  const muted = [...(notation?.querySelectorAll("span") ?? [])].map((span) => span.textContent);
+  assert.deepEqual(muted, ["1.", "2."], "only the move numbers are wrapped");
+  assert.ok([...(notation?.querySelectorAll("span") ?? [])].every((span) => span.className.includes("text-studio-faint")));
+});
+
 test("shows the notation and the tags; informational lines only offer View", () => {
   const c = one({ notation: "1. e4 c6 2. d4 d5" }, { id: "i", title: "Plano", pgn: "", kind: "informational", priority: true, quickstart: true });
   assert.equal(c.querySelector("[data-line-notation]")?.textContent, "1. e4 c6 2. d4 d5");

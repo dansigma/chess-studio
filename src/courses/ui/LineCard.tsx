@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { BookOpen, GraduationCap, MoreHorizontal, RotateCcw } from "lucide-react";
 import { IconButton, buttonClasses } from "@/src/studio/ui/Button";
 import { MenuItem, MenuSurface } from "@/src/studio/ui/Menu";
@@ -21,6 +21,10 @@ const TAG = "inline-flex shrink-0 items-center rounded-full border border-studio
  * SIG-1641: one line of a chapter. Name, the whole line in notation (clipped
  * with an ellipsis on phones), tags, ONE contextual button (Learn N / Review N
  * / View) and a small menu with pause/resume and reset.
+ * SIG-1703: Aprender is primary + GraduationCap, Revisar N is the warning
+ * (review) variant + RotateCcw + count, Ver is secondary + BookOpen; the
+ * notation is dense tabular text with the move numbers muted, and the
+ * status pill is hidden while the CTA already says Aprender.
  */
 export function LineCard({
   courseSlug,
@@ -67,7 +71,9 @@ export function LineCard({
   const action = lineAction({ trainable, paused, newMoves, dueMoves: dueCount });
   const lineHref = withStudyFilter(`${base}/${variation.id}`, filter);
   const tags = lineTags(variation, status);
-  const showStatus = trainable && !tags.includes("difficult");
+  // SIG-1703: the Aprender CTA already says there is something to learn, so
+  // the default "Não aprendida" pill next to it is just noise.
+  const showStatus = trainable && action !== "learn" && !tags.includes("difficult");
   const count = (value: number) => formatInteger(locale, value);
   const menu = trainable && (onPause || onReset);
   return (
@@ -108,7 +114,7 @@ export function LineCard({
             data-line-view
             className={buttonClasses({ variant: "secondary", size: "sm", className: "shrink-0" })}
           >
-            {!trainable ? <BookOpen size={14} aria-hidden="true" /> : null}
+            <BookOpen size={14} aria-hidden="true" />
             {tCourse(locale, "course.line.view")}
           </Link>
         )}
@@ -184,22 +190,33 @@ export function LineCard({
         ) : null}
       </div>
       {notation ? (
-        <p data-line-notation className="mt-1.5 truncate pl-8 text-caption text-studio-muted sm:whitespace-normal sm:break-words">
-          {notation}
+        <p data-line-notation className="mt-1.5 truncate pl-8 text-dense tabular-nums text-studio-muted sm:whitespace-normal sm:break-words">
+          {notation.split(" ").filter(Boolean).map((token, tokenIndex) => (
+            <Fragment key={tokenIndex}>
+              {tokenIndex > 0 ? " " : null}
+              {/^\d+\.(\.\.)?$/.test(token) ? (
+                <span className="text-studio-faint">{token}</span>
+              ) : (
+                token
+              )}
+            </Fragment>
+          ))}
         </p>
       ) : null}
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-8">
-        {showStatus ? (
-          <span className={`${TAG} ${status === "mature" ? "text-studio-success" : "text-studio-muted"}`}>
-            {tCourse(locale, `course.status.${status}`)}
-          </span>
-        ) : null}
-        {tags.map((tag) => (
-          <span key={tag} data-line-tag={tag} className={`${TAG} ${tag === "difficult" ? "text-studio-warning-fg" : "text-studio-muted"}`}>
-            {tCourse(locale, `course.line.tag.${tag}`)}
-          </span>
-        ))}
-      </div>
+      {showStatus || tags.length ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-8">
+          {showStatus ? (
+            <span className={`${TAG} ${status === "mature" ? "text-studio-success" : "text-studio-muted"}`}>
+              {tCourse(locale, `course.status.${status}`)}
+            </span>
+          ) : null}
+          {tags.map((tag) => (
+            <span key={tag} data-line-tag={tag} className={`${TAG} ${tag === "difficult" ? "text-studio-warning-fg" : "text-studio-muted"}`}>
+              {tCourse(locale, `course.line.tag.${tag}`)}
+            </span>
+          ))}
+        </div>
+      ) : null}
     </li>
   );
 }
