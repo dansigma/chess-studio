@@ -110,8 +110,28 @@ begin
   end;
   reset role;
 
-  -- 7. queue_online_players drops invalid names, dedupes/lowercases valid ones, and raises on 51.
+  -- 7. queue_online_players is server-only (SIG-1705): anon and authenticated cannot execute it.
   set local role anon;
+  begin
+    perform public.queue_online_players('chesscom', array['someone'], 'search');
+    raise exception 'anon should not be able to execute queue_online_players';
+  exception
+    when insufficient_privilege then
+      null;
+  end;
+  reset role;
+  set local role authenticated;
+  begin
+    perform public.queue_online_players('chesscom', array['someone'], 'search');
+    raise exception 'authenticated should not be able to execute queue_online_players';
+  exception
+    when insufficient_privilege then
+      null;
+  end;
+  reset role;
+
+  -- 7b. queue_online_players drops invalid names, dedupes/lowercases valid ones, and raises on 51.
+  set local role service_role;
   select public.queue_online_players(
     'chesscom',
     array['Valid_User', 'valid_user', 'a', 'has space', 'bad!char', 'second-user'],

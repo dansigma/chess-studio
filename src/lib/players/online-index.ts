@@ -175,6 +175,9 @@ export async function queueOnlinePlayers(
       p_reason: reason,
     });
     if (error) {
+      // Best-effort, but log the failure so a missing grant or a wrong key
+      // does not fail silently. Usernames are not logged.
+      console.warn(`[online-index] queue_online_players failed: ${error.code ?? "unknown"} ${error.message}`);
       return 0;
     }
     return typeof data === "number" ? data : 0;

@@ -15,4 +15,7 @@
 -- so a replaced function body does not re-open access.
 revoke execute on function public.queue_online_players(text, text[], text) from public, anon, authenticated;
 
+-- Rollback re-opens the flood hole this migration closes. Apply it only
+-- together with a revert of the code change (back to the anon client), and
+-- only if enqueueing must be restored before a better fix is ready.
 -- rollback: grant execute on function public.queue_online_players(text, text[], text) to anon, authenticated;
