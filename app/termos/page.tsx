@@ -3,7 +3,7 @@ import { TERMS_EN, TERMS_PT } from "@/src/lib/legal/terms";
 import { LegalDocument } from "@/src/site/LegalDocument";
 
 export const metadata: Metadata = {
-  title: "Termos de Uso | Xadrez Digital",
+  title: "Termos de Uso",
   description: "Condições de uso do Xadrez Digital.",
 };
 

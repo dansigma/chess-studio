@@ -3,9 +3,14 @@ import { after, afterEach, before, test } from "node:test";
 import { useState } from "react";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { cleanup, fireEvent, render } from "@testing-library/react";
+import { useStudioStore } from "../store/studio-store";
 import { emptyCourse, type CourseDraft } from "./admin-draft.ts";
 
-before(() => setupDom());
+before(() => {
+  setupDom();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
+});
 after(() => teardownDom());
 afterEach(() => cleanup());
 

@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+// SIG-1709: the site default is now pt-BR; these specs assert the English UI,
+// so seed the saved English locale explicitly.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    window.localStorage.setItem("studio-clone-settings", JSON.stringify({ locale: "en" }));
+  });
+});
+
 /** SIG-1057: legal pages, their English-path redirects, and the login consent line / Google button. */
 test("/privacidade and /termos render", async ({ page }) => {
   await page.goto("/privacidade");

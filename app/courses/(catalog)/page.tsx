@@ -2,7 +2,6 @@ import { loadCourseRatings } from "@/src/courses/ratings";
 import type { Metadata } from "next";
 import { CatalogView } from "@/src/courses/CatalogView";
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isMissingSchemaError, isPublishedCourse, toCatalogCourses, toCourse } from "@/src/courses/catalog";
-import { SITE_NAME } from "@/src/site/sections";
 import type { CatalogCourse, Course } from "@/src/courses/types";
 import { createPublicServerSupabase } from "@/src/lib/supabase/server";
 
@@ -22,8 +21,9 @@ export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: `Courses · ${SITE_NAME}`,
-    description: "Pick a theme, open a course, and study move by move with the explanation beside the board.",
+    title: "Cursos",
+    description:
+      "Escolha um tema, abra um curso e estude lance a lance com a explicação ao lado do tabuleiro.",
   };
 }
 

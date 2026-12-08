@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+// SIG-1709: the site default is now pt-BR; these specs assert the English UI,
+// so seed the saved English locale explicitly.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    window.localStorage.setItem("studio-clone-settings", JSON.stringify({ locale: "en" }));
+  });
+});
+
 /**
  * SIG-932: PGN round-trip — paste two short games via Library > Paste, open the
  * imported game onto the board, then copy the board PGN from the File menu.

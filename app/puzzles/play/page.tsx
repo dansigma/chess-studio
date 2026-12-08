@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PuzzleTrainer } from "@/src/puzzles/Trainer";
-import { SITE_NAME } from "@/src/site/sections";
 
 export const metadata: Metadata = {
-  title: `Puzzles · ${SITE_NAME}`,
+  title: "Puzzles",
+  description: "Tática ranqueada, problema do dia, sequências e rush de 3 minutos.",
 };
 
 export default function PuzzlePlayPage() {

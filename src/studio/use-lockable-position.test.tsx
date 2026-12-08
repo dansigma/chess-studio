@@ -15,6 +15,8 @@ import { useLockablePosition } from "./use-lockable-position";
 before(() => setupDom());
 after(() => teardownDom());
 
+// SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
 const initial = useStudioStore.getState();
 const PGN = "1. e4 e5 2. Nf3 (2. Bc4 Nf6) 2... Nc6 3. Bb5";
 

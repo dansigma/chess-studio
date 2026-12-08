@@ -1,7 +1,7 @@
 import { clampMaiaElo, clampMaiaLines, isMaiaChancesMode, MAIA_DEFAULT_ELO, MAIA_DEFAULT_LINES } from "@/src/engine/maia/protocol";
 import { validateFen } from "chess.js";
 import { OTHER_LINES, TRAINING_DEPTHS, type Scope } from "@/src/chess/repertoire-scope";
-import { DEFAULT_SITE_LOCALE, siteLocaleFromLanguage, isSiteLocale } from "@/src/i18n/locale";
+import { DEFAULT_SITE_LOCALE, isSiteLocale } from "@/src/i18n/locale";
 import { isBoardTheme } from "@/src/chess/board-themes";
 import { isPieceSet } from "@/src/chess/piece-sets";
 import { isMoveNotation } from "@/src/chess/move-notation";
@@ -115,7 +115,9 @@ export function loadLocalSettings(): StudioSettings {
   try {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     if (!raw) {
-      return { ...DEFAULT_SETTINGS, locale: siteLocaleFromLanguage(window.navigator?.language) };
+      // SIG-1709: no saved settings — the pt-BR default applies regardless of
+      // the browser language.
+      return { ...DEFAULT_SETTINGS };
     }
     const parsed = JSON.parse(raw) as Partial<StudioSettings>;
     const engineDepth =
@@ -212,7 +214,7 @@ export function loadLocalSettings(): StudioSettings {
         typeof parsed.plentychessThreads === "number" && Number.isFinite(parsed.plentychessThreads)
           ? clampPlentychessThreads(parsed.plentychessThreads)
           : clampPlentychessThreads(plentychessThreads(engineThreads, maxHardwareThreads())),
-      locale: isSiteLocale(parsed.locale) ? parsed.locale : siteLocaleFromLanguage(window.navigator?.language),
+      locale: isSiteLocale(parsed.locale) ? parsed.locale : DEFAULT_SITE_LOCALE,
       xdIdentity: readXdIdentity(parsed.xdIdentity),
     };
   } catch {

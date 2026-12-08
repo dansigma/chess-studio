@@ -3,7 +3,7 @@ import { PRIVACY_EN, PRIVACY_PT } from "@/src/lib/legal/privacy";
 import { LegalDocument } from "@/src/site/LegalDocument";
 
 export const metadata: Metadata = {
-  title: "Política de Privacidade | Xadrez Digital",
+  title: "Política de Privacidade",
   description: "Como o Xadrez Digital trata dados pessoais, conforme a LGPD.",
 };
 

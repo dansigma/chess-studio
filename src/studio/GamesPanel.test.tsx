@@ -10,6 +10,8 @@ import { useStudioStore } from "@/src/store/studio-store";
 
 before(() => {
   setupDom();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
 });
 
 afterEach(() => {

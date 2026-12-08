@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+// SIG-1709: the site default is now pt-BR; these specs assert the English UI,
+// so seed the saved English locale explicitly.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    window.localStorage.setItem("studio-clone-settings", JSON.stringify({ locale: "en" }));
+  });
+});
+
 const token = "a".repeat(64);
 const title = "Opening prep";
 const pgn = '{Prep notes} 1. e4 $1 {Control the centre} (1. d4 d5) e5 *';

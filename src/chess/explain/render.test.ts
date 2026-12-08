@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
-import { EXPLAIN_LOCALES, explainLocaleFromLanguage, isExplainLocale } from "./locale.ts";
+import { DEFAULT_EXPLAIN_LOCALE, EXPLAIN_LOCALES, isExplainLocale } from "./locale.ts";
 import { PT_BR } from "./locales/pt-br.ts";
 import { SCENARIOS, explain } from "./fixtures.ts";
 import type { Highlight, Statement, StatementId, StatementParams } from "./model.ts";
@@ -181,8 +181,6 @@ test("locale helpers", () => {
   assert.equal(isExplainLocale("pt-br"), true);
   assert.equal(isExplainLocale("pt"), false);
   assert.equal(isExplainLocale(undefined), false);
-  assert.equal(explainLocaleFromLanguage("pt-BR"), "pt-br");
-  assert.equal(explainLocaleFromLanguage("pt"), "pt-br");
-  assert.equal(explainLocaleFromLanguage("en-US"), "en");
-  assert.equal(explainLocaleFromLanguage(undefined), "en");
+  // SIG-1709: the shared site default is pt-BR.
+  assert.equal(DEFAULT_EXPLAIN_LOCALE, "pt-br");
 });

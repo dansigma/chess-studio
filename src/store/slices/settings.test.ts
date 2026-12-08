@@ -240,9 +240,10 @@ test("pinPreviewBoard clears only the matching preview board", () => {
   assert.equal(boards.find((board) => board.id === previewB.id)?.preview, true);
 });
 
-test("locale defaults to the browser language and respects a valid persisted value", () => {
-  // SIG-971: the browser language seeds the *site* language for fresh installs;
-  // Game Review explanations follow that same setting (no separate review locale).
+test("locale defaults to pt-br regardless of browser language and respects a valid persisted value (SIG-1709)", () => {
+  // SIG-971: Game Review explanations follow the site locale (no separate
+  // review locale). SIG-1709: fresh installs default to pt-BR even with an
+  // en-US browser; only a valid persisted locale overrides it.
   const win = (globalThis as { window?: { navigator?: { language: string } } }).window;
   assert.ok(win);
   try {
@@ -254,15 +255,19 @@ test("locale defaults to the browser language and respects a valid persisted val
 
     win.navigator = { language: "en-US" };
     actions().hydrateLocalSettings();
+    assert.equal(useStudioStore.getState().settings.locale, "pt-br");
+
+    storage.set(SETTINGS_KEY, JSON.stringify({ locale: "en" }));
+    actions().hydrateLocalSettings();
     assert.equal(useStudioStore.getState().settings.locale, "en");
 
     storage.set(SETTINGS_KEY, JSON.stringify({ locale: "pt-br" }));
     actions().hydrateLocalSettings();
     assert.equal(useStudioStore.getState().settings.locale, "pt-br");
 
-    // An unknown persisted value is ignored in favour of the browser language.
+    // An unknown persisted value is ignored in favour of the pt-BR default.
     storage.set(SETTINGS_KEY, JSON.stringify({ locale: "klingon" }));
-    win.navigator = { language: "pt" };
+    win.navigator = { language: "en-US" };
     actions().hydrateLocalSettings();
     assert.equal(useStudioStore.getState().settings.locale, "pt-br");
   } finally {

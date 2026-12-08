@@ -10,7 +10,11 @@ import { DEFAULT_LIBRARY_FILTERS } from "@/src/lib/library/types";
 import { useStudioStore } from "@/src/store/studio-store";
 import type { LibraryGamesState } from "./use-library-games";
 
-before(() => setupDom());
+before(() => {
+  setupDom();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
+});
 after(() => teardownDom());
 afterEach(() => {
   cleanup();

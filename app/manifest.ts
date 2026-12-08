@@ -4,7 +4,8 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Xadrez Digital",
     short_name: "Xadrez Digital",
-    description: "Chess analysis studio with board, engine, notation, and opening explorer",
+    description:
+      "Análise de xadrez com tabuleiro, engine, notação, explorador de aberturas, cursos e puzzles.",
     start_url: "/studio",
     display: "standalone",
     background_color: "#0d0e10",

@@ -4,7 +4,6 @@ import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
 import { LessonRouteView } from "@/src/courses/LessonRouteView";
 import { COURSE_SELECT_FIELDS, isPublishedCourse, toCourse } from "@/src/courses/catalog";
 import { loadCourse } from "@/src/courses/load-course";
-import { SITE_NAME } from "@/src/site/sections";
 import { findVariation } from "@/src/courses/store";
 import type { Course } from "@/src/courses/types";
 import { isSupabaseConfigured } from "@/src/lib/supabase/env";
@@ -61,10 +60,10 @@ export async function generateMetadata({
   }
   const found = course ? findVariation(course, variationId) : null;
   if (!course || !found) {
-    return { title: `Line not found · ${SITE_NAME}`, robots: { index: false, follow: false } };
+    return { title: "Linha não encontrada", robots: { index: false, follow: false } };
   }
   return {
-    title: `${found.variation.title} · ${course.title} · ${SITE_NAME}`,
+    title: `${found.variation.title} · ${course.title}`,
   };
 }
 

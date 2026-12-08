@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+// SIG-1709: the site default is now pt-BR; these specs assert the English UI,
+// so seed the saved English locale explicitly.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    window.localStorage.setItem("studio-clone-settings", JSON.stringify({ locale: "en" }));
+  });
+});
+
 /**
  * SIG-932: sign-in smoke — self-skips unless E2E_TEST_USER and
  * E2E_TEST_PASSWORD secrets are present (local runs and CI without
