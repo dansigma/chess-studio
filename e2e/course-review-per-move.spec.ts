@@ -5,7 +5,12 @@ import { expect, test } from "@playwright/test";
 // so seed the saved English locale explicitly.
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
-    window.localStorage.setItem("studio-clone-settings", JSON.stringify({ locale: "en" }));
+    // Merge, so a reload keeps whatever settings the test itself saved.
+    const raw = window.localStorage.getItem("studio-clone-settings");
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    if (saved.locale === undefined) {
+      window.localStorage.setItem("studio-clone-settings", JSON.stringify({ ...saved, locale: "en" }));
+    }
   });
 });
 import { createClient } from "@supabase/supabase-js";
