@@ -5,6 +5,9 @@ import { PuzzleTrainer } from "@/src/puzzles/Trainer";
 export const metadata: Metadata = {
   title: "Puzzles",
   description: "Tática ranqueada, problema do dia, sequências e rush de 3 minutos.",
+  // SIG-1711: duplicates the /puzzles title and has thin content — keep it
+  // out of the index but let crawlers follow its links.
+  robots: { index: false, follow: true },
 };
 
 export default function PuzzlePlayPage() {

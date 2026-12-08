@@ -4,6 +4,7 @@ import { CatalogView } from "@/src/courses/CatalogView";
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isMissingSchemaError, isPublishedCourse, toCatalogCourses, toCourse } from "@/src/courses/catalog";
 import type { CatalogCourse, Course } from "@/src/courses/types";
 import { createPublicServerSupabase } from "@/src/lib/supabase/server";
+import { buildPageMetadata } from "@/src/site/page-metadata";
 
 // ISR: the catalog revalidates every 60s. A newly published course appears
 // for visitors within the window; the publisher's own admin list is
@@ -20,11 +21,12 @@ import { createPublicServerSupabase } from "@/src/lib/supabase/server";
 export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
-  return {
+  return buildPageMetadata({
     title: "Cursos",
     description:
       "Escolha um tema, abra um curso e estude lance a lance com a explicação ao lado do tabuleiro.",
-  };
+    path: "/courses",
+  });
 }
 
 async function loadCatalog(): Promise<{ courses: CatalogCourse[]; notice: string | null }> {
