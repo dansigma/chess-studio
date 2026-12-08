@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
 import { CourseView } from "@/src/courses/CourseView";
 import { loadCourse } from "@/src/courses/load-course";
-import { courseSummaryText } from "@/src/courses/description";
-import type { Course } from "@/src/courses/types";
+import { coursePageMetadata } from "@/src/courses/course-metadata";
 import { isSupabaseConfigured } from "@/src/lib/supabase/env";
 import { createPublicServerSupabase } from "@/src/lib/supabase/server";
 
@@ -40,25 +39,11 @@ export async function generateStaticParams(): Promise<{ slug: string }[]> {
   }
 }
 
+// SIG-1710: branch policy lives in coursePageMetadata (unit-tested there);
+// the not-found branch is noindex with no canonical/og:url.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  let course: Course | null = null;
-  try {
-    ({ course } = await loadCourse(slug));
-  } catch {
-    course = null;
-  }
-  if (!course) {
-    // The page may still render an archived course for enrolled students
-    // (client fallback), so never index the empty case.
-    return { title: "Curso não encontrado", robots: { index: false, follow: false } };
-  }
-  return {
-    title: course.title,
-    description:
-      courseSummaryText(course.summary) ||
-      "Estude este curso lance a lance com a explicação ao lado do tabuleiro.",
-  };
+  return coursePageMetadata(slug);
 }
 
 export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
