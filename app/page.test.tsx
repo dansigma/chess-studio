@@ -86,7 +86,11 @@ test("metadata is pt-BR with a canonical root and the page ISR-revalidates", () 
   assert.equal(revalidate, 300);
   assert.deepEqual(metadata.title, { absolute: "Xadrez Digital – análise de xadrez com engine" });
   assert.match(String(metadata.description ?? ""), /engine/);
-  assert.deepEqual(metadata.alternates, { canonical: "/" });
+  assert.deepEqual(metadata.alternates, { canonical: "https://xadrez.digital/" });
+  const og = metadata.openGraph as Record<string, unknown>;
+  assert.equal(og.url, "https://xadrez.digital/");
+  assert.equal(og.locale, "pt_BR");
+  assert.equal(Object.hasOwn(og, "images"), false);
 });
 
 test("renders the landing with published-course cards and no redirect (drafts filtered out)", async () => {

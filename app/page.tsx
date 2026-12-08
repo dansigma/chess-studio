@@ -9,6 +9,7 @@ import {
 import type { CatalogCourse, Course } from "@/src/courses/types";
 import { createPublicServerSupabase } from "@/src/lib/supabase/server";
 import { LandingPage } from "@/src/site/LandingPage";
+import { buildPageMetadata } from "@/src/site/page-metadata";
 import { SITE_NAME } from "@/src/site/sections";
 import { SiteHeader } from "@/src/site/SiteHeader";
 
@@ -22,11 +23,18 @@ export const revalidate = 300;
 
 const LANDING_COURSE_LIMIT = 6;
 
+const LANDING_TITLE = `${SITE_NAME} – análise de xadrez com engine`;
+
+// Full canonical + Open Graph/Twitter block from the shared helper (SIG-1710);
+// the title is absolute so the root template does not append the name again.
 export const metadata: Metadata = {
-  title: { absolute: `${SITE_NAME} – análise de xadrez com engine` },
-  description:
-    "Estúdio de análise de xadrez com engine e explorador de aberturas, além de cursos completos e puzzles de tática.",
-  alternates: { canonical: "/" },
+  ...buildPageMetadata({
+    title: LANDING_TITLE,
+    description:
+      "Estúdio de análise de xadrez com engine e explorador de aberturas, além de cursos completos e puzzles de tática.",
+    path: "/",
+  }),
+  title: { absolute: LANDING_TITLE },
 };
 
 /**
