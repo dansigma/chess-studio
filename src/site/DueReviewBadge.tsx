@@ -22,7 +22,7 @@ type DueCourse = {
 };
 
 const BADGE_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-md bg-studio-accent-soft px-2 py-1 text-caption font-medium text-studio-fg transition-colors duration-150 hover:bg-studio-hover-strong";
+  "inline-flex shrink-0 items-center gap-1 rounded-md bg-studio-accent-soft px-1.5 py-1 text-caption sm:px-2 font-medium text-studio-fg transition-colors duration-150 hover:bg-studio-hover-strong";
 
 /**
  * SIG-1701: below `sm` the badge collapses to icon + count (the full label

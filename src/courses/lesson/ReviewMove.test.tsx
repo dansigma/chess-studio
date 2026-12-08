@@ -91,7 +91,7 @@ test("SIG-1701: waiting shows the sua vez card (side to move, instruction, line 
   assert.equal(card?.getAttribute("data-review-waiting-side"), "black");
   assert.match(card?.textContent ?? "", /Black/);
   assert.match(card?.textContent ?? "", /Your turn/);
-  assert.match(card?.textContent ?? "", /Play the due move on the board\./);
+  assert.match(card?.textContent ?? "", /Find the course move\./);
   assert.match(card?.textContent ?? "", /Chapter 1 · Main/);
   assert.match(card?.textContent ?? "", /to flip the board/);
   assert.ok([...card!.querySelectorAll("kbd")].some((kbd) => kbd.textContent === "F"), "F key hinted");
