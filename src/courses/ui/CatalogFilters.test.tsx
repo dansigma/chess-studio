@@ -59,6 +59,13 @@ test("SIG-1703: Filtros popover applies on pick, shows the count, and Clear rese
   fireEvent.keyDown(screen.getByRole("dialog", { name: "Filters" }), { key: "Escape" });
   assert.equal(screen.queryByRole("dialog", { name: "Filters" }), null);
   assert.equal(document.activeElement, screen.getByRole("button", { name: "Filters" }));
+
+  // Escape also closes it while focus is still on the trigger (after a click).
+  const reopened = screen.getByRole("button", { name: "Filters" });
+  fireEvent.click(reopened);
+  reopened.focus();
+  fireEvent.keyDown(reopened, { key: "Escape" });
+  assert.equal(screen.queryByRole("dialog", { name: "Filters" }), null);
 });
 
 test("sorting, a pasted position and the theme chips combine outside the popover", () => {

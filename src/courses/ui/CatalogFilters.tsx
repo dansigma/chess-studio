@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { tCourse, type CourseStringKey } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
@@ -53,6 +53,19 @@ export function CatalogFilters({
       ? tCourse(locale, "course.catalog.filters.buttonActive", { count: formatInteger(locale, count) })
       : t("filters.button");
   const close = () => setOpen(false);
+
+  // Escape closes the desktop popover wherever focus is (it stays on the
+  // trigger after a click), and returns focus to the trigger.
+  useEffect(() => {
+    if (!open || isMobile) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, isMobile]);
 
   const group = (label: string, children: ReactNode) => (
     <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
@@ -170,12 +183,6 @@ export function CatalogFilters({
                 role="dialog"
                 aria-label={t("filters.button")}
                 data-catalog-filters-popover=""
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    close();
-                    triggerRef.current?.focus();
-                  }
-                }}
                 className="absolute left-0 top-[calc(100%+5px)] z-30 flex w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-[9px] border border-studio-border-strong bg-studio-elevated p-3 shadow-2xl max-lg:left-auto max-lg:right-0"
               >
                 {filterGroups}
