@@ -63,7 +63,7 @@ export function ChapterCard({
   );
   return (
     <li className="min-w-0">
-      <div className="flex h-full flex-col rounded-xl border border-studio-border bg-studio-chrome p-4 hover:border-studio-border-strong">
+      <div className="flex h-full flex-col rounded-[10px] border border-studio-border bg-studio-panel p-4 hover:border-studio-border-strong">
         <Link
           href={chapterHref}
           data-chapter-open

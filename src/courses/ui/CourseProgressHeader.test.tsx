@@ -19,6 +19,7 @@ const course = {
   id: "c1",
   slug: "caro",
   title: "Caro",
+  theme: "openings",
   color: "black",
   chapters: [
     { id: "ch1", title: "One", variations: [{ id: "a", title: "A", pgn: "" }, { id: "b", title: "B", pgn: "" }] },
@@ -29,9 +30,20 @@ const course = {
 
 const learned = (due: string): VariationProgress => ({ step: 3, learned: true, reviewLevel: 1, reviewDueAt: due });
 
-function view(progress: Record<string, VariationProgress>, ready = true) {
+function view(
+  progress: Record<string, VariationProgress>,
+  ready = true,
+  overrides: { chapterNumber?: number | null; course?: Course } = {},
+) {
   return render(
-    <CourseProgressHeader course={course} progress={progress} ready={ready} locale="pt-br" now={NOW} />,
+    <CourseProgressHeader
+      course={overrides.course ?? course}
+      progress={progress}
+      ready={ready}
+      locale="pt-br"
+      now={NOW}
+      chapterNumber={overrides.chapterNumber}
+    />,
   ).container;
 }
 
@@ -111,6 +123,35 @@ test("complete course: Revisar curso and Curso concluído", () => {
   assert.equal(link?.textContent, "Revisar curso");
   assert.equal(link?.getAttribute("href"), "/courses/caro/revisar");
   assert.ok(!(c.textContent ?? "").includes("Continuar"));
+});
+
+test("SIG-1702: compact bar shows cover fallback, title, breadcrumb and the panel surface, sticky on desktop", () => {
+  const c = view({ a: learned(FUTURE) }, true, { chapterNumber: 2 });
+  const text = c.textContent ?? "";
+  assert.ok(text.includes("Caro"), text);
+  assert.ok(text.includes("Capítulos › Cap. 2"), text);
+  assert.ok(c.querySelector('[data-testid="course-cover-fallback"]'), "fallback cover without a cover image");
+  const bar = c.querySelector("section");
+  assert.ok(bar, "compact bar section");
+  assert.match(bar.className, /bg-studio-panel/);
+  assert.match(bar.className, /sm:sticky/);
+  assert.ok(bar.querySelector("h1")?.textContent === "Caro", "course title is the bar heading");
+});
+
+test("SIG-1702: a real cover replaces the fallback in the compact bar", () => {
+  const covered = { ...course, coverUrl: "https://example.com/cover.jpg" } as unknown as Course;
+  const c = view({ a: learned(FUTURE) }, true, { course: covered });
+  assert.equal(c.querySelector('[data-testid="course-cover-fallback"]'), null);
+  assert.equal(c.querySelector('img[src="https://example.com/cover.jpg"]')?.getAttribute("alt"), "");
+});
+
+test("SIG-1702: a chapterNumber renders the bar before any progress (deep link)", () => {
+  const c = view({}, true, { chapterNumber: 1 });
+  const text = c.textContent ?? "";
+  assert.ok(text.includes("0 de 4 linhas aprendidas"), text);
+  assert.ok(text.includes("Capítulos › Cap. 1"), text);
+  assert.equal(c.querySelector("a")?.textContent, "Continuar");
+  assert.equal(c.querySelector("a")?.getAttribute("href"), "/courses/caro/a");
 });
 
 const HOUR_MS = 3_600_000;

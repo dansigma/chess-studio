@@ -17,20 +17,18 @@ import { TestScoreLabel } from "./TestScoreLabel";
 import { LineCard } from "./LineCard";
 import { VideoEmbed } from "./VideoEmbed";
 
-/** The chapter path: the video lesson first, then the practical lines. */
-function ChapterTrack({ hasVideo, locale }: { hasVideo: boolean; locale: SiteLocale }) {
+/**
+ * The chapter path: the video lesson first, then the practical lines.
+ * SIG-1702: rendered only when the chapter has a video — without one there
+ * is no video step to show.
+ */
+function ChapterTrack({ locale }: { locale: SiteLocale }) {
   return (
     <ol
       aria-label={tCourse(locale, "course.chapter.trackAria")}
       className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-2 text-caption"
     >
-      <li
-        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 ${
-          hasVideo
-            ? "border-studio-border bg-studio-chrome text-studio-fg"
-            : "border-studio-border-subtle text-studio-muted"
-        }`}
-      >
+      <li className="inline-flex items-center gap-1.5 rounded-full border border-studio-border bg-studio-panel px-3 py-1 text-studio-fg">
         <Video size={14} aria-hidden />
         {tCourse(locale, "course.chapter.videoStep")}
       </li>
@@ -45,8 +43,9 @@ function ChapterTrack({ hasVideo, locale }: { hasVideo: boolean; locale: SiteLoc
 
 /**
  * SIG-1362: the open chapter. Video (when set) and description at the top,
- * the video → lines path, then one card per line. `?capitulo=N` is read by the
- * caller, so reload and Back land on the same chapter.
+ * the video → lines path (only with a video, SIG-1702), then one card per
+ * line. Previous/next chapter links sit at the top and the bottom.
+ * `?capitulo=N` is read by the caller, so reload and Back land on the same chapter.
  */
 export function ChapterDetail({
   course,
@@ -105,7 +104,26 @@ export function ChapterDetail({
   const newTotal = trainable.reduce((sum, line) => sum + (progress[line.id]?.paused ? 0 : newMoveCounts?.[line.id] ?? 0), 0);
   const chapterPaused = trainable.length > 0 && trainable.every((line) => progress[line.id]?.paused);
   const chapterHref = (index: number) => withStudyFilter(`${base}?${CHAPTER_PARAM}=${chapterParam(index)}`, filter);
-  const learnClass = buttonClasses({ variant: "primary" });
+  // SIG-1702: chapter actions are secondary — the compact bar owns the one
+  // primary continue action. h-8, h-10 below sm for touch targets.
+  const learnClass = buttonClasses({ variant: "secondary", className: "max-sm:h-10" });
+  // SIG-1702: previous/next chapter links, reused at the top and the bottom.
+  const chapterNav = (className: string) => chapterCount && chapterCount > 1 ? (
+    <nav aria-label={tCourse(locale, "course.chapter.nav")} className={className}>
+      {number > 1 ? (
+        <Link href={chapterHref(number - 2)} data-chapter-prev rel="prev" className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
+          <ArrowLeft size={14} aria-hidden />
+          {tCourse(locale, "course.chapter.prev")}
+        </Link>
+      ) : <span />}
+      {number < chapterCount ? (
+        <Link href={chapterHref(number)} data-chapter-next rel="next" className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
+          {tCourse(locale, "course.chapter.next")}
+          <ArrowRight size={14} aria-hidden />
+        </Link>
+      ) : <span />}
+    </nav>
+  ) : null;
   return (
     <section className="mt-8" aria-labelledby="course-chapter-heading">
       <Link
@@ -115,6 +133,7 @@ export function ChapterDetail({
         <ArrowLeft size={14} aria-hidden />
         {tCourse(locale, "course.chapter.allChapters")}
       </Link>
+      {chapterNav("mt-4 flex items-center justify-between gap-3")}
       <p className="mt-5 text-caption uppercase tracking-wide text-studio-muted">
         {tCourse(locale, "course.course.chapterHeading", { n: formatInteger(locale, number) })}
       </p>
@@ -140,7 +159,7 @@ export function ChapterDetail({
             <Link
               href={withStudyFilter(reviewHref(course.slug, number - 1), filter)}
               data-chapter-review-all
-              className={buttonClasses({ variant: "review" })}
+              className={buttonClasses({ variant: "review", className: "max-sm:h-10" })}
             >
               <RotateCcw size={14} aria-hidden="true" />
               {tCourse(locale, "course.chapter.reviewCount", { count: formatInteger(locale, dueCount) })}
@@ -219,7 +238,7 @@ export function ChapterDetail({
         </div>
       ) : null}
       {chapterPaused ? <p role="status" className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.chapter.pausedNote")}</p> : null}
-      <ChapterTrack hasVideo={hasVideo} locale={locale} />
+      {hasVideo ? <ChapterTrack locale={locale} /> : null}
       {variations.length === 0 ? (
         <p className="mt-3 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>
       ) : <ul aria-label={tCourse(locale, "course.chapter.linesStep")} className="mt-3 space-y-2">
@@ -241,22 +260,7 @@ export function ChapterDetail({
           />
         ))}
       </ul>}
-      {chapterCount && chapterCount > 1 ? (
-        <nav aria-label={tCourse(locale, "course.chapter.nav")} className="mt-8 flex items-center justify-between gap-3 border-t border-studio-border pt-4">
-          {number > 1 ? (
-            <Link href={chapterHref(number - 2)} data-chapter-prev rel="prev" className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
-              <ArrowLeft size={14} aria-hidden />
-              {tCourse(locale, "course.chapter.prev")}
-            </Link>
-          ) : <span />}
-          {number < chapterCount ? (
-            <Link href={chapterHref(number)} data-chapter-next rel="next" className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
-              {tCourse(locale, "course.chapter.next")}
-              <ArrowRight size={14} aria-hidden />
-            </Link>
-          ) : <span />}
-        </nav>
-      ) : null}
+      {chapterNav("mt-8 flex items-center justify-between gap-3 border-t border-studio-border pt-4")}
     </section>
   );
 }

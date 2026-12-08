@@ -9,6 +9,7 @@ import { courseThemeLabel } from "../catalog";
 import { courseImageUrl } from "../media";
 import { CourseSummary } from "../CourseSummary";
 import type { Course } from "../types";
+import { CourseCoverFallback } from "./CourseCoverFallback";
 import { VideoEmbed } from "./VideoEmbed";
 
 /**
@@ -19,7 +20,22 @@ import { VideoEmbed } from "./VideoEmbed";
  * SIG-1685: the title carries a "por Nome" line when there is a name; the
  * author section needs a name plus a photo, title, rating or other courses.
  */
-export function CourseOverview({ course, locale, aside }: { course: Course; locale: SiteLocale; aside: ReactNode }) {
+export function CourseOverview({
+  course,
+  locale,
+  aside,
+  showTitleHeading = true,
+}: {
+  course: Course;
+  locale: SiteLocale;
+  aside: ReactNode;
+  /**
+   * SIG-1702: false on the returning student's "Sobre o curso" tab, where
+   * the compact bar above already carries the course title as the h1.
+   */
+  showTitleHeading?: boolean;
+}) {
+  const Title = showTitleHeading ? "h1" : "p";
   const cover = courseImageUrl(course.coverUrl);
   const photo = courseImageUrl(course.authorPhotoUrl);
   const showAuthor = Boolean(
@@ -34,14 +50,17 @@ export function CourseOverview({ course, locale, aside }: { course: Course; loca
             {cover ? (
               // eslint-disable-next-line @next/next/no-img-element -- cover is an arbitrary user-supplied https URL; next/image would need a per-host remotePatterns allowlist
               <img src={cover} alt="" className="h-full w-full object-cover" />
-            ) : null}
+            ) : (
+              // SIG-1702: a course without a cover shows the fallback cover, not a blank box.
+              <CourseCoverFallback theme={course.theme} color={course.color} locale={locale} compact />
+            )}
           </div>
           <div className="min-w-0">
             <p className="text-caption uppercase tracking-wide text-studio-faint">
               {courseThemeLabel(course.theme, locale)} ·{" "}
               {tCourse(locale, course.color === "black" ? "course.course.pieces.black" : "course.course.pieces.white")}
             </p>
-            <h1 className="mt-1 text-2xl font-semibold text-studio-fg">{course.title}</h1>
+            <Title className="mt-1 text-2xl font-semibold text-studio-fg">{course.title}</Title>
             {course.authorName ? (
               <p className="mt-1 text-caption text-studio-muted">
                 {tCourse(locale, "course.catalog.by", { author: course.authorName })}

@@ -48,8 +48,8 @@ export function CourseCard({
   const courseHref = `/courses/${course.slug}`;
   const chapters = course.chapterIndex?.length ?? course.chapterCount;
   const lines = course.stats ? course.stats.trainable + course.stats.informational : course.moveCount;
-  // SIG-1684: the card's numbers collapse into a <details> and hide zero rows;
-  // the course page (CourseInfoCard) keeps the full table via the default.
+  // SIG-1684: the card's numbers collapse into a <details> and hide zero rows.
+  // SIG-1702: the course page (CourseInfoCard) hides zero rows too.
   const factRows = course.stats ? courseFactRows(course.stats, locale, { hideZero: true }) : [];
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome hover:border-studio-border-strong">
