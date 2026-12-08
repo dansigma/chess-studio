@@ -12,7 +12,7 @@ import { MostMissedMoves } from "./MostMissedMoves";
  * students of a published course only; the database re-checks access on every
  * read and write (`can_access_course`).
  */
-export function LineCommunity({ course, chapter, variation, locale, userId, isAdmin, moveData }: {
+export function LineCommunity({ course, chapter, variation, locale, userId, isAdmin, moveData, onCommentsCount }: {
   course: Course;
   chapter: CourseChapter;
   variation: CourseVariation;
@@ -20,12 +20,14 @@ export function LineCommunity({ course, chapter, variation, locale, userId, isAd
   userId: string | null;
   isAdmin: boolean;
   moveData: CourseMoveData | undefined;
+  /** SIG-1700: loaded comment count, for the lesson panel's discussion tab. */
+  onCommentsCount?: (count: number) => void;
 }) {
   if (!userId || course.builtin || course.status !== "published") return null;
   return (
     <div data-line-community className="space-y-6 border-t border-studio-border p-4">
       <MostMissedMoves course={course} variation={variation} locale={locale} />
-      <LineComments key={variation.id} courseId={course.id} variationId={variation.id} locale={locale} isAdmin={isAdmin} />
+      <LineComments key={variation.id} courseId={course.id} variationId={variation.id} locale={locale} isAdmin={isAdmin} onCountChange={onCommentsCount} />
       <CourseLeaderboard
         courseId={course.id}
         chapterId={chapter.id}

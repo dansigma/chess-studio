@@ -22,6 +22,13 @@ mock.module("@/src/lib/supabase/client.ts", {
   namedExports: {
     createBrowserSupabase: () => ({
       auth: { getUser: async () => ({ data: { user: null }, error: null }) },
+      // SIG-1700: community loaders (comments, missed moves, leaderboard).
+      rpc: async () => ({ data: [], error: null }),
+      from: () => ({
+        select: () => ({
+          maybeSingle: async () => ({ data: null, error: null }),
+        }),
+      }),
     }),
   },
 });
@@ -257,6 +264,69 @@ test("the lesson header keeps add to repertoire, play from here and open in Stud
   fireEvent.click(screen.getByRole("menuitem", { name: "Add line to my repertoire" }));
   assert.equal(screen.queryByRole("menu"), null);
   assert.ok(screen.getByRole("dialog"));
+});
+
+// SIG-1700: the "play the shown move" guidance lives only in the pinned
+// block (Learn waiting has no footer control), so the text appears once.
+test("the guidance prompt appears exactly once while waiting in Learn", () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    status: "published",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. e4 e5 2. Nf3" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  const guidance = screen.getAllByText("Play the shown move on the board.");
+  assert.equal(guidance.length, 1);
+  const pinned = container.querySelector("[data-lesson-pinned]");
+  assert.ok(pinned?.contains(guidance[0]), "the single prompt sits in the pinned block");
+  // No footer wrapper: Learn waiting has no interactive control.
+  const section = container.querySelector("section");
+  assert.ok(section);
+  assert.equal(
+    [...section.children].some((child) => child.className.includes("border-t") && child.contains(guidance[0])),
+    false,
+  );
+});
+
+// SIG-1700: community lives in the second tab; the count comes from the
+// loaded comments; tab state is session-only React state.
+test("the panel tabs switch between the lesson and the discussion", async () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    status: "published",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. e4 e5 2. Nf3" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  const lessonTab = screen.getByRole("radio", { name: "Lesson" });
+  const discussionTab = screen.getByRole("radio", { name: "Discussion (0)" });
+  assert.equal(lessonTab.getAttribute("aria-checked"), "true");
+
+  const community = container.querySelector("[data-line-community]");
+  assert.ok(community, "community is mounted so its count can load");
+  assert.match(community.parentElement?.className ?? "", /hidden/);
+  assert.ok(container.querySelector("[data-lesson-pinned]"), "pinned shows on the lesson tab");
+
+  fireEvent.click(discussionTab);
+  assert.equal(discussionTab.getAttribute("aria-checked"), "true");
+  assert.doesNotMatch(community.parentElement?.className ?? "", /hidden/);
+  assert.equal(container.querySelector("[data-lesson-pinned]"), null, "no pinned block on discussion");
+  const moveList = container.querySelector("[data-lesson-move-list]");
+  assert.ok(moveList);
+  assert.match(moveList.parentElement?.className ?? "", /hidden/, "lesson content hides on discussion");
+
+  fireEvent.click(lessonTab);
+  assert.match(community.parentElement?.className ?? "", /hidden/);
+  assert.ok(container.querySelector("[data-lesson-pinned]"));
 });
 
 test("an already-known line opens on the summary and can be rehearsed from the start", () => {

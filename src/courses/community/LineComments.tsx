@@ -20,11 +20,13 @@ import {
  * Row-level security decides what is listed, so a student without course access
  * (or a hidden comment) simply never comes back from the database.
  */
-export function LineComments({ courseId, variationId, locale, isAdmin }: {
+export function LineComments({ courseId, variationId, locale, isAdmin, onCountChange }: {
   courseId: string;
   variationId: string;
   locale: SiteLocale;
   isAdmin: boolean;
+  /** SIG-1700: loaded comment count, for the lesson panel's discussion tab. */
+  onCountChange?: (count: number) => void;
 }) {
   const [comments, setComments] = useState<LineComment[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -58,6 +60,12 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
       cancel = true;
     };
   }, [courseId, variationId]);
+
+  useEffect(() => {
+    if (comments) {
+      onCountChange?.(comments.length);
+    }
+  }, [comments, onCountChange]);
 
   async function submit() {
     const body = cleanCommentBody(draft);

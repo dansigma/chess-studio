@@ -6,8 +6,9 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame } from "../lesson.ts";
 import { moveListModel } from "./move-list.ts";
 
+// SIG-1700: 13px semibold tokens, like the Studio's NotationMoves.
 const MOVE_BUTTON =
-  "rounded-[5px] px-1.5 py-0.5 text-sm font-medium leading-5";
+  "rounded-[5px] px-1.5 py-0.5 text-[13px] font-semibold leading-5";
 
 function moveClass(current: boolean): string {
   return `${MOVE_BUTTON} ${
@@ -20,7 +21,14 @@ function moveClass(current: boolean): string {
 function useKeepInView(step: number) {
   const ref = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    // SIG-1700: keep the current move in view; smooth only without reduced motion.
+    const reduced =
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    ref.current?.scrollIntoView?.({
+      block: "nearest",
+      inline: "nearest",
+      behavior: reduced ? "auto" : "smooth",
+    });
   }, [step]);
   return ref;
 }
@@ -29,6 +37,12 @@ function useKeepInView(step: number) {
  * Frames-based move list: the moves reached so far with each author comment
  * beneath it. Moves not yet reached are never rendered. Selecting a move only
  * changes the viewed step; it never touches saved progress.
+ *
+ * SIG-1700: past comments are muted; the viewed move's comment (and the
+ * opening at the start) lives in the pinned block above, so it is not
+ * repeated here. While Learn is waiting, the pinned block shows the guide
+ * explanation of the move to play instead, so the viewed entry keeps its
+ * (muted) comment in the list.
  */
 export function LessonMoveList({
   locale,
@@ -38,6 +52,7 @@ export function LessonMoveList({
   onSelect,
   showComments = true,
   showOpening = showComments,
+  guide,
 }: {
   locale: SiteLocale;
   frames: LessonFrame[];
@@ -48,13 +63,15 @@ export function LessonMoveList({
   showComments?: boolean;
   /** SIG-1647: the author's intro; a Test chapter keeps it back until the end. */
   showOpening?: boolean;
+  /** Learn waiting only: pinned block shows the guide, not the viewed entry. */
+  guide?: string;
 }) {
   const model = moveListModel(frames, reachedStep, viewStep);
   const currentRef = useKeepInView(viewStep);
   return (
     <div data-lesson-move-list="" className="hidden px-4 py-3 lg:block">
-      {showOpening && model.opening ? (
-        <p className="mb-2 text-body leading-relaxed text-studio-comment">
+      {showOpening && model.opening && viewStep !== 0 ? (
+        <p className="mb-2 text-body leading-relaxed text-studio-muted">
           {model.opening}
         </p>
       ) : null}
@@ -76,8 +93,8 @@ export function LessonMoveList({
             >
               {entry.san}
             </button>
-            {showComments && entry.comment ? (
-              <p className="my-1 basis-full text-body leading-relaxed text-studio-comment">
+            {showComments && entry.comment && !(entry.current && guide === undefined) ? (
+              <p className="my-1 basis-full text-body leading-relaxed text-studio-muted">
                 {entry.comment}
               </p>
             ) : null}
@@ -88,7 +105,7 @@ export function LessonMoveList({
             <span className="pl-1 text-sm tabular-nums text-studio-muted">
               {model.pending.label}
             </span>
-            <span className="rounded-[5px] bg-studio-hover px-1.5 py-0.5 text-sm font-medium text-studio-accent-text">
+            <span className="rounded-[5px] bg-studio-hover px-1.5 py-0.5 text-[13px] font-semibold text-studio-accent-text">
               {tCourse(locale, "course.lesson.yourTurn")}
             </span>
           </span>
@@ -98,30 +115,26 @@ export function LessonMoveList({
   );
 }
 
-/** Phone: horizontal strip of reached moves; the current comment sits below it. */
+/**
+ * Phone: horizontal strip of reached moves. SIG-1700: the viewed comment is
+ * not repeated below the strip — the pinned block above the scroll carries
+ * it (and the guidance line) on every screen size.
+ */
 export function LessonMoveStrip({
   locale,
   frames,
   reachedStep,
   viewStep,
   onSelect,
-  showComments = true,
-  showOpening = showComments,
 }: {
   locale: SiteLocale;
   frames: LessonFrame[];
   reachedStep: number;
   viewStep: number;
   onSelect: (step: number) => void;
-  /** Treinar hides every author comment; only the moves remain. */
-  showComments?: boolean;
-  /** SIG-1647: the author's intro; a Test chapter keeps it back until the end. */
-  showOpening?: boolean;
 }) {
   const model = moveListModel(frames, reachedStep, viewStep);
   const currentRef = useKeepInView(viewStep);
-  const current = model.entries.find((entry) => entry.current);
-  const comment = viewStep === 0 ? (showOpening ? model.opening : "") : (current?.comment ?? "");
   return (
     <div data-lesson-move-strip="" className="lg:hidden">
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto border-b border-studio-border-subtle bg-studio-panel px-2 py-1.5">
@@ -140,16 +153,11 @@ export function LessonMoveStrip({
           </button>
         ))}
         {model.pending ? (
-          <span className="shrink-0 rounded-[5px] bg-studio-hover px-1.5 py-0.5 text-sm font-medium text-studio-accent-text">
+          <span className="shrink-0 rounded-[5px] bg-studio-hover px-1.5 py-0.5 text-[13px] font-semibold text-studio-accent-text">
             {model.pending.label} {tCourse(locale, "course.lesson.yourTurn")}
           </span>
         ) : null}
       </div>
-      {showComments ? (
-        <p className="px-4 pt-3 text-body leading-relaxed text-studio-comment">
-          {comment || tCourse(locale, "course.lesson.followLine")}
-        </p>
-      ) : null}
     </div>
   );
 }
