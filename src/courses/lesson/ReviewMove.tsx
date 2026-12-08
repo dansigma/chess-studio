@@ -8,6 +8,8 @@ import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { useStudioStore } from "@/src/store/studio-store";
 import { Button, IconButton } from "@/src/studio/ui/Button";
+import { ColorLabel } from "@/src/studio/ui/ColorSwatch";
+import { Kbd } from "@/src/studio/ui/Controls";
 import { classifyStudentMove } from "../lesson.ts";
 import { colorToSide, lineStudentColor } from "../student-side";
 import type { Course } from "../types";
@@ -27,8 +29,9 @@ type Phase = "opponent" | "waiting" | "correct" | "missed";
 
 /**
  * SIG-1640: one due move. The board jumps to the position before the move,
- * plays the opponent's last move (if any) and waits, with no text and no
- * arrows. The first attempt decides the grade: a right move is reported
+ * plays the opponent's last move (if any) and waits, with no arrows.
+ * SIG-1701: while waiting, a card names the side to move ("sua vez"), the
+ * instruction, the line + chapter and the F-to-flip hint. The first attempt decides the grade: a right move is reported
  * through `onAnswer(true)`, a wrong one pauses with the right-move arrow and
  * author comment until the student clicks Continue (or presses Enter/Space),
  * then reports `onAnswer(false)`. An accepted alternative is a soft fail: a
@@ -100,6 +103,19 @@ export function ReviewMove({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [phase]);
+
+  // SIG-1701: F flips the board, as in the lesson (the waiting card hints it).
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (lessonShortcut(event) !== "flip") {
+        return;
+      }
+      event.preventDefault();
+      setFlipped((value) => !value);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // The opponent's move appears after a short pause (none with reduced motion).
   useEffect(() => {
@@ -186,6 +202,8 @@ export function ReviewMove({
   const arrows = phase === "missed" ? moveArrow(frame) : [];
   const revealComment = phase === "missed" ? guideComment(frames, step) : "";
   const orientation = (studentColor === "white") !== flipped ? "white" : "black";
+  // SIG-1701: the side to move in the asked position (the student's side).
+  const sideToMove = frame.fen.split(" ")[1] === "b" ? "black" : "white";
 
   return (
     <StudyLayout
@@ -219,7 +237,7 @@ export function ReviewMove({
       }
       controls={
         <>
-          <IconButton label={tCourse(locale, "course.lesson.flip")} onClick={() => setFlipped((value) => !value)}>
+          <IconButton label={tCourse(locale, "course.lesson.flip")} shortcut="F" onClick={() => setFlipped((value) => !value)}>
             <ArrowUpDown size={14} aria-hidden="true" />
           </IconButton>
           {answered ? (
@@ -252,6 +270,26 @@ export function ReviewMove({
       }
     >
       <div className="space-y-3 p-4 text-body leading-relaxed text-studio-fg" aria-live="polite">
+        {waiting ? (
+          <div
+            data-review-waiting=""
+            data-review-waiting-side={sideToMove}
+            className="rounded-lg border border-studio-border bg-studio-bg px-3 py-2.5"
+          >
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+              <ColorLabel tone={sideToMove} size="md" label={tCourse(locale, `course.info.color.${sideToMove}`)} />
+              <span>{tCourse(locale, "course.lesson.yourTurn")}</span>
+            </p>
+            <p className="mt-1">{tCourse(locale, "course.review.waiting.instruction")}</p>
+            <p className="mt-1 truncate text-caption text-studio-muted">
+              {item.move.chapterTitle} · {item.move.variationTitle}
+            </p>
+            <p className="mt-1.5 flex items-center gap-1.5 text-caption text-studio-muted">
+              <Kbd>F</Kbd>
+              {tCourse(locale, "course.review.waiting.flipHint")}
+            </p>
+          </div>
+        ) : null}
         {notice ? (
           <p role="alert" className="rounded-lg bg-studio-warning-bg px-3 py-2 text-studio-warning-fg">
             {notice}

@@ -40,13 +40,20 @@ export function StreakBadge({ locale, userId }: { locale: SiteLocale; userId: st
     };
   }, [userId]);
   if (streak < 2) return null;
+  const label = tCommunity(locale, "community.streak.other", { count: formatInteger(locale, streak) });
+  // SIG-1701: below `sm` only the flame + number, so the site menu keeps its
+  // room on a 375px phone; the full text stays the accessible name and title.
   return (
     <span
       data-study-streak={streak}
-      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-studio-hover px-2 py-1 text-caption font-medium text-studio-fg"
+      role="img"
+      aria-label={label}
+      title={label}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-studio-hover px-1.5 py-1 text-caption sm:px-2 font-medium text-studio-fg"
     >
       <Flame size={13} aria-hidden="true" className="shrink-0" />
-      {tCommunity(locale, streak === 1 ? "community.streak.one" : "community.streak.other", { count: formatInteger(locale, streak) })}
+      <span aria-hidden="true" className="tabular-nums sm:hidden">{formatInteger(locale, streak)}</span>
+      <span aria-hidden="true" className="max-sm:hidden">{label}</span>
     </span>
   );
 }

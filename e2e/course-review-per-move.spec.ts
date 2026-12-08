@@ -48,7 +48,9 @@ test("moves learned yesterday come back as per-move reviews, with counts, badge 
     // Two days later both moves are due: the header badge, the line card and the session agree.
     await page.clock.setSystemTime(new Date(Date.now() + 2 * 24 * 3_600_000));
     await page.goto(`${coursePath}?capitulo=1`);
-    await expect(page.locator("[data-due-reviews]")).toHaveText("2 reviews due");
+    // SIG-1701: full label as accessible name; visible text is icon + count below sm.
+    await expect(page.locator("[data-due-reviews]")).toHaveAttribute("aria-label", "2 reviews due");
+    await expect(page.locator("[data-due-reviews-count]")).toHaveText("2");
     // SIG-1690: the single due course was opened in this browser, so the badge links straight to its review.
     await expect(page.locator("[data-due-reviews]")).toHaveAttribute("href", `${coursePath}/revisar`);
     await expect(page.locator("a[data-line-review]")).toHaveText("Review 2");
@@ -58,7 +60,11 @@ test("moves learned yesterday come back as per-move reviews, with counts, badge 
     const heading = page.locator("[data-review-heading]");
     await expect(heading).toHaveText("Review · 1 of 2");
     // SIG-1682: the header names the chapter and line being asked.
-    await expect(page.getByText("Main chapter · Main line")).toBeVisible();
+    await expect(page.locator("header:has([data-review-heading])").getByText("Main chapter · Main line")).toBeVisible();
+    // SIG-1701: the waiting card says whose turn it is, with line + chapter and the F hint.
+    await expect(page.locator("[data-review-waiting]")).toContainText("Your turn");
+    await expect(page.locator("[data-review-waiting]")).toContainText("Main chapter · Main line");
+    await expect(page.locator("[data-review-waiting]")).toContainText("to flip the board");
     // No hint button, no prompt: only the board.
     await expect(page.getByRole("button", { name: "Hint" })).toHaveCount(0);
     await play("review-", "e2", "e4");

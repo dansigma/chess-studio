@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { Dumbbell, GraduationCap, RotateCcw } from "lucide-react";
@@ -113,6 +114,10 @@ export function ReviewOrderToggle({
 /**
  * SIG-1375: "Revisão · X de N" plus one segment per line of the session.
  * Segments fill as lines are reviewed; the current one carries the ring.
+ * SIG-1701: the study filter (and review order) live in `controls`, right
+ * of the heading on desktop and on a compact line below it on phones, so
+ * the session no longer spends a separate row above the header — the
+ * board below gets that space back.
  */
 export function ReviewHeader({
   locale,
@@ -124,6 +129,7 @@ export function ReviewHeader({
   position,
   total,
   completed,
+  controls,
 }: {
   locale: SiteLocale;
   courseSlug: string;
@@ -137,34 +143,45 @@ export function ReviewHeader({
   total: number;
   /** Lines whose result is already in. */
   completed: number;
+  /** SIG-1701: filter/order controls merged into the header. */
+  controls?: ReactNode;
 }) {
   return (
-    <header className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-3">
-      <p className="truncate text-caption text-studio-muted">
-        <Link href={withStudyFilter(`/courses/${courseSlug}`, filter)} className="hover:text-studio-fg">
-          {courseTitle}
-        </Link>
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <h1
-          data-review-heading
-          className="text-body font-semibold text-studio-fg"
-        >
-          {tCourse(locale, "course.review.heading", {
-            current: formatInteger(locale, position),
-            total: formatInteger(locale, total),
-          })}
-        </h1>
-        <span className="inline-flex items-center gap-1 rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text">
-          <Dumbbell size={12} aria-hidden="true" />
-          {tCourse(locale, "course.lesson.mode.train")}
-        </span>
+    <header className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-caption text-studio-muted">
+            <Link href={withStudyFilter(`/courses/${courseSlug}`, filter)} className="hover:text-studio-fg">
+              {courseTitle}
+            </Link>
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1
+              data-review-heading
+              className="text-body font-semibold text-studio-fg"
+            >
+              {tCourse(locale, "course.review.heading", {
+                current: formatInteger(locale, position),
+                total: formatInteger(locale, total),
+              })}
+            </h1>
+            <span className="inline-flex items-center gap-1 rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text">
+              <Dumbbell size={12} aria-hidden="true" />
+              {tCourse(locale, "course.lesson.mode.train")}
+            </span>
+          </div>
+          {lineTitle && chapterTitle ? (
+            <p className="truncate text-caption text-studio-muted">
+              {chapterTitle} · {lineTitle}
+            </p>
+          ) : null}
+        </div>
+        {controls ? (
+          <div data-review-header-controls="" className="flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:basis-full sm:ml-auto sm:flex-nowrap sm:justify-end">
+            {controls}
+          </div>
+        ) : null}
       </div>
-      {lineTitle && chapterTitle ? (
-        <p className="truncate text-caption text-studio-muted">
-          {chapterTitle} · {lineTitle}
-        </p>
-      ) : null}
       <div
         role="progressbar"
         aria-label={tCourse(locale, "course.review.progressAria")}
