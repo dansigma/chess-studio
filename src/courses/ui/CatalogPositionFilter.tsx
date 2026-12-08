@@ -21,7 +21,7 @@ export function CatalogPositionFilter({ locale, position, onChange }: {
   const title = tCourse(locale, "course.catalog.position");
   return (
     <div role="group" aria-label={title} className="flex flex-wrap gap-2">
-      <Button size="sm" onClick={() => setDraft(position ? `${position} 0 1` : START_FEN)}>
+      <Button size="sm" className="h-[30px]" onClick={() => setDraft(position ? `${position} 0 1` : START_FEN)}>
         <ChessboardIcon size={14} aria-hidden="true" />
         {position ? tCourse(locale, "course.catalog.position.edit") : title}
       </Button>

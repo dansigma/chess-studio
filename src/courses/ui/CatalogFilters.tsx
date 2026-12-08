@@ -153,7 +153,6 @@ export function CatalogFilters({
             className="h-[30px]"
             aria-haspopup="dialog"
             aria-expanded={open}
-            aria-label={filtersLabel}
             onClick={() => setOpen((value) => !value)}
           >
             <SlidersHorizontal size={14} aria-hidden="true" />
