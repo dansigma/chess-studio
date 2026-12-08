@@ -181,7 +181,8 @@ export async function queueOnlinePlayers(
       return 0;
     }
     return typeof data === "number" ? data : 0;
-  } catch {
+  } catch (err) {
+    console.warn(`[online-index] queue_online_players threw: ${err instanceof Error ? err.message : String(err)}`);
     return 0;
   }
 }
