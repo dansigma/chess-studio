@@ -109,8 +109,12 @@ export function ChapterDetail({
   const learnClass = buttonClasses({ variant: "secondary", className: "max-sm:h-10" });
   // SIG-1702: previous/next chapter links, reused at the top and the bottom.
   // Only the bottom copy carries rel=prev/next (one per document).
-  const chapterNav = (className: string, withRel: boolean) => (chapterCount ?? 0) > 1 ? (
-    <nav aria-label={tCourse(locale, "course.chapter.nav")} className={className}>
+  // The top copy is a plain div: one navigation landmark per page.
+  const chapterNav = (className: string, withRel: boolean) => {
+    if ((chapterCount ?? 0) <= 1) return null;
+    const Nav = withRel ? "nav" : "div";
+    return (
+    <Nav aria-label={withRel ? tCourse(locale, "course.chapter.nav") : undefined} className={className}>
       {number > 1 ? (
         <Link href={chapterHref(number - 2)} data-chapter-prev rel={withRel ? "prev" : undefined} className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
           <ArrowLeft size={14} aria-hidden />
@@ -123,8 +127,9 @@ export function ChapterDetail({
           <ArrowRight size={14} aria-hidden />
         </Link>
       ) : <span />}
-    </nav>
-  ) : null;
+    </Nav>
+    );
+  };
   return (
     <section className="mt-8" aria-labelledby="course-chapter-heading">
       <Link

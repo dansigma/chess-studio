@@ -106,7 +106,7 @@ export function CourseProgressHeader({
               {tCourse(locale, "course.progress.header.percent", { percent: formatInteger(locale, summary.percent) })}
             </span>
           </div>
-          <ProgressBar className="mt-1" value={summary.percent} label={tCourse(locale, "course.course.progressAria")} />
+          <ProgressBar className="mt-1 h-2 bg-studio-track" value={summary.percent} label={tCourse(locale, "course.course.progressAria")} />
         </div>
         {/* SIG-1702: on phones the actions wrap under the title and share one full-width row. */}
         <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
