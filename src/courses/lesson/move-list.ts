@@ -86,6 +86,13 @@ export function moveListModel(
   };
 }
 
+/** "4. c3" / "4… c6": the move played from `before`, or null when there is none. */
+function moveLabel(before: LessonFrame | undefined, next: LessonFrame | undefined): string | null {
+  if (!before || !next?.san) return null;
+  const { color, fullmove } = parseFen(before.fen);
+  return `${labelFor(color, fullmove)} ${next.san}`;
+}
+
 /**
  * SIG-1700: the comment pinned above the move list for the viewed step.
  * Browsing shows the viewed move's own comment (the move that produced the
@@ -116,20 +123,16 @@ export function pinnedCommentModel(
       return { label: null, comment: model.opening };
     }
     if (opts.guide !== undefined) {
-      const parsed = frames[0] ? parseFen(frames[0].fen) : null;
       return {
-        label: parsed && frames[1]?.san ? `${labelFor(parsed.color, parsed.fullmove)} ${frames[1].san}` : null,
+        label: moveLabel(frames[0], frames[1]),
         comment: stripMarkTokens(opts.guide),
       };
     }
     return { label: null, comment: "" };
   }
   if (opts.guide !== undefined) {
-    const at = frames[view];
-    const next = frames[view + 1];
-    const parsed = at ? parseFen(at.fen) : null;
     return {
-      label: parsed && next?.san ? `${labelFor(parsed.color, parsed.fullmove)} ${next.san}` : null,
+      label: moveLabel(frames[view], frames[view + 1]),
       comment: stripMarkTokens(opts.guide),
     };
   }

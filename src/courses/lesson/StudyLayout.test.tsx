@@ -61,7 +61,7 @@ function renderLayout({
 function panel(container: HTMLElement) {
   const section = container.querySelector("section");
   assert.ok(section, "the panel section renders");
-  const scrolling = section.querySelector(".overflow-y-auto");
+  const scrolling = section.querySelector(".flex-1.overflow-y-auto");
   assert.ok(scrolling, "the panel body scrolls");
   return { section, scrolling };
 }

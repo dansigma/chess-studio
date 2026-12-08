@@ -93,7 +93,9 @@ export function StudyLayout({
             {controls}
           </div>
         ) : null}
-        {pinned ? <div className="shrink-0">{pinned}</div> : null}
+        {/* Capped so a long author comment scrolls inside the block instead of
+            squeezing the move list (the phone panel is only 45dvh tall). */}
+        {pinned ? <div className="max-h-[22dvh] shrink-0 overflow-y-auto lg:max-h-[40dvh]">{pinned}</div> : null}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <LessonVideoPanel locale={locale} videos={lessonVideos} watched={watched} onWatched={onWatched} />
           {children}

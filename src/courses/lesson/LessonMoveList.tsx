@@ -76,7 +76,11 @@ export function LessonMoveList({
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1">
-        {model.entries.map((entry) => (
+        {model.entries.map((entry) => {
+          // The viewed comment is in the pinned block, except while Learn
+          // waits: then the pinned block explains the move to play instead.
+          const commentPinned = entry.current && guide === undefined;
+          return (
           <span key={entry.step} className="contents">
             {entry.showNumber ? (
               <span className="pl-1 text-sm tabular-nums text-studio-muted">
@@ -93,13 +97,14 @@ export function LessonMoveList({
             >
               {entry.san}
             </button>
-            {showComments && entry.comment && !(entry.current && guide === undefined) ? (
+            {showComments && entry.comment && !commentPinned ? (
               <p className="my-1 basis-full text-body leading-relaxed text-studio-muted">
                 {entry.comment}
               </p>
             ) : null}
           </span>
-        ))}
+          );
+        })}
         {model.pending ? (
           <span data-your-turn="" className="contents">
             <span className="pl-1 text-sm tabular-nums text-studio-muted">
