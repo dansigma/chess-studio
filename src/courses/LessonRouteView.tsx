@@ -1,8 +1,7 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { importPgn } from "@/src/chess/pgn";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -13,25 +12,28 @@ import { lineStudentColor } from "./student-side";
 import { lessonFrames, moveMatches, studentMoveCandidates, type LessonFrame } from "./lesson";
 import { LessonView } from "./LessonView";
 import { studentMoveKey } from "./move-progress";
-import { useCourseContent } from "./use-course-content";
+import { useCourseContent, type ContentState } from "./use-course-content";
+import { useUrlSearchParams } from "./use-url-params";
 import type { Course } from "./types";
 import { StudyBoard } from "./ui/StudyBoard";
 
-type Props = { course: Course; variationId: string };
+type Props = { course: Course; variationId: string; initialContent?: ContentState };
 
 export function LessonRouteView(props: Props) {
-  return <Suspense fallback={<div className="min-h-full bg-studio-bg" aria-busy="true" />}><LessonRouteContent {...props} /></Suspense>;
-}
-
-function LessonRouteContent(props: Props) {
-  const params = useSearchParams();
-  const key = params?.get("modo") === "treinar" ? params.get(DRILL_MOVE_PARAM) : null;
+  // SIG-1714: URL params in state (CourseView pattern, SIG-1712) instead of
+  // useSearchParams, which bailed this tree out of the ISR prerender to a
+  // client-side Suspense fallback. The initial (empty) params render the
+  // lesson — including its server text — on the server and on first
+  // hydration; the effect in useUrlSearchParams then applies a
+  // ?modo=treinar drill deep link.
+  const params = useUrlSearchParams();
+  const key = params.get("modo") === "treinar" ? params.get(DRILL_MOVE_PARAM) : null;
   return key ? <MoveDrill {...props} moveKey={key} /> : <LessonView {...props} />;
 }
 
-function MoveDrill({ course, variationId, moveKey }: Props & { moveKey: string }) {
+function MoveDrill({ course, variationId, moveKey, initialContent }: Props & { moveKey: string }) {
   const locale = useStudioStore((state) => state.settings.locale);
-  const content = useCourseContent(course);
+  const content = useCourseContent(course, 0, true, initialContent);
   const line = content.chapters.flatMap((chapter) => chapter.variations).find(({ id }) => id === variationId);
   const frames = line?.pgn ? lessonFrames(importPgn(line.pgn).tree, course.color) : [];
   const step = frames.findIndex((frame) => studentMoveKey(frame) === moveKey);

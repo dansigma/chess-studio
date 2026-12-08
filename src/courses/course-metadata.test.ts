@@ -91,7 +91,8 @@ describe("lessonPageMetadata (SIG-1710)", () => {
     state.course = makeCourse({ coverUrl: cover });
     const metadata = await lessonPageMetadata("curso-x", "var-1");
 
-    assert.equal(metadata.title, "Linha A · Curso X");
+    // SIG-1714: the title carries the chapter so lessons stay distinct.
+    assert.equal(metadata.title, "Linha A · Capítulo 1 · Curso X");
     assert.equal(metadata.alternates?.canonical, "https://xadrez.digital/courses/curso-x/var-1");
     const og = metadata.openGraph as
       | { title?: string; description?: string; url?: string; siteName?: string; locale?: string; type?: string; images?: string[] }
@@ -124,6 +125,39 @@ describe("lessonPageMetadata (SIG-1710)", () => {
     assert.deepEqual(metadata.robots, { index: false, follow: false });
     assert.equal(metadata.alternates, undefined);
     assert.equal(metadata.openGraph, undefined);
+  });
+
+  // SIG-1714: identical line titles in one chapter get an occurrence
+  // index; the same line title in another chapter stays distinct via the
+  // chapter title alone. No two lessons of the course share a <title>.
+  it("dedupe: colliding chapter+line titles get an occurrence index, others do not", async () => {
+    state.course = makeCourse({
+      chapters: [
+        {
+          id: "cap-1",
+          title: "Capítulo 1",
+          variations: [
+            { id: "var-1", title: "1.e4 c5 2.c3", pgn: "1. e4 c5" },
+            { id: "var-2", title: "1.e4 c5 2.c3", pgn: "1. e4 c5 2. Nf3" },
+            { id: "var-3", title: "Outra linha", pgn: "1. d4 d5" },
+          ],
+        },
+        {
+          id: "cap-2",
+          title: "Capítulo 2",
+          variations: [{ id: "var-4", title: "1.e4 c5 2.c3", pgn: "1. e4 c5" }],
+        },
+      ],
+    });
+    const titles = new Map<string, unknown>();
+    for (const id of ["var-1", "var-2", "var-3", "var-4"]) {
+      titles.set(id, (await lessonPageMetadata("curso-x", id)).title);
+    }
+    assert.equal(titles.get("var-1"), "1.e4 c5 2.c3 · Capítulo 1 · Curso X · 1");
+    assert.equal(titles.get("var-2"), "1.e4 c5 2.c3 · Capítulo 1 · Curso X · 2");
+    assert.equal(titles.get("var-3"), "Outra linha · Capítulo 1 · Curso X");
+    assert.equal(titles.get("var-4"), "1.e4 c5 2.c3 · Capítulo 2 · Curso X");
+    assert.equal(new Set(titles.values()).size, titles.size, "no two lessons share a title");
   });
 
   it("missing line branch: noindex, no canonical, no og:url", async () => {

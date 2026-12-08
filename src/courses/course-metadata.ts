@@ -41,6 +41,35 @@ export async function coursePageMetadata(slug: string): Promise<Metadata> {
   });
 }
 
+/**
+ * SIG-1714: distinct lesson titles. Two lessons can share a line title
+ * (e.g. "1.e4 c5 2.c3"), so the title carries the chapter too; when
+ * chapter + line titles still collide within the course, an occurrence
+ * index ("· 2") keeps every lesson's <title> unique.
+ */
+export function lessonPageTitle(course: Course, variationId: string): string | null {
+  const found = findVariation(course, variationId);
+  if (!found) {
+    return null;
+  }
+  const baseFor = (chapterTitle: string, variationTitle: string) =>
+    `${variationTitle} · ${chapterTitle} · ${course.title}`;
+  const targetBase = baseFor(found.chapter.title, found.variation.title);
+  let total = 0;
+  let occurrence = 0;
+  for (const chapter of course.chapters) {
+    for (const variation of chapter.variations) {
+      if (baseFor(chapter.title, variation.title) === targetBase) {
+        total += 1;
+        if (variation.id === variationId) {
+          occurrence = total;
+        }
+      }
+    }
+  }
+  return total > 1 && occurrence > 0 ? `${targetBase} · ${occurrence}` : targetBase;
+}
+
 export async function lessonPageMetadata(slug: string, variationId: string): Promise<Metadata> {
   let course: Course | null = null;
   try {
@@ -48,12 +77,12 @@ export async function lessonPageMetadata(slug: string, variationId: string): Pro
   } catch {
     course = null;
   }
-  const found = course ? findVariation(course, variationId) : null;
-  if (!course || !found) {
+  const title = course ? lessonPageTitle(course, variationId) : null;
+  if (!course || !title) {
     return { title: "Linha não encontrada", robots: { index: false, follow: false } };
   }
   return buildPageMetadata({
-    title: `${found.variation.title} · ${course.title}`,
+    title,
     description: courseSummaryText(course.summary) || FALLBACK_DESCRIPTION,
     path: `/courses/${encodeURIComponent(course.slug)}/${encodeURIComponent(variationId)}`,
     // Lessons share the course cover as their social image.

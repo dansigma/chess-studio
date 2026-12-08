@@ -4,7 +4,7 @@ import { VariationReader } from "./lesson/VariationReader";
 import { isTrainable, matchesStudyFilter, STUDY_FILTER_PARAM, studyFilter, withStudyFilter } from "./variation-types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Chess, type Square } from "chess.js";
 import { Dumbbell, ExternalLink, GitBranch, GraduationCap, Lightbulb, Swords } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
@@ -41,7 +41,9 @@ import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import { useCourseData } from "./use-courses";
-import { useCourseContent } from "./use-course-content";
+import { useCourseContent, type ContentState } from "./use-course-content";
+import { useUrlSearchParams } from "./use-url-params";
+import { LessonStaticText } from "./lesson/LessonStaticText";
 import { LockedLesson } from "./LockedLesson";
 import { LineCommunity } from "./community/LineCommunity";
 import { CourseChrome } from "./CourseChrome";
@@ -80,18 +82,23 @@ export function LessonView({
   variationId,
   previewBasePath,
   previewQueueHref,
+  initialContent,
 }: {
   course: Course;
   variationId: string;
   previewBasePath?: string;
   previewQueueHref?: string;
+  /** SIG-1714: server-loaded gated content (free) or locked seed (premium). */
+  initialContent?: ContentState;
 }) {
   const router = useRouter();
   const isPreview = Boolean(previewBasePath || previewQueueHref);
   // SIG-1119: the gated lesson payload. Seed/local courses ship full content
   // (contentLoaded undefined) and skip the fetch; outline rows load it here.
+  // SIG-1714: a server-seeded payload renders the real lesson on the server
+  // already (free courses), so no skeleton/flash and crawlers see the text.
   const [attempt, setAttempt] = useState(0);
-  const content = useCourseContent(course, attempt);
+  const content = useCourseContent(course, attempt, true, initialContent);
   const effectiveCourse = useMemo<Course>(
     () =>
       content.status === "ready" && course.contentLoaded === false
@@ -163,7 +170,9 @@ export function LessonView({
   const informational = loaded?.variation.kind === "informational";
   // SIG-1647: a Test chapter goes straight to the quiz; the author's text is the solution after the answer.
   const isTest = isTestChapter(loaded?.chapter);
-  const filterParam = useSearchParams()?.get(STUDY_FILTER_PARAM);
+  // SIG-1714: study filter from URL state (CourseView pattern) — reading it
+  // via useSearchParams bailed this tree out of the ISR prerender.
+  const filterParam = useUrlSearchParams().get(STUDY_FILTER_PARAM);
   const filter = useMemo(() => studyFilter(filterParam), [filterParam]);
   const lastStep = Math.max(frames.length - 1, 0);
   const currentLessonKey = `${course.slug}/${variationId}`;
@@ -501,7 +510,7 @@ export function LessonView({
         <div className="min-h-full bg-studio-bg">
           <CourseChrome admin={admin} isAdmin={isAdmin} />
           {previewBanner}
-          <LockedLesson course={course} courseHref={courseHref || undefined} />
+          <LockedLesson course={course} courseHref={courseHref || undefined} variationTitle={loaded.variation.title} />
         </div>
       );
     }
@@ -531,6 +540,27 @@ export function LessonView({
     );
   }
   if (!frame || !effectiveReady) {
+    // SIG-1714: content is readable but per-user progress has not loaded
+    // yet (always true on the server). Show the lesson's real text — the
+    // same markup the first client render produces, so hydration matches
+    // and no-JS crawlers get the title, prose and move list — instead of
+    // a skeleton. The interactive board swaps in once progress resolves.
+    if (loaded && frames.length > 0) {
+      return (
+        <div className="min-h-full bg-studio-bg">
+          <CourseChrome admin={admin} isAdmin={isAdmin} />
+          {previewBanner}
+          <main>
+            <LessonStaticText
+              courseTitle={loaded.course.title}
+              chapterTitle={loaded.chapter.title}
+              title={loaded.variation.title}
+              frames={frames}
+            />
+          </main>
+        </div>
+      );
+    }
     return (
       <div className="min-h-full bg-studio-bg">
         <CourseChrome admin={admin} isAdmin={isAdmin} />
