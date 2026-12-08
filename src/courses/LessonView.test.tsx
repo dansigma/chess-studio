@@ -9,6 +9,8 @@ let recordEnrollmentCalls = 0;
 let saveProgressCalls = 0;
 let moveResult: MoveResult | undefined;
 let savedProgress: Record<string, VariationProgress> = {};
+// SIG-1714: lets a test render the pre-progress (server) branch.
+let progressReady = true;
 
 mock.module("next/navigation", {
   namedExports: {
@@ -26,6 +28,10 @@ mock.module("@/src/lib/supabase/client.ts", {
       rpc: async () => ({ data: [], error: null }),
       from: () => ({
         select: () => ({
+          // SIG-1714: a locked-seeded premium lesson still fetches client-side.
+          eq: () => ({
+            maybeSingle: async () => ({ data: null, error: null }),
+          }),
           maybeSingle: async () => ({ data: null, error: null }),
         }),
       }),
@@ -51,7 +57,7 @@ mock.module("@/src/courses/use-courses.ts", {
       progress: savedProgress,
       admin: true,
       isAdmin: true,
-      ready: true,
+      ready: progressReady,
       signedIn: true,
       userId: "admin-1",
       source: "account" as const,
@@ -138,6 +144,7 @@ beforeEach(() => {
   saveProgressCalls = 0;
   moveResult = undefined;
   savedProgress = {};
+  progressReady = true;
   setTestUrl(`/admin/courses/${COURSE.id}/preview/v1`);
   act(() => {
     useStudioStore.setState({
@@ -504,4 +511,59 @@ test("SIG-1682: a mistake in Train pauses with arrow, author comment, and Contin
   } finally {
     window.matchMedia = originalMatchMedia;
   }
+});
+
+// SIG-1714: with server-seeded content and progress not yet loaded (the
+// server render), a free lesson shows its real text — title as h1,
+// opening prose, numbered moves with comments — instead of a skeleton.
+test("SIG-1714: server-seeded free content renders lesson text before progress loads", () => {
+  progressReady = false;
+  const chapter = COURSE.chapters[0];
+  const fullChapters = [{
+    ...chapter,
+    variations: [{ id: "v1", title: "Line One", pgn: "{Opening idea.} 1. e4 {Control the center.} e5" }],
+  }];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    status: "published",
+    contentLoaded: false,
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(
+    <LessonView course={course} variationId="v1" initialContent={{ status: "ready", chapters: fullChapters }} />,
+  );
+  assert.ok(container.querySelector("[data-lesson-static]"), "static lesson text should render");
+  assert.equal(container.querySelector("h1")?.textContent, "Line One");
+  assert.ok(screen.getByText("Opening idea."));
+  assert.ok(screen.getByText("Control the center."));
+  assert.match(container.textContent ?? "", /1\.\s*e4/);
+  assert.match(container.textContent ?? "", /e5/);
+  assert.equal(container.querySelector("[data-board-controls]"), null, "interactive board waits for progress");
+});
+
+// SIG-1714: a premium course seeded locked renders title + outline only;
+// lesson prose/moves never reach the HTML even if a PGN sits on the row.
+test("SIG-1714: premium locked seed renders title + outline, never lesson prose or moves", () => {
+  progressReady = false;
+  const chapter = COURSE.chapters[0];
+  const secret = "SECRET-PREMIUM-COMMENT";
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    status: "published",
+    accessTier: "premium",
+    contentLoaded: false,
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: `1. e4 {${secret}} e5` }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(
+    <LessonView course={course} variationId="v1" initialContent={{ status: "locked", chapters: [] }} />,
+  );
+  assert.equal(container.querySelector("h1")?.textContent, "Line One");
+  assert.ok(screen.getAllByText("Line One").length >= 2, "title plus outline entry");
+  assert.equal(container.querySelector("[data-lesson-static]"), null);
+  assert.ok(!(container.textContent ?? "").includes(secret), "no premium prose");
+  assert.ok(!(container.textContent ?? "").includes("1. e4"), "no premium moves");
 });

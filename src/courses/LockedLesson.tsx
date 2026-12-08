@@ -11,10 +11,15 @@ import type { Course } from "./types";
 // SIG-1119: shown when the database refused course_content for this course
 // (locked means the query succeeded with no row). The site is free, so this
 // is a neutral message plus a link back to the course, never a paywall.
-export function LockedLesson({ course, courseHref }: { course: Course; courseHref?: string }) {
+export function LockedLesson({ course, courseHref, variationTitle }: { course: Course; courseHref?: string; variationTitle?: string }) {
   const locale = useStudioStore((state) => state.settings.locale);
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
+      {/* SIG-1714: the locked lesson still carries its title (and only its
+          title) in the server HTML — never prose or moves. */}
+      {variationTitle ? (
+        <h1 className="mb-3 text-title font-semibold text-studio-fg">{variationTitle}</h1>
+      ) : null}
       <p className="text-body text-studio-muted">{tCourseAccess(locale, "course.access.unavailable")}</p>
       <Link
         href={courseHref ?? `/courses/${course.slug}`}

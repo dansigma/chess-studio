@@ -4,6 +4,8 @@ import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
 import { LessonRouteView } from "@/src/courses/LessonRouteView";
 import { COURSE_SELECT_FIELDS, isPublishedCourse, toCourse } from "@/src/courses/catalog";
 import { loadCourse } from "@/src/courses/load-course";
+import { loadFreeCourseContent } from "@/src/courses/load-course-content";
+import type { ContentState } from "@/src/courses/use-course-content";
 import { lessonPageMetadata } from "@/src/courses/course-metadata";
 import { findVariation } from "@/src/courses/store";
 import type { Course } from "@/src/courses/types";
@@ -73,6 +75,20 @@ export default async function LessonPage({
   if (!found) {
     notFound();
   }
+  // SIG-1714: FREE courses ship their gated chapters in the server HTML
+  // (seeded into the client tree, so LessonView renders the lesson text
+  // during SSR and crawlers see it). The loader runs on the cookie-free
+  // public client (RLS is the gate) and never queries for premium/paid
+  // tiers; those seed "locked" so the server renders title + outline +
+  // locked CTA only, while the client fetch can still unlock for a
+  // signed-in student with access. No searchParams read: the route
+  // stays ISR.
+  const freeChapters = await loadFreeCourseContent(course);
+  const initialContent: ContentState | undefined = freeChapters
+    ? { status: "ready", chapters: freeChapters }
+    : course.accessTier !== "free"
+      ? { status: "locked", chapters: [] }
+      : undefined;
   return (
     <>
       {notice ? (
@@ -80,7 +96,7 @@ export default async function LessonPage({
           {notice}
         </p>
       ) : null}
-      <LessonRouteView course={course} variationId={variationId} />
+      <LessonRouteView course={course} variationId={variationId} initialContent={initialContent} />
     </>
   );
 }

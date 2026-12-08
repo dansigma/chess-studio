@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { outlineChapters } from "@/src/courses/catalog";
 import { buildSitemapEntries, type SitemapCourseInput } from "@/src/site/sitemap";
 import { createPublicServerSupabase } from "@/src/lib/supabase/server";
 
@@ -11,9 +12,11 @@ async function loadPublishedCourses(): Promise<SitemapCourseInput[]> {
     return [];
   }
   try {
+    // SIG-1714: the public outline carries lesson ids (never PGN) and the
+    // access tier gates which lessons reach the sitemap.
     const { data, error } = await supabase
       .from("courses")
-      .select("slug, status, published_at, updated_at")
+      .select("slug, status, published_at, updated_at, access_tier, outline")
       .eq("status", "published");
     if (error || !data) {
       if (error) console.error("[sitemap] Published courses could not be loaded:", error.message);
@@ -21,7 +24,16 @@ async function loadPublishedCourses(): Promise<SitemapCourseInput[]> {
       // (e.g. unconfigured or unreachable Supabase locally).
       return [];
     }
-    return data;
+    return data.map((row) => ({
+      slug: row.slug,
+      status: row.status,
+      published_at: row.published_at,
+      updated_at: row.updated_at,
+      access_tier: row.access_tier,
+      variationIds: outlineChapters(row.outline).flatMap((chapter) =>
+        chapter.variations.map((variation) => variation.id),
+      ),
+    }));
   } catch (cause) {
     console.error("[sitemap] Published courses could not be loaded:", cause);
     return [];

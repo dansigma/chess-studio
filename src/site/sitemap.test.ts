@@ -7,8 +7,9 @@ import {
 } from "./sitemap.ts";
 
 // SIG-1707: the sitemap lists only public canonical-host URLs — static
-// pages plus published course pages, never lessons, redirects, noindex,
-// or private routes.
+// pages plus published course pages. SIG-1714 adds lesson URLs for
+// published FREE courses only; never premium/paid lessons, redirects,
+// noindex, or private routes.
 describe("sitemap entries (SIG-1707)", () => {
   it("includes the static public routes on the apex host", () => {
     const entries = buildSitemapEntries([]);
@@ -50,11 +51,11 @@ describe("sitemap entries (SIG-1707)", () => {
     }
   });
 
-  it("never emits lesson, redirect, noindex, or private URLs", () => {
+  it("never emits redirect, noindex, or private URLs — and no lessons without ids", () => {
     const entries = buildSitemapEntries([
       { slug: "some-course", status: "published", published_at: "2026-01-01T00:00:00.000Z" },
       // A slug smuggling a path separator must not mint a lesson URL.
-      { slug: "some-course/var-1", status: "published", published_at: "2026-01-01T00:00:00.000Z" },
+      { slug: "some-course/var-1", status: "published", access_tier: "free", variationIds: ["var-1"], published_at: "2026-01-01T00:00:00.000Z" },
     ]);
     for (const entry of entries) {
       const { pathname } = new URL(entry.url);
@@ -68,6 +69,58 @@ describe("sitemap entries (SIG-1707)", () => {
     }
     const urls = entries.map((entry) => entry.url);
     assert.equal(urls.filter((url) => url.includes("some-course/var-1") || url.includes("some-course%2Fvar-1")).length, 0);
+  });
+
+  // SIG-1714: lesson URLs for published free courses only.
+  it("includes lesson URLs for published free courses (legacy tier absent reads free)", () => {
+    const entries = buildSitemapEntries([
+      {
+        slug: "free-opening",
+        status: "published",
+        access_tier: "free",
+        published_at: "2026-01-01T00:00:00.000Z",
+        updated_at: "2026-02-01T00:00:00.000Z",
+        variationIds: ["var-1", "var-2"],
+      },
+      { slug: "legacy-free", status: "published", published_at: "2026-01-03T00:00:00.000Z", variationIds: ["v1"] },
+    ]);
+    const urls = entries.map((entry) => entry.url);
+    assert.ok(urls.includes("https://xadrez.digital/courses/free-opening/var-1"));
+    assert.ok(urls.includes("https://xadrez.digital/courses/free-opening/var-2"));
+    assert.ok(urls.includes("https://xadrez.digital/courses/legacy-free/v1"));
+    const lesson = entries.find((entry) => entry.url === "https://xadrez.digital/courses/free-opening/var-1");
+    assert.equal(lesson?.lastModified, "2026-02-01T00:00:00.000Z");
+  });
+
+  it("excludes lessons of premium/paid and unpublished courses", () => {
+    const entries = buildSitemapEntries([
+      { slug: "prem", status: "published", access_tier: "premium", published_at: "2026-01-01T00:00:00.000Z", variationIds: ["p1"] },
+      { slug: "paid", status: "published", access_tier: "paid", published_at: "2026-01-01T00:00:00.000Z", variationIds: ["p2"] },
+      { slug: "draft-free", status: "draft", access_tier: "free", published_at: null, variationIds: ["p3"] },
+    ]);
+    const urls = entries.map((entry) => entry.url);
+    // Course pages stay listed for every tier.
+    assert.ok(urls.includes("https://xadrez.digital/courses/prem"));
+    assert.ok(urls.includes("https://xadrez.digital/courses/paid"));
+    for (const absent of ["/prem/p1", "/paid/p2", "draft-free"]) {
+      assert.ok(!urls.some((url) => url.includes(absent)), `${absent} must not appear`);
+    }
+  });
+
+  it("de-duplicates lesson ids and skips ids that are not path segments", () => {
+    const entries = buildSitemapEntries([
+      {
+        slug: "free-opening",
+        status: "published",
+        access_tier: "free",
+        published_at: "2026-01-01T00:00:00.000Z",
+        variationIds: ["var-1", "var-1", "", "..", "a/b", " var-2 "],
+      },
+    ]);
+    const urls = entries.map((entry) => entry.url);
+    assert.equal(urls.filter((url) => url.endsWith("/courses/free-opening/var-1")).length, 1);
+    assert.ok(urls.includes("https://xadrez.digital/courses/free-opening/var-2"));
+    assert.ok(!urls.some((url) => url.includes("a%2Fb") || url.includes("a/b")));
   });
 
   it("uses only the apex host and de-duplicates slugs", () => {
