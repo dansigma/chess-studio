@@ -69,28 +69,23 @@ test("pinned model shows the viewed entry, the opening, or the guide", () => {
   assert.deepEqual(pinnedCommentModel(frames, 2, 2), {
     label: "1… e5",
     comment: "",
-    pinnedEntryStep: 2,
   });
   assert.deepEqual(pinnedCommentModel(frames, 2, 1), {
     label: "1. e4",
     comment: "Center",
-    pinnedEntryStep: 1,
   });
   assert.deepEqual(pinnedCommentModel(frames, 2, 0), {
     label: null,
     comment: "Open it",
-    pinnedEntryStep: null,
   });
   assert.deepEqual(pinnedCommentModel(frames, 2, 0, { showOpening: false }), {
     label: null,
     comment: "",
-    pinnedEntryStep: null,
   });
   // The guide (learn waiting at step 1: Black to play e5) wins over the entry.
   assert.deepEqual(pinnedCommentModel(frames, 1, 1, { guide: "Reply [%cal Ge7e5]" }), {
     label: "1… e5",
     comment: "Reply",
-    pinnedEntryStep: null,
   });
   // At the start the opening wins over the guide.
   assert.equal(pinnedCommentModel(frames, 0, 0, { guide: "Center" }).comment, "Open it");
@@ -99,13 +94,11 @@ test("pinned model shows the viewed entry, the opening, or the guide", () => {
   assert.deepEqual(pinnedCommentModel(noOpening, 0, 0, { guide: "Center" }), {
     label: "1. e4",
     comment: "Center",
-    pinnedEntryStep: null,
   });
   // Treinar hides the comment (and nothing is suppressed from a hidden list).
   assert.deepEqual(pinnedCommentModel(frames, 2, 1, { showComments: false }), {
     label: "1. e4",
     comment: "",
-    pinnedEntryStep: null,
   });
 });
 

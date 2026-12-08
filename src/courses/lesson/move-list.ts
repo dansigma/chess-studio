@@ -31,8 +31,6 @@ export type MoveListModel = {
 export type PinnedCommentModel = {
   label: string | null;
   comment: string;
-  /** Step whose list comment the pinned block shows (suppress it in the list). */
-  pinnedEntryStep: number | null;
 };
 
 function parseFen(fen: string): { color: "w" | "b"; fullmove: number } {
@@ -115,17 +113,16 @@ export function pinnedCommentModel(
     // The opening wins at the start; without one, the first move's guide
     // explanation (Learn waiting) is the thing to pin instead.
     if (showOpening && model.opening) {
-      return { label: null, comment: model.opening, pinnedEntryStep: null };
+      return { label: null, comment: model.opening };
     }
     if (opts.guide !== undefined) {
       const parsed = frames[0] ? parseFen(frames[0].fen) : null;
       return {
         label: parsed && frames[1]?.san ? `${labelFor(parsed.color, parsed.fullmove)} ${frames[1].san}` : null,
         comment: stripMarkTokens(opts.guide),
-        pinnedEntryStep: null,
       };
     }
-    return { label: null, comment: "", pinnedEntryStep: null };
+    return { label: null, comment: "" };
   }
   if (opts.guide !== undefined) {
     const at = frames[view];
@@ -134,13 +131,11 @@ export function pinnedCommentModel(
     return {
       label: parsed && next?.san ? `${labelFor(parsed.color, parsed.fullmove)} ${next.san}` : null,
       comment: stripMarkTokens(opts.guide),
-      pinnedEntryStep: null,
     };
   }
   const entry = model.entries.find((candidate) => candidate.step === view);
   return {
     label: entry ? `${entry.label} ${entry.san}` : null,
     comment: showComments ? (entry?.comment ?? "") : "",
-    pinnedEntryStep: entry && showComments ? entry.step : null,
   };
 }
