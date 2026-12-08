@@ -108,16 +108,17 @@ export function ChapterDetail({
   // primary continue action. h-8, h-10 below sm for touch targets.
   const learnClass = buttonClasses({ variant: "secondary", className: "max-sm:h-10" });
   // SIG-1702: previous/next chapter links, reused at the top and the bottom.
-  const chapterNav = (className: string) => chapterCount && chapterCount > 1 ? (
+  // Only the bottom copy carries rel=prev/next (one per document).
+  const chapterNav = (className: string, withRel: boolean) => (chapterCount ?? 0) > 1 ? (
     <nav aria-label={tCourse(locale, "course.chapter.nav")} className={className}>
       {number > 1 ? (
-        <Link href={chapterHref(number - 2)} data-chapter-prev rel="prev" className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
+        <Link href={chapterHref(number - 2)} data-chapter-prev rel={withRel ? "prev" : undefined} className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
           <ArrowLeft size={14} aria-hidden />
           {tCourse(locale, "course.chapter.prev")}
         </Link>
       ) : <span />}
-      {number < chapterCount ? (
-        <Link href={chapterHref(number)} data-chapter-next rel="next" className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
+      {number < (chapterCount ?? 0) ? (
+        <Link href={chapterHref(number)} data-chapter-next rel={withRel ? "next" : undefined} className="inline-flex min-w-0 items-center gap-1.5 text-caption font-medium text-studio-accent-text hover:underline">
           {tCourse(locale, "course.chapter.next")}
           <ArrowRight size={14} aria-hidden />
         </Link>
@@ -133,7 +134,7 @@ export function ChapterDetail({
         <ArrowLeft size={14} aria-hidden />
         {tCourse(locale, "course.chapter.allChapters")}
       </Link>
-      {chapterNav("mt-4 flex items-center justify-between gap-3")}
+      {chapterNav("mt-4 flex items-center justify-between gap-3", false)}
       <p className="mt-5 text-caption uppercase tracking-wide text-studio-muted">
         {tCourse(locale, "course.course.chapterHeading", { n: formatInteger(locale, number) })}
       </p>
@@ -260,7 +261,7 @@ export function ChapterDetail({
           />
         ))}
       </ul>}
-      {chapterNav("mt-8 flex items-center justify-between gap-3 border-t border-studio-border pt-4")}
+      {chapterNav("mt-8 flex items-center justify-between gap-3 border-t border-studio-border pt-4", true)}
     </section>
   );
 }

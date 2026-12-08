@@ -92,6 +92,14 @@ export function CourseSyllabus({
         {chapters.map((chapter, chapterIndex) => {
           const hasVideo = chapter.hasVideo || Boolean(chapter.videoUrl);
           const description = chapter.description?.trim() ?? "";
+          const studioMenu = (
+            <ChapterStudioMenu
+              variations={chapter.variations}
+              locale={locale}
+              onOpen={onOpenInStudio}
+              onAddToRepertoire={onAddChapterToRepertoire && (() => onAddChapterToRepertoire(chapter))}
+            />
+          );
           return (
             <details
               key={chapter.id}
@@ -128,21 +136,11 @@ export function CourseSyllabus({
                   <p data-testid="chapter-description" className="min-w-0 whitespace-pre-line text-caption text-studio-muted">
                     {description}
                   </p>
-                  <ChapterStudioMenu
-                    variations={chapter.variations}
-                    locale={locale}
-                    onOpen={onOpenInStudio}
-                    onAddToRepertoire={onAddChapterToRepertoire && (() => onAddChapterToRepertoire(chapter))}
-                  />
+                  {studioMenu}
                 </div>
               ) : (
                 <div className="flex justify-end px-4 py-2">
-                  <ChapterStudioMenu
-                    variations={chapter.variations}
-                    locale={locale}
-                    onOpen={onOpenInStudio}
-                    onAddToRepertoire={onAddChapterToRepertoire && (() => onAddChapterToRepertoire(chapter))}
-                  />
+                  {studioMenu}
                 </div>
               )}
               <ul>

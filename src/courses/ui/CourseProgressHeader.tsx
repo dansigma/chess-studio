@@ -69,8 +69,13 @@ export function CourseProgressHeader({
   const primaryHref = scopeComplete ? reviewTarget : scopeEmpty ? null : continueHref;
   const workload = studyWorkload(summary.due + FORECAST_WINDOWS.reduce((sum, window) => sum + summary[window], 0));
   const cover = courseImageUrl(course.coverUrl);
+  // Chapters are numbered among those with lines, as in `?capitulo=N`.
+  const openChapter = chapterNumber != null
+    ? course.chapters.filter((chapter) => chapter.variations.length > 0)[chapterNumber - 1]
+    : undefined;
   const breadcrumb = chapterNumber != null
     ? tCourse(locale, "course.course.chapterBreadcrumb", { n: formatInteger(locale, chapterNumber) })
+      + (openChapter?.title ? ` · ${openChapter.title}` : "")
     : tCourse(locale, "course.chapters.heading");
   return (
     <Panel
@@ -131,7 +136,7 @@ export function CourseProgressHeader({
           ) : null}
         </div>
       </div>
-      {scoped.due === 0 && !scopeComplete && !scopeEmpty ? (
+      {summary.hasProgress && scoped.due === 0 && !scopeComplete && !scopeEmpty ? (
         <p className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.progress.header.noneDue")}</p>
       ) : null}
       <details className="mt-4 border-t border-studio-border pt-2 text-caption text-studio-muted">

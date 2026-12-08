@@ -329,7 +329,7 @@ test("SIG-1702: a ?capitulo=N deep link puts even a student without progress in 
   query = "capitulo=1";
   render(<CourseView course={{ ...COURSE, status: "published" }} />);
   assert.equal(screen.getByRole("radio", { name: "Chapters" }).getAttribute("aria-checked"), "true");
-  assert.ok(screen.getByText("Chapters › Ch. 1"));
+  assert.ok(screen.getByText(/^Chapters › Ch\. 1 · \S/));
   assert.equal(screen.getAllByRole("link", { name: "Continue" }).length, 1);
   assert.ok(screen.getByRole("link", { name: "All chapters" }));
   assert.equal(screen.queryByText("Solid opening."), null);
