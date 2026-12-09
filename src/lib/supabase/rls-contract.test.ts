@@ -1339,3 +1339,66 @@ describe("SIG-1732 leaderboard real moves migration", () => {
     assert.match(sql, /notify pgrst, 'reload schema'/);
   });
 });
+
+describe("SIG-1733 per-user quotas migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261209173300_sig1733_user_quotas.sql"),
+    "utf8",
+  );
+
+  it("defines one reusable invoker quota trigger serialized by an advisory lock", () => {
+    assert.match(sql, /create function public\.check_user_row_quota\(\)\s+returns trigger\s+language plpgsql\s+security invoker\s+set search_path = ''/);
+    assert.match(sql, /pg_catalog\.pg_advisory_xact_lock\(least\(v_previous_lock, v_lock\)\)/);
+    assert.match(sql, /if v_owned >= v_cap then\s+raise exception using errcode = 'P0001', message = v_token;/);
+    assert.match(sql, /revoke all on function public\.check_user_row_quota\(\) from public, anon, authenticated;/);
+    // Upserts that conflict on the primary key update an existing row and
+    // must not count against the cap.
+    assert.match(sql, /select exists \(select 1 from %I\.%I where %s\)/);
+  });
+
+  it("caps every multi-row user-owned table with its typed quota token", () => {
+    for (const [table, cap, token, pk] of [
+      ["course_move_progress", "1000", "quota_course_move_progress", "user_id,course_key"],
+      ["ask_master_conversations", "1000", "quota_ask_master_conversations", "id"],
+      ["boards", "1000", "quota_boards", "id"],
+      ["course_progress", "10000", "quota_course_progress", "user_id,variation_id"],
+      ["player_reports", "100", "quota_player_reports", "user_id,id"],
+      ["user_folders", "1000", "quota_user_folders", "id"],
+    ] as const) {
+      assert.ok(
+        sql.includes(`before insert or update of user_id on public.${table}`),
+        `${table} quota trigger must fire on insert and ownership changes`,
+      );
+      assert.ok(
+        sql.includes(`execute function public.check_user_row_quota('${cap}', '${token}', '${pk}')`),
+        `${table} must cap at ${cap} rows with token ${token}`,
+      );
+    }
+    // One-row-per-user tables (PK on user_id) need no count trigger: the
+    // primary key is the row cap and the client writes them by upsert.
+    assert.doesNotMatch(sql, /execute function public\.check_user_row_quota\([^)]*'(?:user_settings|repertoire_progress|mistake_exercises)'/);
+  });
+
+  it("requires course_move_progress.course_key to name an existing course", () => {
+    assert.match(sql, /create function public\.check_course_move_progress_course_key\(\)\s+returns trigger\s+language plpgsql\s+security definer\s+set search_path = ''/);
+    assert.match(sql, /v_course_id := new\.course_key::uuid;/);
+    assert.match(sql, /when invalid_text_representation then\s+raise exception using errcode = 'P0001', message = 'course_key_unknown';/);
+    assert.match(sql, /if not exists \(select 1 from public\.courses where id = v_course_id\) then\s+raise exception using errcode = 'P0001', message = 'course_key_unknown';/);
+    assert.match(sql, /before insert or update of course_key on public\.course_move_progress/);
+    assert.match(sql, /revoke all on function public\.check_course_move_progress_course_key\(\) from public, anon, authenticated;/);
+  });
+
+  it("adds the per-row size caps as grandfathering NOT VALID checks", () => {
+    assert.match(sql, /add constraint ask_master_conversations_row_size check \(\s+pg_column_size\(messages\) < 262144/);
+    assert.match(sql, /add constraint boards_row_size check \(\s+char_length\(title\) <= 1000\s+and pg_column_size\(current_node_path\) < 262144/);
+    assert.match(sql, /add constraint user_settings_text_size check \(/);
+    assert.match(sql, /add constraint player_reports_row_size check \(\s+char_length\(name\) <= 500\s+and pg_column_size\(accounts\) < 65536\s+and pg_column_size\(filters\) < 4096/);
+    assert.match(sql, /add constraint user_folders_name_size check \(\s+char_length\(name\) <= 500\s+\) not valid;/);
+    assert.equal((sql.match(/\) not valid;/g) ?? []).length, 5);
+    assert.doesNotMatch(sql, /validate constraint/);
+  });
+
+  it("grants no execute to clients beyond the trigger revokes", () => {
+    assert.doesNotMatch(sql, /grant execute on function [^;]* to (public|anon|authenticated|service_role)/);
+  });
+});
