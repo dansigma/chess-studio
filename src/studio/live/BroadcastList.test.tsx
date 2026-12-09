@@ -222,3 +222,34 @@ test("SIG-1407: search filters by tournament/round name, filter chips switch sec
   assert.equal(search.value, "");
   assert.ok(screen.getByText("Tata Steel Masters"));
 });
+
+// SIG-1726: covers live on image.lichess.org, which COEP `require-corp`
+// blocks cross-origin, so they must load through the same-origin proxy.
+test("SIG-1726: a Lichess cover renders through the same-origin image proxy, never cross-origin", async () => {
+  const cover =
+    "https://image.lichess.org/display?fmt=webp&h=400&op=thumbnail&path=wWyTgO4wWJRR.webp&w=800&sig=5cce9d6c";
+  handler = async () =>
+    page({ active: [item("covered", { tour: { ...item("covered").tour, imageUrl: cover } }, true)] });
+  render(<LiveView />);
+  const img = await screen.findByRole("img", { name: "Tour covered cover" });
+  assert.equal(img.getAttribute("src"), `/api/live/image?url=${encodeURIComponent(cover)}`);
+});
+
+test("SIG-1726: a non-Lichess cover URL renders the placeholder, not a cross-origin img", async () => {
+  handler = async () =>
+    page({ active: [item("foreign", { tour: { ...item("foreign").tour, imageUrl: "https://evil.example/x.webp" } }, true)] });
+  render(<LiveView />);
+  await screen.findByText("Tour foreign");
+  assert.equal(screen.queryByRole("img"), null);
+});
+
+test("SIG-1726: a failed cover load falls back to the placeholder instead of broken alt text", async () => {
+  const cover = "https://image.lichess.org/display?path=broken.webp&sig=x";
+  handler = async () =>
+    page({ active: [item("broken", { tour: { ...item("broken").tour, imageUrl: cover } }, true)] });
+  render(<LiveView />);
+  const img = await screen.findByRole("img", { name: "Tour broken cover" });
+  fireEvent.error(img);
+  assert.equal(screen.queryByRole("img"), null);
+  assert.ok(screen.getByText("Tour broken"));
+});

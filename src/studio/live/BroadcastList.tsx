@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { formatDateTime } from "@/src/i18n/format";
 import { tLive, type LiveStringKey } from "@/src/i18n/live-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { liveImageProxyUrl } from "@/src/lib/live/image-proxy";
 import type { BroadcastListItem } from "@/src/lib/live/types";
 import { Button } from "@/src/studio/ui/Button";
 import { Badge, Chip, SearchInput } from "@/src/studio/ui/Controls";
@@ -46,14 +47,19 @@ function BroadcastCard({
   const ongoing = round?.ongoing === true;
   const meta = [tour.format, tour.timeControl, tour.location].filter(Boolean).join(" · ");
   const when = !ongoing && round?.startsAt != null ? formatDateTime(locale, round.startsAt) : null;
+  // SIG-1726: covers come from image.lichess.org, which COEP `require-corp`
+  // blocks cross-origin; load them through the same-origin image proxy.
+  const coverUrl = liveImageProxyUrl(tour.imageUrl);
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const body: ReactNode = (
     <>
-      {tour.imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- remote host without next/image config
+      {coverUrl && failedCoverUrl !== coverUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- same-origin proxy, but a plain lazy <img> is all a cover needs
         <img
-          src={tour.imageUrl}
+          src={coverUrl}
           alt={tLive(locale, "live.item.imageAlt", { name: tour.name })}
           loading="lazy"
+          onError={() => setFailedCoverUrl(coverUrl)}
           className="aspect-[2/1] w-full rounded-md bg-studio-hover-subtle object-cover"
         />
       ) : (
