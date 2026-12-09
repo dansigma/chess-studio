@@ -10,7 +10,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { Button, IconButton } from "@/src/studio/ui/Button";
 import { ColorLabel } from "@/src/studio/ui/ColorSwatch";
 import { Kbd } from "@/src/studio/ui/Controls";
-import { classifyStudentMove } from "../lesson.ts";
+import { classifyStudentMove, studentMoveSan } from "../lesson.ts";
 import { colorToSide, lineStudentColor } from "../student-side";
 import type { Course } from "../types";
 import { PlayFromHereButton } from "../ui/PlayFromHereButton";
@@ -158,7 +158,10 @@ export function ReviewMove({
       return false;
     }
     if (result === "wrong") {
-      setNotice(tCourse(locale, "course.lesson.quiz.answer", { move: frame.move.san }));
+      setNotice(tCourse(locale, "course.lesson.quiz.answer", {
+        played: studentMoveSan(frame.fen, from, to) ?? `${from}-${to}`,
+        move: frame.move.san,
+      }));
       setPhase("missed");
       return false;
     }

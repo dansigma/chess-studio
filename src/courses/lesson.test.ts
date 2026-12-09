@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { importPgn } from "../chess/pgn.ts";
-import { classifyStudentMove, lessonFrames, planMarks, lineProgressLabel, moveMatches, progressAfterStep, studentMoveMatches } from "./lesson.ts";
+import { classifyStudentMove, lessonFrames, planMarks, lineProgressLabel, moveMatches, progressAfterStep, sidelineCommentForMove, studentMoveMatches, studentMoveSan } from "./lesson.ts";
 
 // A commented Caro-Kann line (formerly the built-in demo course) is the
 // lesson fixture.
@@ -152,6 +152,40 @@ describe("course lessons", () => {
       assert.equal(/\[%/.test(frame.comment), false);
     }
     assert.equal(frames[1]?.comment, "Centre");
+  });
+
+  // SIG-1756: a move carrying both a before-comment ([%before]) and an
+  // after-comment keeps both in its frame, so the Train/Review reveal that
+  // reads `guideComment` (frames[step + 1].comment) shows the explanation
+  // instead of only the trailing text.
+  it("joins a main-line move's before- and after-move comments", () => {
+    const frames = lessonFrames(importPgn("1. e4 {[%before Lead in.] Trail.} e5").tree, "white");
+    assert.equal(frames[1]?.comment, "Lead in. Trail.");
+    const beforeOnly = lessonFrames(importPgn("1. e4 {[%cal Ge2e4] [%before Lead in.]} e5").tree, "white");
+    assert.equal(beforeOnly[1]?.comment, "Lead in.");
+  });
+
+  // SIG-1756: the played move is named by SAN in mistake feedback.
+  it("names the played move by SAN, queen-promoting by default", () => {
+    const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    assert.equal(studentMoveSan(start, "e2", "e4"), "e4");
+    assert.equal(studentMoveSan(start, "g1", "f3"), "Nf3");
+    assert.equal(studentMoveSan(start, "e2", "e5"), null);
+    assert.equal(studentMoveSan(start, "e3", "e4"), null);
+    const promo = "1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1";
+    assert.equal(studentMoveSan(promo, "a7", "b8"), "axb8=Q+");
+  });
+
+  // SIG-1756: the author's comment on the played move when it is a sideline.
+  it("finds the sideline comment of a played move by its first-move SAN", () => {
+    const frames = lessonFrames(
+      importPgn("1. e4 {Main e4.} (1. d4 {Alternative d4.}) e5 (1... c5 {Sicilian sideline.})").tree,
+      "white",
+    );
+    assert.equal(sidelineCommentForMove(frames[0], "d4"), "Alternative d4.");
+    assert.equal(sidelineCommentForMove(frames[0], "Nf3"), "");
+    assert.equal(sidelineCommentForMove(frames[1], "c5"), "Sicilian sideline.");
+    assert.equal(sidelineCommentForMove(frames[2], "d4"), "");
   });
 
   it("leaves a line without marks unchanged", () => {
