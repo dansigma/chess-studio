@@ -10,9 +10,13 @@ import { moveListModel } from "./move-list.ts";
 // SIG-1700: 13px semibold tokens, like the Studio's NotationMoves.
 const MOVE_BUTTON =
   "rounded-[5px] px-1.5 py-0.5 text-[13px] font-semibold leading-5";
+// SIG-1720: the phone strip only renders below `lg`, so its buttons carry
+// a full 44px touch target (`min-h-11`, like the footer's `max-sm:h-11`).
+const STRIP_MOVE_BUTTON =
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[5px] px-2.5 text-[13px] font-semibold leading-5";
 
-function moveClass(current: boolean): string {
-  return `${MOVE_BUTTON} ${
+function moveClass(current: boolean, base = MOVE_BUTTON): string {
+  return `${base} ${
     current
       ? "bg-studio-accent-move text-studio-accent-fg"
       : "text-studio-fg hover:bg-studio-hover-strong"
@@ -139,7 +143,9 @@ export function LessonMoveList({
 /**
  * Phone: horizontal strip of reached moves. SIG-1700: the viewed comment is
  * not repeated below the strip — the pinned block above the scroll carries
- * it (and the guidance line) on every screen size.
+ * it (and the guidance line) on every screen size. SIG-1720: buttons are
+ * 44px touch targets, and while Learn waits the pinned block also carries
+ * the last played move's comment here (the list below `lg` is hidden).
  */
 export function LessonMoveStrip({
   locale,
@@ -167,14 +173,14 @@ export function LessonMoveStrip({
             data-move-step={entry.step}
             aria-current={entry.current ? "step" : undefined}
             onClick={() => onSelect(entry.step)}
-            className={`shrink-0 ${moveClass(entry.current)}`}
+            className={`shrink-0 ${moveClass(entry.current, STRIP_MOVE_BUTTON)}`}
           >
             {entry.showNumber ? `${entry.label} ` : ""}
             {entry.san}
           </button>
         ))}
         {model.pending ? (
-          <span className="shrink-0 rounded-[5px] bg-studio-hover px-1.5 py-0.5 text-[13px] font-semibold text-studio-accent-text">
+          <span className="inline-flex min-h-11 shrink-0 items-center rounded-[5px] bg-studio-hover px-2.5 text-[13px] font-semibold text-studio-accent-text">
             {model.pending.label} {tCourse(locale, "course.lesson.yourTurn")}
           </span>
         ) : null}

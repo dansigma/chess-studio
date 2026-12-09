@@ -82,6 +82,58 @@ test("the guide explains the move to play, with the single guidance line", () =>
   assert.match(guidance.className, /font-semibold/);
 });
 
+// SIG-1720: below `lg` the move list is hidden, so while Learn waits the
+// pinned block shows the last played move's comment above the guide (the
+// desktop list already carries it, hence `lg:hidden`). The guidance line
+// renders outside the scrolling comments area, so the block cap in
+// StudyLayout can never clip it.
+test("while waiting, the last played comment pins above the guide below lg", () => {
+  const { container, getByText } = pinned({
+    viewStep: 2,
+    guide: "Develop",
+    guidance: "Jogue no tabuleiro o lance indicado.",
+  });
+  const lastPlayed = container.querySelector("[data-lesson-last-played]");
+  assert.ok(lastPlayed, "the last played block renders");
+  assert.match(lastPlayed.className, /lg:hidden/);
+  assert.ok(getByText("1… e5"));
+  const playedComment = getByText("Reply");
+  assert.ok(lastPlayed.contains(playedComment));
+  assert.match(playedComment.className, /text-studio-muted/);
+  // It sits above the guide in the scrolling comments area.
+  const guideLabel = getByText("2. Nf3");
+  assert.equal(lastPlayed.compareDocumentPosition(guideLabel) & 4, 4);
+  const scrolling = container.querySelector("[data-lesson-pinned-scroll]");
+  assert.ok(scrolling, "the comments area scrolls");
+  assert.ok(scrolling.contains(lastPlayed));
+  assert.ok(scrolling.contains(guideLabel));
+  const guidance = getByText("Jogue no tabuleiro o lance indicado.");
+  assert.equal(scrolling.contains(guidance), false);
+  assert.match(guidance.className, /shrink-0/);
+  const root = container.querySelector("[data-lesson-pinned]");
+  assert.ok(root);
+  assert.match(root.className, /min-h-0/);
+  assert.match(root.className, /flex-col/);
+});
+
+test("without a guide the viewed comment is the pin and nothing repeats", () => {
+  const { container, getByText } = pinned({ viewStep: 2 });
+  assert.equal(container.querySelector("[data-lesson-last-played]"), null);
+  assert.ok(getByText("Reply"));
+});
+
+test("Treinar hides the last played comment with the guide", () => {
+  const { container, queryByText } = pinned({
+    viewStep: 2,
+    showComments: false,
+    guide: "Develop",
+    guidance: "Encontre o lance no tabuleiro.",
+  });
+  assert.equal(container.querySelector("[data-lesson-last-played]"), null);
+  assert.equal(queryByText("Reply"), null);
+  assert.equal(queryByText("Develop"), null);
+});
+
 // SIG-1718: the viewed position's sidelines pin below the main comment.
 test("shows the viewed position's sidelines as reading text", () => {
   const withSidelines: LessonFrame[] = frames.map((frame, i) =>
