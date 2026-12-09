@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { defaultPieces } from "react-chessboard";
 import type { PieceRenderObject } from "react-chessboard";
-import type { SiteLocale } from "@/src/i18n/locale";
+import { DEFAULT_SITE_LOCALE, type SiteLocale } from "@/src/i18n/locale";
 
 export const PIECE_SET_IDS = [
   "classic",
@@ -74,7 +74,7 @@ const PIECE_NAMES: Record<SiteLocale, Record<string, string>> = {
 
 export function pieceAccessibleName(
   code: string,
-  locale: SiteLocale = "en",
+  locale: SiteLocale = DEFAULT_SITE_LOCALE,
   square?: string,
 ): string {
   const color = code.startsWith("b") ? "b" : "w";
@@ -105,15 +105,17 @@ function CdnPiece({
   folder,
   code,
   svgStyle,
+  fill,
 }: {
   folder: string;
   code: string;
   svgStyle?: CSSProperties;
+  fill?: string;
 }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     const Fallback = defaultPieces[code];
-    return Fallback ? <Fallback svgStyle={svgStyle} /> : null;
+    return Fallback ? <Fallback svgStyle={svgStyle} fill={fill} /> : null;
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element -- piece SVGs stream from an external CDN at runtime; next/image has no optimizer under the vinext static runtime and the onError fallback needs a plain img
@@ -135,11 +137,13 @@ function withAccessibleName(
   locale: SiteLocale,
   render: (props?: PieceRenderProps) => React.ReactNode,
 ): PieceRenderObject[typeof code] {
-  return function AccessiblePiece({ svgStyle, square }: PieceRenderProps = {}) {
+  // Forward the complete props (fill, svgStyle, square, …) untouched so
+  // no react-chessboard piece customization is dropped by the wrapper.
+  return function AccessiblePiece(props: PieceRenderProps = {}) {
     return (
       <>
-        <span className="sr-only">{pieceAccessibleName(code, locale, square)}</span>
-        {render({ svgStyle, square })}
+        <span className="sr-only">{pieceAccessibleName(code, locale, props.square)}</span>
+        {render(props)}
       </>
     );
   };
@@ -147,7 +151,7 @@ function withAccessibleName(
 
 const cache = new Map<string, PieceRenderObject>();
 
-export function piecesForSet(set: PieceSet, locale: SiteLocale = "en"): PieceRenderObject {
+export function piecesForSet(set: PieceSet, locale: SiteLocale = DEFAULT_SITE_LOCALE): PieceRenderObject {
   const cacheKey = `${set}:${locale}`;
   const hit = cache.get(cacheKey);
   if (hit) {
@@ -172,8 +176,8 @@ export function piecesForSet(set: PieceSet, locale: SiteLocale = "en"): PieceRen
   const pieces = Object.fromEntries(
     PIECE_CODES.map((code) => [
       code,
-      withAccessibleName(code, locale, ({ svgStyle } = {}) => (
-        <CdnPiece folder={folder} code={code} svgStyle={svgStyle} />
+      withAccessibleName(code, locale, (props) => (
+        <CdnPiece folder={folder} code={code} svgStyle={props?.svgStyle} fill={props?.fill} />
       )),
     ]),
   ) as PieceRenderObject;

@@ -66,6 +66,7 @@ export function PuzzleTrainer() {
     caughtUp,
     exhausted,
     summaryVisible,
+    sessionStart,
     status,
     userTurn,
     canScrub,
@@ -119,6 +120,7 @@ export function PuzzleTrainer() {
       <CourseChrome />
       {session.loadError ? (
         <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 px-6 py-10 text-body text-studio-warning-fg outline-none">
+          <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
           {tPuzzle(locale, "puzzle.trainer.loadError")}
         </main>
       ) : mode === "mistakes" && session.caughtUp && session.attempts.length === 0 && scoring.progress ? (
@@ -157,6 +159,7 @@ export function PuzzleTrainer() {
         </main>
       ) : !scoring.progress || !session.puzzle || !session.fen ? (
         <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 px-6 py-10 text-body text-studio-muted outline-none" role="status">
+          <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
           {tPuzzle(locale, "puzzle.trainer.loading")}
         </main>
       ) : (
@@ -164,6 +167,12 @@ export function PuzzleTrainer() {
         // min(available height, available width - panel - gap, 880px) and the
         // panel takes exactly that height. Below lg the layout stays stacked.
         <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 w-full flex-1 flex-col px-4 py-3 outline-none lg:items-center lg:justify-center lg:px-8 lg:py-6 lg:[container-type:size]">
+        {/* SIG-1745 review: PuzzlePanel's h1 is replaced by SessionSummary
+            (h2-headed) in the summary state, so supply the page h1 there —
+            and only there, so the playing state keeps exactly one h1. */}
+        {summaryVisible && sessionStart ? (
+          <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
+        ) : null}
         <div className="grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:h-[var(--board)] lg:w-auto lg:flex-none lg:grid-cols-[var(--board)_24rem] lg:grid-rows-1 lg:gap-6 lg:[--board:min(100cqh,calc(100cqw_-_25.5rem),880px)]">
           <PuzzleBoard
             session={session}

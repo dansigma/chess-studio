@@ -63,3 +63,27 @@ test("pieces are cached per set + locale", () => {
   assert.notEqual(piecesForSet("classic", "en"), piecesForSet("classic", "pt-br"));
   assert.notEqual(piecesForSet("classic", "en"), piecesForSet("cburnett", "en"));
 });
+
+// SIG-1745 review: the default locale is the site default (pt-BR), not en.
+test("default locale is DEFAULT_SITE_LOCALE (pt-br)", () => {
+  assert.equal(pieceAccessibleName("wP", undefined, "e2"), "peão branco em e2");
+  assert.equal(piecesForSet("classic"), piecesForSet("classic", "pt-br"));
+  assert.equal(piecesForSet("cburnett"), piecesForSet("cburnett", "pt-br"));
+});
+
+// SIG-1745 review: the wrapper forwards the complete render props, so a
+// `fill` customization reaches the original react-chessboard renderer
+// (its king paths paint with props.fill) instead of being dropped.
+test("fill reaches the original classic renderer", () => {
+  try {
+    const King = piecesForSet("classic", "en").bK;
+    const { container } = render(<King fill="#abcdef" square="e8" />);
+    assert.ok(
+      container.innerHTML.includes("#abcdef"),
+      `expected the custom fill in the rendered piece: ${container.innerHTML.slice(0, 200)}`,
+    );
+    assert.equal(container.querySelector(".sr-only")?.textContent, "black king on e8");
+  } finally {
+    cleanup();
+  }
+});
