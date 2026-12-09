@@ -58,6 +58,9 @@ export const AUTH_STRING_KEYS = [
   "auth.message.resetSent",
   "auth.error.signupFailed",
   "auth.message.signupConfirm",
+  "auth.signupConfirm.signin",
+  "auth.signupConfirm.forgotPassword",
+  "auth.message.signupGoogleHint",
   "auth.error.enterPassword",
   "auth.error.passwordTooShort",
   "auth.hint.passwordRequirement",
@@ -124,7 +127,13 @@ const EN: Record<AuthStringKey, string> = {
   "auth.error.resetSendFailed": "Could not send the reset link. Try again.",
   "auth.message.resetSent": "If an account exists for that email, a reset link is on its way.",
   "auth.error.signupFailed": "Could not create the account. Try again.",
-  "auth.message.signupConfirm": "Check your email to confirm your account, then sign in.",
+  // SIG-1739: neutral wording — identical whether the email is new or
+  // already has an account (then no confirmation email is sent).
+  "auth.message.signupConfirm":
+    "We've sent a confirmation email. If this email already has an account, sign in or reset your password.",
+  "auth.signupConfirm.signin": "Sign in",
+  "auth.signupConfirm.forgotPassword": "Forgot password",
+  "auth.message.signupGoogleHint": "If you created your account with Google, use Sign in with Google.",
   "auth.error.enterPassword": "Enter a password.",
   "auth.error.passwordTooShort": "Password must be at least {min} characters.",
   "auth.hint.passwordRequirement": "At least {min} characters",
@@ -184,7 +193,13 @@ const PT_BR: Record<AuthStringKey, string> = {
   "auth.error.resetSendFailed": "Não foi possível enviar o link de redefinição. Tente novamente.",
   "auth.message.resetSent": "Se existir uma conta para esse e-mail, um link de redefinição está a caminho.",
   "auth.error.signupFailed": "Não foi possível criar a conta. Tente novamente.",
-  "auth.message.signupConfirm": "Verifique seu e-mail para confirmar a conta e entrar.",
+  // SIG-1739: texto neutro — idêntico para e-mail novo ou já cadastrado
+  // (neste caso, nenhum e-mail de confirmação é enviado).
+  "auth.message.signupConfirm":
+    "Enviamos um e-mail de confirmação. Se este e-mail já tiver conta, entre ou redefina a senha.",
+  "auth.signupConfirm.signin": "Entrar",
+  "auth.signupConfirm.forgotPassword": "Esqueceu a senha",
+  "auth.message.signupGoogleHint": "Se você criou a conta com o Google, use Entrar com Google.",
   "auth.error.enterPassword": "Informe uma senha.",
   "auth.error.passwordTooShort": "A senha deve ter pelo menos {min} caracteres.",
   "auth.hint.passwordRequirement": "Pelo menos {min} caracteres",

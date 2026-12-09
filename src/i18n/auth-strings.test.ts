@@ -16,6 +16,31 @@ test("every auth string key renders non-empty in both locales", () => {
   }
 });
 
+test("SIG-1739: signup confirmation is neutral in both locales (no account-existence claim)", () => {
+  // Exact wording: conditional "se já tiver / if ... already has" — the
+  // message never asserts whether the account exists.
+  assert.equal(
+    tAuth("pt-br", "auth.message.signupConfirm"),
+    "Enviamos um e-mail de confirmação. Se este e-mail já tiver conta, entre ou redefina a senha.",
+  );
+  assert.equal(
+    tAuth("en", "auth.message.signupConfirm"),
+    "We've sent a confirmation email. If this email already has an account, sign in or reset your password.",
+  );
+  assert.equal(tAuth("pt-br", "auth.signupConfirm.signin"), "Entrar");
+  assert.equal(tAuth("en", "auth.signupConfirm.signin"), "Sign in");
+  assert.equal(tAuth("pt-br", "auth.signupConfirm.forgotPassword"), "Esqueceu a senha");
+  assert.equal(tAuth("en", "auth.signupConfirm.forgotPassword"), "Forgot password");
+  assert.equal(
+    tAuth("pt-br", "auth.message.signupGoogleHint"),
+    "Se você criou a conta com o Google, use Entrar com Google.",
+  );
+  assert.equal(
+    tAuth("en", "auth.message.signupGoogleHint"),
+    "If you created your account with Google, use Sign in with Google.",
+  );
+});
+
 test("auth outcome strings render whole sentences with vars", () => {  assert.equal(
     tAuth("en", "auth.error.passwordTooShort", { min: 10 }),
     "Password must be at least 10 characters.",
