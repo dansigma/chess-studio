@@ -227,6 +227,59 @@ export function judgeMove(
   return { kind: "wrong", ...played };
 }
 
+// SIG-1734: server-side attempt validation. Replays the solver's played UCI
+// moves against the compiled solution with the same judgeMove the trainer
+// uses (including alternative mates for mate-themed puzzles), so the outcome
+// a server derives is the outcome the client committed. `invalid` means the
+// sequence itself is impossible (bad UCI, illegal move, more solver moves
+// than the solution has) and must not be scored at all; `failed` covers a
+// wrong move and a give-up (a correct prefix, possibly empty).
+export type AttemptValidation =
+  | { kind: "solved" }
+  | { kind: "failed" }
+  | { kind: "invalid"; reason: string };
+
+const PLAYED_UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+
+export function validateAttemptMoves(
+  puzzle: CompiledPuzzle,
+  played: readonly string[],
+): AttemptValidation {
+  const solverMoves = Math.ceil(puzzle.uci.length / 2);
+  if (played.length > solverMoves) {
+    return { kind: "invalid", reason: "more solver moves than the solution" };
+  }
+  let fen = puzzle.fen;
+  for (let index = 0; index < played.length; index += 1) {
+    const uci = played[index] ?? "";
+    if (!PLAYED_UCI_RE.test(uci)) {
+      return { kind: "invalid", reason: `bad uci ${uci}` };
+    }
+    const ply = index * 2;
+    const expected = puzzle.uci[ply] ?? "";
+    const promotion = uci[4] as PromotionPiece | undefined;
+    const judged = judgeMove(
+      fen,
+      expected,
+      uci.slice(0, 2),
+      uci.slice(2, 4),
+      puzzle.themes.includes("mate"),
+      promotion,
+    );
+    if (judged.kind === "illegal") {
+      return { kind: "invalid", reason: `illegal uci ${uci}` };
+    }
+    if (judged.kind === "wrong") {
+      return { kind: "failed" };
+    }
+    if (judged.mate || ply === puzzle.uci.length - 1) {
+      return { kind: "solved" };
+    }
+    fen = playUci(judged.fen, puzzle.uci[ply + 1] ?? "").fen;
+  }
+  return { kind: "failed" };
+}
+
 export function playUci(fen: string, uci: string): { fen: string; from: string; to: string; san: string } {
   const from = uci.slice(0, 2);
   const to = uci.slice(2, 4);
@@ -399,7 +452,13 @@ export function applyResult(progress: PuzzleProgress, attempt: PuzzleModeAttempt
   // SIG-1232: the one exception is today's activity counter (practice still
   // counts as a day played); it carries no rating/xp.
   if (attempt.mode === "mistakes") {
-    return recordActivity(progress, { now: attempt.now, success: attempt.success, ms: attempt.ms, xp: 0 });
+    return recordActivity(progress, {
+      now: attempt.now,
+      success: attempt.success,
+      ms: attempt.ms,
+      xp: 0,
+      timeZone: attempt.timeZone,
+    });
   }
   if (attempt.mode === "daily" && progress.daily === dateKey(attempt.now)) {
     return progress;
@@ -439,7 +498,13 @@ export function applyResult(progress: PuzzleProgress, attempt: PuzzleModeAttempt
     motifs,
     days: progress.days,
   };
-  return recordActivity(next, { now: attempt.now, success: attempt.success, ms: attempt.ms, xp: gained });
+  return recordActivity(next, {
+    now: attempt.now,
+    success: attempt.success,
+    ms: attempt.ms,
+    xp: gained,
+    timeZone: attempt.timeZone,
+  });
 }
 
 // SIG-1268: the themes, time and puzzle rating of an attempt, validated like
