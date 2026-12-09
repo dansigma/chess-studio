@@ -12,13 +12,15 @@ import { Button } from "./ui/Button";
 // self-service account deletion. Both controls render only for a signed-in
 // user (the section is inside SettingsDialog, shared by the site header and
 // the Studio). Deletion asks for re-authentication matched to the account
-// type: a password for e-mail/password users, typed e-mail confirmation for
-// Google/OAuth-only users (the server also requires a fresh sign-in there;
-// see app/api/account/delete/route.ts). The auth kind is read from the
-// browser session's identities; until that resolves (`unknown`) both
-// inputs show and the server decides which one it needs.
-type AuthKind = "password" | "oauth" | "unknown";
-type DeleteError = "reauth" | "stale" | "generic" | null;
+// type: a password for e-mail/password-only users, typed e-mail
+// confirmation for Google/OAuth users (the server also requires a fresh
+// sign-in there; see app/api/account/delete/route.ts), and BOTH options
+// for mixed accounts — an e-mail identity may have no usable password
+// (magic link), so the OAuth path must stay available. The auth kind is
+// read from the browser session's identities; until that resolves
+// (`unknown`) both inputs show and the server decides which one it needs.
+type AuthKind = "password" | "oauth" | "both" | "unknown";
+type DeleteError = "reauth" | "stale" | "contact" | "generic" | null;
 
 export function AccountDataSection() {
   const user = useStudioStore((state) => state.user);
@@ -67,7 +69,9 @@ function AccountDataForm({ locale, email }: { locale: SiteLocale; email: string 
         for (const identity of user.identities ?? []) {
           if (typeof identity?.provider === "string") providers.add(identity.provider);
         }
-        setAuthKind(providers.has("email") ? "password" : "oauth");
+        const hasEmail = providers.has("email");
+        const hasOAuth = [...providers].some((provider) => provider !== "email");
+        setAuthKind(hasEmail && hasOAuth ? "both" : hasEmail ? "password" : "oauth");
       })
       .catch(() => {
         // Detection failed: stay "unknown" and let the server decide.
@@ -152,6 +156,8 @@ function AccountDataForm({ locale, email }: { locale: SiteLocale; email: string 
         setDeleteError("reauth");
       } else if (response.status === 403 && body?.reason === "stale_session") {
         setDeleteError("stale");
+      } else if (response.status === 403 && body?.reason === "contact_support") {
+        setDeleteError("contact");
       } else {
         setDeleteError("generic");
       }
@@ -166,8 +172,10 @@ function AccountDataForm({ locale, email }: { locale: SiteLocale; email: string 
     // Full-page navigation is the point: /auth/google/start redirects on to
     // Google (prompt=select_account) and back with a fresh session, which
     // is what the delete route's fresh-login check requires.
+    // Keep the query string too, so the return lands on the same view.
+    const next = `${window.location.pathname}${window.location.search}`;
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = `/auth/google/start?next=${encodeURIComponent(window.location.pathname)}`;
+    window.location.href = `/auth/google/start?next=${encodeURIComponent(next)}`;
   };
 
   const deleteErrorText =
@@ -175,9 +183,11 @@ function AccountDataForm({ locale, email }: { locale: SiteLocale; email: string 
       ? tStudioChrome(locale, "chrome.settings.data.reauthFailed")
       : deleteError === "stale"
         ? tStudioChrome(locale, "chrome.settings.data.staleSession")
-        : deleteError === "generic"
-          ? tStudioChrome(locale, "chrome.settings.data.deleteError")
-          : null;
+        : deleteError === "contact"
+          ? tStudioChrome(locale, "chrome.settings.data.contactSupport")
+          : deleteError === "generic"
+            ? tStudioChrome(locale, "chrome.settings.data.deleteError")
+            : null;
 
   const inputClassName =
     "h-7 min-w-0 flex-1 rounded-md border border-studio-border-strong bg-studio-panel px-2 text-dense text-studio-fg";
@@ -221,6 +231,9 @@ function AccountDataForm({ locale, email }: { locale: SiteLocale; email: string 
       {confirmingDelete ? (
         <form className="grid gap-2 pb-2" onSubmit={(event) => void submitDelete(event)}>
           <p className="text-body text-studio-fg">{tStudioChrome(locale, "chrome.settings.data.deleteWarning")}</p>
+          {authKind === "both" ? (
+            <p className="text-caption text-studio-faint">{tStudioChrome(locale, "chrome.settings.data.oauthHint")}</p>
+          ) : null}
           {authKind !== "oauth" ? (
             <div className="flex items-center justify-between gap-4 py-1">
               <label htmlFor="account-data-password" className="text-body text-studio-fg">

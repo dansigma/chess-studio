@@ -186,6 +186,50 @@ test("Google-only user confirms by typing the account e-mail; stale session offe
   assert.deepEqual(JSON.parse(String(fetchMock.mock.calls[0].arguments[1]?.body)), { confirmEmail: " USER@example.com " });
 });
 
+test("mixed Google + e-mail account is offered both confirmation paths", async () => {
+  seed();
+  sessionUser = {
+    identities: [{ provider: "email" }, { provider: "google" }],
+    app_metadata: { providers: ["email", "google"] },
+  };
+  fetchMock.mock.mockImplementation(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+  render(<AccountDataSection />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+  assert.ok(await screen.findByText("Use your password, or your e-mail if you signed in with Google recently."));
+  const passwordInput = screen.getByLabelText("Enter your password to confirm");
+  const emailInput = screen.getByLabelText("Type your e-mail to confirm");
+  const confirmButton = screen.getByRole("button", { name: "Delete permanently" }) as HTMLButtonElement;
+  assert.equal(confirmButton.disabled, true);
+
+  // The OAuth path alone (typed e-mail, no password) enables and submits.
+  fireEvent.change(emailInput, { target: { value: "user@example.com" } });
+  assert.equal(confirmButton.disabled, false);
+  fireEvent.click(confirmButton);
+
+  await waitFor(() => assert.deepEqual(signOutCalls, ["called"]));
+  const [url, init] = fetchMock.mock.calls[0].arguments;
+  assert.equal(url, "/api/account/delete");
+  const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+  assert.equal(body.confirmEmail, "user@example.com");
+  assert.equal("password" in body, false);
+  assert.ok(passwordInput);
+});
+
+test("contact-support reason is explained instead of a generic failure", async () => {
+  seed();
+  fetchMock.mock.mockImplementation(async () => new Response(JSON.stringify({ ok: false, reason: "contact_support" }), { status: 403 }));
+  render(<AccountDataSection />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+  const passwordInput = await screen.findByLabelText("Enter your password to confirm");
+  fireEvent.change(passwordInput, { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+
+  await screen.findByText("Your account has no e-mail address, so it can't be deleted automatically here. Please contact support.");
+  assert.deepEqual(signOutCalls, []);
+});
+
 test("renders localized labels in PT-BR", async () => {
   seed("pt-br");
   render(<AccountDataSection />);

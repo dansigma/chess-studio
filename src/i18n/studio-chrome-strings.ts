@@ -239,6 +239,8 @@ export const STUDIO_CHROME_STRING_KEYS = [
   "chrome.settings.data.staleSession",
   "chrome.settings.data.signInAgain",
   "chrome.settings.data.deleteError",
+  "chrome.settings.data.oauthHint",
+  "chrome.settings.data.contactSupport",
   "chrome.settings.language",
   "chrome.settings.siteLanguage",
   "chrome.activity.boards",
@@ -522,6 +524,9 @@ const EN: Record<StudioChromeStringKey, string> = {
   "chrome.settings.data.staleSession": "For security, sign in again with Google and then try deleting your account.",
   "chrome.settings.data.signInAgain": "Sign in again with Google",
   "chrome.settings.data.deleteError": "Couldn't delete your account. Try again later.",
+  "chrome.settings.data.oauthHint": "Use your password, or your e-mail if you signed in with Google recently.",
+  "chrome.settings.data.contactSupport":
+    "Your account has no e-mail address, so it can't be deleted automatically here. Please contact support.",
   "chrome.settings.language": "Language",
   "chrome.settings.siteLanguage": "Site language",
   "chrome.activity.boards": "Open boards",
@@ -803,6 +808,9 @@ const PT_BR: Record<StudioChromeStringKey, string> = {
   "chrome.settings.data.staleSession": "Por segurança, entre novamente com o Google e tente excluir sua conta.",
   "chrome.settings.data.signInAgain": "Entrar novamente com o Google",
   "chrome.settings.data.deleteError": "Não foi possível excluir sua conta. Tente novamente mais tarde.",
+  "chrome.settings.data.oauthHint": "Use sua senha ou seu e-mail, se você entrou com o Google recentemente.",
+  "chrome.settings.data.contactSupport":
+    "Sua conta não tem um endereço de e-mail, então ela não pode ser excluída automaticamente aqui. Entre em contato com o suporte.",
   "chrome.settings.language": "Idioma",
   "chrome.settings.siteLanguage": "Idioma do site",
   "chrome.activity.boards": "Tabuleiros Abertos",
