@@ -1271,3 +1271,42 @@ describe("SIG-1691 course review hash migration", () => {
     assert.doesNotMatch(sql, /grant (insert|update|delete)[^;]*on public\.courses to (anon|authenticated)/);
   });
 });
+
+describe("SIG-1732 leaderboard real moves migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261209173200_sig1732_leaderboard_real_moves.sql"),
+    "utf8",
+  );
+
+  it("derives legitimate keys by replaying the line PGN in private helpers", () => {
+    assert.match(sql, /create function private\.course_line_move_keys\(pgn text, p_student_color text\)/);
+    assert.match(sql, /create function private\.square_is_attacked\(/);
+    assert.match(
+      sql,
+      /revoke all on function private\.square_is_attacked\(text\[\], integer, integer, boolean\),\s*\n?\s*private\.course_line_move_keys\(text, text\)\s*\n?\s*from public, anon, authenticated;/,
+    );
+    assert.doesNotMatch(sql, /grant execute on function private\./);
+    // Every definer in the file pins its search_path.
+    const definers = sql.match(/security definer\s+set search_path = ''/g) ?? [];
+    assert.equal(definers.length, (sql.match(/security definer/g) ?? []).length);
+    assert.ok(definers.length >= 1);
+  });
+
+  it("scores only keys that occur in the replayed course lines", () => {
+    const fn = sql.match(/create or replace function public\.course_leaderboard[\s\S]*?\$\$;/)?.[0] ?? "";
+    assert.match(fn, /returns table \(place bigint, nickname text, points bigint, mine boolean\)/);
+    assert.match(fn, /join public\.course_leaderboard_members lm on lm\.user_id = p\.user_id/);
+    assert.match(fn, /join public\.public_profiles pp on pp\.user_id = lm\.user_id/);
+    assert.match(fn, /private\.course_line_move_keys\(cl\.pgn, cl\.color\)/);
+    assert.match(fn, /join valid_keys vk on vk\.line_id = l\.id and vk\.key = mk/);
+    // The user's own lines index feeds the join, never the scoring alone.
+    assert.match(fn, /jsonb_array_elements_text\(/);
+  });
+
+  it("keeps the leaderboard execute grant to authenticated only", () => {
+    assert.match(sql, /revoke all on function public\.course_leaderboard\(uuid, text, text\) from public, anon, authenticated;/);
+    assert.match(sql, /grant execute on function public\.course_leaderboard\(uuid, text, text\) to authenticated;/);
+    assert.doesNotMatch(sql, /grant execute on function [^;]* to (public|anon)/);
+    assert.match(sql, /notify pgrst, 'reload schema'/);
+  });
+});
