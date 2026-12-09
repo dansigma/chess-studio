@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import type { StudioPanelStringKey } from "@/src/i18n/studio-panel-strings.ts";
 
 export const ENGINE_HASH_MB = 16;
 export const ENGINE_BUILDS = ["lite", "standard"] as const;
@@ -7,9 +8,15 @@ export type EngineBuild = (typeof ENGINE_BUILDS)[number];
 /** SIG-1081: delay before the single automatic retry after a worker error. */
 export const ENGINE_RETRY_MS = 1000;
 
-export const ENGINE_BUILD_INFO: Record<EngineBuild, { label: string; detail: string; size: string }> = {
-  lite: { label: "Stockfish 19 lite", detail: "Small network", size: "1.6 MB" },
-  standard: { label: "Stockfish 19", detail: "Full network", size: "99 MB" },
+// SIG-1752: `detail` is a studio-panel string key ("engine.build.detail.*"),
+// resolved with `tPanels(locale, …)` at display time so pt-BR shows
+// "Rede pequena · 1.6 MB" / "Rede completa · 99 MB", never the English names.
+export const ENGINE_BUILD_INFO: Record<
+  EngineBuild,
+  { label: string; detail: StudioPanelStringKey; size: string }
+> = {
+  lite: { label: "Stockfish 19 lite", detail: "engine.build.detail.lite", size: "1.6 MB" },
+  standard: { label: "Stockfish 19", detail: "engine.build.detail.standard", size: "99 MB" },
 };
 
 export function isEngineBuild(value: unknown): value is EngineBuild {

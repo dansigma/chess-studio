@@ -32,7 +32,7 @@ import { IconButton } from "./ui/Button";
 import { Stepper } from "./ui/Controls";
 import { EngineHeader, SharedCoresBar } from "./EngineHeader";
 import { EvalSparkline } from "./EvalGraphPanel";
-import { TABLEBASE_OUTCOMES } from "@/src/lib/tablebase/lichess";
+import { tablebaseOutcome } from "@/src/lib/tablebase/lichess";
 import { MaiaLines } from "./MaiaLines";
 import { PlentyChessBlock } from "./PlentyChessBlock";
 import { isMaiaChancesMode, MAIA_MAX_LINES, MAIA_MIN_LINES } from "@/src/engine/maia/protocol";
@@ -71,7 +71,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
   // state (paused, depth, ...) is untouched, so coming back re-analyzes.
   const inStudio = useStudioStore((state) => state.workspaceView === "studio");
   const tablebase = useTablebase(inStudio && !retryActive ? fen : null);
-  const outcome = tablebase && TABLEBASE_OUTCOMES[tablebase.category];
+  const outcome = tablebase && tablebaseOutcome(locale, tablebase.category);
   const tablebaseMove = tablebase?.bestMove;
   const engineRef = useRef<SharedEngineLease | null>(null);
   const [started, setStarted] = useState(false);
@@ -325,7 +325,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
                       >
                         <span className="text-dense font-medium text-studio-fg">{item.label}</span>
                         <span className="text-caption text-studio-faint">
-                          {item.detail} · {item.size}
+                          {tPanels(locale, item.detail)} · {item.size}
                         </span>
                       </button>
                     );
@@ -517,7 +517,7 @@ export function EnginePanel({ mobile = false }: { mobile?: boolean } = {}) {
           {tablebase && outcome ? (
             <div className="flex items-center gap-2 border-b border-studio-border-subtle px-2 py-1 text-caption">
               <span className="text-studio-muted">Lichess tablebase</span>
-              <span title={"title" in outcome ? outcome.title : undefined}>
+              <span title={outcome.title}>
                 {outcome.label}
                 {tablebase.dtz !== null ? ` · DTZ ${tablebase.dtz}` : ""}
                 {tablebase.dtm !== null ? ` · DTM ${tablebase.dtm}` : ""}

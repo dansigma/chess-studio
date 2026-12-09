@@ -48,6 +48,14 @@ test("inline (wide panel) mode keeps the game details line under the players", (
   assert.equal(screen.getAllByText("C91").length, 1, "ECO shows once, in the details line");
 });
 
+test("SIG-1752: Studio default event/site pair renders no info line", () => {
+  render(
+    <NotationHeader headers={{ White: "?", Black: "?", Event: "Casual game", Site: "Studio", Result: "*" }} locale="pt-br" onEdit={() => {}} />,
+  );
+  assert.equal(screen.queryByTestId("notation-header-info"), null);
+  assert.equal(screen.queryByText(/Casual game/), null);
+});
+
 test("two placeholder players keep the opening as the title", () => {
   render(<NotationHeader headers={{ White: "?", Black: "?", Opening: "Italian Game", ECO: "C50" }} onEdit={() => {}} />);
   assert.ok(screen.getByText("Italian Game"));

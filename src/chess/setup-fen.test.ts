@@ -5,6 +5,7 @@ import {
   BLACK_SETUP_PIECES,
   WHITE_SETUP_PIECES,
   buildSetupFen,
+  enPassantCandidates,
   emptySetupPosition,
   isLegalSetupFen,
   moveSetupOrLegalPiece,
@@ -141,6 +142,63 @@ test("a legal double push sets en passant and the next move can capture", () => 
   const fen = moveSetupOrLegalPiece("4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1", "e2", "e4");
   assert.equal(fen, "4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1");
   assert.equal(moveSetupOrLegalPiece(fen, "d4", "e3"), "4k3/8/8/8/8/4p3/8/4K3 w - - 0 1");
+});
+
+test("SIG-1748: each castling right round-trips through parse/build on its own", () => {
+  const board = "r3k2r/8/8/8/8/8/8/R3K2R";
+  for (const right of ["K", "Q", "k", "q", "KQ", "kq", "KQkq", "-"]) {
+    const fen = `${board} w ${right} - 0 1`;
+    assert.equal(buildSetupFen(parseSetupFen(fen)), fen, `castling ${right}`);
+  }
+  // Rights whose king/rook are not on their home squares are dropped, not emitted.
+  for (const fen of [
+    "4k3/8/8/8/8/8/8/4K3 w K - 0 1",
+    "r3k2r/8/8/8/8/8/8/R3K3 w KQkq - 0 1",
+    "8/8/8/8/8/8/8/K6k w KQkq - 0 1",
+  ]) {
+    assert.equal(buildSetupFen(parseSetupFen(fen)).split(" ")[2], fen.includes("R3K3") ? "Qkq" : "-", fen);
+  }
+});
+
+test("SIG-1748: enPassantCandidates follow side to move and pawn placement only", () => {
+  const whiteToMove = parseSetupFen("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1");
+  assert.deepEqual(enPassantCandidates(whiteToMove.pieces, "w"), ["d6"]);
+  assert.deepEqual(enPassantCandidates(whiteToMove.pieces, "b"), []);
+  const blackToMove = parseSetupFen("4k3/8/8/8/3pP3/8/8/4K3 b - - 0 1");
+  assert.deepEqual(enPassantCandidates(blackToMove.pieces, "b"), ["e3"]);
+  assert.deepEqual(enPassantCandidates(blackToMove.pieces, "w"), []);
+  // Blocked target/behind squares and pawns on the wrong rank offer nothing.
+  const blocked = parseSetupFen("4k3/3p4/3p4/8/8/8/8/4K3 w - - 0 1");
+  assert.deepEqual(enPassantCandidates(blocked.pieces, "w"), []);
+  const targetTaken = parseSetupFen("4k3/8/3P4/3p4/8/8/8/4K3 w - - 0 1");
+  assert.deepEqual(enPassantCandidates(targetTaken.pieces, "w"), []);
+});
+
+test("SIG-1748: buildSetupFen emits en passant only for a current candidate", () => {
+  const pos = parseSetupFen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+  assert.equal(buildSetupFen(pos).split(" ")[3], "d6");
+  // Same square with the other side to move is not a candidate.
+  assert.equal(buildSetupFen({ ...pos, turn: "b" }).split(" ")[3], "-");
+  // Moving the double-pushed pawn away drops the target.
+  assert.equal(buildSetupFen(placeSetupPiece(pos, "d5", null)).split(" ")[3], "-");
+  // A pasted implausible square is normalized away.
+  assert.equal(buildSetupFen(parseSetupFen("4k3/8/8/3pP3/8/8/8/4K3 w - e6 0 1")).split(" ")[3], "-");
+});
+
+test("SIG-1748: side-to-move flip keeps castling rights and drops stale en passant", () => {
+  const pos = parseSetupFen("r3k2r/8/8/3pP3/8/8/8/R3K2R w KQkq d6 0 1");
+  const flipped = buildSetupFen({ ...pos, turn: "b" });
+  assert.equal(flipped.split(" ")[1], "b");
+  assert.equal(flipped.split(" ")[2], "KQkq");
+  assert.equal(flipped.split(" ")[3], "-");
+});
+
+test("SIG-1748: empty board builds a kingless FEN that validation rejects", () => {
+  const fen = buildSetupFen(emptySetupPosition());
+  assert.equal(fen, "8/8/8/8/8/8/8/8 w - - 0 1");
+  assert.match(setupFenError(fen) ?? "", /king/i);
+  assert.equal(isLegalSetupFen(fen), false);
+  assert.equal(buildSetupFen(parseSetupFen(START_FEN)), START_FEN);
 });
 
 test("free moves preserve the turn for same-side moves and invalid diagrams", () => {

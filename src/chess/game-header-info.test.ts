@@ -76,6 +76,27 @@ test("a bare PGN with only unknown values is empty", () => {
   });
 });
 
+test("SIG-1752: the Studio default event/site pair is hidden in the notation header", () => {
+  // `exportPgn` defaults (pgn.ts) persisted on a saved board must not surface
+  // as "Casual game · Studio" after a reload, in either locale.
+  for (const locale of ["en", "pt-br"] as const) {
+    const info = gameHeaderInfo({ Event: "Casual game", Site: "Studio" }, locale);
+    assert.equal(info.event, null);
+    assert.equal(info.site, null);
+    assert.equal(info.source, null);
+  }
+  assert.equal(gameHeaderInfo({ Event: "casual game", Site: "studio" }).event, null);
+  assert.equal(gameHeaderInfo({ Event: "Casual game", Site: "studio" }).site, null);
+  // Only the default pair is suppressed: a real site still shows, a real
+  // event with the default site is untouched, and bare generic events hide.
+  assert.equal(gameHeaderInfo({ Event: "Casual game", Site: "Biel" }).event, null);
+  assert.equal(gameHeaderInfo({ Event: "Casual game", Site: "Biel" }).site, "Biel");
+  assert.equal(gameHeaderInfo({ Event: "Rated game" }).event, null);
+  assert.equal(gameHeaderInfo({ Event: "Rated Blitz game" }).event, null);
+  assert.equal(gameHeaderInfo({ Event: "Biel GM", Site: "Studio" }).event, "Biel GM");
+  assert.equal(gameHeaderInfo({ Event: "Biel GM", Site: "Studio" }).site, "Studio");
+});
+
 test("date partials", () => {
   assert.equal(formatHeaderDate("2005.07.17", "en"), "Jul 17, 2005");
   assert.equal(formatHeaderDate("2005.07.17", "pt-br"), "17 jul 2005");

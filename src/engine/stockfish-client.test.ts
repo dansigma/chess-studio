@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
+import { tPanels } from "../i18n/studio-panel-strings.ts";
 import {
+  ENGINE_BUILD_INFO,
   ENGINE_RETRY_MS,
   MAX_DEPTH,
   MAX_LINES,
@@ -98,6 +100,17 @@ function snap(engine: StockfishEngine): EngineInfo {
   unsub();
   return info;
 }
+
+test("SIG-1752: engine build network names localize in both locales, labels and sizes stay", () => {
+  assert.equal(tPanels("en", ENGINE_BUILD_INFO.lite.detail), "Small network");
+  assert.equal(tPanels("pt-br", ENGINE_BUILD_INFO.lite.detail), "Rede pequena");
+  assert.equal(tPanels("en", ENGINE_BUILD_INFO.standard.detail), "Full network");
+  assert.equal(tPanels("pt-br", ENGINE_BUILD_INFO.standard.detail), "Rede completa");
+  assert.equal(ENGINE_BUILD_INFO.lite.label, "Stockfish 19 lite");
+  assert.equal(ENGINE_BUILD_INFO.lite.size, "1.6 MB");
+  assert.equal(ENGINE_BUILD_INFO.standard.label, "Stockfish 19");
+  assert.equal(ENGINE_BUILD_INFO.standard.size, "99 MB");
+});
 
 test("handshake: start sends uci, uciok sends isready, readyok marks ready", () => {
   const { engine, worker } = freshEngine();

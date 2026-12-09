@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fetchTablebase, TABLEBASE_OUTCOMES } from "./lichess";
+import { fetchTablebase, TABLEBASE_OUTCOMES, tablebaseOutcome } from "./lichess";
 
 const signal = new AbortController().signal;
 const fen = (file: number, counters = "0 1") => {
@@ -23,27 +23,43 @@ test("maps success, keeps move order and reuses results across move counters", a
 
 test("maps all eight categories, including 50-move draws and opponent results", async (t) => {
   const categories = [
-    ["win", "Win", "Loss"],
-    ["loss", "Loss", "Win"],
-    ["draw", "Draw", "Draw"],
-    ["cursed-win", "Draw", "Draw"],
-    ["blessed-loss", "Draw", "Draw"],
-    ["maybe-win", "Possible win", "Possible loss"],
-    ["maybe-loss", "Possible loss", "Possible win"],
-    ["unknown", "Unknown", "Unknown"],
+    ["win", "Win", "Loss", "Vitória", "Derrota"],
+    ["loss", "Loss", "Win", "Derrota", "Vitória"],
+    ["draw", "Draw", "Draw", "Empate", "Empate"],
+    ["cursed-win", "Draw", "Draw", "Empate", "Empate"],
+    ["blessed-loss", "Draw", "Draw", "Empate", "Empate"],
+    ["maybe-win", "Possible win", "Possible loss", "Vitória possível", "Derrota possível"],
+    ["maybe-loss", "Possible loss", "Possible win", "Derrota possível", "Vitória possível"],
+    ["unknown", "Unknown", "Unknown", "Desconhecido", "Desconhecido"],
   ] as const;
   let index = 0;
   t.mock.method(globalThis, "fetch", async () =>
     Response.json({ ...payload, category: categories[index][0], moves: [] }),
   );
-  for (const [category, label, moveLabel] of categories) {
+  for (const [category, label, moveLabel, ptLabel, ptMoveLabel] of categories) {
     const kingRank = [index || "", "K", 7 - index || ""].join("");
     const result = await fetchTablebase(`4k3/8/8/8/8/8/PP6/${kingRank} w - - 0 1`, signal);
     assert.deepEqual(result, { available: true, category, dtz: 13, dtm: null, moves: [], bestMove: null });
-    assert.equal(TABLEBASE_OUTCOMES[category].label, label);
-    assert.equal(TABLEBASE_OUTCOMES[category].moveLabel, moveLabel);
+    // SIG-1752: outcomes store string keys; both locales resolve at display time.
+    assert.equal(tablebaseOutcome("en", category).label, label);
+    assert.equal(tablebaseOutcome("en", category).moveLabel, moveLabel);
+    assert.equal(tablebaseOutcome("pt-br", category).label, ptLabel);
+    assert.equal(tablebaseOutcome("pt-br", category).moveLabel, ptMoveLabel);
     index++;
   }
+});
+
+test("SIG-1752: 50-move-rule titles localize in both locales", () => {
+  assert.deepEqual(tablebaseOutcome("en", "cursed-win"), {
+    label: "Draw",
+    moveLabel: "Draw",
+    title: "A win without the 50-move rule.",
+  });
+  assert.equal(tablebaseOutcome("pt-br", "cursed-win").title, "Uma vitória sem a regra dos 50 lances.");
+  assert.equal(tablebaseOutcome("en", "blessed-loss").title, "A loss without the 50-move rule.");
+  assert.equal(tablebaseOutcome("pt-br", "blessed-loss").title, "Uma derrota sem a regra dos 50 lances.");
+  assert.equal(tablebaseOutcome("pt-br", "win").title, undefined);
+  assert.ok(TABLEBASE_OUTCOMES.win.label.startsWith("tablebase."), "outcomes store studio-panel keys");
 });
 
 test("passes a five-second timeout signal through to fetch", async (t) => {

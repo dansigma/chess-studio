@@ -4,7 +4,7 @@ import { formatSanAtPly, type MoveNotation } from "@/src/chess/move-notation";
 import { formatScore, positionAfterPv, scoreNumber, type EngineLine } from "@/src/engine/stockfish-client";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
-import { TABLEBASE_OUTCOMES } from "@/src/lib/tablebase/lichess";
+import { tablebaseOutcome } from "@/src/lib/tablebase/lichess";
 import type { EnginePreview } from "@/src/store/slices/types";
 import type { EngineLineMenuState } from "./EngineLineContextMenu";
 import type { useTablebase } from "./useTablebase";
@@ -117,7 +117,7 @@ export function EngineLineRow({
             const ucis = line.pvUci.slice(0, index + 1);
             const hovered = previewKey === key;
             const move = index === 0 ? tablebase?.moves.find(({ uci }) => uci === ucis[0]) : undefined;
-            const verdict = move && TABLEBASE_OUTCOMES[move.category].moveLabel;
+            const verdict = move && tablebaseOutcome(locale, move.category).moveLabel;
             const number = moveNumberLabel(fen, side, index);
             const tone =
               index < PV_EMPHASIS

@@ -134,7 +134,10 @@ export function FileMenuItems({
 
   async function openClipboard() {
     const text = await navigator.clipboard.readText();
-    if (openPgnSource("Clipboard", text) === "database") {
+    // SIG-1752: name the new board/database from the clipboard in the current
+    // locale at creation time; `boardTitle` re-localizes both stored forms at
+    // display time, so saved boards are never rewritten.
+    if (openPgnSource(tStudioChrome(locale, "chrome.file.clipboardSource"), text) === "database") {
       onShowFileGames();
     }
     close();
