@@ -211,6 +211,24 @@ test("checklist flags duplicate line titles within a chapter without blocking", 
   assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
 });
 
+// SIG-1717: a leading [Site "..."] naming a third party warns (never
+// blocks — publishing strips the header). Our own domain in any form and
+// the "Studio" value our export writes stay quiet.
+test("checklist warns when the PGN Site header names a third party", () => {
+  const chapters = course(
+    '[Site "Chessly.com"]\n[ECO "B20"]\n\n1. e4 {Alapin.} c5 *',
+    '[Site "https://www.xadrez.digital/courses"]\n[ECO "B12"]\n\n1. e4 {Caro.} c6 *',
+    '[Site "Studio"]\n[ECO "A00"]\n\n1. c4 {English.} e5 *',
+    '[Site "www.xadrez.digital"]\n[ECO "A04"]\n\n1. Nf3 {Réti.} d5 *',
+    '[ECO "D00"]\n\n1. d4 {London.} d5 *',
+  );
+  assert.deepEqual(
+    qualityChecklist(chapters, "white").map(({ lineId, warnings }) => [lineId, warnings]),
+    [["0", ["thirdPartySite"]]],
+  );
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+});
+
 test("course-level warnings flag duplicate chapter titles and description equal to the title", () => {
   const chapter = (id: string, title: string): CourseChapter => ({ id, title, variations: [] });
   assert.deepEqual(

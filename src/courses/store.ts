@@ -14,6 +14,7 @@ import {
 } from "../lib/local-cache";
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isCourseAccessTier, isCourseColor, isCourseId, isCourseStatus, isCourseTheme, isMissingSchemaError, parseChapters, toCourse } from "./catalog";
 import { recordCompletion, shouldRecordCompletion } from "./enrollment";
+import { stripSourceHeadersFromChapters } from "./pgn-headers";
 import { recordStudyEvents, studyEventRows } from "./study-events";
 import { dropOrphanLegacyProgress, mergeProgress } from "./progress";
 import { exclusiveMoveKeys, mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
@@ -324,9 +325,17 @@ function withEditableChapters(attached: { course: Course | null; chapters?: unkn
   return { ...course, chapters: parseChapters(chapters), contentLoaded: true };
 }
 
-/** Parse the gated course_content row for one course (lesson content). */
+/**
+ * Parse the gated course_content row for one course (lesson content).
+ * SIG-1717: this is the PUBLIC lesson parser (useCourseContent,
+ * loadFreeCourseContent), so source PGN headers are stripped here — a
+ * course published before header stripping stops exposing e.g. a third
+ * party [Site ...] to students immediately, with no database rewrite.
+ * Author reads (parseChapters via attachEditableChapters, admin preview)
+ * keep the original PGNs.
+ */
 export function parseContentChapters(value: unknown): CourseChapter[] {
-  return parseChapters(value);
+  return stripSourceHeadersFromChapters(parseChapters(value));
 }
 
 export async function hydrateProgress(userId: string | null): Promise<Record<string, VariationProgress>> {

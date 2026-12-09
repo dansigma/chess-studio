@@ -6,6 +6,7 @@ import { prepareCourseMoves } from "./move-progress.ts";
 import {
   hydrateProgress,
   loadProgress,
+  parseContentChapters,
   progressRow,
   readLocalCustomCourses,
   removeLocalCustomDraft,
@@ -78,6 +79,26 @@ function resetStorage(): void {
 function seed(...drafts: Course[]): void {
   writeRawCache(CUSTOM_COURSES_KEY, JSON.stringify(drafts));
 }
+
+// SIG-1717: the public lesson parser strips source PGN headers (FEN/SetUp
+// kept), so an already-published course stops exposing e.g. a third-party
+// [Site ...] without a database rewrite. Author reads use parseChapters
+// and keep the originals (covered by the junk-entries test below).
+describe("parseContentChapters (SIG-1717)", () => {
+  it("strips source headers from the gated lesson content", () => {
+    const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const chapters = parseContentChapters([{
+      id: "c1",
+      title: "Sicilian",
+      variations: [{
+        id: "v1",
+        title: "Alapin",
+        pgn: `[Site "Chessly.com"]\n[Event "Chessly"]\n[FEN "${fen}"]\n[SetUp "1"]\n\n1... c5 {Alapin} *`,
+      }],
+    }]);
+    assert.equal(chapters[0].variations[0].pgn, `[FEN "${fen}"]\n[SetUp "1"]\n\n1... c5 {Alapin} *`);
+  });
+});
 
 describe("removeLocalCustomDraft", () => {
   it("persists the removal and returns true when other drafts remain", () => {
