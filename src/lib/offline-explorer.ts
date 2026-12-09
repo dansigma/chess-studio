@@ -4,7 +4,6 @@ import type { ExplorerGameRow, ExplorerResponse, ExplorerSource } from "@/src/li
 import {
   emptyExplorer,
   lookupBookGames,
-  lookupBookOpening,
   lookupOpeningBook,
 } from "@/src/lib/opening-book";
 
@@ -81,7 +80,6 @@ export function lookupCuratedIndex(
   const indexed = provider ? provider(normalized, "curated") : null;
   if (indexed && indexed.moves.length > 0) {
     const rawGames = lookupBookGames(normalized);
-    const opening = lookupBookOpening(normalized);
     const games = filterGames(rawGames, filters);
     return {
       source: "curated",
@@ -89,7 +87,8 @@ export function lookupCuratedIndex(
       white: indexed.white,
       draws: indexed.draws,
       black: indexed.black,
-      opening: indexed.opening ?? opening,
+      // SIG-1723: the client resolves the catalog opening for the line.
+      opening: indexed.opening,
       moves: indexed.moves,
       games,
     };

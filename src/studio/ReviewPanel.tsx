@@ -19,8 +19,9 @@ import {
   tierName,
   tReview,
 } from "@/src/chess/review-strings";
-import { lookupBookOpening } from "@/src/lib/opening-book";
+import { indexCatalogOpenings, resolveLineOpening } from "@/src/lib/line-opening";
 import { resolveOpeningName } from "@/src/lib/opening-names";
+import { loadCatalog } from "@/src/lib/openings-catalog";
 import { KeyMomentsList, ReportDetails, ReportSummary, type TimeView } from "./review/ReviewReportCard";
 import { nextTierPath, tierPaths } from "@/src/chess/review-tier-nav";
 import { useReviewLabelsStore } from "@/src/store/review-labels";
@@ -101,6 +102,15 @@ export function ReviewPanel() {
     () => variationPoints(board.tree, board.path),
     [board.tree, board.path],
   );
+  // SIG-1723: name the reviewed line from the opening catalog, as the Explorer does.
+  const [openingIndex, setOpeningIndex] = useState<ReturnType<typeof indexCatalogOpenings>>();
+  useEffect(() => {
+    let active = true;
+    void loadCatalog().then((entries) => {
+      if (active) setOpeningIndex(indexCatalogOpenings(entries));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const {
     trainBanner,
     preset,
@@ -385,18 +395,16 @@ export function ReviewPanel() {
     setStatus(tReview(locale, edits.length > 0 ? "annotate.done" : "annotate.upToDate"));
   };
   const openingName = useMemo(() => {
-    if (!displayRows) {
+    if (!displayRows || !openingIndex) {
       return null;
     }
-    for (let index = points.length - 1; index > 0; index -= 1) {
-      const opening = lookupBookOpening(points[index].fen);
-      if (opening?.name) {
-        const name = resolveOpeningName(opening.eco, opening.name, locale);
-        return opening.eco ? `${opening.eco} · ${name}` : name;
-      }
+    const opening = resolveLineOpening(points.map((point) => point.fen), openingIndex);
+    if (!opening?.name) {
+      return null;
     }
-    return null;
-  }, [displayRows, points, locale]);
+    const name = resolveOpeningName(opening.eco, opening.name, locale);
+    return opening.eco ? `${opening.eco} · ${name}` : name;
+  }, [displayRows, points, locale, openingIndex]);
   // SIG-1207: both-player verdict from every reviewed row; none for a partial preview.
   const verdict = useMemo(
     () =>

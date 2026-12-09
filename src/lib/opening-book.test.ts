@@ -48,15 +48,15 @@ test("lookupOpeningBook on unknown position returns null", () => {
   );
 });
 
-test("lookupOpeningBook after 1.e4 exposes ECO opening info", () => {
+test("lookupOpeningBook after 1.e4 leaves the opening to the client catalog", () => {
   const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
   const res = lookupOpeningBook("masters", afterE4);
   assert.ok(res);
   assert.ok(res.moves.length > 0);
-  // At least one sample game reaches this position with ECO headers.
-  assert.ok(res.opening);
-  assert.ok(res.opening.eco.length > 0);
-  assert.ok(res.opening.name.length > 0);
+  // SIG-1723: the sample games through 1.e4 finish in many openings; naming
+  // the position after the first stored game was wrong, so the book answers
+  // no opening and the client resolves the catalog name for the line.
+  assert.equal(res.opening, null);
 });
 
 test("emptyExplorer returns the zeroed shape with the given notice", () => {

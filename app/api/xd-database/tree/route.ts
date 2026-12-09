@@ -1,5 +1,4 @@
 import { decodeMove } from "@/src/chess/opening-book-format";
-import { lookupBookOpening } from "@/src/lib/opening-book";
 import { error, positionQuery, serve } from "../shared";
 
 export async function GET(request: Request) {
@@ -10,7 +9,8 @@ export async function GET(request: Request) {
     const index = await reader.hasPositionIndex();
     return Response.json({
       ...(index && { index }),
-      opening: lookupBookOpening(query.fen),
+      // SIG-1723: the client resolves the catalog opening for the current line.
+      opening: null,
       total: position?.total ?? 0,
       moves: position?.moves.map(({ code, ...stats }) => ({ uci: decodeMove(code), ...stats })) ?? [],
     });

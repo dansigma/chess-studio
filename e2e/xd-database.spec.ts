@@ -33,7 +33,9 @@ test("browse Base Xadrez Digital moves and open a database game", async ({ page 
     const uci = line.get(fen);
     return route.fulfill({ json: {
       total: uci ? 23 : 0,
-      opening: uci && uci !== "e2e4" ? { eco: "C20", name: "Database Opening" } : null,
+      // SIG-1723: the XD tree answers no opening; the header names the
+      // position from the opening catalog instead.
+      opening: null,
       moves: uci ? [{ uci, white: 10, draws: 8, black: 5, averageRating: 2360, lastYear: 2025 }] : [],
     } });
   });
@@ -86,7 +88,7 @@ test("browse Base Xadrez Digital moves and open a database game", async ({ page 
   await expect(explorer.getByText("Percentages cover all games; filters apply to the games list")).toBeVisible();
 
   await explorer.getByRole("button", { name: /^e4\b/ }).click();
-  await expect(explorer.getByTitle("Database Opening", { exact: true })).toBeVisible();
+  await expect(explorer.getByTitle("King's Pawn Game", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Sample White.*Sample Black/ })).toBeVisible();
   await explorer.getByRole("button", { name: /^e5\b/ }).click();
   await explorer.getByRole("button", { name: /^Nf3\b/ }).click();

@@ -1,5 +1,4 @@
 import { importPgn } from "@/src/chess/pgn";
-import { START_FEN } from "@/src/chess/tree";
 import {
   DEFAULT_EXPLORER_FILTERS,
   gameMatchesFilters,
@@ -189,17 +188,6 @@ function averageRating(games: ExplorerGameRow[]): number | null {
   return Math.round(ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length);
 }
 
-function openingFor(games: ExplorerGameRow[], fen: string): ExplorerResponse["opening"] {
-  if (normalizeFen(fen) === normalizeFen(START_FEN)) {
-    return null;
-  }
-  const withEco = games.find((game) => game.eco);
-  if (!withEco?.eco) {
-    return null;
-  }
-  return { eco: withEco.eco, name: withEco.opening ?? "" };
-}
-
 function bucketOf(game: ExplorerGameRow): "white" | "draws" | "black" {
   if (game.winner === "white") {
     return "white";
@@ -303,7 +291,8 @@ function lookupIndexed(
     white,
     draws,
     black,
-    opening: openingFor(listed, fen),
+    // SIG-1723: the client resolves the catalog opening for the line.
+    opening: null,
     moves,
     games: listed,
     notice: hadGames && allowedList.length === 0 ? "No games match these filters." : undefined,

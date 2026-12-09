@@ -117,7 +117,9 @@ test("tree uses range reads, caches its index and returns move statistics", asyn
     uci: "e2e4", white: 0, draws: scanLimit - transposedCount - 1, black: 1, averageRating: 2600, lastYear: 2025,
   });
   const second = await tree(request("tree", { fen: fen("e4 e5") }));
-  assert.ok((await second.json()).opening?.name);
+  // SIG-1723: the tree never names the position after a stored game; the
+  // client resolves the catalog opening for the line.
+  assert.equal((await second.json()).opening, null);
   assert.equal(reads.filter(({ key }) => key.endsWith("tree.idx")).length, 1);
 });
 
