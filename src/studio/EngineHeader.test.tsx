@@ -98,11 +98,86 @@ test("resolveEngineSettingsPosition clamps to the viewport margins", () => {
 test("settings popover portals out of the header so the dock cannot clip it", () => {
   try {
     const { container } = render(<Harness />);
-    const { dialog } = openPopover();
+    const { gear, dialog } = openPopover();
     assert.equal(container.querySelector('[role="dialog"]'), null, "dialog is not inside the header subtree");
     assert.ok(document.body.contains(dialog), "dialog is portaled to <body>");
     assert.ok(dialog.contains(screen.getByRole("button", { name: "Inside popover" })));
+    // SIG-1750 triage: form controls live in a single dialog, not a nested menu.
+    assert.equal(screen.getAllByRole("dialog").length, 1, "exactly one dialog role");
+    assert.equal(screen.queryByRole("menu"), null, "no menu role inside the settings popover");
+    assert.equal(gear.getAttribute("aria-controls"), dialog.id, "gear controls the dialog");
+    // Hidden until the first position is computed, then revealed in place.
+    assert.equal(dialog.parentElement?.style.visibility, "visible");
   } finally {
+    cleanup();
+  }
+});
+
+function appendFakeLayer(html: string): HTMLElement {
+  const element = document.createElement("div");
+  element.innerHTML = html;
+  document.body.append(element);
+  return element;
+}
+
+test("Escape defers to a modal dialog open above the popover", () => {
+  const modal = appendFakeLayer(
+    '<div role="dialog" aria-modal="true" aria-label="Modal"><button type="button">Modal button</button></div>',
+  );
+  try {
+    render(<Harness />);
+    const { gear } = openPopover();
+    fireEvent.keyDown(gear, { key: "Escape" });
+    assert.ok(screen.getByRole("dialog", { name: "Engine settings" }), "popover stays open under a modal");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Modal button" }), { key: "Escape" });
+    assert.ok(screen.getByRole("dialog", { name: "Engine settings" }), "Escape inside the modal is not consumed");
+  } finally {
+    modal.remove();
+    cleanup();
+  }
+});
+
+test("Escape defers to another open menu", () => {
+  const menu = appendFakeLayer('<div role="menu"><button type="button" role="menuitem">Item</button></div>');
+  try {
+    render(<Harness />);
+    const { gear } = openPopover();
+    fireEvent.keyDown(gear, { key: "Escape" });
+    assert.ok(screen.getByRole("dialog", { name: "Engine settings" }), "popover stays open under another menu");
+  } finally {
+    menu.remove();
+    cleanup();
+  }
+});
+
+test("Escape defers to another data-escape-defer layer", () => {
+  const defer = appendFakeLayer('<span data-escape-defer="">deferred</span>');
+  try {
+    render(<Harness />);
+    const { gear } = openPopover();
+    fireEvent.keyDown(gear, { key: "Escape" });
+    assert.ok(screen.getByRole("dialog", { name: "Engine settings" }), "popover stays open under a defer layer");
+  } finally {
+    defer.remove();
+    cleanup();
+  }
+});
+
+test("Escape originating in another dialog is ignored, then works from the gear", () => {
+  const other = appendFakeLayer(
+    '<div role="dialog" aria-label="Other dialog"><button type="button">Other button</button></div>',
+  );
+  try {
+    render(<Harness />);
+    const { gear } = openPopover();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Other button" }), { key: "Escape" });
+    assert.ok(screen.getByRole("dialog", { name: "Engine settings" }), "Escape in another dialog does not close the popover");
+    gear.focus();
+    fireEvent.keyDown(gear, { key: "Escape" });
+    assert.equal(screen.queryByRole("dialog", { name: "Engine settings" }), null, "Escape from the gear closes it");
+    assert.equal(document.activeElement, gear);
+  } finally {
+    other.remove();
     cleanup();
   }
 });

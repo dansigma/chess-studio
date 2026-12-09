@@ -113,6 +113,27 @@ export function EngineHeader({
       if (event.key !== "Escape") {
         return;
       }
+      // SIG-1750: only consume Escape when this popover is topmost. A modal
+      // dialog, another menu, or another data-escape-defer layer (the marker
+      // Dialog/BottomSheet defer to) owns the first press, as does any other
+      // dialog the event originates in.
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const targetDialog = target?.closest('[role="dialog"]');
+      if (targetDialog && targetDialog.id !== settingsId) {
+        return;
+      }
+      if (document.querySelector('[aria-modal="true"]')) {
+        return;
+      }
+      if (document.querySelector('[role="menu"]')) {
+        return;
+      }
+      const deferredElsewhere = Array.from(document.querySelectorAll("[data-escape-defer]")).some(
+        (element) => element !== settingsPopoverRef.current,
+      );
+      if (deferredElsewhere) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       onCloseSettingsRef.current();
@@ -120,7 +141,7 @@ export function EngineHeader({
     }
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [settingsOpen]);
+  }, [settingsOpen, settingsId]);
 
   useLayoutEffect(() => {
     if (!settingsOpen) {
@@ -141,18 +162,37 @@ export function EngineHeader({
       );
       popover.style.top = `${top}px`;
       popover.style.left = `${left}px`;
+      popover.style.visibility = "visible";
     };
     position();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(position);
+    // Resize/scroll bursts reposition at most once per frame (SIG-1750).
+    let frame: number | null = null;
+    const schedulePosition = () => {
+      if (typeof window.requestAnimationFrame !== "function") {
+        position();
+        return;
+      }
+      if (frame !== null) {
+        return;
+      }
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        position();
+      });
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedulePosition);
     if (settingsPopoverRef.current) {
       observer?.observe(settingsPopoverRef.current);
     }
-    window.addEventListener("resize", position);
-    window.addEventListener("scroll", position, true);
+    window.addEventListener("resize", schedulePosition);
+    window.addEventListener("scroll", schedulePosition, true);
     return () => {
       observer?.disconnect();
-      window.removeEventListener("resize", position);
-      window.removeEventListener("scroll", position, true);
+      window.removeEventListener("resize", schedulePosition);
+      window.removeEventListener("scroll", schedulePosition, true);
+      if (frame !== null) {
+        window.cancelAnimationFrame?.(frame);
+      }
     };
   }, [settingsOpen]);
 
@@ -220,14 +260,14 @@ export function EngineHeader({
                 />
                 <div
                   ref={settingsPopoverRef}
-                  id={settingsId}
-                  role="dialog"
-                  aria-label={settingsLabel}
-                  data-escape-defer="true"
+                  data-escape-defer=""
                   className="fixed z-[1100]"
-                  style={{ left: 0, top: 0 }}
+                  style={{ left: 0, top: 0, visibility: "hidden" }}
                 >
                   <MenuSurface
+                    id={settingsId}
+                    role="dialog"
+                    label={settingsLabel}
                     className="max-h-[calc(100dvh-16px)] w-64 overflow-y-auto"
                     onClose={onCloseSettings}
                   >

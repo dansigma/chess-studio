@@ -10,19 +10,26 @@ export function MenuSurface({
   children,
   onClose,
   label,
+  id,
+  // Defaults to "menu"; form popovers sharing this surface pass "dialog" so
+  // form controls are not announced as descendants of a menu (SIG-1750).
+  role = "menu",
 }: {
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
   onClose?: () => void;
   label?: string;
+  id?: string;
+  role?: "menu" | "dialog";
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const handleKeyDown = useMenuKeyDown(rootRef, onClose);
   return (
     <div
       ref={rootRef}
-      role="menu"
+      id={id}
+      role={role}
       aria-label={label}
       style={style}
       onKeyDown={handleKeyDown}
