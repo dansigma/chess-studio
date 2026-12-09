@@ -27,6 +27,7 @@ const holder: {
   seenError: boolean;
   onUpdate: (() => void) | null;
   onInsert: (() => void) | null;
+  onSeenInsert: (() => void) | null;
 } = {
   user: { id: "user-0" },
   serviceAvailable: true,
@@ -37,6 +38,7 @@ const holder: {
   seenError: false,
   onUpdate: null,
   onInsert: null,
+  onSeenInsert: null,
 };
 
 function storedRow(): { data: unknown; updated_at: string } | null {
@@ -88,9 +90,13 @@ const fakeSeenTable = {
       }),
     }),
   }),
-  upsert: async (value: { user_id: string; puzzle_id: string }) => {
+  insert: async (value: { user_id: string; puzzle_id: string }) => {
+    holder.onSeenInsert?.();
     if (holder.seenError) {
       return { data: null, error: { code: "42501", message: "permission denied" } };
+    }
+    if (holder.seen.has(value.puzzle_id)) {
+      return { data: null, error: { code: "23505", message: "duplicate key value" } };
     }
     holder.seen.add(value.puzzle_id);
     return { data: null, error: null };
@@ -160,6 +166,7 @@ function reset(): void {
   holder.seenError = false;
   holder.onUpdate = null;
   holder.onInsert = null;
+  holder.onSeenInsert = null;
 }
 
 async function postAttempt(body: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
@@ -335,6 +342,21 @@ test("daily and mistakes attempts are exempt from the replay guard", async () =>
   assert.equal(mistakes.json.replay, false);
   assert.equal((mistakes.json.progress as { rating: number }).rating, 1200);
   assert.equal(Object.keys((mistakes.json.progress as { days: object }).days).length, 1);
+});
+
+test("a duplicate seen insert (23505) is treated as already-seen success", async () => {
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  // The client records seen too: simulate its row landing between the
+  // route's seen check and the route's own insert.
+  holder.onSeenInsert = () => {
+    holder.onSeenInsert = null;
+    holder.seen.add(onePly!.id);
+  };
+  const { status, json } = await postAttempt(attemptBody());
+  assert.equal(status, 200);
+  assert.equal(json.replay, false);
+  assert.equal((json.progress as { rating: number }).rating, rate(1200, onePly!.rating, true));
 });
 
 test("a failed seen-ledger write does not fail the scored attempt", async () => {

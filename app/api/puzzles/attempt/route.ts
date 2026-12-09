@@ -86,10 +86,12 @@ async function recordSeenAttempt(
   userId: string,
   puzzleId: string,
 ): Promise<void> {
-  const { error } = await service
-    .from("puzzle_seen")
-    .upsert({ user_id: userId, puzzle_id: puzzleId }, { onConflict: "user_id,puzzle_id", ignoreDuplicates: true });
-  if (error) {
+  // puzzle_seen is an insert-only ledger with no UPDATE policy, so a plain
+  // insert is the write shape (an upsert would need an update path);
+  // a 23505 PK conflict just means the attempt was already recorded
+  // (the client records seen too, and tabs race) — that is success here.
+  const { error } = await service.from("puzzle_seen").insert({ user_id: userId, puzzle_id: puzzleId });
+  if (error && error.code !== "23505") {
     console.warn("[puzzles/attempt] seen record failed", { error });
   }
 }
