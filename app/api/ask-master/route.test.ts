@@ -30,7 +30,7 @@ let userId: string;
 const originalEnv = process.env;
 
 beforeEach(() => {
-  process.env = { ...originalEnv, ...config, ASK_MASTER_USER_DAILY_LIMIT: "4", ASK_MASTER_SITE_DAILY_LIMIT: "50" };
+  process.env = { ...originalEnv, ...config, ASK_MASTER_USER_DAILY_LIMIT: "4", ASK_MASTER_ADMIN_USER_DAILY_LIMIT: "9", ASK_MASTER_SITE_DAILY_LIMIT: "50" };
   userId = crypto.randomUUID();
   auth.mock.resetCalls();
   auth.mock.mockImplementation(async () => ({ data: { user: { id: userId } } }));
@@ -212,6 +212,46 @@ const streamed = (provisional: string, final: string) =>
   (final === provisional ? "" : answerReplaceFrame + final);
 const fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const delta = (content: string) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+
+/** Server fake whose only table is `profiles`, answering `role` (SIG-1725). */
+function serverWithProfileRole(role: string) {
+  return {
+    auth: { getUser: auth },
+    from(table: string) {
+      assert.equal(table, "profiles");
+      return {
+        select: () => ({
+          eq: () => ({ maybeSingle: async () => ({ data: { role }, error: null }) }),
+        }),
+      };
+    },
+  };
+}
+
+test("consumes the admin daily limit for admin users, keeping the site limit (SIG-1725)", async (t) => {
+  state.server = serverWithProfileRole("admin");
+  mockFetch(t, () => new Response(delta("Answer") + "data: [DONE]\n\n"));
+  const response = await post();
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), streamed("Answer", "Answer"));
+  assert.deepEqual(quotaRpc.mock.calls[0].arguments, ["consume_ask_master_question", {
+    p_user_id: userId, p_user_limit: 9, p_site_limit: 50,
+  }]);
+});
+
+test("fails closed to the regular daily limit when role resolution throws (SIG-1725)", async (t) => {
+  state.server = {
+    auth: { getUser: auth },
+    from() { throw new Error("profiles unavailable"); },
+  };
+  mockFetch(t, () => new Response(delta("Answer") + "data: [DONE]\n\n"));
+  const response = await post();
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), streamed("Answer", "Answer"));
+  assert.deepEqual(quotaRpc.mock.calls[0].arguments, ["consume_ask_master_question", {
+    p_user_id: userId, p_user_limit: 4, p_site_limit: 50,
+  }]);
+});
 
 test("saves the question before generating, then awaits the answer save for each turn", async (t) => {
   const savedQuestions: unknown[] = [];

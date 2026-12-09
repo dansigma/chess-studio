@@ -8,7 +8,7 @@ import { DEFAULT_ASK_MASTER_LEVEL, isAskMasterLevel } from "@/src/lib/ask-master
 import { isAskMasterIntent } from "@/src/lib/ask-master/intent";
 import { buildMessages, type PromptInput } from "@/src/lib/ask-master/prompt";
 import { askMasterProviderConfig, streamChat } from "@/src/lib/ask-master/provider";
-import { askMasterLimits, consumeQuestion, recordModelRequest, refundQuestion } from "@/src/lib/ask-master/quota";
+import { askMasterLimitsForUser, consumeQuestion, recordModelRequest, refundQuestion } from "@/src/lib/ask-master/quota";
 import { deferBackgroundWork } from "@/src/lib/players/online-index";
 import { createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 import { readCapped } from "@/src/lib/read-capped";
@@ -82,7 +82,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const service = createServiceSupabase();
   if (!service) return Response.json({ error: "unavailable" }, { status: 503 });
-  const limits = askMasterLimits();
+  // SIG-1725 follow-up: admins get the higher admin daily limit (for testing);
+  // role resolution fails closed to the regular limit. The site limit inside
+  // `limits` still applies to everyone.
+  const limits = await askMasterLimitsForUser(supabase, data.user);
   // The reservation lands on today's UTC counter; capture the day now so a
   // failure noticed after midnight refunds the day that was charged (SIG-1725).
   const quotaDay = new Date().toISOString().slice(0, 10);
