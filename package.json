@@ -9,6 +9,8 @@
     "lint": "eslint",
     "test": "node --experimental-test-module-mocks --import ./scripts/test-resolve.mjs --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\" \"app/**/*.test.ts\" \"app/**/*.test.tsx\" \"scripts/**/*.test.mjs\"",
     "test:e2e": "playwright test",
+    "test:e2e:vinext": "playwright test --config playwright.vinext.config.ts",
+    "post-deploy:check": "node scripts/post-deploy-check.mjs",
     "check:schema": "node scripts/check-supabase-schema.mjs",
     "valset:ingest": "node --import ./scripts/test-resolve.mjs scripts/valset/ingest-pgn.mjs",
     "valset:truth": "node --import ./scripts/test-resolve.mjs scripts/valset/ground-truth.mjs",

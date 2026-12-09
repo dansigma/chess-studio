@@ -164,6 +164,66 @@ npx tsc --noEmit
 npm run test:e2e
 ```
 
+### Vinext smoke tests (SIG-1765)
+
+Production serves the vinext build (`vite build` on Cloudflare Workers), not
+`next start`, so CI runs a small Playwright set against `vite preview`:
+home, courses catalog, a seeded course page, a seeded free lesson, login,
+Studio, and the bot-visible SEO metadata (title, canonical, `lang`, robots)
+in the raw HTML — the class of bug that only exists under vinext ISR.
+CI (the `vinext-smoke` job) starts a local Supabase, seeds it with
+`e2e-vinext/seed.sql`, exports its URL/keys, then runs the suite. The
+course/lesson specs self-skip when no seeded Supabase env is exported.
+
+To run it locally against the same seeded fixture:
+
+```bash
+# 1. Start local Supabase (applies supabase/migrations)
+supabase start
+
+# 2. Export its URL/keys BEFORE the suite runs — vinext inlines
+#    NEXT_PUBLIC_* at build time, so the build inside Playwright's
+#    webServer must see the local values (exported shell vars win
+#    over any placeholder values in .env.local).
+eval "$(supabase status -o env)"
+export NEXT_PUBLIC_SUPABASE_URL="$API_URL" \
+       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+       SUPABASE_URL="$API_URL" SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+       SUPABASE_SECRET_KEY="$SERVICE_ROLE_KEY"
+
+# 3. Seed the deterministic smoke course (slug: vinext-smoke)
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+  -v ON_ERROR_STOP=1 -f e2e-vinext/seed.sql
+
+# 4. Build vinext + serve via vite preview (port 4173) + run the smoke set
+npm run test:e2e:vinext
+```
+
+### Post-deploy check (SIG-1765)
+
+`scripts/post-deploy-check.mjs` fetches key production URLs as a bot (plain
+GET, no JavaScript) and verifies status 200, `<title>`, canonical and
+`lang` in the raw HTML, failing loudly (exit 1, one `FAIL` line per
+problem) otherwise. It also checks the first published course and first
+free lesson listed in `/sitemap.xml` when available. Run it manually:
+
+```bash
+npm run post-deploy:check                            # https://xadrez.digital
+npm run post-deploy:check -- https://xadrez.digital  # explicit base URL
+```
+
+The **Post-deploy check** workflow (`.github/workflows/post-deploy.yml`)
+runs the same script via `workflow_dispatch` (optional base URL input)
+and on a daily schedule.
+
+**Ops (manual) — wire it to deploys:** after the Workers Builds deploy for
+`chess-studio` completes, run `npm run post-deploy:check https://xadrez.digital`
+as the post-deploy step in the Workers Builds settings (Cloudflare
+dashboard → Workers & Pages → `chess-studio` → Settings → Builds), or
+trigger the workflow with `gh workflow run post-deploy.yml`. Until that
+hook is configured, the scheduled workflow is the safety net and manual
+dispatch after each deploy is the expected procedure.
+
 ### Component tests
 
 React component and hook tests run under the same `node --test` runner — no
@@ -233,6 +293,10 @@ The production deployment on Cloudflare Workers uses [`vinext`](https://github.c
   npm run deploy:vinext
   ```
   This command invokes `scripts/vinext-deploy.mjs`. It verifies that full engine WASM files (~95 MB) are not accidentally present in `public/engine/` (which would breach Cloudflare's 25 MiB asset limit), and runs `vinext-cloudflare deploy`.
+
+  After deploying, run the post-deploy check below (see
+  [Post-deploy check](#post-deploy-check-sig-1765)) — wiring it to the
+  Workers Builds deploy itself is a manual Ops step.
 
 #### Cloudflare Worker Bindings (`cloudflare.config.ts`)
 - `ASSETS`: Static asset binding.
