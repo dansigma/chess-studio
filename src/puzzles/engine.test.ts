@@ -408,8 +408,8 @@ test("coach lines and the award anchor follow the side to move", () => {
   assert.equal(puzzleMateGoal(["fork", "mateIn2"], "en"), "Mate in two moves.");
   assert.equal(puzzleMateGoal(["fork"], "en"), null);
   assert.equal(puzzleMateGoal(["mate"], "pt-br"), null);
-  assert.equal(puzzleThemeGoal(["pin"], "pt-br"), "Uma peça está cravada. Explore a cravada.");
-  assert.equal(puzzleThemeGoal(["skewer"], "pt-br"), "Uma peça está espetada. Ganhe a peça atrás dela.");
+  assert.equal(puzzleThemeGoal(["pin"], "pt-br"), "Uma peça está cravada. Aproveite a cravada.");
+  assert.equal(puzzleThemeGoal(["skewer"], "pt-br"), "Espeto: ataque a peça da frente e ganhe a de trás.");
   assert.equal(puzzleThemeGoal(["discoveredAttack"], "pt-br"), "Saia do caminho e revele um ataque.");
   assert.equal(puzzleThemeGoal(["middlegame"], "en"), null);
   assert.doesNotMatch(puzzleGoal(["pin"], "en"), /Win it/);

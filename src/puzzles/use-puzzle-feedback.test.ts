@@ -249,11 +249,11 @@ test("bubbleCopy renders Portuguese prompts and reveals without the corrected-aw
   );
   assert.equal(
     bubbleCopy({ ...base, status: "playing", themes: ["pin"], chosenTheme: "pin" }).body,
-    "Uma peça está cravada. Explore a cravada.",
+    "Uma peça está cravada. Aproveite a cravada.",
   );
   assert.equal(
     bubbleCopy({ ...base, status: "playing", themes: ["skewer"], chosenTheme: "skewer" }).body,
-    "Uma peça está espetada. Ganhe a peça atrás dela.",
+    "Espeto: ataque a peça da frente e ganhe a de trás.",
   );
   assert.equal(
     bubbleCopy({ ...base, status: "playing", themes: ["discoveredAttack"], chosenTheme: "discoveredAttack" }).body,
