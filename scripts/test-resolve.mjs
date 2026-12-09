@@ -111,7 +111,7 @@ export function tsFileUrl(url) {
   }
   for (const extension of EXTENSIONS) {
     const candidate = new URL(url.href + extension);
-    if (existsSync(fileURLToPath(candidate))) {
+    if (isFilePath(fileURLToPath(candidate))) {
       return candidate;
     }
   }
@@ -131,8 +131,8 @@ registerHooks({
       const base = new URL(specifier, context.parentURL);
       // fenshot publishes its ESM with extensionless relative JS imports.
       if (context.parentURL.includes("/node_modules/@scoriiu/fenshot/dist/") &&
-          !/\.[cm]?js$/.test(base.pathname) && !existsSync(fileURLToPath(base)) &&
-          existsSync(fileURLToPath(base) + ".js")) {
+          !/\.[cm]?js$/.test(base.pathname) && !isFilePath(fileURLToPath(base)) &&
+          isFilePath(fileURLToPath(base) + ".js")) {
         return nextResolve(base.href + ".js", context);
       }
       // Only step in when node could not find the file by itself: turning an
