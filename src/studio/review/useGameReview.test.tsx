@@ -119,10 +119,10 @@ mock.module("@/src/engine/review-pool", {
 });
 
 // Dynamic imports: the hook + cache helpers must load AFTER the mock above.
-const { useGameReview } = await import("./useGameReview.ts");
+const { useGameReview, reviewEvalCacheLabel } = await import("./useGameReview.ts");
 const { clearReviewCache, reviewCacheKey, setCachedReview } = await import("./review-cache.ts");
 const { importPgn } = await import("@/src/chess/pgn.ts");
-const { variationPoints } = await import("@/src/chess/tree.ts");
+const { variationPoints, fenKey } = await import("@/src/chess/tree.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 
@@ -187,11 +187,19 @@ beforeEach(() => {
   maxInFlight = 0;
   clearReviewCache();
   gameIndex = 0;
-  useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS } });
+  useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS }, evalByFen: {} });
   cleanup();
 });
 
 // --- Tests ------------------------------------------------------------------
+
+test("SIG-1749: review eval cache labels follow formatScore's convention (signed zero included)", () => {
+  assert.equal(reviewEvalCacheLabel(0), "+0.00");
+  assert.equal(reviewEvalCacheLabel(0.2), "+0.20");
+  assert.equal(reviewEvalCacheLabel(-1.5), "-1.50");
+  assert.equal(reviewEvalCacheLabel(900), "+M");
+  assert.equal(reviewEvalCacheLabel(-900), "-M");
+});
 
 test("idle starts a run that completes with rows", async () => {
   const { result } = renderReview();
@@ -210,9 +218,109 @@ test("idle starts a run that completes with rows", async () => {
     assert.equal(result.current.cancelled, false);
     const rows = result.current.rows as unknown[] | null;
     assert.ok(rows, "expected rows after a completed run");
-    assert.equal(rows.length, result.current.progress.total - 1);
+    // SIG-1749: progress is in moves, so its total is the row (move) count.
+    assert.equal(rows.length, result.current.progress.total);
     assert.equal(result.current.cached, false);
     assert.ok(analyzeCalls.length > 0, "expected the review workers to be used");
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1749: start() reports the move count as the progress total from the first frame", async () => {
+  const { tree, points } = nextGame();
+  const { result } = renderHook(() => useGameReview({ tree, points, setupMode: false, userSide: "w" }));
+  try {
+    act(() => {
+      result.current.start();
+    });
+    // The start point is not a move: points.length - 1, matching the total
+    // runReview reports once the book resolves (no 46 -> 39 flip).
+    assert.equal(result.current.progress.total, points.length - 1);
+    assert.equal(result.current.progress.done, 0);
+    await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
+    assert.equal(result.current.progress.total, points.length - 1);
+    assert.equal(result.current.progress.done, points.length - 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1749: a finished review publishes its evals to the shared cache the Eval Graph reads", async () => {
+  const { tree, points } = nextGame();
+  const { result } = renderHook(() => useGameReview({ tree, points, setupMode: false, userSide: "w" }));
+  try {
+    act(() => {
+      result.current.start();
+    });
+    await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
+    assert.ok(result.current.rows, "expected rows after a completed run");
+    // The suite's book is unavailable, so every position was scored and must
+    // now be in evalByFen at the preset depth with the review's pawns — the
+    // Eval Graph panel plots exactly this cache.
+    const cache = useStudioStore.getState().evalByFen;
+    const covered = new Set<string>();
+    for (const row of result.current.rows) {
+      for (const [fen, pawns] of [
+        [points[row.index]?.fen, row.beforePawns],
+        [points[row.index + 1]?.fen, row.afterPawns],
+      ] as const) {
+        assert.ok(fen && pawns != null, "scored row carries both positions");
+        covered.add(fenKey(fen));
+        const entry = cache[fenKey(fen)];
+        assert.equal(entry?.pawns, pawns, `cache pawns for ${fen} match the review row`);
+        assert.equal(entry?.depth, 12);
+        assert.equal(entry?.label, pawns >= 0 ? `+${pawns.toFixed(2)}` : pawns.toFixed(2));
+      }
+    }
+    assert.equal(covered.size, points.length, "every position of the line is published");
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1749: switching lines never publishes the previous line's evals under the new line's FENs", async () => {
+  const a = nextGame();
+  const b = nextGame();
+  const first = { tree: a.tree, points: a.points, setupMode: false, userSide: "w" as const };
+  const { result, rerender } = renderHook((props: typeof first) => useGameReview(props), { initialProps: first });
+  try {
+    act(() => {
+      result.current.start();
+    });
+    await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
+    assert.ok(result.current.rows, "expected rows for line A");
+    assert.ok(useStudioStore.getState().evalByFen[fenKey(a.points[3].fen)], "line A evals are published");
+
+    // Clear the shared cache, then switch to line B (never reviewed): the
+    // switch alone must publish nothing for B — a stale A source paired with
+    // B's points would write A's pawns under B's FENs.
+    useStudioStore.setState({ evalByFen: {} });
+    act(() => {
+      rerender({ tree: b.tree, points: b.points, setupMode: false, userSide: "w" });
+    });
+    assert.equal(result.current.rows, null);
+    for (const point of b.points) {
+      assert.equal(
+        useStudioStore.getState().evalByFen[fenKey(point.fen)],
+        undefined,
+        `no eval may be published for B's ${point.fen} by switching lines`,
+      );
+    }
+
+    // Reviewing B publishes B's evals only; A's (non-start) FENs stay absent.
+    act(() => {
+      result.current.start();
+    });
+    await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
+    assert.ok(result.current.rows, "expected rows for line B");
+    const cache = useStudioStore.getState().evalByFen;
+    for (const point of b.points) {
+      assert.equal(cache[fenKey(point.fen)]?.depth, 12, `expected a published eval for B's ${point.fen}`);
+    }
+    for (const point of a.points.slice(1)) {
+      assert.equal(cache[fenKey(point.fen)], undefined, `line A's ${point.fen} must not carry a B publish`);
+    }
   } finally {
     cleanup();
   }
@@ -239,6 +347,9 @@ test("cancel stops the run and keeps a resumable partial", async () => {
     await waitFor(() => assert.ok(result.current.partialDone > 0), { timeout: 15_000 });
     assert.equal(result.current.resumable, true);
     assert.equal(result.current.rows, null);
+    // SIG-1749: resume counts are in moves — the 8-ply fixture games.
+    assert.equal(result.current.partialTotal, 8);
+    assert.ok(result.current.partialDone <= result.current.partialTotal);
   } finally {
     behavior.delayMs = 5;
     cleanup();
@@ -309,6 +420,11 @@ test("a cached result returns without running the engine", async () => {
     assert.equal(result.current.cached, true);
     assert.equal(result.current.running, false);
     assert.equal(analyzeCalls.length, 0, "cached result must not touch the engine");
+    // SIG-1749: the cached review's evals land in the shared cache the Eval
+    // Graph reads, without any engine call.
+    const cache = useStudioStore.getState().evalByFen;
+    assert.deepEqual(cache[fenKey(points[0].fen)], { pawns: 0.2, label: "+0.20", depth: 12 });
+    assert.deepEqual(cache[fenKey(points[1].fen)], { pawns: 0.2, label: "+0.20", depth: 12 });
   } finally {
     cleanup();
   }
@@ -351,7 +467,7 @@ test("a multi-worker pool reviews positions concurrently and finishes with every
     });
     await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
     assert.ok(result.current.rows, "expected rows");
-    assert.equal(result.current.rows!.length, result.current.progress.total - 1);
+    assert.equal(result.current.rows!.length, result.current.progress.total);
     assert.equal(maxInFlight, 2, "two searches should have been in flight together");
     assert.equal(createdClients.length, 2, "one client per pool worker");
     assert.ok(createdClients.every((client) => client.disposed), "workers are terminated when the review finishes");
@@ -402,6 +518,12 @@ test("a resolved book skips the engine for book positions and shows no note", as
       assert.equal(searched.has(point.fen), false);
     }
     assert.equal(searched.has(points[3].fen), true);
+    // SIG-1749: book positions publish no eval (they were never scored); the
+    // first scored position does.
+    const cache = useStudioStore.getState().evalByFen;
+    assert.equal(cache[fenKey(points[0].fen)], undefined);
+    assert.equal(cache[fenKey(points[2].fen)], undefined);
+    assert.equal(cache[fenKey(points[3].fen)]?.depth, 12);
   } finally {
     cleanup();
     (globalThis as Record<string, unknown>).fetch = async () => ({ ok: false }) as never;

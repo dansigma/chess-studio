@@ -58,14 +58,14 @@ test("template helpers render whole PT-BR sentences and stay EN-identical", () =
   );
   assert.equal(
     reviewFailedText("en", { done: 3, total: 20 }),
-    "The engine stopped responding at 3/20 positions. Try the review again.",
+    "The engine stopped responding at 3/20 moves. Try the review again.",
   );
   assert.equal(
     reviewFailedText("pt-br", { done: 3, total: 20 }),
-    "A engine parou de responder em 3/20 posições. Tente a análise novamente.",
+    "A engine parou de responder em 3/20 lances. Tente a análise novamente.",
   );
-  assert.equal(reviewCancelledText("en", { done: 3, total: 20 }), "Review cancelled at 3/20 positions.");
-  assert.equal(reviewCancelledText("pt-br", { done: 3, total: 20 }), "Análise cancelada em 3/20 posições.");
+  assert.equal(reviewCancelledText("en", { done: 3, total: 20 }), "Review cancelled at 3/20 moves.");
+  assert.equal(reviewCancelledText("pt-br", { done: 3, total: 20 }), "Análise cancelada em 3/20 lances.");
   assert.equal(reviewPresetOption("en", "fast", 10), "Fast (depth 10)");
   assert.equal(reviewPresetOption("pt-br", "fast", 10), "Rápida (profundidade 10)");
   assert.equal(formatReviewEta("en", 12_000), "~12s left");

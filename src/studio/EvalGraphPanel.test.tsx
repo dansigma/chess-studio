@@ -19,6 +19,7 @@ const {
   EvalSparkline,
   formatGraphMoveLabel,
   computeAxisTicks,
+  graphDisplayPawns,
 } = await import("./EvalGraphPanel.tsx");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
@@ -122,6 +123,59 @@ test("SIG-1399: EvalGraphPanel and EvalSparkline generate distinct clipPath ids 
   assert.equal(clipPaths.length, 4, "two clipPaths per chart");
   const uniqueIds = new Set(clipPaths.map((node) => node.getAttribute("id")));
   assert.equal(uniqueIds.size, 4, "all four clipPath ids are unique across mounted charts");
+});
+
+test("SIG-1749: graphDisplayPawns carries the nearest known eval instead of plotting missing points as 0", () => {
+  const points = [{ fen: "A" }, { fen: "B" }, { fen: "C" }, { fen: "D" }, { fen: "E" }];
+  const entry = (pawns: number) => ({ pawns, label: `${pawns}`, depth: 12 });
+  // Leading unscored points (a review's book band) take the first known eval;
+  // a later gap carries the previous one — the review chart's convention.
+  assert.deepEqual(graphDisplayPawns(points, { C: entry(2), E: entry(-1) }), [2, 2, 2, 2, -1]);
+  assert.deepEqual(graphDisplayPawns(points, { A: entry(0.5) }), [0.5, 0.5, 0.5, 0.5, 0.5]);
+  assert.deepEqual(graphDisplayPawns(points, {}), [0, 0, 0, 0, 0]);
+});
+
+test("SIG-1749: EvalGraphPanel plots carried evals for unscored leading points, not a flat zero line", () => {
+  const imported = importPgn(`[Event "PartialEval"]\n\n1. e4 e5 2. Nf3 *`);
+  const points = variationPoints(imported.tree, imported.path);
+  // Only the last two positions have evals (as after a review with a book
+  // opening): the first points must ride on the first known value.
+  const evalByFen: Record<string, { pawns: number; label: string; depth: number }> = {};
+  evalByFen[fenKey(points[2].fen)] = { pawns: 1.5, label: "+1.5", depth: 12 };
+  evalByFen[fenKey(points[3].fen)] = { pawns: -1.2, label: "-1.2", depth: 12 };
+  useStudioStore.setState({
+    boards: [
+      {
+        id: "eval-board-partial",
+        remoteId: null,
+        title: imported.title,
+        tree: imported.tree,
+        path: imported.path,
+        headers: imported.headers,
+        orientation: "white" as const,
+        repertoireColor: null,
+        dirty: false,
+        preview: false,
+      },
+    ],
+    activeBoardId: "eval-board-partial",
+    settings: { ...DEFAULT_SETTINGS, locale: "en" },
+    evalByFen,
+    setupMode: false,
+    workspaceView: "studio",
+  });
+
+  const { container } = render(<EvalGraphPanel />);
+  const linePath = Array.from(container.querySelectorAll("svg > path")).find(
+    (node) => node.getAttribute("fill") === "none",
+  );
+  assert.ok(linePath, "eval line is drawn");
+  const ys = [...(linePath.getAttribute("d") ?? "").matchAll(/[\d.]+,([\d.]+)/g)].map((match) => match[1]);
+  assert.equal(ys.length, points.length);
+  // Points 0-2 share the first known eval's height; point 3 differs.
+  assert.equal(ys[0], ys[1]);
+  assert.equal(ys[1], ys[2]);
+  assert.notEqual(ys[2], ys[3]);
 });
 
 test("SIG-1548: formatGraphMoveLabel formats start, White/Black moves, custom FEN, variations, and Black unicode glyphs", () => {

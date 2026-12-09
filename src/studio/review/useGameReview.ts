@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_REVIEW_PRESET,
+  REVIEW_PRESETS,
   gradePreviewRows,
   runReview,
+  scoredMoveCount,
   type ReviewPartial,
   type ReviewPreset,
   type ReviewProgress,
@@ -32,6 +34,8 @@ import {
   reviewCacheKey,
   setCachedReview,
 } from "./review-cache";
+import { formatScore } from "@/src/engine/stockfish-client";
+import { isMatePawns } from "./review-chart";
 import { getReviewStore } from "./review-store";
 import { trainBannerFor } from "./train-mistakes";
 
@@ -48,6 +52,31 @@ type Options = {
 };
 
 const IDLE_PROGRESS: ReviewProgress = { done: 0, total: 0, elapsedMs: 0 };
+
+/**
+ * Cache label for a white-perspective review pawns value. Plain scores go
+ * through the live engine's `formatScore` (synthetic centipawn line, White
+ * to move) so a cached FEN reads identically whoever analysed it last;
+ * mate markers carry no distance in a ReviewRow, so they read "+M" / "-M"
+ * (as in key-moment-format), gated by the shared REVIEW_MATE_PAWNS threshold.
+ */
+export function reviewEvalCacheLabel(pawns: number): string {
+  if (isMatePawns(pawns)) {
+    return pawns > 0 ? "+M" : "-M";
+  }
+  return formatScore(
+    {
+      multipv: 1,
+      depth: 0,
+      scoreCp: Math.round(pawns * 100),
+      mate: null,
+      pvUci: [],
+      pvSan: [],
+      bound: null,
+    },
+    "w",
+  );
+}
 
 // SIG-1096: persist freshly extracted mistake exercises after a finished
 // review. Local-read + merge, then route the write through the zustand slice
@@ -109,6 +138,15 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
   // Payload for the next run only; consumed by the run effect so a fresh
   // start() never reuses scores.
   const resumeRef = useRef<ReviewPartial | null>(null);
+  // SIG-1749: book plies of the current/last run, captured from its first
+  // progress report (whose done is exactly the book count). The resume
+  // button's partialDone needs the same book credit runReview gives, without
+  // guessing it from the partial's first scored position (a missed or
+  // in-flight first position would look like book moves). State (not a ref)
+  // because partialDone reads it during render; the seen-flag stays a ref
+  // because only the progress callback consults it.
+  const [bookPlies, setBookPlies] = useState(0);
+  const bookPliesSeenRef = useRef(false);
 
   const ucis = useMemo(
     () => points.slice(1).map((point) => getNodeAt(tree, point.path)?.uci ?? ""),
@@ -120,6 +158,13 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
   );
 
   const [core, setCore] = useState<ReviewRow[] | null>(() => getCachedReview(cacheKey));
+  // SIG-1749: the cacheKey each published source belongs to. The eval-cache
+  // publish effect pairs rows with `points` by index, so it must only ever
+  // run for rows produced for the CURRENT line/preset — never combine a
+  // previous line's rows with the new line's FENs if an update lands between
+  // the points change and the core reset below.
+  const [coreKey, setCoreKey] = useState(cacheKey);
+  const [partialKey, setPartialKey] = useState<string | null>(null);
   const [freshRun, setFreshRun] = useState(false);
   // SIG-1206: new exercises captured by the last fresh run, with the side they
   // belong to (userSide at capture time). Cleared with the line.
@@ -136,8 +181,10 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     setCapture(null);
     setProgress(IDLE_PROGRESS);
     setCore(getCachedReview(cacheKey));
+    setCoreKey(cacheKey);
     // A line/preset/engine change discards the partial (SIG-966: edit game discards partial).
     setPartial(null);
+    setPartialKey(null);
   }
 
   // SIG-965: async persistent lookup per line-key. The hot layer is checked
@@ -158,6 +205,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
         }
         const hot = getCachedReview(cacheKey);
         if (hot) {
+          setCoreKey(cacheKey);
           setCore((prev) => prev ?? hot);
           return;
         }
@@ -174,6 +222,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
           return;
         }
         setCachedReview(cacheKey, rows);
+        setCoreKey(cacheKey);
         setCore((prev) => prev ?? rows);
       } catch {
         // Silent: persistence is best-effort.
@@ -232,6 +281,10 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
       isCancelled,
       resume: resume ?? undefined,
       onProgress: (value) => {
+        if (!bookPliesSeenRef.current) {
+          bookPliesSeenRef.current = true;
+          setBookPlies(value.done);
+        }
         if (!stopped) {
           setProgress(value);
         }
@@ -247,6 +300,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
         }
         // Never cache or persist partials (SIG-966: memory-only).
         setPartial(outcome.partial);
+        setPartialKey(line.cacheKey);
         setRunning(false);
         if (outcome.status === "failed") {
           setFailed(true);
@@ -275,6 +329,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
         );
       }
       setCore(outcome.rows);
+      setCoreKey(line.cacheKey);
       setFreshRun(true);
       // SIG-1096: fresh runs only — cached/IndexedDB restores never reach here.
       const captured = captureMistakes({
@@ -285,6 +340,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
       setCapture({ added: captured?.added ?? 0, side: line.userSide });
       // A finished run supersedes any partial it resumed from.
       setPartial(null);
+      setPartialKey(null);
       setRunning(false);
     });
 
@@ -298,11 +354,17 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
   const start = useCallback(() => {
     // Destructive fresh start: drop the partial (SIG-966, no confirm).
     resumeRef.current = null;
+    bookPliesSeenRef.current = false;
+    setBookPlies(0);
     setPartial(null);
+    setPartialKey(null);
     setCancelled(false);
     setFailed(false);
     setBookUnavailable(false);
-    setProgress({ done: 0, total: points.length, elapsedMs: 0 });
+    // SIG-1749: progress is in moves (points.length - 1, the start point is
+    // not a move) — the same total runReview reports from its first update,
+    // so the denominator never flips once the book resolves.
+    setProgress({ done: 0, total: Math.max(0, points.length - 1), elapsedMs: 0 });
     setRunning(true);
   }, [points.length]);
 
@@ -311,11 +373,21 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     setCancelled(true);
   }, []);
 
-  // Positions with a score; progress.total is the move count (points.length)
-  // while partial.length is position-indexed (fens.length), so derive totals
-  // defensively from the stored array.
+  // Positions with a score, while the exposed partialDone/partialTotal are in
+  // moves like every other progress number (SIG-1749): the partial itself is
+  // position-indexed (fens.length), so partialDone uses runReview's own rule
+  // (scoredMoveCount): book moves (captured from the run's first report)
+  // plus moves whose both adjacent positions are scored — a missed middle
+  // position completes neither adjacent move. `scored` stays the position
+  // count that gates resumability.
   const scored = useMemo(() => partial?.filter((entry) => entry != null).length ?? 0, [partial]);
-  const partialTotal = partial?.length ?? 0;
+  const partialDone = useMemo(() => {
+    if (!partial || scored === 0) {
+      return 0;
+    }
+    return scoredMoveCount(partial, ucis.length, bookPlies);
+  }, [partial, scored, ucis.length, bookPlies]);
+  const partialTotal = Math.max(0, points.length - 1);
   // Resumable when the partial has at least one scored entry and there is no
   // finished report to show.
   const resumable = !running && scored > 0 && partialTotal > 0 && core == null;
@@ -325,9 +397,11 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
       return;
     }
     resumeRef.current = partial;
+    bookPliesSeenRef.current = false;
+    setBookPlies(0);
     setCancelled(false);
     setFailed(false);
-    setProgress({ done: 0, total: points.length, elapsedMs: 0 });
+    setProgress({ done: 0, total: Math.max(0, points.length - 1), elapsedMs: 0 });
     setRunning(true);
   }, [partial, points.length]);
 
@@ -365,6 +439,38 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     });
   }, [core, partial, scored, points, ucis, tree]);
 
+  // SIG-1749: publish the reviewed positions into the shared eval cache
+  // (`evalByFen`) the Eval Graph panel and engine sparkline read, so a
+  // finished (or cached, or partially previewed) review shows there
+  // immediately instead of the graph re-walking the line from scratch and
+  // sitting near-empty. Book positions have no score (null pawns) and are
+  // skipped; putEvalCache keeps any deeper live eval already cached.
+  // Only rows tagged with the CURRENT cacheKey publish, paired with the
+  // current points — a previous line's rows must never be written under the
+  // new line's FENs while a switch settles.
+  useEffect(() => {
+    const source = core && coreKey === cacheKey ? core : previewRows && partialKey === cacheKey ? previewRows : null;
+    if (!source) {
+      return;
+    }
+    const depth = REVIEW_PRESETS[preset].depth;
+    const putEvalCache = useStudioStore.getState().putEvalCache;
+    for (const row of source) {
+      if (row.beforePawns != null) {
+        const fen = points[row.index]?.fen;
+        if (fen) {
+          putEvalCache(fen, { pawns: row.beforePawns, label: reviewEvalCacheLabel(row.beforePawns), depth });
+        }
+      }
+      if (row.afterPawns != null) {
+        const fen = points[row.index + 1]?.fen;
+        if (fen) {
+          putEvalCache(fen, { pawns: row.afterPawns, label: reviewEvalCacheLabel(row.afterPawns), depth });
+        }
+      }
+    }
+  }, [core, coreKey, previewRows, partialKey, points, preset, cacheKey]);
+
   const cached = rows != null && !freshRun && !running;
 
   // SIG-1206: "train these mistakes" banner model. Fresh run: the new
@@ -400,7 +506,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     start,
     cancel,
     resumable,
-    partialDone: scored,
+    partialDone,
     partialTotal,
     resume,
     previewRows,

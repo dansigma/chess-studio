@@ -181,6 +181,18 @@ export function ReviewPanel() {
   }, [running, setupMode, progress, rows, locale, preset]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  // SIG-1749: tick once a second while a review runs so the ETA extrapolates
+  // from the last progress report (and lapses to "estimating…" when a slow
+  // position outlasts it) instead of freezing at the last computed value.
+  const [etaNow, setEtaNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running || setupMode) {
+      return;
+    }
+    const timer = window.setInterval(() => setEtaNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [running, setupMode]);
+
   // Finished report, else the read-only partial preview (SIG-966).
   const displayRows = rows ?? previewRows;
 
@@ -810,7 +822,7 @@ export function ReviewPanel() {
               </span>
               <span className="text-caption text-studio-faint">
                 {(() => {
-                  const remaining = estimateRemainingMs(progress);
+                  const remaining = estimateRemainingMs(progress, etaNow);
                   return remaining == null ? tReview(locale, "panel.estimating") : formatReviewEta(locale, remaining);
                 })()}
               </span>

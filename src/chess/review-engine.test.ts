@@ -8,6 +8,7 @@ import {
   estimateRemainingMs,
   moveWeights,
   runReview,
+  scoredMoveCount,
   type AnalyzeOptions,
   type EvalLine,
   type PositionEval,
@@ -78,8 +79,10 @@ test("every position is analysed sequentially with 3 lines at the preset depth",
     fake.log.map((entry) => entry.options.fresh),
     [true, true, true, true, true],
   );
-  assert.equal(progress[progress.length - 1].done, OPENING.fens.length);
-  assert.equal(progress[progress.length - 1].total, OPENING.fens.length);
+  // SIG-1749: progress is in moves, so the total is the move count, not the
+  // position count (fens.length = moves + 1).
+  assert.equal(progress[progress.length - 1].done, OPENING.ucis.length);
+  assert.equal(progress[progress.length - 1].total, OPENING.ucis.length);
 });
 
 test("presets map to depth 10 / 12 / 16", () => {
@@ -193,8 +196,10 @@ test("cancelling stops the engine calls and reports partial progress", async () 
   });
   assert.equal(outcome.status, "cancelled");
   assert.equal(fake.log.length, 2);
-  // Progress counts positions finished (SIG-1223), including the one in flight when the cancel was seen.
-  assert.equal(progress[progress.length - 1].done, 2);
+  // Two positions finished (including the one in flight when the cancel was
+  // seen) grade one move: its before position alone completes no move.
+  assert.equal(progress[progress.length - 1].done, 1);
+  assert.equal(progress[progress.length - 1].total, OPENING.ucis.length);
 });
 
 test("volatile stretches weigh more than quiet ones", async () => {
@@ -231,8 +236,12 @@ test("SIG-1225: book moves are labelled book, never scored, and the engine start
     fake.log.map((entry) => entry.fen).sort(),
     OPENING.fens.slice(2).sort(),
   );
-  assert.ok(progress.every((entry) => entry.total === 3));
-  assert.equal(progress[progress.length - 1].done, 3);
+  // SIG-1749: the total is the move count from the first report (4 moves,
+  // book included) instead of flipping to the scored-position count (3) once
+  // the book resolves; the first report already counts the 2 book moves done.
+  assert.ok(progress.every((entry) => entry.total === OPENING.ucis.length));
+  assert.equal(progress[0].done, 2);
+  assert.equal(progress[progress.length - 1].done, OPENING.ucis.length);
   if (outcome.status === "done") {
     assert.deepEqual(
       outcome.rows.map((row) => row.label === "book"),
@@ -333,6 +342,26 @@ test("the remaining-time estimate uses the measured pace", () => {
   assert.equal(estimateRemainingMs({ done: 0, total: 10, elapsedMs: 0 }), null);
   assert.equal(estimateRemainingMs({ done: 4, total: 10, elapsedMs: 8000 }), 12_000);
   assert.equal(estimateRemainingMs({ done: 10, total: 10, elapsedMs: 8000 }), 0);
+});
+
+test("SIG-1749: scoredMoveCount credits book moves and moves with both positions scored, nothing else", () => {
+  const s = { whitePawns: 0, bestUci: null, secondWhitePawns: null, depth: 12 };
+  assert.equal(scoredMoveCount([s, s, null, s, null], 4), 1, "only move 0 has both neighbours");
+  assert.equal(scoredMoveCount([s, null, s, s], 3), 1, "the hole completes neither adjacent move");
+  assert.equal(scoredMoveCount([null, s, s], 2), 1, "a missed first position completes no move");
+  assert.equal(scoredMoveCount([null, null, s, s, s], 4, 2), 4, "book moves plus both scored moves");
+  assert.equal(scoredMoveCount([], 0), 0);
+});
+
+test("SIG-1749: a report-backed ETA decays with the wait and lapses to indeterminate", () => {
+  const progress: ReviewProgress = { done: 36, total: 39, elapsedMs: 21_000, etaMs: 1_800, updatedAtMs: 100_000 };
+  assert.equal(estimateRemainingMs(progress), 1_800, "no clock supplied: the report's own estimate");
+  assert.equal(estimateRemainingMs(progress, 100_000), 1_800);
+  assert.equal(estimateRemainingMs(progress, 101_000), 800);
+  // The wait outlasted the estimate (a slow position is still running): null,
+  // so the UI shows "estimating…" instead of a stale "~1s left".
+  assert.equal(estimateRemainingMs(progress, 102_000), null);
+  assert.equal(estimateRemainingMs({ ...progress, etaMs: null }, 100_000), null);
 });
 
 test("rows carry what an explanation needs: played move, engine line and evaluations", async () => {
@@ -562,10 +591,163 @@ test("concurrent progress counts finished positions and ends at the total", asyn
   const progress: ReviewProgress[] = [];
   await runReview(longInput(concurrentEngine(LONG.fens, script, 4).engine, { onProgress: (value) => progress.push(value) }));
   assert.equal(progress[0].done, 0);
-  assert.equal(progress[progress.length - 1].done, LONG.fens.length);
+  // SIG-1749: done/total are moves, one less than the position (fens) counts.
+  assert.equal(progress[progress.length - 1].done, LONG.ucis.length);
   const dones = progress.map((entry) => entry.done);
   assert.deepEqual(dones, [...dones].sort((a, b) => a - b), "progress never goes backwards");
-  assert.ok(progress.every((entry) => entry.total === LONG.fens.length));
+  assert.ok(progress.every((entry) => entry.total === LONG.ucis.length));
+});
+
+test("SIG-1749: the ETA follows the recent pace, so slow late positions weigh more than the run average", async () => {
+  // Fake clock: positions 0-9 "take" 100ms, the late positions 3000ms each.
+  // Overall pace would promise ~3.3s for the last stretch; the recent window
+  // (last 5 completions) is what the report must carry instead.
+  const script = swingScript(LONG.fens.length);
+  let fakeNow = 0;
+  const progress: ReviewProgress[] = [];
+  const engine: ReviewEngine = {
+    async analyze(fen, options) {
+      const index = LONG.fens.indexOf(fen);
+      fakeNow += index >= 10 ? 3_000 : 100;
+      const lines = script[index];
+      return lines ? { depth: options.depth, lines } : null;
+    },
+  };
+  await runReview({
+    fens: LONG.fens,
+    moves: LONG.ucis.map((uci) => ({ uci })),
+    preset: "standard",
+    engine,
+    now: () => fakeNow,
+    onProgress: (value) => progress.push(value),
+  });
+  assert.ok(progress.every((entry) => entry.total === LONG.ucis.length));
+  assert.equal(progress[0].etaMs, null, "no pace measured before the first completion");
+  // After position 12 lands (12 moves done), the last 5 intervals are
+  // [100, 100, 3000, 3000, 3000] and 4 engine positions remain: 1840 * 4.
+  const atTwelve = progress.find((entry) => entry.done === 12);
+  assert.equal(atTwelve?.etaMs, 7_360);
+  assert.equal(atTwelve?.updatedAtMs, 10_000);
+  // Scoring complete: the recheck pass reports an indeterminate ETA, not 0.
+  assert.equal(progress[progress.length - 1].done, LONG.ucis.length);
+  assert.equal(progress[progress.length - 1].etaMs, null);
+});
+
+test("SIG-1749: resume progress counts only moves whose both positions are scored (scattered carried entries)", async () => {
+  const carried = { whitePawns: 0.2, bestUci: null, bestPv: [], secondWhitePawns: null, thirdWhitePawns: null, depth: 12 };
+  const analyzed: string[] = [];
+  const engine: ReviewEngine = {
+    concurrency: 3,
+    async analyze(fen, options) {
+      analyzed.push(fen);
+      // Position 1 lands long after position 3; carried 0/2/4 land instantly.
+      await new Promise((resolve) => setTimeout(resolve, OPENING.fens.indexOf(fen) === 1 ? 40 : 1));
+      return { depth: options.depth, lines: flat(0.2) };
+    },
+  };
+  const progress: ReviewProgress[] = [];
+  const outcome = await runReview({
+    fens: OPENING.fens,
+    moves: OPENING.ucis.map((uci) => ({ uci })),
+    preset: "standard",
+    engine,
+    resume: [carried, null, carried, null, carried],
+    onProgress: (value) => progress.push(value),
+  });
+  assert.equal(outcome.status, "done");
+  assert.deepEqual(analyzed.sort(), [OPENING.fens[1], OPENING.fens[3]].sort(), "only the holes are rescored");
+  // Initial report, the three instant carried credits (no move has both
+  // neighbours yet — an aggregate finished-count would claim 2 by now),
+  // position 3 landing (moves 2 and 3 complete), position 1 landing (all
+  // complete), and the final pre-grading report.
+  assert.deepEqual(
+    progress.map((entry) => entry.done),
+    [0, 0, 0, 0, 2, 4, 4],
+  );
+  assert.ok(progress.every((entry) => entry.total === OPENING.ucis.length));
+});
+
+test("SIG-1749: a full resume (all remaining work carried) reports moves done and never touches the engine", async () => {
+  const carried = { whitePawns: 0.2, bestUci: null, bestPv: [], secondWhitePawns: null, thirdWhitePawns: null, depth: 12 };
+  let calls = 0;
+  const engine: ReviewEngine = {
+    async analyze(_fen, options) {
+      calls += 1;
+      return { depth: options.depth, lines: flat(0.2) };
+    },
+  };
+  const plain: ReviewProgress[] = [];
+  const plainOutcome = await runReview({
+    fens: OPENING.fens,
+    moves: OPENING.ucis.map((uci) => ({ uci })),
+    preset: "standard",
+    engine,
+    resume: [carried, carried, carried, carried, carried],
+    onProgress: (value) => plain.push(value),
+  });
+  assert.equal(plainOutcome.status, "done");
+  assert.equal(calls, 0);
+  assert.deepEqual(
+    plain.map((entry) => entry.done),
+    [0, 0, 1, 2, 3, 4, 4],
+  );
+
+  // With a book: the first report already credits the 2 book moves, carried
+  // positions then complete the scored moves in order.
+  const withBook: ReviewProgress[] = [];
+  const bookOutcome = await runReview({
+    fens: OPENING.fens,
+    moves: OPENING.ucis.map((uci) => ({ uci })),
+    preset: "standard",
+    engine,
+    book: async () => ({ plies: 2 }),
+    resume: [null, null, carried, carried, carried],
+    onProgress: (value) => withBook.push(value),
+  });
+  assert.equal(bookOutcome.status, "done");
+  assert.equal(calls, 0);
+  assert.deepEqual(
+    withBook.map((entry) => entry.done),
+    [2, 2, 3, 4, 4],
+  );
+  assert.ok(withBook.every((entry) => entry.total === OPENING.ucis.length));
+});
+
+test("SIG-1749: the first ETA sample after carried entries is dropped, not stretched over the carried phase", async () => {
+  const carried = { whitePawns: 0.2, bestUci: null, bestPv: [], secondWhitePawns: null, thirdWhitePawns: null, depth: 12 };
+  let fakeNow = 0;
+  let reports = 0;
+  const progress: ReviewProgress[] = [];
+  const engine: ReviewEngine = {
+    async analyze(_fen, options) {
+      fakeNow += 1_000;
+      return { depth: options.depth, lines: flat(0.2) };
+    },
+  };
+  await runReview({
+    fens: OPENING.fens,
+    moves: OPENING.ucis.map((uci) => ({ uci })),
+    preset: "standard",
+    engine,
+    resume: [carried, carried, null, null, null],
+    now: () => fakeNow,
+    onProgress: (value) => {
+      progress.push(value);
+      reports += 1;
+      // Simulate the carried-credit phase taking 700ms per report (initial
+      // report + two carried credits): a naive first interval would be
+      // 2100 + 1000 instead of the engine's 1000.
+      if (reports <= 3) {
+        fakeNow += 700;
+      }
+    },
+  });
+  const firstEngine = progress.find((entry) => entry.done === 2);
+  assert.equal(firstEngine?.etaMs, null, "no pace sample yet: the carried-spanning interval was dropped");
+  const secondEngine = progress.find((entry) => entry.done === 3);
+  assert.equal(secondEngine?.etaMs, 1_000, "the next interval is clean engine throughput");
+  assert.equal(progress[progress.length - 1].done, OPENING.ucis.length);
+  assert.equal(progress[progress.length - 1].etaMs, null);
 });
 
 test("a dead engine still fails fast under concurrency", async () => {
