@@ -3,7 +3,7 @@
 // `.tsx` modules — JSX is beyond Node's built-in type stripping, so those
 // files are transpiled with the repo's own TypeScript before loading.
 import { createRequire, registerHooks } from "node:module";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = pathToFileURL(fileURLToPath(new URL("..", import.meta.url)));
@@ -92,10 +92,21 @@ export function loadWithCjsFallback(url, context, nextLoad) {
 
 let ts = null;
 
+function isFilePath(path) {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 // Finds the existing file a specifier points at, completing a missing
 // extension (`./tree` -> `./tree.ts`). Returns null when nothing exists.
+// SIG-1727: a same-named directory beside the file (`./lesson` next to
+// `lesson.ts`) must not count as a hit — only files do, or ESM resolution
+// rejects the directory import instead of trying the extension.
 function tsFileUrl(url) {
-  if (existsSync(fileURLToPath(url))) {
+  if (isFilePath(fileURLToPath(url))) {
     return url;
   }
   for (const extension of EXTENSIONS) {
@@ -126,7 +137,9 @@ registerHooks({
       }
       // Only step in when node could not find the file by itself: turning an
       // already-resolvable specifier into a file: URL breaks CJS require().
-      if (!existsSync(fileURLToPath(base))) {
+      // A directory at the base path is not a file node can load either, so
+      // the extension completion still applies (SIG-1727, see tsFileUrl).
+      if (!isFilePath(fileURLToPath(base))) {
         const url = tsFileUrl(base);
         if (url) {
           return nextResolve(url.href, context);
