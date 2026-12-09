@@ -196,6 +196,28 @@ export function estimateRemainingMs(progress: ReviewProgress, nowMs?: number): n
   return Math.round((progress.elapsedMs / progress.done) * (progress.total - progress.done));
 }
 
+/**
+ * Moves (plies) complete in a position-indexed score array: the leading
+ * `bookPlies` book moves (labelled without scoring) plus every later move
+ * whose before AND after positions are both scored. A missed or not-yet-
+ * scored position completes neither adjacent move, so out-of-order
+ * concurrent completions and carried resume entries can never over-report.
+ */
+export function scoredMoveCount(
+  scores: ReadonlyArray<PositionScore | null>,
+  moveCount: number,
+  bookPlies = 0,
+): number {
+  const book = Math.max(0, Math.min(bookPlies, moveCount));
+  let done = book;
+  for (let index = book; index < moveCount; index += 1) {
+    if (scores[index] != null && scores[index + 1] != null) {
+      done += 1;
+    }
+  }
+  return Math.min(moveCount, done);
+}
+
 /** Win-chance weights per move, from every position's white win chance (unscored positions repeat the last one). */
 export function moveWeights(scores: Array<PositionScore | null>): number[] {
   // Leading unscored positions (the opening book, SIG-1225) take the first
@@ -306,15 +328,13 @@ export async function runReview(input: ReviewInput): Promise<ReviewOutcome> {
   // matter and results equal the sequential run.
   const concurrency = Math.max(1, Math.min(Math.max(1, work), Math.floor(engine.concurrency ?? 1)));
   let nextIndex = scoreStart;
-  // Positions finished (scored, carried or missed), in any order: drives progress.
-  let finished = 0;
   // SIG-1749: progress is reported in moves, not positions. The total is the
-  // move count (known before the book, so it never flips mid-run); book moves
-  // count as done once known, and a scored move needs its before AND after
-  // positions, so finished positions map to bookPlies + max(0, finished - 1).
+  // move count (known before the book, so it never flips mid-run), and done
+  // always means moves whose both positions are scored (book moves count
+  // once known) — counted from the score array itself, so carried resume
+  // entries and out-of-order concurrent completions report accurately.
   const totalMoves = moves.length;
-  const movesDone = (): number =>
-    work === 0 ? totalMoves : Math.min(totalMoves, bookPlies + Math.max(0, finished - 1));
+  const movesDone = (): number => scoredMoveCount(scores, totalMoves, bookPlies);
   // Recent-pace ETA basis: wall-clock intervals between engine completions
   // (throughput, so concurrency is already accounted for). Carried resume
   // entries finish instantly and are excluded from both the samples and the
@@ -327,6 +347,10 @@ export async function runReview(input: ReviewInput): Promise<ReviewOutcome> {
   const RECENT_SAMPLES = 5;
   const recentIntervals: number[] = [];
   let lastEngineAt = now();
+  // The first interval after carried resume entries spans the carried-credit
+  // phase since scoring start, not engine throughput — drop that sample
+  // (later intervals are true inter-completion times).
+  let dropNextEngineSample = carriedTotal > 0;
   // Consecutive positions without any engine result, counted in completion order:
   // a success anywhere resets it, so one slow worker cannot trip the give-up by
   // itself, and a dead engine (every worker returning null) still trips after
@@ -361,7 +385,6 @@ export async function runReview(input: ReviewInput): Promise<ReviewOutcome> {
       if (carried && carried.depth === depth) {
         scores[index] = carried;
         misses = 0;
-        finished += 1;
         reportProgress();
         continue;
       }
@@ -372,12 +395,15 @@ export async function runReview(input: ReviewInput): Promise<ReviewOutcome> {
         evaluation = await engine.analyze(fens[index], analyzeOptions(fens[index]));
       }
       scores[index] = evaluation ? toPositionScore(evaluation) : null;
-      finished += 1;
       engineFinished += 1;
       const completedAt = now();
-      recentIntervals.push(Math.max(0, completedAt - lastEngineAt));
-      if (recentIntervals.length > RECENT_SAMPLES) {
-        recentIntervals.shift();
+      if (dropNextEngineSample) {
+        dropNextEngineSample = false;
+      } else {
+        recentIntervals.push(Math.max(0, completedAt - lastEngineAt));
+        if (recentIntervals.length > RECENT_SAMPLES) {
+          recentIntervals.shift();
+        }
       }
       lastEngineAt = completedAt;
       misses = evaluation ? 0 : misses + 1;

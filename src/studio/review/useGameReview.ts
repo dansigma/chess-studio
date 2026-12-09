@@ -6,6 +6,7 @@ import {
   REVIEW_PRESETS,
   gradePreviewRows,
   runReview,
+  scoredMoveCount,
   type ReviewPartial,
   type ReviewPreset,
   type ReviewProgress,
@@ -33,6 +34,8 @@ import {
   reviewCacheKey,
   setCachedReview,
 } from "./review-cache";
+import { formatScore } from "@/src/engine/stockfish-client";
+import { isMatePawns } from "./review-chart";
 import { getReviewStore } from "./review-store";
 import { trainBannerFor } from "./train-mistakes";
 
@@ -50,20 +53,29 @@ type Options = {
 
 const IDLE_PROGRESS: ReviewProgress = { done: 0, total: 0, elapsedMs: 0 };
 
-/** Scores at or beyond this are mate markers (mirrors MATE_PAWNS in review-accuracy). */
-const REVIEW_MATE_PAWNS = 900;
-
 /**
- * Cache label for a white-perspective review pawns value, in the live
- * engine's "+0.20" grain. Mate scores carry no distance in a ReviewRow, so
- * they read "+M" / "-M" (as in key-moment-format).
+ * Cache label for a white-perspective review pawns value. Plain scores go
+ * through the live engine's `formatScore` (synthetic centipawn line, White
+ * to move) so a cached FEN reads identically whoever analysed it last;
+ * mate markers carry no distance in a ReviewRow, so they read "+M" / "-M"
+ * (as in key-moment-format), gated by the shared REVIEW_MATE_PAWNS threshold.
  */
 export function reviewEvalCacheLabel(pawns: number): string {
-  if (Math.abs(pawns) >= REVIEW_MATE_PAWNS) {
+  if (isMatePawns(pawns)) {
     return pawns > 0 ? "+M" : "-M";
   }
-  const abs = Math.abs(pawns).toFixed(2);
-  return pawns >= 0 ? `+${abs}` : `-${abs}`;
+  return formatScore(
+    {
+      multipv: 1,
+      depth: 0,
+      scoreCp: Math.round(pawns * 100),
+      mate: null,
+      pvUci: [],
+      pvSan: [],
+      bound: null,
+    },
+    "w",
+  );
 }
 
 // SIG-1096: persist freshly extracted mistake exercises after a finished
@@ -126,6 +138,15 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
   // Payload for the next run only; consumed by the run effect so a fresh
   // start() never reuses scores.
   const resumeRef = useRef<ReviewPartial | null>(null);
+  // SIG-1749: book plies of the current/last run, captured from its first
+  // progress report (whose done is exactly the book count). The resume
+  // button's partialDone needs the same book credit runReview gives, without
+  // guessing it from the partial's first scored position (a missed or
+  // in-flight first position would look like book moves). State (not a ref)
+  // because partialDone reads it during render; the seen-flag stays a ref
+  // because only the progress callback consults it.
+  const [bookPlies, setBookPlies] = useState(0);
+  const bookPliesSeenRef = useRef(false);
 
   const ucis = useMemo(
     () => points.slice(1).map((point) => getNodeAt(tree, point.path)?.uci ?? ""),
@@ -249,6 +270,10 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
       isCancelled,
       resume: resume ?? undefined,
       onProgress: (value) => {
+        if (!bookPliesSeenRef.current) {
+          bookPliesSeenRef.current = true;
+          setBookPlies(value.done);
+        }
         if (!stopped) {
           setProgress(value);
         }
@@ -315,6 +340,8 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
   const start = useCallback(() => {
     // Destructive fresh start: drop the partial (SIG-966, no confirm).
     resumeRef.current = null;
+    bookPliesSeenRef.current = false;
+    setBookPlies(0);
     setPartial(null);
     setCancelled(false);
     setFailed(false);
@@ -333,24 +360,19 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
 
   // Positions with a score, while the exposed partialDone/partialTotal are in
   // moves like every other progress number (SIG-1749): the partial itself is
-  // position-indexed (fens.length), so a move counts as done when the book
-  // covers it (before the first scored position) or both of its positions are
-  // scored. `scored` stays the position count that gates resumability.
+  // position-indexed (fens.length), so partialDone uses runReview's own rule
+  // (scoredMoveCount): book moves (captured from the run's first report)
+  // plus moves whose both adjacent positions are scored — a missed middle
+  // position completes neither adjacent move. `scored` stays the position
+  // count that gates resumability.
   const scored = useMemo(() => partial?.filter((entry) => entry != null).length ?? 0, [partial]);
   const partialDone = useMemo(() => {
     if (!partial || scored === 0) {
       return 0;
     }
-    const firstScored = partial.findIndex((entry) => entry != null);
-    let fullyScored = 0;
-    for (let moveIndex = firstScored; moveIndex < ucis.length; moveIndex += 1) {
-      if (partial[moveIndex] != null && partial[moveIndex + 1] != null) {
-        fullyScored += 1;
-      }
-    }
-    return Math.min(ucis.length, firstScored + fullyScored);
-  }, [partial, scored, ucis.length]);
-  const partialTotal = ucis.length;
+    return scoredMoveCount(partial, ucis.length, bookPlies);
+  }, [partial, scored, ucis.length, bookPlies]);
+  const partialTotal = Math.max(0, points.length - 1);
   // Resumable when the partial has at least one scored entry and there is no
   // finished report to show.
   const resumable = !running && scored > 0 && partialTotal > 0 && core == null;
@@ -360,6 +382,8 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
       return;
     }
     resumeRef.current = partial;
+    bookPliesSeenRef.current = false;
+    setBookPlies(0);
     setCancelled(false);
     setFailed(false);
     setProgress({ done: 0, total: Math.max(0, points.length - 1), elapsedMs: 0 });

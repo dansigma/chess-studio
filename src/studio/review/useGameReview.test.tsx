@@ -119,7 +119,7 @@ mock.module("@/src/engine/review-pool", {
 });
 
 // Dynamic imports: the hook + cache helpers must load AFTER the mock above.
-const { useGameReview } = await import("./useGameReview.ts");
+const { useGameReview, reviewEvalCacheLabel } = await import("./useGameReview.ts");
 const { clearReviewCache, reviewCacheKey, setCachedReview } = await import("./review-cache.ts");
 const { importPgn } = await import("@/src/chess/pgn.ts");
 const { variationPoints, fenKey } = await import("@/src/chess/tree.ts");
@@ -192,6 +192,14 @@ beforeEach(() => {
 });
 
 // --- Tests ------------------------------------------------------------------
+
+test("SIG-1749: review eval cache labels follow formatScore's convention (signed zero included)", () => {
+  assert.equal(reviewEvalCacheLabel(0), "+0.00");
+  assert.equal(reviewEvalCacheLabel(0.2), "+0.20");
+  assert.equal(reviewEvalCacheLabel(-1.5), "-1.50");
+  assert.equal(reviewEvalCacheLabel(900), "+M");
+  assert.equal(reviewEvalCacheLabel(-900), "-M");
+});
 
 test("idle starts a run that completes with rows", async () => {
   const { result } = renderReview();
@@ -292,6 +300,9 @@ test("cancel stops the run and keeps a resumable partial", async () => {
     await waitFor(() => assert.ok(result.current.partialDone > 0), { timeout: 15_000 });
     assert.equal(result.current.resumable, true);
     assert.equal(result.current.rows, null);
+    // SIG-1749: resume counts are in moves — the 8-ply fixture games.
+    assert.equal(result.current.partialTotal, 8);
+    assert.ok(result.current.partialDone <= result.current.partialTotal);
   } finally {
     behavior.delayMs = 5;
     cleanup();
