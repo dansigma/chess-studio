@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { env } from "cloudflare:workers";
 import { isCourseId } from "@/src/courses/catalog";
 import { resolveCourseAuthor, resolveCourseDraftEdit, type CourseEditRow } from "@/src/courses/course-edit-access";
-import { MAX_COURSE_COVER_BYTES, sniffCourseCover } from "@/src/courses/media";
+import { isAvifBytes, MAX_COURSE_COVER_BYTES, sniffCourseCover } from "@/src/courses/media";
 import { createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 
 type MediaBucket = {
@@ -45,8 +45,11 @@ export async function POST(request: Request) {
 
   // Refuse oversized bodies before the multipart parser buffers them; the
   // per-file check below stays authoritative (multipart overhead allowance).
+  // SIG-1730: the body may also carry the generated variants (WebP/AVIF at
+  // two widths + the og image), budgeted at another MAX_COURSE_COVER_BYTES
+  // in total and capped per file below.
   const declaredLength = Number(request.headers.get("content-length") ?? "");
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_COURSE_COVER_BYTES + 64 * 1024) {
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_COURSE_COVER_BYTES * 2 + 128 * 1024) {
     return errorResponse("course.admin.error.coverUploadTooLarge", 413);
   }
 
@@ -116,6 +119,57 @@ export async function POST(request: Request) {
   } catch {
     return errorResponse("course.admin.error.coverUploadFailed", 500);
   }
+
+  // SIG-1730: store the browser-generated variants under keys derived
+  // from the original's hash (media.ts). Variants are best-effort: a
+  // missing, mistyped or failed one never fails the upload — the
+  // media route falls back to the original bytes for that URL.
+  const variantFields = [
+    { field: "w480webp", suffix: "w480.webp", contentType: "image/webp" },
+    { field: "w960webp", suffix: "w960.webp", contentType: "image/webp" },
+    { field: "w480avif", suffix: "w480.avif", contentType: "image/avif" },
+    { field: "w960avif", suffix: "w960.avif", contentType: "image/avif" },
+    { field: "og", suffix: "og.jpg", contentType: "image/jpeg" },
+  ] as const;
+  let variantsBytes = 0;
+  for (const { field, suffix, contentType } of variantFields) {
+    const part = form.get(field);
+    if (!part || typeof part !== "object" || !("arrayBuffer" in part)) {
+      continue;
+    }
+    const variantBlob = part as Blob;
+    if (typeof variantBlob.size === "number" && variantBlob.size > MAX_COURSE_COVER_BYTES) {
+      continue;
+    }
+    let variantBytes: Uint8Array;
+    try {
+      variantBytes = new Uint8Array(await variantBlob.arrayBuffer());
+    } catch {
+      continue;
+    }
+    if (variantBytes.byteLength > MAX_COURSE_COVER_BYTES) {
+      continue;
+    }
+    variantsBytes += variantBytes.byteLength;
+    if (variantsBytes > MAX_COURSE_COVER_BYTES) {
+      continue;
+    }
+    const matches =
+      contentType === "image/avif"
+        ? isAvifBytes(variantBytes)
+        : sniffCourseCover(variantBytes)?.contentType === contentType;
+    if (!matches) {
+      continue;
+    }
+    try {
+      await bucket.put(`course-covers/${courseId}/${sha}-${suffix}`, variantBytes, {
+        httpMetadata: { contentType },
+      });
+    } catch {
+      console.error(`[course-media] variant ${suffix} write failed for course ${courseId}`);
+    }
+  }
+
   return Response.json(
     { url: `/media/${key}` },
     { headers: { "Cache-Control": NO_STORE } },

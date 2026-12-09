@@ -4,6 +4,7 @@ import { RotateCcw } from "lucide-react";
 import type { CourseMoves } from "../move-store";
 import { continueRail } from "../continue-rail";
 import { CourseCoverFallback } from "./CourseCoverFallback";
+import { CourseCoverImg } from "./CourseCoverImg";
 import { courseImageUrl } from "../media";
 import { reviewHref } from "../review-queue";
 import type { CatalogCourse, VariationProgress } from "../types";
@@ -63,8 +64,11 @@ export function ContinueRail({
               >
                 <div className="aspect-video bg-studio-hover">
                   {cover ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- arbitrary user-supplied https cover URL
-                    <img src={cover} alt="" className="h-full w-full object-cover" />
+                    <CourseCoverImg
+                      coverUrl={cover}
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
                     <CourseCoverFallback theme={course.theme} color={course.color} locale={locale} />
                   )}

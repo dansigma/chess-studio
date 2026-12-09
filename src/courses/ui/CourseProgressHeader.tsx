@@ -14,6 +14,7 @@ import { reviewHref } from "../review-queue";
 import { courseImageUrl } from "../media";
 import type { Course, VariationProgress } from "../types";
 import { CourseCoverFallback } from "./CourseCoverFallback";
+import { CourseCoverImg } from "./CourseCoverImg";
 import { CourseLearningStatus } from "./CourseLearningStatus";
 
 const FORECAST_WINDOWS = ["in4h", "in1d", "in3d", "in7d"] as const;
@@ -86,8 +87,7 @@ export function CourseProgressHeader({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-studio-border bg-studio-hover">
           {cover ? (
-            // eslint-disable-next-line @next/next/no-img-element -- cover is an arbitrary user-supplied https URL; next/image would need a per-host remotePatterns allowlist
-            <img src={cover} alt="" className="h-full w-full object-cover" />
+            <CourseCoverImg coverUrl={cover} sizes="48px" className="h-full w-full object-cover" />
           ) : (
             <CourseCoverFallback theme={course.theme} color={course.color} locale={locale} compact />
           )}

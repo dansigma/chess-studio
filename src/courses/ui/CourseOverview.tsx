@@ -7,6 +7,7 @@ import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { courseThemeLabel } from "../catalog";
 import { courseImageUrl } from "../media";
+import { CourseCoverImg } from "./CourseCoverImg";
 import { CourseSummary } from "../CourseSummary";
 import type { Course } from "../types";
 import { CourseCoverFallback } from "./CourseCoverFallback";
@@ -48,8 +49,9 @@ export function CourseOverview({
         <div className="flex items-start gap-4">
           <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-studio-border bg-studio-hover">
             {cover ? (
-              // eslint-disable-next-line @next/next/no-img-element -- cover is an arbitrary user-supplied https URL; next/image would need a per-host remotePatterns allowlist
-              <img src={cover} alt="" className="h-full w-full object-cover" />
+              // SIG-1730: at the top of the course page, so eager; the
+              // 64px slot only ever needs the smallest variant.
+              <CourseCoverImg coverUrl={cover} sizes="64px" priority className="h-full w-full object-cover" />
             ) : (
               // SIG-1702: a course without a cover shows the fallback cover, not a blank box.
               <CourseCoverFallback theme={course.theme} color={course.color} locale={locale} compact />
