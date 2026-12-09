@@ -34,6 +34,7 @@ function Harness() {
       settingsContent={
         <>
           <button type="button">Inside popover</button>
+          <input type="range" aria-label="CPU cores" min={1} max={8} defaultValue={4} />
           <label>
             Maia
             <input type="checkbox" role="switch" />
@@ -178,6 +179,48 @@ test("Escape originating in another dialog is ignored, then works from the gear"
     assert.equal(document.activeElement, gear);
   } finally {
     other.remove();
+    cleanup();
+  }
+});
+
+test("opening moves focus to the first focusable control in the dialog", () => {
+  try {
+    render(<Harness />);
+    openPopover();
+    assert.equal(
+      document.activeElement,
+      screen.getByRole("button", { name: "Inside popover" }),
+      "first focusable control receives focus on open",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("ArrowRight on the CPU slider is not prevented by menu keyboard handling", () => {
+  try {
+    render(<Harness />);
+    openPopover();
+    const slider = screen.getByLabelText("CPU cores");
+    slider.focus();
+    assert.equal(fireEvent.keyDown(slider, { key: "ArrowRight" }), true, "ArrowRight not prevented");
+    assert.equal(fireEvent.keyDown(slider, { key: "ArrowDown" }), true, "ArrowDown not prevented");
+    assert.equal(fireEvent.keyDown(slider, { key: "Home" }), true, "Home not prevented");
+    assert.equal(fireEvent.keyDown(slider, { key: "End" }), true, "End not prevented");
+    assert.ok(screen.getByRole("dialog", { name: "Engine settings" }), "popover still open");
+  } finally {
+    cleanup();
+  }
+});
+
+test("outside-click close returns focus to the gear button", () => {
+  try {
+    render(<Harness />);
+    const { gear } = openPopover();
+    fireEvent.click(screen.getByRole("button", { name: "Close engine settings" }));
+    assert.equal(screen.queryByRole("dialog"), null, "popover closed on outside click");
+    assert.equal(document.activeElement, gear, "focus returns to the settings button");
+  } finally {
     cleanup();
   }
 });

@@ -7,6 +7,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { IconButton } from "./ui/Button";
 import { MenuSurface } from "./ui/Menu";
+import { DIALOG_FOCUSABLE_SELECTOR } from "./ui/use-dialog-focus";
 
 export const ENGINE_SETTINGS_VIEWPORT_MARGIN = 8;
 const ENGINE_SETTINGS_GAP = 4;
@@ -165,6 +166,11 @@ export function EngineHeader({
       popover.style.visibility = "visible";
     };
     position();
+    // SIG-1750: move focus into the dialog on open (Escape/outside-click
+    // close returns it to the gear button).
+    settingsPopoverRef.current
+      ?.querySelector<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR)
+      ?.focus({ preventScroll: true });
     // Resize/scroll bursts reposition at most once per frame (SIG-1750).
     let frame: number | null = null;
     const schedulePosition = () => {
@@ -256,7 +262,10 @@ export function EngineHeader({
                   type="button"
                   className="fixed inset-0 z-[1090] cursor-default"
                   aria-label={closeSettingsLabel}
-                  onClick={onCloseSettings}
+                  onClick={() => {
+                    onCloseSettings();
+                    settingsButtonRef.current?.focus({ preventScroll: true });
+                  }}
                 />
                 <div
                   ref={settingsPopoverRef}
