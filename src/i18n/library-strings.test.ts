@@ -9,6 +9,19 @@ test("every key resolves in en and pt-br", () => {
   }
 });
 
+test("the players hint names the user's PGN files without internal jargon (SIG-1755)", () => {
+  assert.equal(
+    tLibrary("en", "library.players.hint"),
+    "Type at least two letters to search Lichess, Chess.com, FIDE, and your PGN files.",
+  );
+  assert.equal(
+    tLibrary("pt-br", "library.players.hint"),
+    "Digite ao menos duas letras para buscar no Lichess, Chess.com, FIDE e nos seus arquivos PGN.",
+  );
+  assert.ok(!/sample book|livro de exemplo/i.test(tLibrary("en", "library.players.hint")));
+  assert.ok(!/sample book|livro de exemplo/i.test(tLibrary("pt-br", "library.players.hint")));
+});
+
 test("interpolates variables", () => {
   assert.equal(tLibrary("en", "library.total.other", { count: 3 }), "3 games");
   assert.equal(tLibrary("pt-br", "library.total.other", { count: 3 }), "3 partidas");
