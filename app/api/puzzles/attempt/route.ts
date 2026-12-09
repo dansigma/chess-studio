@@ -59,6 +59,7 @@ const MAX_WRITE_ATTEMPTS = 3;
 // An attempt body is a puzzle id, a mode, at most 64 short UCI strings and
 // a few scalars — anything near this cap is not an attempt.
 const MAX_REQUEST_BYTES = 8 * 1024;
+const MAX_ATTEMPT_MS = 600_000;
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -189,8 +190,14 @@ export async function POST(request: NextRequest) {
   }
   const success = validation.kind === "solved";
 
+  // Cap the client-reported duration before it feeds the day/motif time
+  // totals: one attempt cannot honestly burn more than this, and an
+  // unbounded claim would poison those counters (the XP speed factor is
+  // already neutral at such values, and history display clamps separately).
   const ms =
-    typeof body.ms === "number" && Number.isFinite(body.ms) && body.ms >= 0 ? body.ms : null;
+    typeof body.ms === "number" && Number.isFinite(body.ms) && body.ms >= 0
+      ? Math.min(body.ms, MAX_ATTEMPT_MS)
+      : null;
   const clientSessionScore =
     typeof body.sessionScore === "number" && Number.isFinite(body.sessionScore)
       ? Math.min(10_000, Math.max(0, Math.round(body.sessionScore)))
@@ -211,23 +218,9 @@ export async function POST(request: NextRequest) {
   };
 
   // Replay guard (see header): rated/streak/rush attempts on an already
-  // attempted puzzle score nothing. The seen ledger is queried once here;
-  // the history half is re-checked against every retry's fresh row below.
+  // attempted puzzle score nothing. Both halves are evaluated inside the
+  // write loop below against fresh state.
   const scoredMode = mode === "rated" || mode === "streak" || mode === "rush";
-  let seenBefore = false;
-  if (scoredMode) {
-    const { data: seenRow, error: seenError } = await service
-      .from("puzzle_seen")
-      .select("puzzle_id")
-      .eq("user_id", user.id)
-      .eq("puzzle_id", puzzle.id)
-      .maybeSingle();
-    if (seenError) {
-      console.warn("[puzzles/attempt] seen lookup failed; relying on history", { error: seenError });
-    } else {
-      seenBefore = seenRow !== null;
-    }
-  }
 
   const unavailable = () =>
     NextResponse.json({ error: "Puzzle attempts are unavailable right now." }, { status: 503 });
@@ -243,6 +236,24 @@ export async function POST(request: NextRequest) {
       return unavailable();
     }
     const progress = row ? normalizeProgress(row.data) : emptyProgress();
+
+    // The seen ledger is re-queried on every iteration: a concurrent first
+    // attempt from another tab that won the write race (and recorded seen)
+    // turns this retry into a replay instead of a second scoring.
+    let seenBefore = false;
+    if (scoredMode) {
+      const { data: seenRow, error: seenError } = await service
+        .from("puzzle_seen")
+        .select("puzzle_id")
+        .eq("user_id", user.id)
+        .eq("puzzle_id", puzzle.id)
+        .maybeSingle();
+      if (seenError) {
+        console.warn("[puzzles/attempt] seen lookup failed; relying on history", { error: seenError });
+      } else {
+        seenBefore = seenRow !== null;
+      }
+    }
 
     if (
       scoredMode &&

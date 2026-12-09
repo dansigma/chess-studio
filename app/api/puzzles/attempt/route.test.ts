@@ -344,6 +344,37 @@ test("daily and mistakes attempts are exempt from the replay guard", async () =>
   assert.equal(Object.keys((mistakes.json.progress as { days: object }).days).length, 1);
 });
 
+test("an inflated ms claim is capped before it feeds the time totals", async () => {
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  const { status, json } = await postAttempt(attemptBody({ ms: 3_600_000 }));
+  assert.equal(status, 200);
+  const progress = json.progress as {
+    motifs: Record<string, { totalMs: number }>;
+    days: Record<string, { ms: number }>;
+  };
+  const theme = onePly!.themes[0]!;
+  assert.equal(progress.motifs[theme]?.totalMs, 600_000);
+  assert.deepEqual(Object.values(progress.days).map((day) => day.ms), [600_000]);
+});
+
+test("a concurrent tab's seen record turns the CAS retry into a replay", async () => {
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  holder.onUpdate = () => {
+    holder.onUpdate = null;
+    holder.seen.add(onePly!.id);
+    if (holder.stored) {
+      holder.stored = { ...holder.stored, updated_at: "v2" };
+    }
+  };
+  const { status, json } = await postAttempt(attemptBody());
+  assert.equal(status, 200);
+  assert.equal(json.replay, true);
+  assert.equal((json.progress as { rating: number }).rating, 1200);
+  assert.equal((json.progress as { solved: number }).solved, 0);
+});
+
 test("a duplicate seen insert (23505) is treated as already-seen success", async () => {
   reset();
   holder.rowById = { [onePly!.id]: rawOnePly };

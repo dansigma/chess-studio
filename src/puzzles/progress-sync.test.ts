@@ -378,6 +378,7 @@ describe("SIG-1734 submitPuzzleAttempt", () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.url, "/api/puzzles/attempt");
     assert.equal(calls[0]?.init?.method, "POST");
+    assert.ok(calls[0]?.init?.signal instanceof AbortSignal, "a hung request must time out, not stall the chain");
     assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), attempt);
   });
 

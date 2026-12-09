@@ -216,6 +216,10 @@ export type ServerPuzzleAttempt = {
   timeZone?: string;
 };
 
+// Submissions run through a serial chain in the scoring hook; a hung
+// request must not stall every later attempt behind it.
+const ATTEMPT_TIMEOUT_MS = 15_000;
+
 export async function submitPuzzleAttempt(
   attempt: ServerPuzzleAttempt,
   fetchImpl: typeof fetch = fetch,
@@ -228,6 +232,7 @@ export async function submitPuzzleAttempt(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(attempt),
+      signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
     });
     if (!response.ok) {
       return null;
