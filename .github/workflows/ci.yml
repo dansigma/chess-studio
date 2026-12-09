@@ -241,6 +241,11 @@ jobs:
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           -v ON_ERROR_STOP=1 -f supabase/tests/puzzle_seen_grants.sql
 
+      - name: Verify puzzle progress is server-owned
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/puzzle_progress_server_owned.sql
+
       - name: Verify online players index and search
         run: >
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"

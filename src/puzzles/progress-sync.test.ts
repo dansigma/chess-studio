@@ -6,6 +6,8 @@ import {
   hydratePuzzleProgress,
   mergePuzzleProgress,
   PUZZLE_PROGRESS_OWNER_KEY,
+  submitPuzzleAttempt,
+  type ServerPuzzleAttempt,
 } from "./progress.ts";
 import type { PuzzleProgress } from "./types.ts";
 
@@ -325,6 +327,82 @@ describe("hydratePuzzleProgress ownership", () => {
     );
     const loaded = await hydratePuzzleProgress("user-b");
     assert.equal(loaded.rating, 1600);
+  });
+});
+
+describe("SIG-1734 submitPuzzleAttempt", () => {
+  const attempt: ServerPuzzleAttempt = {
+    puzzleId: "p1",
+    mode: "rated",
+    moves: ["e2e4"],
+    ms: 1000,
+    hinted: false,
+    unrated: false,
+    sessionScore: 1,
+  };
+
+  function fakeFetch(respond: (url: string, init?: RequestInit) => unknown): {
+    impl: typeof fetch;
+    calls: Array<{ url: string; init?: RequestInit }>;
+  } {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const impl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calls.push({ url, init });
+      return respond(url, init) as Response;
+    }) as typeof fetch;
+    return { impl, calls };
+  }
+
+  it("never calls the server for guests", async () => {
+    await hydratePuzzleProgress(null);
+    const { impl, calls } = fakeFetch(() => {
+      throw new Error("must not be called");
+    });
+    assert.equal(await submitPuzzleAttempt(attempt, impl), null);
+    assert.equal(calls.length, 0);
+  });
+
+  it("returns the normalized server progress on success", async () => {
+    await hydratePuzzleProgress("user-sig1734");
+    const { impl, calls } = fakeFetch(
+      () =>
+        new Response(JSON.stringify({ progress: { rating: 1416, xp: 24, solved: 1 } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    const progress = await submitPuzzleAttempt(attempt, impl);
+    assert.equal(progress?.rating, 1416);
+    assert.equal(progress?.solved, 1);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, "/api/puzzles/attempt");
+    assert.equal(calls[0]?.init?.method, "POST");
+    assert.ok(calls[0]?.init?.signal instanceof AbortSignal, "a hung request must time out, not stall the chain");
+    assert.deepEqual(JSON.parse(String(calls[0]?.init?.body)), attempt);
+  });
+
+  it("keeps local state (null) on http errors, bad shapes and network failures", async () => {
+    await hydratePuzzleProgress("user-sig1734");
+    const serverError = fakeFetch(() => new Response("no", { status: 503 }));
+    assert.equal(await submitPuzzleAttempt(attempt, serverError.impl), null);
+    const badShape = fakeFetch(
+      () => new Response(JSON.stringify({ nope: true }), { status: 200 }),
+    );
+    assert.equal(await submitPuzzleAttempt(attempt, badShape.impl), null);
+    // SIG-1734 review: a 200 with malformed progress must not be adopted —
+    // normalizeProgress would turn it into an empty progress and wipe the
+    // user's totals.
+    for (const progress of [null, "nope", { rating: "high" }, { xp: 10 }]) {
+      const malformed = fakeFetch(
+        () => new Response(JSON.stringify({ progress }), { status: 200 }),
+      );
+      assert.equal(await submitPuzzleAttempt(attempt, malformed.impl), null, JSON.stringify(progress));
+    }
+    const offline = fakeFetch(() => {
+      throw new Error("offline");
+    });
+    assert.equal(await submitPuzzleAttempt(attempt, offline.impl), null);
   });
 });
 
