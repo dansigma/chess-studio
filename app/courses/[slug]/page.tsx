@@ -51,6 +51,18 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { course, notice } = await loadCourse(slug, true);
+  if (!course && notice) {
+    // Fresh project (missing courses schema): keep the explanatory
+    // notice like the catalog does instead of 404ing every slug.
+    return (
+      <>
+        <p className="border-b border-studio-border bg-studio-chrome px-6 py-2 text-center text-caption text-studio-warning-fg">
+          {notice}
+        </p>
+        <ArchivedCourseFallback slug={slug} />
+      </>
+    );
+  }
   if (!course) {
     // SIG-1727: a slug that does not exist is a real 404 (the courses
     // not-found boundary), not a 200 shell. The existence check is

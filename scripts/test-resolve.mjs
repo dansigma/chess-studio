@@ -105,7 +105,7 @@ function isFilePath(path) {
 // SIG-1727: a same-named directory beside the file (`./lesson` next to
 // `lesson.ts`) must not count as a hit — only files do, or ESM resolution
 // rejects the directory import instead of trying the extension.
-function tsFileUrl(url) {
+export function tsFileUrl(url) {
   if (isFilePath(fileURLToPath(url))) {
     return url;
   }

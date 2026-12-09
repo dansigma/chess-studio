@@ -99,6 +99,20 @@ test("existing archived course renders the browser fallback", async () => {
   assert.deepEqual(element.props, { slug: "london" });
 });
 
+test("missing-schema notice renders the notice and the fallback instead of 404ing", async () => {
+  lookupState.calls = 0;
+  lookupState.result = "missing";
+  loadCourseState.result = { course: null, notice: "Published courses are not available yet." };
+  const element = await CoursePage(params);
+  const children = (element.props as {
+    children: Array<{ type: unknown; props: { children?: string } }>;
+  }).children;
+  assert.equal(children[0].type, "p");
+  assert.equal(children[0].props.children, "Published courses are not available yet.");
+  assert.equal(children[1].type, ArchivedCourseFallback);
+  assert.equal(lookupState.calls, 0, "the notice branch must not consult the existence lookup");
+});
+
 test("a failed existence lookup still renders the browser fallback", async () => {
   loadCourseState.result = { course: null, notice: null };
   lookupState.result = "unavailable";
