@@ -51,6 +51,7 @@
     "zustand": "^5.0.16"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@cloudflare/vite-plugin": "2.0.0-rc.7",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/postcss": "^4",

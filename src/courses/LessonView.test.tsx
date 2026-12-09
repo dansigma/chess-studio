@@ -655,6 +655,32 @@ test("SIG-1714: premium locked seed renders title + outline, never lesson prose 
   assert.ok(!(container.textContent ?? "").includes("1. e4"), "no premium moves");
 });
 
+// SIG-1745: the interactive lesson has exactly one <main> (the skip-link
+// target) and exactly one banner (the site header; the lesson bar's
+// <header> sits inside main), with headings that never skip a level.
+test("SIG-1745: interactive lesson landmarks — one main, one banner, ordered headings", () => {
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  const { container } = render(<LessonView course={{ ...COURSE, status: "published" }} variationId="v1" />);
+  const mains = container.querySelectorAll("main");
+  assert.equal(mains.length, 1);
+  assert.equal(mains[0]?.getAttribute("id"), "main-content");
+  assert.equal(mains[0]?.getAttribute("tabindex"), "-1");
+  // Axe's banner rule: a <header> is a banner only outside
+  // article/aside/main/nav/section — so exactly one header (the site
+  // header) may sit outside main. (aria-query counts every <header>.)
+  const headersOutsideMain = [...container.querySelectorAll("header")].filter(
+    (el) => !mains[0]?.contains(el),
+  );
+  assert.equal(headersOutsideMain.length, 1, "only the site header is a banner");
+  assert.ok(container.querySelector("[data-lesson-header]"), "lesson bar renders inside main");
+  assert.ok(mains[0]?.contains(container.querySelector("[data-lesson-header]")));
+  const levels = [...container.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((el) => Number(el.tagName[1]));
+  assert.equal(levels[0], 1);
+  for (let i = 1; i < levels.length; i += 1) {
+    assert.ok(levels[i]! <= levels[i - 1]! + 1, `h${levels[i - 1]} -> h${levels[i]} skips`);
+  }
+});
+
 // SIG-1721: a guest who finishes a line is invited to create a free account,
 // landing back on the course after sign-up. Signed-in students (the mock's
 // default above) see no invite — the preview test's summary is one example.

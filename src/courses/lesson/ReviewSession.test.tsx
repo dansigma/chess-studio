@@ -144,8 +144,10 @@ test("SIG-1682: ReviewSession shows chapter and line in header, pauses on mistak
 
     // SIG-1701: chapter · line appears in the header and again in the waiting
     // card, so header assertions scope to the review header element.
+    // SIG-1745: the review bar is a <div> now (a <header> there was a
+    // second banner landmark next to the site header); scope via its hook.
     const inReviewHeader = (text: string) =>
-      within(container.querySelector("[data-review-heading]")!.closest("header") as HTMLElement).getByText(text);
+      within(container.querySelector("[data-review-header]") as HTMLElement).getByText(text);
 
     // First due move: Chapter 1 · Line 1.
     inReviewHeader("Open Sicilian · Najdorf");

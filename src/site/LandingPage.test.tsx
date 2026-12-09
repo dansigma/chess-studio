@@ -128,3 +128,24 @@ test("omits the course section when there are no published courses", () => {
     cleanup();
   }
 });
+
+// SIG-1745: exactly one <main> (the header skip-link target) and heading
+// levels that never skip (h1 hero, h2 features/courses, h3 card titles).
+test("exposes one main landmark as the skip target with ordered headings", () => {
+  try {
+    const { container } = render(<LandingPage courses={[fakeCourse()]} />);
+    const mains = container.querySelectorAll("main");
+    assert.equal(mains.length, 1);
+    assert.equal(mains[0]?.getAttribute("id"), "main-content");
+    assert.equal(mains[0]?.getAttribute("tabindex"), "-1");
+    const levels = [...container.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((el) =>
+      Number(el.tagName[1]),
+    );
+    assert.equal(levels[0], 1);
+    for (let i = 1; i < levels.length; i += 1) {
+      assert.ok(levels[i]! <= levels[i - 1]! + 1, `h${levels[i - 1]} -> h${levels[i]} skips`);
+    }
+  } finally {
+    cleanup();
+  }
+});
