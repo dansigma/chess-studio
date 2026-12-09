@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Chess, type Square } from "chess.js";
 import { Dumbbell, ExternalLink, GitBranch, GraduationCap, Lightbulb, Swords } from "lucide-react";
+import { formatSanForLocale } from "@/src/chess/move-notation";
 import { importPgn } from "@/src/chess/pgn";
 import { START_FEN } from "@/src/chess/tree";
 import { isTestChapter } from "./types";
@@ -365,7 +366,10 @@ export function LessonView({
       );
       setNotice(
         session.mode === "train"
-          ? tCourse(locale, "course.lesson.quiz.answer", { played: playedSan, move: frame.move.san })
+          ? tCourse(locale, "course.lesson.quiz.answer", {
+              played: formatSanForLocale(playedSan, locale),
+              move: formatSanForLocale(frame.move.san, locale),
+            })
           : tCourse(locale, "course.lesson.notInLine"),
       );
       setSelected(null);
@@ -592,6 +596,7 @@ export function LessonView({
               chapterTitle={loaded.chapter.title}
               title={loaded.variation.title}
               frames={frames}
+              locale={locale}
             />
           </main>
           <SiteFooter />
@@ -1000,7 +1005,9 @@ export function LessonView({
             {frame.alternatives?.length ? (
               <p className="text-caption text-studio-muted">
                 {tCourse(locale, "course.lesson.alsoAccepted", {
-                  moves: frame.alternatives.map(({ san }) => san).join(", "),
+                  moves: frame.alternatives
+                    .map(({ san }) => formatSanForLocale(san, locale))
+                    .join(", "),
                 })}
               </p>
             ) : null}
@@ -1020,7 +1027,7 @@ export function LessonView({
             {playedMove?.sidelineComment ? (
               <p data-lesson-wrong-sideline-comment className="text-studio-comment">
                 {tCourse(locale, "course.lesson.quiz.wrongSideline", {
-                  move: playedMove.san,
+                  move: formatSanForLocale(playedMove.san, locale),
                   comment: playedMove.sidelineComment,
                 })}
               </p>

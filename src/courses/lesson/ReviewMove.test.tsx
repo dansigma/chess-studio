@@ -55,10 +55,10 @@ function dueItems(course: Course) {
   return dueMoveQueue(course, progress, NOW).map((move) => ({ move, retry: false }));
 }
 
-function setup(course: Course, index: number) {
+function setup(course: Course, index: number, locale: "en" | "pt-br" = "en") {
   const answers: boolean[] = [];
   const view = render(
-    <ReviewMove locale="en" course={course} item={dueItems(course)[index]} onAnswer={(correct) => answers.push(correct)} />,
+    <ReviewMove locale={locale} course={course} item={dueItems(course)[index]} onAnswer={(correct) => answers.push(correct)} />,
   );
   const click = (square: string) => {
     const element = view.container.querySelector(`[data-square="${square}"]`);
@@ -174,6 +174,25 @@ test("a wrong move pauses with the arrow and author comment until Continue, with
   assert.deepEqual(answers, []);
 
   fireEvent.click(continueButton);
+  assert.deepEqual(answers, [false]);
+});
+
+// SIG-1758: Review feedback shares the lesson quiz string, so pt-BR names
+// the played/correct moves with Portuguese letters (English covered above).
+test("SIG-1758: a wrong move in pt-BR names Cc3/Cf3 in the feedback", async () => {
+  const { answers, click } = setup(
+    courseWith("1. e4 e5 2. Nf3 {Develops and attacks e5.} Nc6 *", "white"),
+    1,
+    "pt-br",
+  );
+  await wait(650);
+  click("b1");
+  click("c3");
+  assert.equal(
+    screen.getByRole("alert").textContent,
+    "Cc3 não é o lance correto. Cf3 é o lance correto. Esta posição vai voltar.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
   assert.deepEqual(answers, [false]);
 });
 

@@ -44,6 +44,28 @@ describe("LessonStaticText (SIG-1714)", () => {
     assert.ok(html.includes("Nested in the sideline."), html);
   });
 
+  // SIG-1758: the static lesson text localizes piece letters only when a
+  // pt-BR locale is passed (LessonView does); the default keeps English SAN
+  // and the frames' stored SAN is never rewritten.
+  it("renders Portuguese piece letters in pt-BR and keeps stored SAN", () => {
+    const pgn = "1. e4 e5 (1... c5) 2. Nf3 {Develops.} Nc6 3. Bb5 a6 4. O-O";
+    const frames = lessonFrames(importPgn(pgn).tree, "white");
+    const before = frames.map((frame) => frame.san);
+    const pt = renderToString(
+      <LessonStaticText courseTitle="Course" chapterTitle="Chapter" title="PT" frames={frames} locale="pt-br" />,
+    );
+    assert.ok(pt.includes("Cf3"), pt);
+    assert.ok(pt.includes("Cc6"), pt);
+    assert.ok(pt.includes("Bb5"), pt);
+    assert.ok(pt.includes("O-O"), pt);
+    assert.ok(!pt.includes("Nf3"), pt);
+    const en = renderToString(
+      <LessonStaticText courseTitle="Course" chapterTitle="Chapter" title="PT" frames={frames} locale="en" />,
+    );
+    assert.ok(en.includes("Nf3"), en);
+    assert.deepEqual(frames.map((frame) => frame.san), before);
+  });
+
   it("renders only the title when the line has no moves or comments", () => {
     const frames = lessonFrames(importPgn("").tree, "white");
     const html = renderToString(

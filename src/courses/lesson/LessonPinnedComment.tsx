@@ -56,6 +56,7 @@ export function LessonPinnedComment({
     guide,
     showSidelines,
     finished,
+    locale,
   });
   if (!model.comment && !guidance && !model.sidelines.length && !model.lastPlayed) {
     return null;
@@ -87,6 +88,7 @@ export function LessonPinnedComment({
         {model.sidelines.length ? (
           <LessonSidelines
             sidelines={model.sidelines}
+            locale={locale ?? "en"}
             heading={locale ? tCourse(locale, "course.lesson.sidelines") : undefined}
             className="mt-3 max-w-[58ch] text-body leading-relaxed text-studio-muted"
           />

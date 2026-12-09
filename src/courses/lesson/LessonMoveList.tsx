@@ -74,7 +74,7 @@ export function LessonMoveList({
   /** Learn waiting only: pinned block shows the guide, not the viewed entry. */
   guide?: string;
 }) {
-  const model = moveListModel(frames, reachedStep, viewStep);
+  const model = moveListModel(frames, reachedStep, viewStep, { locale });
   const currentRef = useKeepInView(viewStep);
   // SIG-1718: the pinned block already shows the viewed position's sidelines
   // (except while Learn waits on the guide), so the list skips that one set
@@ -118,6 +118,7 @@ export function LessonMoveList({
               {showSidelines && entry.sidelines.length && entry.step !== pinnedSidelineStep ? (
                 <LessonSidelines
                   sidelines={entry.sidelines}
+                  locale={locale}
                   heading={tCourse(locale, "course.lesson.sidelines")}
                   className="my-1 basis-full pl-2 text-body leading-relaxed text-studio-muted"
                 />
@@ -160,7 +161,7 @@ export function LessonMoveStrip({
   viewStep: number;
   onSelect: (step: number) => void;
 }) {
-  const model = moveListModel(frames, reachedStep, viewStep);
+  const model = moveListModel(frames, reachedStep, viewStep, { locale });
   const currentRef = useKeepInView(viewStep);
   return (
     <div data-lesson-move-strip="" className="lg:hidden">

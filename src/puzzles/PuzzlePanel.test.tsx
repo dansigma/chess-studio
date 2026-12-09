@@ -226,6 +226,33 @@ test("rush disables Solution and shows the rule in both locales (SIG-1759)", () 
   assert.equal(screen.getByTestId("solution-unavailable-rule").textContent, "A solução não está disponível no Rush.");
 });
 
+// SIG-1758: the ended-Rush best-move line localizes SAN by locale; the
+// session's stored miss SAN is untouched.
+test("ended rush names the best move in Portuguese letters in pt-BR and SAN in English", () => {
+  const miss = { fen: SAMPLE_PUZZLE.fen, from: "e1", to: "e8", san: "Rf8+" };
+  const view = render(
+    <PuzzlePanel
+      mode="rush"
+      theme={null}
+      session={makeSession({ status: "failed", sessionOver: true, reveal: true, miss })}
+      feedback={makeFeedback({ modeLabel: "Rush", continueLabel: null })}
+      locale="en"
+    />,
+  );
+  assert.ok(screen.getByText("Best move: Rf8+"));
+  view.rerender(
+    <PuzzlePanel
+      mode="rush"
+      theme={null}
+      session={makeSession({ status: "failed", sessionOver: true, reveal: true, miss })}
+      feedback={makeFeedback({ modeLabel: "Rush", continueLabel: null })}
+      locale="pt-br"
+    />,
+  );
+  assert.ok(screen.getByText("Melhor lance: Tf8+"));
+  assert.equal(miss.san, "Rf8+");
+});
+
 test("mistakes mode renders X of Y queue progress and active phase/tier filter pill with clear link", () => {
   const view = render(
     <PuzzlePanel

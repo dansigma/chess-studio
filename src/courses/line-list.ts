@@ -1,4 +1,6 @@
 // SIG-1641: pure helpers behind the chapter line list.
+import { formatSanForLocale } from "@/src/chess/move-notation";
+import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame } from "./lesson.ts";
 import type { LineStatus } from "./line-status";
 import type { CourseVariation } from "./types";
@@ -24,15 +26,16 @@ export function lineAction(input: {
 }
 
 /** The main line as "1. e4 e5 2. Nf3": black gets "1..." only when it opens the line. */
-export function lineNotation(frames: readonly LessonFrame[]): string {
+export function lineNotation(frames: readonly LessonFrame[], locale: SiteLocale = "en"): string {
   const parts: string[] = [];
   let first = true;
   for (const frame of frames) {
     const move = frame.move;
     if (!move) continue;
     const [, side = "w", , , , full = "1"] = frame.fen.split(" ");
-    if (side === "w") parts.push(`${full}. ${move.san}`);
-    else parts.push(first ? `${full}... ${move.san}` : move.san);
+    const san = formatSanForLocale(move.san, locale);
+    if (side === "w") parts.push(`${full}. ${san}`);
+    else parts.push(first ? `${full}... ${san}` : san);
     first = false;
   }
   return parts.join(" ");

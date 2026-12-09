@@ -1,3 +1,5 @@
+import type { SiteLocale } from "../i18n/locale.ts";
+
 export const MOVE_NOTATION_IDS = [
   "english",
   "unicode",
@@ -71,6 +73,13 @@ export function formatSan(san: string, style: MoveNotation, color: "w" | "b" = "
     return `${letters[first]}${withPromotion.slice(1)}`;
   }
   return withPromotion;
+}
+
+// SIG-1758: display-only localization for public lesson/puzzle pages, which
+// read the site locale (not the Studio `moveNotation` setting). Stored SAN
+// stays English; callers format only what they render.
+export function formatSanForLocale(san: string, locale: SiteLocale): string {
+  return formatSan(san, locale === "pt-br" ? "portuguese" : "english");
 }
 
 export function formatSanAtPly(
