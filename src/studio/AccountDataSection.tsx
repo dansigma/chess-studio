@@ -71,7 +71,11 @@ function AccountDataForm({ locale, email }: { locale: SiteLocale; email: string 
         }
         const hasEmail = providers.has("email");
         const hasOAuth = [...providers].some((provider) => provider !== "email");
-        setAuthKind(hasEmail && hasOAuth ? "both" : hasEmail ? "password" : "oauth");
+        // No provider detected at all: stay "unknown" (both fields shown,
+        // server decides) instead of assuming an OAuth-only account.
+        setAuthKind(
+          !hasEmail && !hasOAuth ? "unknown" : hasEmail && hasOAuth ? "both" : hasEmail ? "password" : "oauth",
+        );
       })
       .catch(() => {
         // Detection failed: stay "unknown" and let the server decide.

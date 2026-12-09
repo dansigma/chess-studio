@@ -150,7 +150,11 @@ export async function POST(request: Request): Promise<Response> {
     }
   } else {
     if (hasEmailIdentity && input.password) {
-      authed = (await checkPassword(user, input.password)) === true;
+      const checked = await checkPassword(user, input.password);
+      if (checked === null) {
+        return Response.json({ ok: false, reason: "unavailable" }, { status: 503 });
+      }
+      authed = checked;
     }
     if (!authed) {
       const confirmed = input.confirmEmail?.trim().toLowerCase() ?? "";

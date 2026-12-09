@@ -230,6 +230,23 @@ test("contact-support reason is explained instead of a generic failure", async (
   assert.deepEqual(signOutCalls, []);
 });
 
+test("undetected providers keep both confirmation fields visible", async () => {
+  seed();
+  sessionUser = { identities: [], app_metadata: {} };
+  render(<AccountDataSection />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+  await screen.findByLabelText("Enter your password to confirm");
+  // Let the detection effect settle: with no providers it must stay
+  // "unknown" (both fields), not collapse to the OAuth-only form.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  assert.ok(screen.getByLabelText("Enter your password to confirm"));
+  assert.ok(screen.getByLabelText("Type your e-mail to confirm"));
+  assert.equal(screen.queryByText("Use your password, or your e-mail if you signed in with Google recently."), null);
+});
+
 test("renders localized labels in PT-BR", async () => {
   seed("pt-br");
   render(<AccountDataSection />);

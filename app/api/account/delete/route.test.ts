@@ -261,6 +261,15 @@ test("mixed Google + e-mail account without a password passes on typed e-mail + 
   assert.deepEqual(service.calls.deleteUserById, [{ id: userId }]);
 });
 
+test("mixed account with a password but no public client configured gets 503 unavailable", async () => {
+  install(mixedUser());
+  state.public = null;
+  const res = await POST(post({ password: "correct horse", confirmEmail: "user@test.com" }));
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { ok: false, reason: "unavailable" });
+  assert.deepEqual(service.calls.deleteUserById, []);
+});
+
 test("account without an e-mail address gets contact_support, not a generic re-auth failure", async () => {
   install(emailUser({ email: null }));
   const res = await POST(post({ password: "correct horse" }));
