@@ -32,7 +32,7 @@ export type QualityChange = QualityLine & {
   skipped?: boolean;
 };
 
-export type ChecklistWarning = "noComments" | "noStudent" | "duplicate" | "missingEco" | "longLine" | "sidelineComments";
+export type ChecklistWarning = "noComments" | "noStudent" | "duplicate" | "missingEco" | "longLine" | "sidelineComments" | "duplicateLineTitle";
 
 export const LONG_LINE_STUDENT_MOVES = 40;
 
@@ -237,6 +237,17 @@ export function qualityChecklist(chapters: readonly CourseChapter[], color: Cour
     if (sequence) sequences.set(sequence, (sequences.get(sequence) ?? 0) + 1);
     return { line, game, sequence, positions };
   });
+  // SIG-1719: sibling lines sharing a title (case/whitespace-insensitive,
+  // empty titles ignored) read identically in chapter lists, lesson headers
+  // and <title> tags. Scoped to the chapter: the same line title in another
+  // chapter stays distinct via the chapter title (see lessonPageTitle).
+  const titleCounts = new Map<string, number>();
+  for (const { line } of entries) {
+    const normalized = normalizeQualityCompare(line.line.title);
+    if (!normalized) continue;
+    const key = `${line.chapterId}\u0000${normalized}`;
+    titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
+  }
   return entries.flatMap(({ line, game, sequence, positions }) => {
     const warnings: ChecklistWarning[] = [];
     const studentMoves = positions.filter(({ fen, move }) => studentTurn(fen, game ? lineStudentColor(color, game.tree) : color) && move.from && move.to).length;
@@ -246,6 +257,10 @@ export function qualityChecklist(chapters: readonly CourseChapter[], color: Cour
     }
     if (!studentMoves) warnings.push("noStudent");
     if (sequence && (sequences.get(sequence) ?? 0) > 1) warnings.push("duplicate");
+    const normalizedTitle = normalizeQualityCompare(line.line.title);
+    if (normalizedTitle && (titleCounts.get(`${line.chapterId}\u0000${normalizedTitle}`) ?? 0) > 1) {
+      warnings.push("duplicateLineTitle");
+    }
     if (!(game && hasCustomStart(game.tree.startFen)) && !/^[A-E][0-9]{2}$/.test(game?.headers.ECO?.trim() ?? "")) warnings.push("missingEco");
     if (studentMoves > LONG_LINE_STUDENT_MOVES) warnings.push("longLine");
     // SIG-1718: shown as reading, not trained (trainable lines only;
@@ -303,7 +318,8 @@ export type CourseQualityWarning =
   | { kind: "duplicateChapterTitle"; title: string }
   | { kind: "descriptionEqualsTitle" };
 
-function normalizeQualityCompare(value: string): string {
+/** Case/whitespace-insensitive comparison form, shared with course-metadata (SIG-1719). */
+export function normalizeQualityCompare(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 

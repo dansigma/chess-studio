@@ -55,6 +55,27 @@ test("renders the pt-BR hero with the Studio CTA and courses/puzzles links", () 
   }
 });
 
+test("defers prefetch for Studio/Puzzles links (SIG-1728) but not for Courses links", () => {
+  try {
+    render(<LandingPage courses={[]} />);
+    const studioLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/studio");
+    const puzzleLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/puzzles");
+    const courseLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/courses");
+    // Hero CTA + two feature cards for Studio; hero CTA + feature card for Puzzles.
+    assert.equal(studioLinks.length, 3);
+    assert.equal(puzzleLinks.length, 2);
+    assert.ok(courseLinks.length >= 2);
+    for (const link of [...studioLinks, ...puzzleLinks]) {
+      assert.equal(link.getAttribute("data-prefetch"), "false", `link to ${link.getAttribute("href")}`);
+    }
+    for (const link of courseLinks) {
+      assert.equal(link.getAttribute("data-prefetch"), null, `link to ${link.getAttribute("href")}`);
+    }
+  } finally {
+    cleanup();
+  }
+});
+
 test("renders a card linking to each published course, from the given data", () => {
   try {
     render(

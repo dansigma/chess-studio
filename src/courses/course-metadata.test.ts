@@ -74,6 +74,26 @@ describe("coursePageMetadata (SIG-1710)", () => {
     assert.equal(Object.prototype.hasOwnProperty.call(twitter, "images"), false);
   });
 
+  // SIG-1719: a summary that only repeats the title must not become the
+  // meta description; the generated fallback applies instead (also when
+  // the repetition is HTML with different case/whitespace).
+  it("summary equal to the title: generated description instead of the title", async () => {
+    state.course = makeCourse({ summary: "<p> curso   X </p>" });
+    const metadata = await coursePageMetadata("curso-x");
+
+    assert.equal(metadata.description, "Estude este curso lance a lance com a explicação ao lado do tabuleiro.");
+    const og = metadata.openGraph as { description?: string } | undefined;
+    assert.equal(og?.description, metadata.description);
+    assert.notEqual(metadata.description, "Curso X");
+  });
+
+  it("distinct summary: meta description keeps the summary", async () => {
+    state.course = makeCourse();
+    const metadata = await coursePageMetadata("curso-x");
+
+    assert.equal(metadata.description, "Resumo curto do curso.");
+  });
+
   it("not-found branch: noindex, no canonical, no og:url", async () => {
     state.course = null;
     const metadata = await coursePageMetadata("missing");
@@ -158,6 +178,17 @@ describe("lessonPageMetadata (SIG-1710)", () => {
     assert.equal(titles.get("var-3"), "Outra linha · Capítulo 1 · Curso X");
     assert.equal(titles.get("var-4"), "1.e4 c5 2.c3 · Capítulo 2 · Curso X");
     assert.equal(new Set(titles.values()).size, titles.size, "no two lessons share a title");
+  });
+
+  // SIG-1719: lessons share the course summary, so a summary equal to the
+  // course title would repeat it on every lesson's meta description.
+  it("summary equal to the course title: generated description instead of the title", async () => {
+    state.course = makeCourse({ summary: "Curso X" });
+    const metadata = await lessonPageMetadata("curso-x", "var-1");
+
+    assert.equal(metadata.description, "Estude este curso lance a lance com a explicação ao lado do tabuleiro.");
+    const og = metadata.openGraph as { description?: string } | undefined;
+    assert.equal(og?.description, metadata.description);
   });
 
   it("missing line branch: noindex, no canonical, no og:url", async () => {

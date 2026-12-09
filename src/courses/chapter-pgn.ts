@@ -17,9 +17,18 @@ function meaningful(value: string | undefined): string | null {
   return text;
 }
 
+/**
+ * SIG-1719: line titles from PGN headers. `Chapter` stays first (our own
+ * course export writes the line title there, see export-pgn.ts), then the
+ * Lichess study export's `ChapterName` — the per-game chapter name, which is
+ * this app's line. The study-level `StudyName` (also spelled `Study` by some
+ * tools) names the whole file, so it is only a fallback, after the players
+ * and before `Event`.
+ */
 export function variationTitleFromHeaders(headers: Record<string, string>, index: number): string {
   const named =
     meaningful(headers.Chapter) ??
+    meaningful(headers.ChapterName) ??
     meaningful(headers.Variation) ??
     meaningful(headers.Line) ??
     meaningful(headers.Opening);
@@ -36,6 +45,10 @@ export function variationTitleFromHeaders(headers: Record<string, string>, index
   }
   if (white) {
     return white.slice(0, 120);
+  }
+  const study = meaningful(headers.StudyName) ?? meaningful(headers.Study);
+  if (study) {
+    return study.slice(0, 120);
   }
   const event = meaningful(headers.Event);
   if (event) {
@@ -199,7 +212,20 @@ export function variationsFromChapterPgn(
   }
 
   const headerValues = (key: string) => headersByGame.flatMap((headers) => meaningful(headers[key]) ?? []);
+  // SIG-1719: the suggested chapter title comes from the most specific
+  // header every game shares. `ChapterName` shared by all games (a single
+  // exported Lichess chapter) beats the study-level `StudyName`/`Study`,
+  // which is what an exported whole study shares when its chapters differ;
+  // `Chapter`/`Event` keep their existing places for our own exports. When
+  // the study values differ only after a " / " separator (e.g. Study
+  // "Alapin Cap.1 / Estudo 1: …" on every game), their shared first segment
+  // names the chapter.
   const suggested = sharedHeader(headerValues("Chapter"), headersByGame.length)
+    || sharedHeader(headerValues("ChapterName"), headersByGame.length)
+    || sharedHeader(headerValues("StudyName"), headersByGame.length)
+    || sharedHeader(headerValues("Study"), headersByGame.length)
+    || sharedHeaderPrefix(headerValues("StudyName"), headersByGame.length)
+    || sharedHeaderPrefix(headerValues("Study"), headersByGame.length)
     || sharedHeader(headerValues("Event"), headersByGame.length);
   return { lines, warnings, duplicates, suggested, truncated };
 }
@@ -211,6 +237,28 @@ export function variationsFromChapterPgn(
 function sharedHeader(values: string[], gameCount: number): string {
   const first = values[0];
   if (!first || values.length !== gameCount || !values.every((value) => value === first)) {
+    return "";
+  }
+  return first.slice(0, 120);
+}
+
+/**
+ * SIG-1719: the shared first segment of " / "-separated header values, for
+ * study tags like "Alapin Cap.1 / Estudo 1: …" that repeat the chapter name
+ * before the per-line suffix. "" unless every game carries the header,
+ * every value has a separator with a non-empty first segment, and all
+ * first segments are equal.
+ */
+function sharedHeaderPrefix(values: string[], gameCount: number): string {
+  if (!values.length || values.length !== gameCount) {
+    return "";
+  }
+  const segments = values.map((value) => {
+    const separator = value.indexOf(" / ");
+    return separator > 0 ? value.slice(0, separator).trim() : "";
+  });
+  const first = segments[0];
+  if (!first || segments.some((segment) => segment !== first)) {
     return "";
   }
   return first.slice(0, 120);

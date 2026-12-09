@@ -33,6 +33,25 @@ interface ApiPuzzle {
   fen: string;
   moves: string[];
   rating: number;
+  themes?: string[];
+}
+
+/** SIG-1722: themes with a goal sentence; only these reveal after an attempt. */
+const GOAL_THEMES = new Set([
+  "mateIn1",
+  "mateIn2",
+  "promotion",
+  "fork",
+  "pin",
+  "skewer",
+  "discoveredAttack",
+  "backRank",
+  "sacrifice",
+  "mate",
+]);
+
+function expectedRevealCount(puzzle: ApiPuzzle): number {
+  return (puzzle.themes ?? []).some((theme) => GOAL_THEMES.has(theme)) ? 1 : 0;
 }
 
 interface SquareMove {
@@ -143,6 +162,8 @@ test("puzzle trainer: rated solve escalates hints, awards xp and advances", asyn
   const trainer = panel(page);
   await expect(trainer).toContainText("Rated");
   await expect(bubbleTitle(page)).toHaveText(/^(White|Black) to move$/);
+  // SIG-1722: rated prompts never reveal the theme while playing.
+  await expect(trainer.getByTestId("puzzle-theme-reveal")).toHaveCount(0);
 
   const hint = trainer.getByRole("button", { name: "Hint" });
   await hint.click();
@@ -156,6 +177,8 @@ test("puzzle trainer: rated solve escalates hints, awards xp and advances", asyn
   await solve(page, puzzle);
 
   await expect(bubbleTitle(page)).toHaveText("Solved");
+  // SIG-1722: the theme goal is revealed once the attempt ends.
+  await expect(trainer.getByTestId("puzzle-theme-reveal")).toHaveCount(expectedRevealCount(puzzle));
   // SIG-1234: this solve used hints, so only difficulty applies (speed and
   // first try are removed): round(20 x clamp(2^((puzzle - 1200) / 400), 0.5, 2)).
   const difficulty = Math.round(Math.min(2, Math.max(0.5, 2 ** ((puzzle.rating - 1200) / 400))) * 100) / 100;
@@ -180,6 +203,8 @@ test("puzzle trainer: a rated miss names the best move and drops the rating", as
 
   await expect(bubbleTitle(page)).toHaveText("Incorrect");
   await expect(trainer).toContainText("Best move:");
+  // SIG-1722: the theme goal is revealed once the attempt ends.
+  await expect(trainer.getByTestId("puzzle-theme-reveal")).toHaveCount(expectedRevealCount(puzzle));
   await expect(trainer).toContainText(/Rating [\d.,]+ -\d+/);
   await expect(award(page)).toHaveCount(0);
 });
@@ -412,6 +437,9 @@ test("puzzles dashboard: a difficulty adds to the theme links and the session st
   await expect(forkLink).toHaveAttribute("href", "/puzzles/play?mode=rated&theme=fork&difficulty=advanced");
   await forkLink.click();
   await expect(board(page)).toBeVisible();
+  // SIG-1722: Themes mode is the one prompt that may name the chosen theme.
+  await expect(panel(page)).toContainText("Find the fork.");
+  await expect(panel(page).getByTestId("puzzle-theme-reveal")).toHaveCount(0);
   expect((await currentPuzzle(page)).rating).toBeGreaterThanOrEqual(1800);
   await expect(page.getByTestId("panel-unrated")).toContainText("Advanced");
   await expect(page.getByTestId("panel-unrated")).toContainText("Rating unchanged");
