@@ -40,3 +40,12 @@ test("display title falls back to the snapshot title without two real names", ()
   };
   assert.equal(sharedBoardDisplayTitle(oneName), "My line");
 });
+
+// OCR (SIG-1724): corrupt PGN must never throw out of the metadata path —
+// the snapshot title is the fallback.
+test("display title falls back to the snapshot title for corrupt PGNs, never throws", () => {
+  for (const pgn of ["", "not a pgn at all {{{ ]]]", '[FEN "garbage-fen"]\n\n1. e4 *', '[White "Alice\n\n1. e4 *']) {
+    const snapshot: SharedBoardSnapshot = { title: "Opening prep", pgn, orientation: "white" };
+    assert.equal(sharedBoardDisplayTitle(snapshot), "Opening prep");
+  }
+});

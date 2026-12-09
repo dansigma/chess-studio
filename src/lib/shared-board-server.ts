@@ -33,5 +33,19 @@ export async function loadSharedBoardSnapshot(token: string): Promise<SharedBoar
   if (!data) {
     return { status: "not_found" };
   }
-  return { status: "ok", snapshot: data };
+  // Never trust the cast: the row crosses the RPC boundary, so normalize it
+  // to the snapshot contract. Anything off-contract is `not_found`, not
+  // `unavailable` — snapshots are immutable, so a malformed row will never
+  // become valid; declaring the link dead (404) is terminal and honest,
+  // whereas `unavailable` would send the page's client fallback to refetch
+  // the same broken row.
+  const row = data as { title?: unknown; pgn?: unknown; orientation?: unknown };
+  if (
+    typeof row.title !== "string" ||
+    typeof row.pgn !== "string" ||
+    (row.orientation !== "white" && row.orientation !== "black")
+  ) {
+    return { status: "not_found" };
+  }
+  return { status: "ok", snapshot: { title: row.title, pgn: row.pgn, orientation: row.orientation } };
 }

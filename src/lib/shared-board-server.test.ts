@@ -52,3 +52,21 @@ test("live token resolves the snapshot through the token RPC", async () => {
   state.public = publicClient({ data: snapshot, error: null }, calls);
   assert.deepEqual(await loadSharedBoardSnapshot(TOKEN), { status: "ok", snapshot });
 });
+
+// OCR (SIG-1724): the RPC row is normalized, never trusted by cast. A row
+// off the snapshot contract is `not_found` (immutable rows never heal),
+// while a well-formed row still resolves (covered above).
+test("off-contract RPC rows are not_found, never a cast snapshot", async () => {
+  const malformed: unknown[] = [
+    { title: 42, pgn: "1. e4 *", orientation: "white" },
+    { title: "Prep", pgn: null, orientation: "white" },
+    { title: "Prep", pgn: "1. e4 *", orientation: "White" },
+    { title: "Prep", pgn: "1. e4 *", orientation: null },
+    { pgn: "1. e4 *", orientation: "white" },
+  ];
+  for (const row of malformed) {
+    const calls: unknown[][] = [];
+    state.public = publicClient({ data: row, error: null }, calls);
+    assert.deepEqual(await loadSharedBoardSnapshot(TOKEN), { status: "not_found" }, JSON.stringify(row));
+  }
+});

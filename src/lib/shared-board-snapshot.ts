@@ -27,8 +27,16 @@ export function sharedBoardPlayerNames(headers: Record<string, string | undefine
 /**
  * Title shown in the page <title>/OG for a shared board: "White vs Black"
  * when the PGN names both players, otherwise the snapshot's own title.
+ * Parsing is best-effort: `importPgn` currently absorbs corrupt input
+ * internally, but a throw here must never take down page metadata — the
+ * snapshot title is always a safe fallback.
  */
 export function sharedBoardDisplayTitle(snapshot: SharedBoardSnapshot): string {
-  const names = sharedBoardPlayerNames(importPgn(snapshot.pgn).headers);
+  let names: string[] = [];
+  try {
+    names = sharedBoardPlayerNames(importPgn(snapshot.pgn).headers);
+  } catch {
+    names = [];
+  }
   return names.length === 2 ? `${names[0]} vs ${names[1]}` : snapshot.title;
 }

@@ -26,6 +26,21 @@ mock.module("react-chessboard", {
   },
 });
 
+// OCR (SIG-1724): let a test force `importPgn` to throw, proving the
+// viewer degrades gracefully; otherwise delegate to the real parser.
+let corruptPgn = false;
+const realImportPgn = importPgn;
+mock.module("@/src/chess/pgn", {
+  namedExports: {
+    importPgn: (pgn: string) => {
+      if (corruptPgn) {
+        throw new Error("corrupt PGN");
+      }
+      return realImportPgn(pgn);
+    },
+  },
+});
+
 const { SharedBoardView } = await import("./SharedBoardView.tsx");
 
 const TOKEN = "a".repeat(64);
@@ -46,6 +61,7 @@ beforeEach(() => {
   pushes.length = 0;
   fetchCalls = 0;
   fetchStatus = 200;
+  corruptPgn = false;
   boardFen = "";
   window.sessionStorage.clear();
   globalThis.fetch = (async () => {
@@ -143,6 +159,14 @@ test("410 from the view API is terminal too", async () => {
   render(<SharedBoardView token={TOKEN} />);
   await screen.findByText("This link is no longer available");
   assert.equal(fetchCalls, 1);
+});
+
+test("unparsable PGN renders the failed state instead of crashing (OCR)", async () => {
+  corruptPgn = true;
+  render(<SharedBoardView token={TOKEN} initialSnapshot={SNAPSHOT} />);
+  const status = await screen.findByText("Could not load the shared board.");
+  assert.equal(status.getAttribute("role"), "status");
+  assert.ok(screen.getByRole("link", { name: "Open the Studio" }));
 });
 
 test("players subtitle shows when the PGN names both sides", () => {

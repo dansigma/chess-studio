@@ -29,6 +29,14 @@ test("live link without player names falls back to the snapshot title", () => {
   assert.equal(metadata.title, "Opening prep");
 });
 
+test("live link with a corrupt PGN keeps the snapshot title (metadata never throws)", () => {
+  const metadata = sharedBoardPageMetadata(TOKEN, {
+    status: "ok",
+    snapshot: { title: "Opening prep", pgn: '[FEN "garbage-fen"]\n\n1. e4 *', orientation: "white" },
+  });
+  assert.equal(metadata.title, "Opening prep");
+});
+
 test("missing link: noindex fallback title and no social block", () => {
   for (const loaded of [{ status: "not_found" }, { status: "unavailable" }] as const) {
     const metadata = sharedBoardPageMetadata(TOKEN, loaded);

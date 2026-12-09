@@ -50,6 +50,7 @@ mock.module("react-chessboard", {
 });
 
 const { default: SharedBoardPage, generateMetadata } = await import("./page.tsx");
+const { metadata: notFoundMetadata } = await import("./not-found.tsx");
 
 const originalFetch = globalThis.fetch;
 before(() => setupDom());
@@ -80,6 +81,15 @@ test("generateMetadata for a dead token is the noindex fallback", async () => {
   const metadata = await generateMetadata(params);
   assert.equal(metadata.title, "Tabuleiro compartilhado indisponível");
   assert.equal(metadata.openGraph, undefined);
+});
+
+// OCR (SIG-1724): the 404 boundary must carry the shared page's policy —
+// Next auto-injects `noindex` on 404s, but `no-referrer`/`nofollow` and
+// the title only survive if the boundary exports them itself.
+test("not-found boundary metadata keeps noindex + no-referrer policy", () => {
+  assert.equal(notFoundMetadata.title, "Tabuleiro compartilhado indisponível");
+  assert.deepEqual(notFoundMetadata.robots, { index: false, follow: false });
+  assert.equal(notFoundMetadata.referrer, "no-referrer");
 });
 
 test("dead token: the page throws notFound (404 boundary)", async () => {

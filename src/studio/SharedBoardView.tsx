@@ -83,7 +83,20 @@ export function SharedBoardView({
   }, [token, initialSnapshot]);
 
   const snapshot = view.kind === "ready" ? view.snapshot : null;
-  const game = useMemo(() => (snapshot ? importPgn(snapshot.pgn) : null), [snapshot]);
+  // SIG-1724 (OCR): parsing is guarded so an unparsable PGN degrades to the
+  // "failed" state below instead of crashing the viewer. `importPgn`
+  // absorbs corrupt input internally today; this keeps the page safe if
+  // that ever changes.
+  const game = useMemo(() => {
+    if (!snapshot) {
+      return null;
+    }
+    try {
+      return importPgn(snapshot.pgn);
+    } catch {
+      return null;
+    }
+  }, [snapshot]);
 
   const currentKey = pathKey(path);
   useEffect(() => {
