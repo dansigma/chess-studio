@@ -1,6 +1,8 @@
 // SIG-1727: the branded root 404 body — pt-BR by default (the site
 // default), English from the preferences store, with the four way-back
 // links. Locale comes from usePreferencesStore, never the Studio store.
+// SIG-1744: the rendered 404 also localizes its own tab title (the
+// pathname-based helper deliberately never infers a 404).
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
@@ -26,6 +28,7 @@ function wayBackLinks(): HTMLAnchorElement[] {
 test("renders the pt-BR default with Início / Cursos / Exercícios / Studio links", () => {
   try {
     render(<SiteNotFound />);
+    assert.equal(document.title, "Página não encontrada · Xadrez Digital");
     assert.ok(screen.getByRole("heading", { name: "Página não encontrada" }));
     assert.ok(screen.getByText("A página que você procura não existe ou foi movida."));
     const links = wayBackLinks();
@@ -52,6 +55,7 @@ test("follows the preferences-store locale switch to English", () => {
       usePreferencesStore.getState().setLocale("en");
     });
     assert.ok(screen.getByRole("heading", { name: "Page not found" }));
+    assert.equal(document.title, "Page not found · Xadrez Digital");
     const links = wayBackLinks();
     assert.deepEqual(
       links.map((a) => a.textContent),

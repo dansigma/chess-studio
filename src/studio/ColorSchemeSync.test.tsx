@@ -5,6 +5,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { ColorSchemeSync } from "./ColorSchemeSync.tsx";
 import { LocaleSync } from "../i18n/LocaleSync.tsx";
 import { DEFAULT_PREFERENCES, SETTINGS_KEY, usePreferencesStore } from "../store/preferences-store.ts";
+import { pathnameStub } from "../test-utils/stubs/next-navigation.ts";
 
 before(() => setupDom());
 after(async () => {
@@ -22,6 +23,8 @@ beforeEach(() => {
     colorSchemeExplicit: false,
   });
   document.documentElement.lang = "pt-BR";
+  document.title = "";
+  pathnameStub.current = "/";
   delete document.documentElement.dataset.colorScheme;
   document.documentElement.classList.remove("dark");
 });
@@ -67,4 +70,37 @@ test("locale changes in the preferences store re-sync <html lang>", () => {
     usePreferencesStore.getState().setLocale("en");
   });
   assert.equal(document.documentElement.lang, "en");
+});
+
+test("SIG-1744: LocaleSync localizes document.title for static public pages", () => {
+  pathnameStub.current = "/courses";
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ locale: "en" }));
+  render(<LocaleSync />);
+  assert.equal(document.title, "Courses · Xadrez Digital");
+  act(() => {
+    usePreferencesStore.getState().setLocale("pt-br");
+  });
+  assert.equal(document.title, "Cursos · Xadrez Digital");
+});
+
+test("SIG-1744: LocaleSync re-applies the title when streamed server metadata overwrites it", async () => {
+  pathnameStub.current = "/courses";
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ locale: "en" }));
+  render(<LocaleSync />);
+  assert.equal(document.title, "Courses · Xadrez Digital");
+  // Simulate the late-arriving pt-BR server title (async generateMetadata
+  // streams in after hydration on the catalog route).
+  document.title = "Cursos · Xadrez Digital";
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(document.title, "Courses · Xadrez Digital");
+});
+
+test("SIG-1744: LocaleSync leaves dynamic-page titles to the server metadata", () => {
+  pathnameStub.current = "/courses/london-system";
+  document.title = "London System · Xadrez Digital";
+  render(<LocaleSync />);
+  act(() => {
+    usePreferencesStore.getState().setLocale("en");
+  });
+  assert.equal(document.title, "London System · Xadrez Digital");
 });

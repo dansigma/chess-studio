@@ -21,6 +21,40 @@ test("site header settings label renders in both locales", () => {
   assert.equal(tSiteChrome("pt-br", "site.header.settings"), "Configurações");
 });
 
+test("SIG-1744: landing copy renders in both locales", () => {
+  assert.equal(
+    tSiteChrome("pt-br", "site.landing.heroTitle"),
+    "Analise partidas, estude aberturas e treine xadrez",
+  );
+  assert.equal(
+    tSiteChrome("en", "site.landing.heroTitle"),
+    "Analyze games, study openings and train your chess",
+  );
+  assert.equal(tSiteChrome("pt-br", "site.landing.openStudio"), "Abrir o Studio");
+  assert.equal(tSiteChrome("en", "site.landing.openStudio"), "Open the Studio");
+  assert.equal(tSiteChrome("pt-br", "site.landing.publishedCourses"), "Cursos publicados");
+  assert.equal(tSiteChrome("en", "site.landing.publishedCourses"), "Published courses");
+});
+
+test("SIG-1744: page-title strings mirror the server metadata in both locales", () => {
+  assert.equal(
+    tSiteChrome("pt-br", "site.title.home", { name: "Xadrez Digital" }),
+    "Xadrez Digital – análise de xadrez com engine",
+  );
+  assert.equal(
+    tSiteChrome("en", "site.title.home", { name: "Xadrez Digital" }),
+    "Xadrez Digital – chess analysis with engine",
+  );
+  assert.equal(tSiteChrome("pt-br", "site.title.courses"), "Cursos");
+  assert.equal(tSiteChrome("en", "site.title.courses"), "Courses");
+  assert.equal(tSiteChrome("pt-br", "site.title.login"), "Entrar");
+  assert.equal(tSiteChrome("en", "site.title.login"), "Sign in");
+  assert.equal(tSiteChrome("pt-br", "site.title.terms"), "Termos de Uso");
+  assert.equal(tSiteChrome("en", "site.title.terms"), "Terms of Use");
+  assert.equal(tSiteChrome("pt-br", "site.title.privacy"), "Política de Privacidade");
+  assert.equal(tSiteChrome("en", "site.title.privacy"), "Privacy Policy");
+});
+
 test("site chrome interpolated strings render whole sentences with vars", () => {
   assert.equal(
     tSiteChrome("en", "site.account.waitingToSync.other", { count: 3 }),

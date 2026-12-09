@@ -9,6 +9,7 @@ import {
 import type { CatalogCourse, Course } from "@/src/courses/types";
 import { createPublicServerSupabase } from "@/src/lib/supabase/server";
 import { LandingPage } from "@/src/site/LandingPage";
+import { landingCourseCardDataById } from "@/src/site/landing-course-labels";
 import { buildPageMetadata } from "@/src/site/page-metadata";
 import { SITE_NAME } from "@/src/site/sections";
 import { SiteHeader } from "@/src/site/SiteHeader";
@@ -85,7 +86,9 @@ export default async function Home() {
       {/* SIG-1743: the landing shows the full "Xadrez Digital" wordmark on
           mobile too, not just the icon. */}
       <SiteHeader showFullBrand />
-      <LandingPage courses={courses} />
+      {/* SIG-1744: card strings precomputed server-side for both locales
+          so the course dictionary stays out of the `/` client bundle. */}
+      <LandingPage courses={courses} cardData={landingCourseCardDataById(courses)} />
     </>
   );
 }

@@ -23,6 +23,8 @@ test("login renders Portuguese with the pt-br locale stored", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Bem-vindo de volta" })).toBeVisible();
   await expect(page.getByText("Bem-vindo de volta")).toHaveCount(1);
   await expect(page.getByText("Welcome back")).toHaveCount(0);
+  // SIG-1744: the pt-BR email placeholder, not the English address.
+  await expect(page.locator("#email")).toHaveAttribute("placeholder", "voce@exemplo.com");
 
   const configured = (await page.getByText("Adicione NEXT_PUBLIC_SUPABASE_URL").count()) === 0;
   test.skip(

@@ -141,7 +141,7 @@ function LoginForm() {
             autoFocus
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
+            placeholder={tAuth(locale, "auth.field.emailPlaceholder")}
             className={authInputClass}
           />
         </AuthField>
