@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, Copy, Link2, Menu, Radio } from "lucide-react";
 import { BoardPanel } from "./BoardPanel";
 import { MATERIAL_STRIPS_HEIGHT } from "./MaterialBoardLayout";
@@ -52,11 +52,15 @@ export function MobileStudio({
   fileGamesOpen = false,
   onCloseFileGames,
   onShowFileGames,
+  askMasterAction,
 }: {
   onOpenPgn: () => void;
   fileGamesOpen?: boolean;
   onCloseFileGames?: () => void;
   onShowFileGames?: () => void;
+  // SIG-1747: the Ask the Master launcher docked into the mobile top
+  // header instead of floating over the Explorer columns / tab bar.
+  askMasterAction?: ReactNode;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
   const textSize = useStudioStore((state) => state.settings.textSize);
@@ -158,6 +162,7 @@ export function MobileStudio({
             <ChevronDown size={14} className="shrink-0 text-studio-muted" aria-hidden="true" />
           </button>
         )}
+        {askMasterAction}
         {hasActiveLive && workspaceView !== "live" ? (
           <button
             type="button"
