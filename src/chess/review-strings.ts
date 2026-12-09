@@ -525,22 +525,22 @@ export function reviewProgressText(
     : `Scoring moves at depth ${depth}… ${done}/${total}`;
 }
 
-/** "The engine stopped responding at 3/20 positions. Try the review again." + PT-BR. */
+/** "The engine stopped responding at 3/20 moves. Try the review again." + PT-BR. */
 export function reviewFailedText(locale: SiteLocale, args: { done: number; total: number }): string {
   const done = formatInteger(locale, args.done);
   const total = formatInteger(locale, args.total);
   return locale === "pt-br"
-    ? `A engine parou de responder em ${done}/${total} posições. Tente a análise novamente.`
-    : `The engine stopped responding at ${done}/${total} positions. Try the review again.`;
+    ? `A engine parou de responder em ${done}/${total} lances. Tente a análise novamente.`
+    : `The engine stopped responding at ${done}/${total} moves. Try the review again.`;
 }
 
-/** "Review cancelled at 3/20 positions." + PT-BR. */
+/** "Review cancelled at 3/20 moves." + PT-BR. */
 export function reviewCancelledText(locale: SiteLocale, args: { done: number; total: number }): string {
   const done = formatInteger(locale, args.done);
   const total = formatInteger(locale, args.total);
   return locale === "pt-br"
-    ? `Análise cancelada em ${done}/${total} posições.`
-    : `Review cancelled at ${done}/${total} positions.`;
+    ? `Análise cancelada em ${done}/${total} lances.`
+    : `Review cancelled at ${done}/${total} moves.`;
 }
 
 /** "Resume review 3/20" / "Retomar análise 3/20" — primary resume affordance with progress. */

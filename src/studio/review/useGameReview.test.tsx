@@ -210,9 +210,29 @@ test("idle starts a run that completes with rows", async () => {
     assert.equal(result.current.cancelled, false);
     const rows = result.current.rows as unknown[] | null;
     assert.ok(rows, "expected rows after a completed run");
-    assert.equal(rows.length, result.current.progress.total - 1);
+    // SIG-1749: progress is in moves, so its total is the row (move) count.
+    assert.equal(rows.length, result.current.progress.total);
     assert.equal(result.current.cached, false);
     assert.ok(analyzeCalls.length > 0, "expected the review workers to be used");
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1749: start() reports the move count as the progress total from the first frame", async () => {
+  const { tree, points } = nextGame();
+  const { result } = renderHook(() => useGameReview({ tree, points, setupMode: false, userSide: "w" }));
+  try {
+    act(() => {
+      result.current.start();
+    });
+    // The start point is not a move: points.length - 1, matching the total
+    // runReview reports once the book resolves (no 46 -> 39 flip).
+    assert.equal(result.current.progress.total, points.length - 1);
+    assert.equal(result.current.progress.done, 0);
+    await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
+    assert.equal(result.current.progress.total, points.length - 1);
+    assert.equal(result.current.progress.done, points.length - 1);
   } finally {
     cleanup();
   }
@@ -351,7 +371,7 @@ test("a multi-worker pool reviews positions concurrently and finishes with every
     });
     await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
     assert.ok(result.current.rows, "expected rows");
-    assert.equal(result.current.rows!.length, result.current.progress.total - 1);
+    assert.equal(result.current.rows!.length, result.current.progress.total);
     assert.equal(maxInFlight, 2, "two searches should have been in flight together");
     assert.equal(createdClients.length, 2, "one client per pool worker");
     assert.ok(createdClients.every((client) => client.disposed), "workers are terminated when the review finishes");

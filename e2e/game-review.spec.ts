@@ -191,7 +191,7 @@ test("review cancel stops the run and offers resume", async ({ page }) => {
   await expect(page.getByRole("progressbar", { name: "Review progress" })).toBeVisible();
 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByText(/Review cancelled at \d+\/\d+ positions\./)).toBeVisible({
+  await expect(page.getByText(/Review cancelled at \d+\/\d+ moves\./)).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.getByRole("button", { name: /Resume review/ })).toBeVisible();

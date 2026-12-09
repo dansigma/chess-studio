@@ -302,7 +302,10 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     setCancelled(false);
     setFailed(false);
     setBookUnavailable(false);
-    setProgress({ done: 0, total: points.length, elapsedMs: 0 });
+    // SIG-1749: progress is in moves (points.length - 1, the start point is
+    // not a move) — the same total runReview reports from its first update,
+    // so the denominator never flips once the book resolves.
+    setProgress({ done: 0, total: Math.max(0, points.length - 1), elapsedMs: 0 });
     setRunning(true);
   }, [points.length]);
 
@@ -311,11 +314,26 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     setCancelled(true);
   }, []);
 
-  // Positions with a score; progress.total is the move count (points.length)
-  // while partial.length is position-indexed (fens.length), so derive totals
-  // defensively from the stored array.
+  // Positions with a score, while the exposed partialDone/partialTotal are in
+  // moves like every other progress number (SIG-1749): the partial itself is
+  // position-indexed (fens.length), so a move counts as done when the book
+  // covers it (before the first scored position) or both of its positions are
+  // scored. `scored` stays the position count that gates resumability.
   const scored = useMemo(() => partial?.filter((entry) => entry != null).length ?? 0, [partial]);
-  const partialTotal = partial?.length ?? 0;
+  const partialDone = useMemo(() => {
+    if (!partial || scored === 0) {
+      return 0;
+    }
+    const firstScored = partial.findIndex((entry) => entry != null);
+    let fullyScored = 0;
+    for (let moveIndex = firstScored; moveIndex < ucis.length; moveIndex += 1) {
+      if (partial[moveIndex] != null && partial[moveIndex + 1] != null) {
+        fullyScored += 1;
+      }
+    }
+    return Math.min(ucis.length, firstScored + fullyScored);
+  }, [partial, scored, ucis.length]);
+  const partialTotal = ucis.length;
   // Resumable when the partial has at least one scored entry and there is no
   // finished report to show.
   const resumable = !running && scored > 0 && partialTotal > 0 && core == null;
@@ -327,7 +345,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     resumeRef.current = partial;
     setCancelled(false);
     setFailed(false);
-    setProgress({ done: 0, total: points.length, elapsedMs: 0 });
+    setProgress({ done: 0, total: Math.max(0, points.length - 1), elapsedMs: 0 });
     setRunning(true);
   }, [partial, points.length]);
 
