@@ -17,6 +17,7 @@ import { COURSES_FREE_LAUNCH } from "./free-launch";
 import { validateCourseDraft } from "./validate-draft";
 import { isCourseCoauthor, logCourseActivity } from "./team-access";
 import { blockingQualityIssues } from "./quality";
+import { stripSourceHeadersFromChapters } from "./pgn-headers";
 import { courseContentHash } from "./review-hash";
 import {
   courseRowStatus as rowStatus,
@@ -436,7 +437,10 @@ export async function publishCourse(input: Course, mustExist = false): Promise<{
     : null;
   // chapters are normalizeChapters-validated above; CourseChapter is a
   // Json-compatible shape, so this needs no cast to reach the column type.
-  const chaptersJson: Json = checked.chapters;
+  // SIG-1717: published lines are written without source PGN headers
+  // (FEN/SetUp kept, movetext untouched); the returned course keeps the
+  // author's original PGNs.
+  const chaptersJson: Json = stripSourceHeadersFromChapters(checked.chapters);
   // SIG-861: publishing means visible to anon — stamp published_at.
   // SIG-1050: status is the source of truth; write both (the trigger is a
   // backstop for out-of-band writes).
@@ -662,7 +666,12 @@ export async function saveCourseDraft(input: Course, mustExist = false): Promise
         checked.course.color,
       )
     : null;
-  const chaptersJson: Json = checked.chapters;
+  // SIG-1717: a save landing on `published` puts the content live, so it
+  // is written stripped like a publish; draft/other saves keep the
+  // author's source headers.
+  const chaptersJson: Json = target === "published"
+    ? stripSourceHeadersFromChapters(checked.chapters)
+    : checked.chapters;
   // checkedCourse already enforced the tier/price invariant, so pass the
   // normalized values straight through (no silent nulling).
   const priceCents = checked.course.priceCents;
@@ -868,6 +877,13 @@ export async function approveCourse(
         quality.color,
       )
     : null;
+  // SIG-1717: approval publishes, so the CAS update below also writes the
+  // chapters stripped of source PGN headers. The review hash guards the
+  // submitted version (computed on the ORIGINAL content above) and is
+  // cleared by that same update; approval therefore intentionally persists
+  // chapters that differ from the fingerprinted version only by the
+  // removed source headers.
+  const chaptersJson: Json = stripSourceHeadersFromChapters(quality.chapters);
   const now = new Date().toISOString();
   if (from === "in_review") {
     // SIG-1691: compare-and-swap on the reviewed fingerprint — if the row
@@ -875,7 +891,7 @@ export async function approveCourse(
     // rows match and the approval is refused as changed.
     const { data, error } = await gate.admin
       .from("courses")
-      .update({ status: "published", published_at: now, review_note: null, review_hash: null, updated_at: now })
+      .update({ status: "published", published_at: now, review_note: null, review_hash: null, updated_at: now, chapters: chaptersJson })
       .eq("id", id)
       .eq("review_hash", reviewHash!)
       .select("id");
@@ -890,7 +906,7 @@ export async function approveCourse(
     // (now in_review with a fresh fingerprint) must not be published unseen.
     const { data, error } = await gate.admin
       .from("courses")
-      .update({ status: "published", published_at: now, review_note: null, review_hash: null, updated_at: now })
+      .update({ status: "published", published_at: now, review_note: null, review_hash: null, updated_at: now, chapters: chaptersJson })
       .eq("id", id)
       .eq("status", from)
       .select("id");

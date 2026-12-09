@@ -628,6 +628,72 @@ test("a clean course still publishes (SIG-1686)", async () => {
   assert.equal((await publishCourse(course())).ok, true);
 });
 
+// SIG-1717: published writes strip source PGN headers (FEN/SetUp kept,
+// movetext untouched); draft saves keep the author's original PGNs.
+const SOURCE_FEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+const SOURCE_CHAPTERS = [{
+  id: "c1",
+  title: "Basics",
+  variations: [{
+    id: "v1",
+    title: "Main",
+    pgn: `[Event "Chessly"]\n[Site "Chessly.com"]\n[White "A"]\n[Black "B"]\n[Annotator "C"]\n[FEN "${SOURCE_FEN}"]\n[SetUp "1"]\n\n1... c5 {Sicilian} 2. Nf3 *`,
+  }],
+}];
+const STRIPPED_PGN = `[FEN "${SOURCE_FEN}"]\n[SetUp "1"]\n\n1... c5 {Sicilian} 2. Nf3 *`;
+
+function writtenPgn(row: Record<string, unknown>): string {
+  const chapters = row.chapters as Array<{ variations: Array<{ pgn: string }> }>;
+  return chapters[0].variations[0].pgn;
+}
+
+test("publishCourse writes chapters stripped of source PGN headers (SIG-1717)", async () => {
+  const { service } = withCourseRow(null, ADMIN, "admin");
+  const result = await publishCourse(course({ chapters: SOURCE_CHAPTERS }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const row = service.calls.upsert.find((call) => call.table === "courses")!.row as Record<string, unknown>;
+  assert.equal(writtenPgn(row), STRIPPED_PGN);
+});
+
+test("a draft save keeps the author's source PGN headers (SIG-1717)", async () => {
+  const { service } = withCourseRow(null);
+  const result = await saveCourseDraft(course({ chapters: SOURCE_CHAPTERS }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const row = service.calls.upsert.find((call) => call.table === "courses")!.row as Record<string, unknown>;
+  assert.match(writtenPgn(row), /\[Site "Chessly\.com"\]/);
+});
+
+test("an admin save keeping a course published writes stripped chapters (SIG-1717)", async () => {
+  const { service } = withCourseRow({ status: "published" }, ADMIN, "admin");
+  const result = await saveCourseDraft(course({ chapters: SOURCE_CHAPTERS }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const row = service.calls.update.find((call) => call.table === "courses")!.row as Record<string, unknown>;
+  assert.equal(row.status, "published");
+  assert.equal(writtenPgn(row), STRIPPED_PGN);
+});
+
+test("approve includes the stripped chapters in the review_hash CAS update (SIG-1717)", async () => {
+  const reviewed = { ...REVIEW_ROW, chapters: SOURCE_CHAPTERS };
+  const hash = courseContentHash({
+    title: reviewed.title,
+    summary: reviewed.summary,
+    coverUrl: reviewed.cover_url,
+    color: reviewed.color,
+    chapters: reviewed.chapters,
+  });
+  const { service } = withCourseRow(
+    { status: "in_review", ...reviewed, review_hash: hash },
+    ADMIN,
+    "admin",
+  );
+  // The hash covers the ORIGINAL content (source headers included), so a
+  // matching hash here proves approval did not re-fingerprint stripped PGNs.
+  assert.deepEqual(await approveCourse(COURSE_ID, hash), { ok: true });
+  const row = service.calls.update.find((call) => call.table === "courses")!.row as Record<string, unknown>;
+  assert.equal(row.status, "published");
+  assert.equal(writtenPgn(row), STRIPPED_PGN);
+});
+
 // SIG-1692: republishing a previously published course compares the
 // trainable move keys of the old and new versions. New keys clear every
 // student's completed_at and the diff is logged; a removal alone clears

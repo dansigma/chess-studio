@@ -5,6 +5,7 @@ import { pgnGameChunks } from "@/src/chess/pgn-clean";
 import { fenKey, flattenMainLine, type GameTree, type TreeNode } from "@/src/chess/tree";
 import { resolveLineOpening } from "@/src/lib/line-opening";
 import { courseSummaryText } from "./description";
+import { hasThirdPartySite } from "./pgn-headers";
 import { colorToSide, hasCustomStart, lineStudentColor } from "./student-side";
 import type { CourseChapter, CourseColor, CourseVariation } from "./types";
 import { isTrainable } from "./variation-types";
@@ -32,7 +33,7 @@ export type QualityChange = QualityLine & {
   skipped?: boolean;
 };
 
-export type ChecklistWarning = "noComments" | "noStudent" | "duplicate" | "missingEco" | "longLine" | "sidelineComments" | "duplicateLineTitle";
+export type ChecklistWarning = "noComments" | "noStudent" | "duplicate" | "missingEco" | "longLine" | "sidelineComments" | "duplicateLineTitle" | "thirdPartySite";
 
 export const LONG_LINE_STUDENT_MOVES = 40;
 
@@ -268,6 +269,9 @@ export function qualityChecklist(chapters: readonly CourseChapter[], color: Cour
     if (game && isTrainable(line.line) && hasSidelineCommentary(game.tree)) {
       warnings.push("sidelineComments");
     }
+    // SIG-1717: a leading [Site "..."] naming a third party is stripped on
+    // publish; warn authors while the source header is still in their PGN.
+    if (hasThirdPartySite(line.pgn)) warnings.push("thirdPartySite");
     return warnings.length ? [{ chapterId: line.chapterId, lineId: line.lineId, label: line.label, warnings }] : [];
   });
 }
