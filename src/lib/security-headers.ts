@@ -88,7 +88,9 @@ export function staticSecurityHeaders(isProd: boolean): Record<string, string> {
     "Reporting-Endpoints": `${CSP_REPORT_GROUP}="${CSP_REPORT_PATH}"`,
   };
   if (isProd) {
-    headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    // SIG-1740: preload-ready per hstspreload.org — max-age ≥ 31536000 (1 year),
+    // includeSubDomains and preload. Submission to hstspreload.org is manual (out of scope).
+    headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload";
   }
   return headers;
 }
