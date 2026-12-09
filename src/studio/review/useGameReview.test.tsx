@@ -122,7 +122,7 @@ mock.module("@/src/engine/review-pool", {
 const { useGameReview } = await import("./useGameReview.ts");
 const { clearReviewCache, reviewCacheKey, setCachedReview } = await import("./review-cache.ts");
 const { importPgn } = await import("@/src/chess/pgn.ts");
-const { variationPoints } = await import("@/src/chess/tree.ts");
+const { variationPoints, fenKey } = await import("@/src/chess/tree.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 
@@ -187,7 +187,7 @@ beforeEach(() => {
   maxInFlight = 0;
   clearReviewCache();
   gameIndex = 0;
-  useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS } });
+  useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS }, evalByFen: {} });
   cleanup();
 });
 
@@ -233,6 +233,39 @@ test("SIG-1749: start() reports the move count as the progress total from the fi
     await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
     assert.equal(result.current.progress.total, points.length - 1);
     assert.equal(result.current.progress.done, points.length - 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1749: a finished review publishes its evals to the shared cache the Eval Graph reads", async () => {
+  const { tree, points } = nextGame();
+  const { result } = renderHook(() => useGameReview({ tree, points, setupMode: false, userSide: "w" }));
+  try {
+    act(() => {
+      result.current.start();
+    });
+    await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
+    assert.ok(result.current.rows, "expected rows after a completed run");
+    // The suite's book is unavailable, so every position was scored and must
+    // now be in evalByFen at the preset depth with the review's pawns — the
+    // Eval Graph panel plots exactly this cache.
+    const cache = useStudioStore.getState().evalByFen;
+    const covered = new Set<string>();
+    for (const row of result.current.rows) {
+      for (const [fen, pawns] of [
+        [points[row.index]?.fen, row.beforePawns],
+        [points[row.index + 1]?.fen, row.afterPawns],
+      ] as const) {
+        assert.ok(fen && pawns != null, "scored row carries both positions");
+        covered.add(fenKey(fen));
+        const entry = cache[fenKey(fen)];
+        assert.equal(entry?.pawns, pawns, `cache pawns for ${fen} match the review row`);
+        assert.equal(entry?.depth, 12);
+        assert.equal(entry?.label, pawns >= 0 ? `+${pawns.toFixed(2)}` : pawns.toFixed(2));
+      }
+    }
+    assert.equal(covered.size, points.length, "every position of the line is published");
   } finally {
     cleanup();
   }
@@ -329,6 +362,11 @@ test("a cached result returns without running the engine", async () => {
     assert.equal(result.current.cached, true);
     assert.equal(result.current.running, false);
     assert.equal(analyzeCalls.length, 0, "cached result must not touch the engine");
+    // SIG-1749: the cached review's evals land in the shared cache the Eval
+    // Graph reads, without any engine call.
+    const cache = useStudioStore.getState().evalByFen;
+    assert.deepEqual(cache[fenKey(points[0].fen)], { pawns: 0.2, label: "+0.20", depth: 12 });
+    assert.deepEqual(cache[fenKey(points[1].fen)], { pawns: 0.2, label: "+0.20", depth: 12 });
   } finally {
     cleanup();
   }
@@ -422,6 +460,12 @@ test("a resolved book skips the engine for book positions and shows no note", as
       assert.equal(searched.has(point.fen), false);
     }
     assert.equal(searched.has(points[3].fen), true);
+    // SIG-1749: book positions publish no eval (they were never scored); the
+    // first scored position does.
+    const cache = useStudioStore.getState().evalByFen;
+    assert.equal(cache[fenKey(points[0].fen)], undefined);
+    assert.equal(cache[fenKey(points[2].fen)], undefined);
+    assert.equal(cache[fenKey(points[3].fen)]?.depth, 12);
   } finally {
     cleanup();
     (globalThis as Record<string, unknown>).fetch = async () => ({ ok: false }) as never;

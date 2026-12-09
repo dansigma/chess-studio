@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_REVIEW_PRESET,
+  REVIEW_PRESETS,
   gradePreviewRows,
   runReview,
   type ReviewPartial,
@@ -48,6 +49,22 @@ type Options = {
 };
 
 const IDLE_PROGRESS: ReviewProgress = { done: 0, total: 0, elapsedMs: 0 };
+
+/** Scores at or beyond this are mate markers (mirrors MATE_PAWNS in review-accuracy). */
+const REVIEW_MATE_PAWNS = 900;
+
+/**
+ * Cache label for a white-perspective review pawns value, in the live
+ * engine's "+0.20" grain. Mate scores carry no distance in a ReviewRow, so
+ * they read "+M" / "-M" (as in key-moment-format).
+ */
+export function reviewEvalCacheLabel(pawns: number): string {
+  if (Math.abs(pawns) >= REVIEW_MATE_PAWNS) {
+    return pawns > 0 ? "+M" : "-M";
+  }
+  const abs = Math.abs(pawns).toFixed(2);
+  return pawns >= 0 ? `+${abs}` : `-${abs}`;
+}
 
 // SIG-1096: persist freshly extracted mistake exercises after a finished
 // review. Local-read + merge, then route the write through the zustand slice
@@ -382,6 +399,35 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
       return point && node ? [{ ...row, path: point.path, san: node.san }] : [];
     });
   }, [core, partial, scored, points, ucis, tree]);
+
+  // SIG-1749: publish the reviewed positions into the shared eval cache
+  // (`evalByFen`) the Eval Graph panel and engine sparkline read, so a
+  // finished (or cached, or partially previewed) review shows there
+  // immediately instead of the graph re-walking the line from scratch and
+  // sitting near-empty. Book positions have no score (null pawns) and are
+  // skipped; putEvalCache keeps any deeper live eval already cached.
+  useEffect(() => {
+    const source = core ?? previewRows;
+    if (!source) {
+      return;
+    }
+    const depth = REVIEW_PRESETS[preset].depth;
+    const putEvalCache = useStudioStore.getState().putEvalCache;
+    for (const row of source) {
+      if (row.beforePawns != null) {
+        const fen = points[row.index]?.fen;
+        if (fen) {
+          putEvalCache(fen, { pawns: row.beforePawns, label: reviewEvalCacheLabel(row.beforePawns), depth });
+        }
+      }
+      if (row.afterPawns != null) {
+        const fen = points[row.index + 1]?.fen;
+        if (fen) {
+          putEvalCache(fen, { pawns: row.afterPawns, label: reviewEvalCacheLabel(row.afterPawns), depth });
+        }
+      }
+    }
+  }, [core, previewRows, points, preset]);
 
   const cached = rows != null && !freshRun && !running;
 

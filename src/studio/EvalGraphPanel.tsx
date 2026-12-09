@@ -293,6 +293,32 @@ function useEvalWalk(line: EvalLine, wanted: boolean): void {
 }
 
 /**
+ * SIG-1749: pawns to plot per point. A point with no eval yet — an unscored
+ * book ply after a review, or one the walk has not reached — carries the
+ * nearest known eval instead of plotting a fabricated 0 (the review chart's
+ * book band does the same). With nothing known at all, the line is flat 0.
+ */
+export function graphDisplayPawns(
+  points: Array<Pick<VariationPoint, "fen">>,
+  evalByFen: Record<string, CachedEval | undefined>,
+): number[] {
+  const known = points.map((point) => evalByFen[fenKey(point.fen)]?.pawns);
+  const first = known.findIndex((pawns) => pawns != null);
+  if (first === -1) {
+    return points.map(() => 0);
+  }
+  const display: number[] = [];
+  let last = known[first] as number;
+  for (const pawns of known) {
+    if (pawns != null) {
+      last = pawns;
+    }
+    display.push(last);
+  }
+  return display;
+}
+
+/**
  * SIG-1196: the chart shared by the full panel and the engine-row sparkline.
  * `compact` drops the padding and the empty-state text; click, hover and
  * keyboard behave the same in both.
@@ -351,7 +377,7 @@ function EvalChart({
       ),
     [points, PAD_X, innerW],
   );
-  const ys = points.map((point) => yAt(evalByFen[fenKey(point.fen)]?.pawns ?? 0, height));
+  const ys = graphDisplayPawns(points, evalByFen).map((pawns) => yAt(pawns, height));
   const zeroY = yAt(0, height);
   const linePath = xs.map((x, index) => `${index === 0 ? "M" : "L"}${x.toFixed(1)},${ys[index].toFixed(1)}`).join(" ");
   const areaPath =
