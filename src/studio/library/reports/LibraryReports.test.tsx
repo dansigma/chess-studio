@@ -188,7 +188,21 @@ test("sample text states the analysed count, period and loading cap in both loca
   assert.equal(reportSampleLimit([xdPlayer], 500), 200);
   assert.equal(reportSampleLimit([PLAYER, ACCOUNT], 500), 500);
   assert.equal(reportSampleLimit([PLAYER, xdPlayer], 500), null);
-  assert.equal(reportSampleLimit([{ ...PLAYER, source: "studio" }], 500), null);
+  const studioPlayer: PlayerHit = { ...PLAYER, source: "studio" };
+  // Studio games served by /api/players/games are capped server-side at
+  // MAX_PLAYER_GAMES (100) most recent games.
+  assert.equal(reportSampleLimit([studioPlayer], 500), 100);
+  assert.equal(
+    sampleText("pt-br", { games: 42, firstYear: 2020, lastYear: 2024 }, reportSampleLimit([studioPlayer], 500)),
+    "Amostra: 42 partidas · 2020–2024 (partidas mais recentes carregadas, até 100)",
+  );
+  // A Studio player found in the loaded PGN files is served from those
+  // files uncapped, so there is no loading cap to state.
+  const databases = [{
+    id: "d1", remoteId: null, name: "mine", folderId: null,
+    games: [{ id: "1", white: "Ana", black: "Zed", result: "1-0", event: "", date: "", pgn: "", title: "" }],
+  }];
+  assert.equal(reportSampleLimit([studioPlayer], 500, databases), null);
   assert.equal(
     sampleText("pt-br", { games: 99, firstYear: 2022, lastYear: 2026 }, 200),
     "Amostra: 99 partidas · 2022–2026 (partidas mais recentes carregadas, até 200)",

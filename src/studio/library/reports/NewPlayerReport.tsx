@@ -20,7 +20,7 @@ import { Button, IconButton } from "../../ui/Button";
 import { ColorLabel } from "../../ui/ColorSwatch";
 import { DossierAccountPicker } from "../dossier/DossierAccountPicker";
 import { usePlayerReportsStore } from "../player-reports-store";
-import { gameCount, percent, reportSampleLimit, sampleText, useReportData, yearRange } from "./report-data";
+import { gameCount, percent, sampleText, useReportData, yearRange } from "./report-data";
 
 const GAME_LIMIT = DOSSIER_GAME_LIMITS[0];
 const SPEEDS = ["bullet", "blitz", "rapid", "classical", "correspondence", PRESENCIAL_TIME_CLASS] as const;
@@ -138,7 +138,9 @@ export function NewPlayerReport({ player, initialColor, locale, onCreated }: {
         })}
       </div>
       {combined && combined.games > 0 && (
-        <p className="text-caption text-studio-muted">{sampleText(locale, combined, reportSampleLimit(accounts, GAME_LIMIT))}</p>
+        // Both previews load the same accounts with the same limit and
+        // databases, so they agree on the sample cap.
+        <p className="text-caption text-studio-muted">{sampleText(locale, combined, white.sampleLimit)}</p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <MyStatsFilterBar hideColor locale={locale} filters={filters} onChange={setFilters}

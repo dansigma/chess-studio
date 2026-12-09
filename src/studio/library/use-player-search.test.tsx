@@ -143,3 +143,25 @@ test("late server results append without reordering hits already shown", async (
   assert.equal(result.current.hits[0].displayName, "Magnus");
   assert.equal(result.current.hits[0].inDatabases, true);
 });
+
+test("dropping below the minimum query length clears the stabilized order (SIG-1755)", async () => {
+  serverHits = [
+    { id: "lichess:carlsen", source: "lichess", username: "carlsen", displayName: "carlsen", subtitle: "x" },
+    { id: "studio:carlsen, magnus", source: "studio", username: "carlsen, magnus", displayName: "Magnus", subtitle: "Sample book" },
+  ];
+  const { result } = renderHook(() => usePlayerSearch());
+  act(() => result.current.setQuery("carls"));
+  await waitFor(() => assert.equal(result.current.hits.length, 2), { timeout: 2000 });
+  // Stabilized order: the local hit rendered first, the late Lichess hit appended.
+  assert.deepEqual(result.current.hits.map((hit) => hit.id), ["studio:carlsen, magnus", "lichess:carlsen"]);
+
+  act(() => result.current.setQuery("c"));
+  assert.equal(result.current.hits.length, 0, "no hits while the query is too short");
+
+  act(() => result.current.setQuery("carls"));
+  // Retyping the same query starts from the fresh candidate order; the
+  // pre-clear stabilized order (studio first) must not be reconciled back in.
+  assert.deepEqual(result.current.hits.map((hit) => hit.id), ["lichess:carlsen", "studio:carlsen, magnus"]);
+  await waitFor(() => assert.equal(result.current.loading, false), { timeout: 2000 });
+  assert.deepEqual(result.current.hits.map((hit) => hit.id), ["lichess:carlsen", "studio:carlsen, magnus"]);
+});

@@ -135,14 +135,21 @@ export function usePlayerSearch({ includeXd = false }: { includeXd?: boolean } =
 
   // SIG-1755: hold on to the order a query first rendered in. A new query
   // starts fresh; within one query, later source arrivals only append.
+  // When searching stops (query shorter than two letters) the stabilized
+  // hits are cleared, so retyping the same query reconciles against a
+  // fresh candidate instead of the stale order from before.
   // Adjusting this state during render (rather than in an effect) applies
   // the reconciliation before anything is painted, so already-shown rows
   // never jump; the element-wise check keeps it from looping.
   const [stable, setStable] = useState<{ query: string; hits: PlayerHit[] }>({ query: "", hits: [] });
   const stableKey = query.trim();
-  if (stable.query !== stableKey) {
+  if (!searching) {
+    if (stable.query !== "" || stable.hits.length > 0) {
+      setStable({ query: "", hits: [] });
+    }
+  } else if (stable.query !== stableKey) {
     setStable({ query: stableKey, hits: candidate });
-  } else if (searching) {
+  } else {
     const next = stabilizePlayerHits(stable.hits, candidate);
     if (next.length !== stable.hits.length || next.some((hit, index) => hit !== stable.hits[index])) {
       setStable({ query: stableKey, hits: next });

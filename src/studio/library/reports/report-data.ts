@@ -4,6 +4,9 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { tReport } from "@/src/i18n/player-report-strings";
 import type { PlayerHit } from "@/src/lib/player-types";
 import type { PlayerReport } from "@/src/lib/player-reports";
+import { localPlayerGames } from "@/src/lib/players/local-files";
+import { MAX_PLAYER_GAMES } from "@/src/lib/players/shared";
+import type { FileDatabase } from "@/src/lib/user-files";
 import { XD_LINES_GAMES } from "@/src/lib/xd-database/players";
 import { buildPlayerReport, type PlayerReport as ReportData } from "@/src/lib/prep/player-report";
 import { oppositeSide } from "@/src/lib/prep/repertoire-coverage";
@@ -45,13 +48,25 @@ export type ReportSampleSummary = {
  * SIG-1755: how many of the player's most recent games the loader can return
  * before the report's own filters are applied, when that is known. Base
  * Xadrez Digital lines come from the endpoint's newest-games cut; Lichess
- * and Chess.com downloads stop at the report's game limit. Mixed or Studio
- * accounts have no single cap to state.
+ * and Chess.com downloads stop at the report's game limit. Studio accounts
+ * are served from the loaded PGN files when the player is in them (no cap —
+ * the files themselves are the sample), and otherwise from
+ * `/api/players/games`, which keeps only the most recent
+ * `MAX_PLAYER_GAMES`. Mixed accounts have no single cap to state.
  */
-export function reportSampleLimit(accounts: readonly PlayerHit[], gameLimit: number): number | null {
+export function reportSampleLimit(
+  accounts: readonly PlayerHit[],
+  gameLimit: number,
+  databases: readonly FileDatabase[] = [],
+): number | null {
   if (accounts.length === 0) return null;
   if (accounts.every((account) => account.source === "xadrez-digital")) return XD_LINES_GAMES;
   if (accounts.every((account) => account.source === "lichess" || account.source === "chesscom")) return gameLimit;
+  if (accounts.every((account) => account.source === "studio")) {
+    return accounts.every((account) => localPlayerGames([...databases], account.username).length > 0)
+      ? null
+      : MAX_PLAYER_GAMES;
+  }
   return null;
 }
 
@@ -71,6 +86,10 @@ export function useReportData(
   onLoaded?: (data: ReportData, refreshed: boolean) => void,
 ) {
   const databases = useStudioStore((state) => state.files.databases);
+  const sampleLimit = useMemo(
+    () => reportSampleLimit(params.accounts, params.gameLimit, databases),
+    [params.accounts, params.gameLimit, databases],
+  );
   const request = useMemo(() => ({ params, revision, databases }), [params, revision, databases]);
   const [firstRequest] = useState(request);
   const [result, setResult] = useState<{
@@ -97,5 +116,5 @@ export function useReportData(
   }, [request, firstRequest, revision, initial, onLoaded]);
 
   const current = result.request === request;
-  return { data: current ? result.data : undefined, failed: current && result.failed, pending: !current || (!result.data && !result.failed) };
+  return { data: current ? result.data : undefined, failed: current && result.failed, pending: !current || (!result.data && !result.failed), sampleLimit };
 }
