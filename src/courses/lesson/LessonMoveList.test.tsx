@@ -10,7 +10,7 @@ before(() => setupDom());
 after(() => teardownDom());
 afterEach(() => cleanup());
 
-const { LessonMoveList } = await import("./LessonMoveList.tsx");
+const { LessonMoveList, LessonMoveStrip } = await import("./LessonMoveList.tsx");
 
 const W = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const B = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
@@ -101,6 +101,30 @@ test("past comments use the muted class and tokens are 13px semibold", () => {
   const token = getByText("e4");
   assert.match(token.className, /text-\[13px\]/);
   assert.match(token.className, /font-semibold/);
+});
+
+// SIG-1720: the phone strip is the only move navigation below `lg`, so
+// its buttons carry a 44px touch target and still report the step.
+test("the move strip buttons are tappable on mobile and report the step", () => {
+  const selected: number[] = [];
+  const { container, getByText } = render(
+    <LessonMoveStrip
+      locale="pt-br"
+      frames={frames}
+      reachedStep={2}
+      viewStep={2}
+      onSelect={(step) => selected.push(step)}
+    />,
+  );
+  const strip = container.querySelector("[data-lesson-move-strip]");
+  assert.ok(strip);
+  const first = getByText(/1\. e4/);
+  assert.match(first.className, /min-h-11/);
+  assert.match(first.className, /min-w-11/);
+  assert.match(first.className, /inline-flex/);
+  assert.match(first.className, /items-center/);
+  fireEvent.click(first);
+  assert.deepEqual(selected, [1]);
 });
 
 // SIG-1718: reached entries carry their sideline reading; the viewed set

@@ -71,6 +71,9 @@ export function studyPanelDefaultWidth(): number {
  *
  * SIG-1700: the optional `pinned` block sits between the panel header and
  * the scrolling body, outside the scroll, so it never leaves view.
+ * SIG-1720: the pinned wrapper clips and lets the pinned root scroll only
+ * its comments area, so a guidance line rendered outside that area stays
+ * fully visible on phones without scrolling inside the pinned block.
  */
 export function StudyLayout({
   locale,
@@ -189,8 +192,12 @@ export function StudyLayout({
           </div>
         ) : null}
         {/* Capped so a long author comment scrolls inside the block instead of
-            squeezing the move list (the phone panel is only 45dvh tall). */}
-        {pinned ? <div className="max-h-[22dvh] shrink-0 overflow-y-auto lg:max-h-[40dvh]">{pinned}</div> : null}
+            squeezing the move list (the phone panel is only 45dvh tall).
+            SIG-1720: a flex column that clips instead of scrolling, so the
+            pinned root (`LessonPinnedComment`, a `min-h-0` flex column)
+            scrolls only its comments area and keeps anything outside that
+            area — the Learn guidance line — always fully visible. */}
+        {pinned ? <div className="flex max-h-[22dvh] shrink-0 flex-col overflow-hidden lg:max-h-[40dvh]">{pinned}</div> : null}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <LessonVideoPanel locale={locale} videos={lessonVideos} watched={watched} onWatched={onWatched} />
           {children}
