@@ -5,6 +5,7 @@ import { setupDom, teardownDom } from "../../test-utils/dom.ts";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { PlayerGame, PlayerGamesResponse, PlayerHit } from "@/src/lib/player-types";
 import { lichessDossierCache } from "@/src/lib/players/lichess-dossier-cache";
+import { resetXdPlayerGamesCacheForTests } from "@/src/lib/xd-database/players";
 import type { FileDatabase } from "@/src/lib/user-files";
 
 const { usePlayerGames, useJoinedPlayerGames } = await import("./use-player-games.ts");
@@ -43,6 +44,7 @@ before(() => setupDom());
 after(() => teardownDom());
 beforeEach(() => {
   calls = [];
+  resetXdPlayerGamesCacheForTests();
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
     new Promise<Response>((resolve, reject) => {
       init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
@@ -124,6 +126,52 @@ test("an XD player loads from the lines endpoint and can retry an unavailable so
   assert.equal(result.current.truncated, false);
   assert.equal(result.current.games[0].xdId, 12);
   assert.equal(result.current.games[0].opening, "King's Pawn Game");
+});
+
+function xdLinesPage(offset: number, count: number) {
+  return Response.json({
+    name: "Lima, Lucas",
+    total: 201,
+    games: Array.from({ length: count }, (_, i) => ({
+      id: offset + i, white: "Lima, Lucas", black: "Other", whiteElo: null, blackElo: null, result: "1-0",
+      date: "2025.01.01", event: null, eco: "C20", opening: null,
+      moves: "e4 e5", color: "white", playerResult: "win",
+    })),
+  });
+}
+
+test("SIG-1754: two panels for the same XD player share each page fetch", async () => {
+  const first = renderHook(() => usePlayerGames(XD, undefined, 2000, true));
+  const second = renderHook(() => usePlayerGames(XD, undefined, 2000, true));
+  assert.equal(calls.length, 1, "both panels join the first page fetch");
+  assert.equal(calls[0].url.searchParams.get("offset"), "0");
+
+  await act(async () => calls[0].respond(xdLinesPage(0, 200)));
+  await waitFor(() => assert.equal(calls.length, 2));
+  assert.equal(calls[1].url.searchParams.get("offset"), "200");
+
+  await act(async () => calls[1].respond(xdLinesPage(200, 1)));
+  await waitFor(() => {
+    assert.equal(first.result.current.loading, false);
+    assert.equal(second.result.current.loading, false);
+  });
+  assert.equal(first.result.current.games.length, 201);
+  assert.equal(second.result.current.games.length, 201);
+  assert.equal(calls.length, 2, "one request per page for both panels");
+});
+
+test("SIG-1754: unmounting one XD panel does not abort the shared page fetch", async () => {
+  const first = renderHook(() => usePlayerGames(XD));
+  const second = renderHook(() => usePlayerGames(XD));
+  assert.equal(calls.length, 1);
+
+  first.unmount();
+  assert.equal(calls[0].signal?.aborted, false, "the other panel still needs the fetch");
+
+  await act(async () => calls[0].respond(xdLinesPage(0, 1)));
+  await waitFor(() => assert.equal(second.result.current.loading, false));
+  assert.equal(second.result.current.games.length, 1);
+  assert.equal(calls.length, 1);
 });
 
 test("a sample-book studio player not in the files goes to the API", async () => {
