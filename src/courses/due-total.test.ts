@@ -30,6 +30,22 @@ test("paused lines count nothing, but a shared move still counts through an acti
   assert.equal(totalDueMoves({}, { one: data }, NOW), 1);
 });
 
+// SIG-1757: with the learned line paused, its shared trunk move must not
+// resurface through a sibling line that was never learned (k3 has no record,
+// so line b is not learned and its shared k1 does not count).
+test("SIG-1757: a shared move counts only through a learned line", () => {
+  const data: CourseMoveData = {
+    lines: { a: ["k1", "k2"], b: ["k1", "k3"] },
+    moves: {
+      k1: move("2026-12-01T00:00:00Z"),
+      k2: move("2026-12-01T00:00:00Z"),
+    },
+    linePauses: { a: { paused: true, changedAt: "2026-12-02T00:00:00Z" } },
+  };
+  assert.deepEqual(dueMovesByCourse({}, { one: data }, NOW), []);
+  assert.equal(totalDueMoves({}, { one: data }, NOW), 0);
+});
+
 test("a learned line not yet split into moves counts as one; migrated and paused ones do not", () => {
   const progress = {
     legacy: { step: 0, learned: true, courseId: "11111111-1111-4111-8111-111111111111", reviewDueAt: "2026-12-01T00:00:00Z" },
