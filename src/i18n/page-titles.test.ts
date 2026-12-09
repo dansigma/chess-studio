@@ -56,15 +56,14 @@ test("dynamic and locale-identical titles keep the server title", () => {
   }
 });
 
-test("unmatched paths are the branded 404, titled per locale", () => {
-  assert.equal(
-    localizedDocumentTitle("pt-br", "/nao-existe-xyz"),
-    "Página não encontrada · Xadrez Digital",
-  );
-  assert.equal(
-    localizedDocumentTitle("en", "/nao-existe-xyz"),
-    "Page not found · Xadrez Digital",
-  );
+test("unknown-but-valid routes keep the server title (no 404 inference from the pathname)", () => {
+  // OCR round: default is `null`; a future/missed public route must never
+  // be mistitled as the 404. The real branded 404 localizes its title in
+  // SiteNotFound itself (see SiteNotFound.test.tsx).
+  for (const path of ["/nao-existe-xyz", "/some-future-public-route", "/en"]) {
+    assert.equal(localizedDocumentTitle("en", path), null, path);
+    assert.equal(localizedDocumentTitle("pt-br", path), null, path);
+  }
 });
 
 test("a missing pathname leaves the server title untouched", () => {

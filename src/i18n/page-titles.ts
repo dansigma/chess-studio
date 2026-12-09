@@ -7,12 +7,14 @@
 // that locale, including the root layout template (`%s · Xadrez Digital`);
 // `/` is absolute server-side, so it carries no suffix.
 //
-// Only exact static paths are mapped. Dynamic titles (a course, a lesson,
-// a shared board) are content, not chrome — and Studio/Puzzles titles
-// ("Studio", "Puzzles") are already correct in both locales — so those
-// keep the server-rendered title untouched (`null` below). Anything else
-// unmatched renders the branded 404, whose title follows the locale.
-// Add new static public routes here, or they will read as 404 titles.
+// Only exact static paths are mapped; everything else keeps the
+// server-rendered title (`null` below) by default. Dynamic titles (a
+// course, a lesson, a shared board) are content, not chrome — and
+// Studio/Puzzles titles ("Studio", "Puzzles") are already correct in
+// both locales — so no prefix list is needed to protect them, and a
+// new or missed route can never be mistitled by inference. The branded
+// 404 is the one exception, handled where it is actually rendered:
+// `SiteNotFound` localizes its own tab title (SIG-1744 OCR round).
 import type { SiteLocale } from "./locale";
 import { tSiteChrome, type SiteChromeStringKey } from "./site-chrome-strings";
 import { SITE_NAME } from "@/src/site/sections";
@@ -27,23 +29,6 @@ const STATIC_TITLES: Record<string, SiteChromeStringKey> = {
   "/privacidade": "site.title.privacy",
 };
 
-// Prefixes whose server title is already locale-correct (identical in
-// both languages) or content-derived; never override `document.title`.
-const LEAVE_SERVER_TITLE_PREFIXES = [
-  "/studio",
-  "/puzzles",
-  "/courses/",
-  "/shared/",
-  "/admin/",
-  "/coach-invite/",
-  "/cursos",
-  "/auth/",
-  "/api/",
-  "/book",
-  "/engine/",
-  "/media/",
-] as const;
-
 /** Localized tab title for `pathname`, or `null` to keep the server title. */
 export function localizedDocumentTitle(locale: SiteLocale, pathname: string | null): string | null {
   if (!pathname) {
@@ -54,16 +39,5 @@ export function localizedDocumentTitle(locale: SiteLocale, pathname: string | nu
     return tSiteChrome(locale, "site.title.home", { name: SITE_NAME });
   }
   const key = STATIC_TITLES[path];
-  if (key) {
-    return `${tSiteChrome(locale, key)} · ${SITE_NAME}`;
-  }
-  const leavesServerTitle = LEAVE_SERVER_TITLE_PREFIXES.some(
-    (prefix) =>
-      path === prefix ||
-      path.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`),
-  );
-  if (leavesServerTitle) {
-    return null;
-  }
-  return `${tSiteChrome(locale, "site.notFound.title")} · ${SITE_NAME}`;
+  return key ? `${tSiteChrome(locale, key)} · ${SITE_NAME}` : null;
 }

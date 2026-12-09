@@ -5,8 +5,13 @@
 // metadata (like the shared-board 404); this part still follows the
 // visitor's locale. SIG-1729: locale comes from the light preferences
 // store, never the Studio store (same as courses/not-found.tsx).
+// SIG-1744: also localizes its own tab title here — the server metadata
+// stays pt-BR, and `localizedDocumentTitle` must not infer a 404 from
+// the pathname, so the page that actually renders sets its title.
 import Link from "next/link";
+import { useLayoutEffect } from "react";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
+import { SITE_NAME } from "@/src/site/sections";
 import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
 import { t } from "@/src/i18n/strings";
 import { usePreferencesStore } from "@/src/store/preferences-store";
@@ -14,6 +19,10 @@ import { buttonClasses } from "@/src/studio/ui/Button";
 
 export function SiteNotFound() {
   const locale = usePreferencesStore((state) => state.locale);
+
+  useLayoutEffect(() => {
+    document.title = `${tSiteChrome(locale, "site.notFound.title")} · ${SITE_NAME}`;
+  }, [locale]);
   return (
     <main className="mx-auto max-w-3xl px-6 py-10">
       <h1 className="text-2xl font-semibold text-studio-fg">{tSiteChrome(locale, "site.notFound.title")}</h1>
