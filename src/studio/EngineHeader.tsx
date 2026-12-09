@@ -1,10 +1,44 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Pause, Play, RotateCcw, Settings2 } from "lucide-react";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { IconButton } from "./ui/Button";
+import { MenuSurface } from "./ui/Menu";
+import { DIALOG_FOCUSABLE_SELECTOR } from "./ui/use-dialog-focus";
+
+export const ENGINE_SETTINGS_VIEWPORT_MARGIN = 8;
+const ENGINE_SETTINGS_GAP = 4;
+
+/**
+ * SIG-1750: place the settings popover below the gear button, aligned to its
+ * right edge; flip above (and clamp to the viewport) when below would clip.
+ * Pure so the collision math is unit-testable without layout.
+ */
+export function resolveEngineSettingsPosition(
+  triggerRect: { top: number; bottom: number; right: number },
+  popoverSize: { width: number; height: number },
+  viewport: { width: number; height: number },
+): { top: number; left: number } {
+  const margin = ENGINE_SETTINGS_VIEWPORT_MARGIN;
+  const belowTop = triggerRect.bottom + ENGINE_SETTINGS_GAP;
+  const fitsBelow = belowTop + popoverSize.height <= viewport.height - margin;
+  const preferredTop = fitsBelow
+    ? belowTop
+    : triggerRect.top - popoverSize.height - ENGINE_SETTINGS_GAP;
+  const top = Math.max(
+    margin,
+    Math.min(preferredTop, Math.max(margin, viewport.height - popoverSize.height - margin)),
+  );
+  const preferredLeft = triggerRect.right - popoverSize.width;
+  const left = Math.max(
+    margin,
+    Math.min(preferredLeft, Math.max(margin, viewport.width - popoverSize.width - margin)),
+  );
+  return { top, left };
+}
 
 export type EngineHeaderProps = {
   locale: SiteLocale;
@@ -60,6 +94,114 @@ export function EngineHeader({
       ? tPanels(locale, "engine.cores.short.one", { count: coresCount })
       : tPanels(locale, "engine.cores.short.other", { count: coresCount });
 
+  // SIG-1750: the popover portals to <body> so the dock panel cannot clip it.
+  // Escape is owned here (window capture, like the MenuBar) because focus may
+  // sit on the gear button or anywhere inside the form — the old handler on
+  // the popover div only fired when focus was already inside it.
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const settingsPopoverRef = useRef<HTMLDivElement>(null);
+  const settingsId = useId();
+  const onCloseSettingsRef = useRef(onCloseSettings);
+  useEffect(() => {
+    onCloseSettingsRef.current = onCloseSettings;
+  }, [onCloseSettings]);
+
+  useEffect(() => {
+    if (!settingsOpen) {
+      return;
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") {
+        return;
+      }
+      // SIG-1750: only consume Escape when this popover is topmost. A modal
+      // dialog, another menu, or another data-escape-defer layer (the marker
+      // Dialog/BottomSheet defer to) owns the first press, as does any other
+      // dialog the event originates in.
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const targetDialog = target?.closest('[role="dialog"]');
+      if (targetDialog && targetDialog.id !== settingsId) {
+        return;
+      }
+      if (document.querySelector('[aria-modal="true"]')) {
+        return;
+      }
+      if (document.querySelector('[role="menu"]')) {
+        return;
+      }
+      const deferredElsewhere = Array.from(document.querySelectorAll("[data-escape-defer]")).some(
+        (element) => element !== settingsPopoverRef.current,
+      );
+      if (deferredElsewhere) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      onCloseSettingsRef.current();
+      settingsButtonRef.current?.focus({ preventScroll: true });
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [settingsOpen, settingsId]);
+
+  useLayoutEffect(() => {
+    if (!settingsOpen) {
+      return;
+    }
+    const position = () => {
+      const trigger = settingsButtonRef.current;
+      const popover = settingsPopoverRef.current;
+      if (!trigger || !popover) {
+        return;
+      }
+      const triggerRect = trigger.getBoundingClientRect();
+      const popoverRect = popover.getBoundingClientRect();
+      const { top, left } = resolveEngineSettingsPosition(
+        triggerRect,
+        popoverRect,
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      popover.style.top = `${top}px`;
+      popover.style.left = `${left}px`;
+      popover.style.visibility = "visible";
+    };
+    position();
+    // SIG-1750: move focus into the dialog on open (Escape/outside-click
+    // close returns it to the gear button).
+    settingsPopoverRef.current
+      ?.querySelector<HTMLElement>(DIALOG_FOCUSABLE_SELECTOR)
+      ?.focus({ preventScroll: true });
+    // Resize/scroll bursts reposition at most once per frame (SIG-1750).
+    let frame: number | null = null;
+    const schedulePosition = () => {
+      if (typeof window.requestAnimationFrame !== "function") {
+        position();
+        return;
+      }
+      if (frame !== null) {
+        return;
+      }
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        position();
+      });
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedulePosition);
+    if (settingsPopoverRef.current) {
+      observer?.observe(settingsPopoverRef.current);
+    }
+    window.addEventListener("resize", schedulePosition);
+    window.addEventListener("scroll", schedulePosition, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", schedulePosition);
+      window.removeEventListener("scroll", schedulePosition, true);
+      if (frame !== null) {
+        window.cancelAnimationFrame?.(frame);
+      }
+    };
+  }, [settingsOpen]);
+
   return (
     <div className={`flex h-8 shrink-0 items-center gap-1.5 border-b border-studio-border pl-1 pr-1.5 ${className}`}>
       <IconButton
@@ -102,36 +244,49 @@ export function EngineHeader({
       {actionsSlot}
       <div className="relative">
         <IconButton
+          ref={settingsButtonRef}
           size="sm"
           label={settingsLabel}
           active={settingsOpen}
           aria-expanded={settingsOpen}
+          aria-haspopup="dialog"
+          aria-controls={settingsOpen ? settingsId : undefined}
           onClick={onToggleSettings}
         >
           <Settings2 size={14} />
         </IconButton>
-        {settingsOpen ? (
-          <>
-            <button
-              type="button"
-              className="fixed inset-0 z-10 cursor-default"
-              aria-label={closeSettingsLabel}
-              onClick={onCloseSettings}
-            />
-            <div
-              role="dialog"
-              aria-label={settingsLabel}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  onCloseSettings();
-                }
-              }}
-              className="absolute right-0 top-7 z-20 flex w-64 flex-col gap-3 rounded-[9px] border border-studio-border-strong bg-studio-elevated p-3 shadow-2xl"
-            >
-              {settingsContent}
-            </div>
-          </>
-        ) : null}
+        {settingsOpen && typeof document !== "undefined"
+          ? createPortal(
+              <>
+                <button
+                  type="button"
+                  className="fixed inset-0 z-[1090] cursor-default"
+                  aria-label={closeSettingsLabel}
+                  onClick={() => {
+                    onCloseSettings();
+                    settingsButtonRef.current?.focus({ preventScroll: true });
+                  }}
+                />
+                <div
+                  ref={settingsPopoverRef}
+                  data-escape-defer=""
+                  className="fixed z-[1100]"
+                  style={{ left: 0, top: 0, visibility: "hidden" }}
+                >
+                  <MenuSurface
+                    id={settingsId}
+                    role="dialog"
+                    label={settingsLabel}
+                    className="max-h-[calc(100dvh-16px)] w-64 overflow-y-auto"
+                    onClose={onCloseSettings}
+                  >
+                    <div className="flex flex-col gap-3 p-2">{settingsContent}</div>
+                  </MenuSurface>
+                </div>
+              </>,
+              document.body,
+            )
+          : null}
       </div>
     </div>
   );
