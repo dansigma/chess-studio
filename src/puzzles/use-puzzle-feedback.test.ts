@@ -10,6 +10,7 @@ import {
   destinationSquares,
   modeLabelFor,
   orientationFor,
+  playingPrompt,
   solvedCountLabel,
   solverIndexFor,
   solverMovesFor,
@@ -263,6 +264,21 @@ test("bubbleCopy renders Portuguese prompts and reveals without the corrected-aw
     bubbleCopy({ ...base, status: "playing", themes: ["mateIn1"] }).body,
     "Mate em um lance.",
   );
+});
+
+test("playingPrompt shows the theme goal only in Themes mode, else mate-in-N or nothing (SIG-1722)", () => {
+  assert.equal(
+    playingPrompt({ mode: "rated", chosenTheme: "fork", themes: ["fork"], locale: "en" }),
+    "One move attacks two pieces. Find the fork.",
+  );
+  assert.equal(playingPrompt({ mode: "rated", chosenTheme: null, themes: ["fork"], locale: "en" }), "");
+  assert.equal(playingPrompt({ mode: "streak", chosenTheme: "fork", themes: ["fork"], locale: "en" }), "");
+  assert.equal(playingPrompt({ mode: "rush", chosenTheme: null, themes: ["pin"], locale: "en" }), "");
+  assert.equal(
+    playingPrompt({ mode: "rush", chosenTheme: null, themes: ["mateIn1"], locale: "en" }),
+    "Mate in one move.",
+  );
+  assert.equal(playingPrompt({ mode: "rated", chosenTheme: null, themes: null, locale: "pt-br" }), "");
 });
 
 test("bubbleCopy announces the rush tally when the run is over", () => {

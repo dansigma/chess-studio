@@ -52,6 +52,27 @@ export function solvedCountLabel(sessionSolved: number, locale: SiteLocale): str
   );
 }
 
+/** SIG-1722: the prompt on the solver's turn. Themes mode (rated with a
+ * chosen theme) shows the theme goal; otherwise only a mate-in-N goal may
+ * show, and usually there is no body text at all — the title already says
+ * whose move it is. The theme goal otherwise surfaces after the attempt. */
+export function playingPrompt({
+  mode,
+  chosenTheme,
+  themes,
+  locale,
+}: {
+  mode: PuzzleMode;
+  chosenTheme: PuzzleTheme | null;
+  themes: readonly PuzzleTheme[] | null;
+  locale: SiteLocale;
+}): string {
+  if (mode === "rated" && chosenTheme) {
+    return puzzleGoal([chosenTheme], locale);
+  }
+  return puzzleMateGoal(themes ?? [], locale) ?? "";
+}
+
 export function bubbleCopy({
   mode,
   sessionOver,
@@ -112,12 +133,7 @@ export function bubbleCopy({
               : hintLevel === 1 && userTurn
                 ? tPuzzle(locale, "puzzle.feedback.pieceHighlighted")
                 : userTurn
-                  ? // SIG-1722: outside Themes mode the prompt is only the side
-                    // to move (the title) plus at most a mate-in-N goal; the
-                    // theme goal surfaces after the attempt (themeReveal).
-                    mode === "rated" && chosenTheme
-                    ? puzzleGoal([chosenTheme], locale)
-                    : (puzzleMateGoal(themes ?? [], locale) ?? "")
+                  ? playingPrompt({ mode, chosenTheme, themes, locale })
                   : tPuzzle(locale, "puzzle.feedback.bestMoveKeepGoing");
   const themeReveal =
     status !== "playing" && themes && themes.length > 0 ? puzzleThemeGoal(themes, locale) : null;

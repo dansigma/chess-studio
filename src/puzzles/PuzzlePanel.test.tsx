@@ -131,6 +131,8 @@ test("panel renders the theme reveal only when feedback carries one after the at
     />,
   );
   assert.equal(screen.queryByTestId("puzzle-theme-reveal"), null);
+  // An empty bubble body renders no empty paragraph (only the title remains).
+  assert.equal(view.container.querySelectorAll('[aria-live="polite"] p').length, 1);
 
   view.rerender(
     <PuzzlePanel
