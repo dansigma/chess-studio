@@ -413,10 +413,15 @@ test("SIG-1751 markBoardReopenedRecord clears closed_at and restores the reperto
 });
 
 test("SIG-1751 markBoardReopenedRecord falls back to no color and reports it", async () => {
-  // First update hits the repertoire unique index (another board took the
-  // mark in the undo window); the no-color retry reopens the row and the
-  // caller learns the color was dropped so it can re-dirty the local board.
-  const fake = installFake({ boards: { updateErrors: [new Error("unique violation"), null] } });
+  // First update hits the repertoire unique index (23505 on
+  // boards_user_repertoire_color_uq — another board took the mark in the
+  // undo window); the no-color retry reopens the row and the caller learns
+  // the color was dropped so it can re-dirty the local board.
+  const uniqueViolation = {
+    code: "23505",
+    message: 'duplicate key value violates unique constraint "boards_user_repertoire_color_uq"',
+  };
+  const fake = installFake({ boards: { updateErrors: [uniqueViolation, null] } });
 
   assert.equal(await markBoardReopenedRecord("remote-1", "user-1", "white"), false);
 
@@ -425,4 +430,19 @@ test("SIG-1751 markBoardReopenedRecord falls back to no color and reports it", a
   assert.equal(retry.table, "boards");
   assert.equal(retry.row.closed_at, null, "the row reopened despite the dropped mark");
   assert.equal(retry.row.repertoire_color, null);
+});
+
+test("SIG-1751 markBoardReopenedRecord throws non-23505 errors as-is, without retrying", async () => {
+  const rlsError = { code: "42501", message: "new row violates row-level security policy for table \"boards\"" };
+  const fake = installFake({ boards: { updateErrors: [rlsError] } });
+
+  let thrown: unknown;
+  try {
+    await markBoardReopenedRecord("remote-1", "user-1", "white");
+  } catch (error) {
+    thrown = error;
+  }
+
+  assert.equal(thrown, rlsError, "the original error propagates untouched");
+  assert.equal(fake.calls.update.length, 1, "no colorless retry for non-23505 errors");
 });

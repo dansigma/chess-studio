@@ -101,9 +101,10 @@ export async function markBoardClosedRecord(
 // remote board; the repertoire mark released by the close is put back too.
 // Resolves true when the row is reopened with the mark as requested (or there
 // was nothing to do). If another board took the mark inside the undo window
-// the unique index rejects the color — retry without it rather than leaving
-// the row closed, and resolve false so the caller can re-dirty the local
-// board and let the next autosave re-upsert the color once the mark frees up.
+// the unique index rejects the color (23505) — retry without it rather than
+// leaving the row closed, and resolve false so the caller can re-dirty the
+// local board and let the next autosave re-upsert the color once the mark
+// frees up. Any other error propagates as-is (see below).
 export async function markBoardReopenedRecord(
   remoteId: string | null,
   userId: string | null,
@@ -119,6 +120,13 @@ export async function markBoardReopenedRecord(
     .eq("id", remoteId)
     .eq("user_id", userId);
   if (error) {
+    // Only the repertoire unique violation (23505 on
+    // boards_user_repertoire_color_uq) means another board took the mark in
+    // the undo window — retry without the color. Anything else (network,
+    // RLS, …) propagates as-is instead of being masked by a retry.
+    if (error.code !== "23505") {
+      throw error;
+    }
     const retry = await supabase
       .from("boards")
       .update({ closed_at: null, repertoire_color: null })
