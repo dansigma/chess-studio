@@ -167,6 +167,44 @@ describe("chapter PGN upload", () => {
     assert.equal(literal.suggested, "Alapin Cap.2");
   });
 
+  // SIG-1719 (real Alapin data): the Study tag repeats the chapter name
+  // before " / " and varies per line after it, so the full value names each
+  // line while the shared first segment names the suggested chapter.
+  it("names lines from the full Study value and the chapter from its shared prefix", () => {
+    const pgn = `[Event "A Siciliana Alapin"]
+[White "White"]
+[Black "Black"]
+[Study "Alapin Cap.1 / Estudo 1: Linhas com 4...d5"]
+
+1. e4 c5 2. c3 d5 *
+
+[Event "A Siciliana Alapin"]
+[White "White"]
+[Black "Black"]
+[Study "Alapin Cap.1 / Estudo 2: As pretas jogam 4...e6 ou 4...d6"]
+
+1. e4 c5 2. c3 Nf6 *`;
+    const { lines, suggested } = variationsFromChapterPgn(pgn, { ...OPTIONS, split: false, titleFormat: "headers", allowDuplicates: true });
+    assert.deepEqual(lines.map((line) => line.title), [
+      "Alapin Cap.1 / Estudo 1: Linhas com 4...d5",
+      "Alapin Cap.1 / Estudo 2: As pretas jogam 4...e6 ou 4...d6",
+    ]);
+    assert.equal(suggested, "Alapin Cap.1");
+
+    // Differing prefixes, or a value without the separator, suggest nothing
+    // from Study: the shared Event still names the chapter.
+    const differing = variationsFromChapterPgn(
+      '[Event "A Siciliana Alapin"]\n[Study "Alapin Cap.1 / Estudo 1"]\n\n1. e4 c5 *\n\n[Event "A Siciliana Alapin"]\n[Study "Alapin Cap.2 / Estudo 2"]\n\n1. e4 e5 *',
+      { ...OPTIONS, split: false, titleFormat: "headers", allowDuplicates: true },
+    );
+    assert.equal(differing.suggested, "A Siciliana Alapin");
+    const missingSeparator = variationsFromChapterPgn(
+      '[Event "A Siciliana Alapin"]\n[Study "Alapin Cap.1 / Estudo 1"]\n\n1. e4 c5 *\n\n[Event "A Siciliana Alapin"]\n[Study "Alapin Cap.1"]\n\n1. e4 e5 *',
+      { ...OPTIONS, split: false, titleFormat: "headers", allowDuplicates: true },
+    );
+    assert.equal(missingSeparator.suggested, "A Siciliana Alapin");
+  });
+
   it("keeps Chapter first for line titles and treats generic study names as absent", () => {
     assert.equal(
       variationTitleFromHeaders({ Chapter: "Our line", ChapterName: "Lichess chapter", StudyName: "Study" }, 0),

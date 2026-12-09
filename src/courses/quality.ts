@@ -318,7 +318,8 @@ export type CourseQualityWarning =
   | { kind: "duplicateChapterTitle"; title: string }
   | { kind: "descriptionEqualsTitle" };
 
-function normalizeQualityCompare(value: string): string {
+/** Case/whitespace-insensitive comparison form, shared with course-metadata (SIG-1719). */
+export function normalizeQualityCompare(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 

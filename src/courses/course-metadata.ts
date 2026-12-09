@@ -13,26 +13,23 @@
 import type { Metadata } from "next";
 import { loadCourse } from "./load-course";
 import { courseSummaryText } from "./description";
+import { normalizeQualityCompare } from "./quality";
 import { findVariation } from "./store";
 import { buildPageMetadata } from "@/src/site/page-metadata";
 import type { Course } from "./types";
 
 const FALLBACK_DESCRIPTION = "Estude este curso lance a lance com a explicação ao lado do tabuleiro.";
 
-function normalizeMetaCompare(value: string): string {
-  return value.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
 /**
  * SIG-1719: a summary that merely repeats the course title (flagged by
  * `courseQualityWarnings` in the admin checklist) would make every meta
  * description just echo the <title>; use the generated fallback instead.
- * The comparison mirrors quality.ts: plain summary text, case- and
+ * The comparison reuses quality.ts's: plain summary text, case- and
  * whitespace-insensitive.
  */
 function courseMetaDescription(course: Course): string {
   const summary = courseSummaryText(course.summary);
-  if (!summary || normalizeMetaCompare(summary) === normalizeMetaCompare(course.title)) {
+  if (!summary || normalizeQualityCompare(summary) === normalizeQualityCompare(course.title)) {
     return FALLBACK_DESCRIPTION;
   }
   return summary;
