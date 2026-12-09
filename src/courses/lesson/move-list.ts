@@ -1,5 +1,7 @@
 // SIG-1371: pure model behind the lesson move list, driven by lesson frames.
 import { stripMarkTokens } from "@/src/chess/marks";
+import { formatSanForLocale } from "@/src/chess/move-notation";
+import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame, LessonSidelineMove } from "../lesson.ts";
 
 export type MoveListEntry = {
@@ -74,7 +76,10 @@ export function moveListModel(
   frames: LessonFrame[],
   reached: number,
   view: number,
+  opts: { locale?: SiteLocale } = {},
 ): MoveListModel {
+  // SIG-1758: entry SAN is the display form; frames keep the stored English SAN.
+  const locale = opts.locale ?? "en";
   const last = Math.max(frames.length - 1, 0);
   const limit = Math.max(0, Math.min(reached, last));
   const entries: MoveListEntry[] = [];
@@ -84,7 +89,7 @@ export function moveListModel(
     const previousComment = i > 1 ? stripMarkTokens(frames[i - 1].comment) : "";
     entries.push({
       step: i,
-      san: frame.san ?? "",
+      san: formatSanForLocale(frame.san ?? "", locale),
       color: before.color,
       label: labelFor(before.color, before.fullmove),
       showNumber: before.color === "w" || i === 1 || previousComment !== "",
@@ -109,10 +114,14 @@ export function moveListModel(
 }
 
 /** "4. c3" / "4… c6": the move played from `before`, or null when there is none. */
-function moveLabel(before: LessonFrame | undefined, next: LessonFrame | undefined): string | null {
+function moveLabel(
+  before: LessonFrame | undefined,
+  next: LessonFrame | undefined,
+  locale: SiteLocale = "en",
+): string | null {
   if (!before || !next?.san) return null;
   const { color, fullmove } = parseFen(before.fen);
-  return `${labelFor(color, fullmove)} ${next.san}`;
+  return `${labelFor(color, fullmove)} ${formatSanForLocale(next.san, locale)}`;
 }
 
 /**
@@ -145,11 +154,14 @@ export function pinnedCommentModel(
     showSidelines?: boolean;
     /** SIG-1718: a finished session may read every sideline, reached or not. */
     finished?: boolean;
+    /** SIG-1758: display locale for SAN in labels; stored SAN is untouched. */
+    locale?: SiteLocale;
   } = {},
 ): PinnedCommentModel {
   const showComments = opts.showComments ?? true;
   const showOpening = opts.showOpening ?? showComments;
-  const model = moveListModel(frames, reached, view);
+  const locale = opts.locale ?? "en";
+  const model = moveListModel(frames, reached, view, { locale });
   // Treinar hides every author comment, the Learn guide included.
   const guide = showComments ? opts.guide : undefined;
   const showSidelines = (opts.showSidelines ?? showComments) && guide === undefined;
@@ -170,7 +182,7 @@ export function pinnedCommentModel(
     }
     if (guide !== undefined) {
       return {
-        label: moveLabel(frames[0], frames[1]),
+        label: moveLabel(frames[0], frames[1], locale),
         comment: stripMarkTokens(guide),
         sidelines,
         // No move played yet, so there is no last-played comment to pin.
@@ -185,7 +197,7 @@ export function pinnedCommentModel(
     // is already mark-token stripped. Sidelines stay held back above.
     const played = model.entries.find((candidate) => candidate.step === view);
     return {
-      label: moveLabel(frames[view], frames[view + 1]),
+      label: moveLabel(frames[view], frames[view + 1], locale),
       comment: stripMarkTokens(guide),
       sidelines,
       lastPlayed:

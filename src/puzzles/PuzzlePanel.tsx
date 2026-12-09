@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Crown, Volume2, VolumeX, X } from "lucide-react";
+import { formatSanForLocale } from "@/src/chess/move-notation";
 import { phaseName, tierName } from "@/src/chess/review-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { formatInteger } from "@/src/i18n/format";
@@ -249,7 +250,7 @@ export function PuzzlePanel({
           ) : null}
           {sessionOver && mode === "rush" && reveal && miss ? (
             <p className="mt-1 text-body text-studio-muted">
-              {tPuzzle(locale, "puzzle.panel.bestMove", { san: miss.san })}
+              {tPuzzle(locale, "puzzle.panel.bestMove", { san: formatSanForLocale(miss.san, locale) })}
             </p>
           ) : null}
           {/* SIG-1236: hidden while playing so the Lichess page cannot spoil the line. */}

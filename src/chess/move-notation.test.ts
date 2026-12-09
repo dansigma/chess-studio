@@ -4,6 +4,7 @@ import {
   MOVE_NOTATION_IDS,
   formatSan,
   formatSanAtPly,
+  formatSanForLocale,
   isMoveNotation,
   sideFromFen,
 } from "./move-notation.ts";
@@ -64,6 +65,34 @@ test("formatSan passes castling and null-move tokens through", () => {
 test("formatSan uses white or black unicode glyphs by color", () => {
   assert.equal(formatSan("Nf3", "unicode", "w"), "♘f3");
   assert.equal(formatSan("Nf3", "unicode", "b"), "♞f3");
+});
+
+// SIG-1758: public lesson/puzzle pages localize by site locale, not the
+// Studio setting. English is identity; pt-BR maps K→R Q→D R→T B→B N→C.
+test("formatSanForLocale keeps English SAN and maps pt-BR piece letters", () => {
+  for (const san of ["Nf3", "Bb5", "Ra1", "Qh5", "Kxh7", "e4", "O-O", "Rf8+"]) {
+    assert.equal(formatSanForLocale(san, "en"), san);
+  }
+  assert.equal(formatSanForLocale("Nf3", "pt-br"), "Cf3");
+  assert.equal(formatSanForLocale("Nc6", "pt-br"), "Cc6");
+  assert.equal(formatSanForLocale("Bb5", "pt-br"), "Bb5");
+  assert.equal(formatSanForLocale("Ra1", "pt-br"), "Ta1");
+  assert.equal(formatSanForLocale("Qh5", "pt-br"), "Dh5");
+  assert.equal(formatSanForLocale("Kxh7", "pt-br"), "Rxh7");
+  assert.equal(formatSanForLocale("e4", "pt-br"), "e4");
+});
+
+test("formatSanForLocale maps pt-BR promotions, captures and checks; castling is unchanged", () => {
+  assert.equal(formatSanForLocale("e8=Q", "pt-br"), "e8=D");
+  assert.equal(formatSanForLocale("e8=N", "pt-br"), "e8=C");
+  assert.equal(formatSanForLocale("exd8=Q+", "pt-br"), "exd8=D+");
+  assert.equal(formatSanForLocale("Qxf7#", "pt-br"), "Dxf7#");
+  assert.equal(formatSanForLocale("Rf8+", "pt-br"), "Tf8+");
+  assert.equal(formatSanForLocale("Nxf3+", "pt-br"), "Cxf3+");
+  assert.equal(formatSanForLocale("O-O", "pt-br"), "O-O");
+  assert.equal(formatSanForLocale("O-O-O", "pt-br"), "O-O-O");
+  assert.equal(formatSanForLocale("O-O", "en"), "O-O");
+  assert.equal(formatSanForLocale("e8=Q", "en"), "e8=Q");
 });
 
 test("formatSanAtPly alternates color from the start side", () => {

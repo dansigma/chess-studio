@@ -21,6 +21,14 @@ test("lineNotation numbers moves and marks a black opening", () => {
   assert.equal(lineNotation([]), "");
 });
 
+// SIG-1758: course-page line notation localizes by locale; default is English.
+test("lineNotation localizes piece letters in pt-BR", () => {
+  const white = lessonFrames(importPgn("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. O-O").tree, "white");
+  assert.equal(lineNotation(white, "pt-br"), "1. e4 e5 2. Cf3 Cc6 3. Bb5 a6 4. O-O");
+  assert.equal(lineNotation(white, "en"), "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. O-O");
+  assert.equal(white[2]?.move?.san, "Nf3");
+});
+
 test("lineTags lists priority, quickstart, informational and difficult", () => {
   assert.deepEqual(lineTags({ priority: true, quickstart: true }, "difficult"), ["priority", "quickstart", "difficult"]);
   assert.deepEqual(lineTags({ kind: "informational" }, "notLearned"), ["informational"]);

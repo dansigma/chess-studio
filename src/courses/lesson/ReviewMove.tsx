@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
 import { ArrowUpDown } from "lucide-react";
+import { formatSanForLocale } from "@/src/chess/move-notation";
 import { playMoveSound } from "@/src/chess/move-sound";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -164,8 +165,8 @@ export function ReviewMove({
     }
     if (result === "wrong") {
       setNotice(tCourse(locale, "course.lesson.quiz.answer", {
-        played: studentMoveSan(frame.fen, from, to) ?? `${from}-${to}`,
-        move: frame.move.san,
+        played: formatSanForLocale(studentMoveSan(frame.fen, from, to) ?? `${from}-${to}`, locale),
+        move: formatSanForLocale(frame.move.san, locale),
       }));
       setPhase("missed");
       return false;
@@ -315,6 +316,7 @@ export function ReviewMove({
         {answered ? (
           <LessonSidelines
             sidelines={frame?.sidelines}
+            locale={locale}
             heading={tCourse(locale, "course.lesson.sidelines")}
             className="text-body leading-relaxed text-studio-muted"
           />

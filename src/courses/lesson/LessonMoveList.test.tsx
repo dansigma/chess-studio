@@ -187,6 +187,44 @@ test("Treinar hides sideline commentary with the other author comments", () => {
   assert.equal(queryByText(/Sicilian sideline\./), null);
 });
 
+// SIG-1758: the list and strip render Portuguese letters in pt-BR and
+// standard SAN in English; stored SAN (frame.san) is never rewritten.
+test("pt-BR renders Portuguese piece letters in the list and strip; English keeps SAN", () => {
+  const knightFrames: LessonFrame[] = [
+    frames[0],
+    { ...frames[1], san: "Nf3" },
+    { ...frames[2], san: "Rf8+" },
+    { fen: W2, comment: "", san: "e8=Q", move: null },
+    { fen: W2, comment: "", san: "O-O", move: null },
+  ];
+  const pt = render(
+    <LessonMoveList locale="pt-br" frames={knightFrames} reachedStep={4} viewStep={4} onSelect={() => {}} />,
+  );
+  pt.getByText("Cf3");
+  pt.getByText("Tf8+");
+  pt.getByText("e8=D");
+  pt.getByText("O-O");
+  assert.equal(pt.queryByText("Nf3"), null);
+  assert.equal(pt.queryByText("Rf8+"), null);
+  pt.unmount();
+
+  const en = render(
+    <LessonMoveList locale="en" frames={knightFrames} reachedStep={4} viewStep={4} onSelect={() => {}} />,
+  );
+  en.getByText("Nf3");
+  en.getByText("Rf8+");
+  en.getByText("e8=Q");
+  en.getByText("O-O");
+  en.unmount();
+
+  const strip = render(
+    <LessonMoveStrip locale="pt-br" frames={knightFrames} reachedStep={4} viewStep={4} onSelect={() => {}} />,
+  );
+  strip.getByText(/Cf3/);
+  assert.equal(strip.queryByText(/Nf3/), null);
+  assert.equal(knightFrames[1].san, "Nf3");
+});
+
 test("while Learn waits on the guide, the viewed entry keeps its muted comment", () => {
   const { getByText } = render(
     <LessonMoveList

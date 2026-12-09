@@ -600,6 +600,71 @@ test("SIG-1756: an alternative sideline move shows the author's sideline comment
   assert.equal(container.querySelector("[data-lesson-wrong-sideline-comment]"), null);
 });
 
+// SIG-1758: in pt-BR the quiz feedback names played/correct moves with
+// Portuguese letters (stored SAN unchanged); English keeps standard SAN
+// (covered by the SIG-1682 test above).
+test("SIG-1758: pt-BR quiz feedback uses Portuguese letters for played and correct moves", () => {
+  act(() => {
+    useStudioStore.setState({
+      settings: { ...DEFAULT_SETTINGS, locale: "pt-br", moveSound: false },
+    });
+  });
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. Nf3 e5" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+  render(<LessonView course={course} variationId="v1" />);
+  const clickSquare = (square: string) => {
+    const element = document.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  // Wrong knight move Nc3: feedback must read Cc3 / Cf3, never Nc3 / Nf3.
+  clickSquare("b1");
+  clickSquare("c3");
+  assert.equal(
+    screen.getByRole("alert").textContent,
+    "Cc3 não é o lance correto. Cf3 é o lance correto. Esta posição vai voltar.",
+  );
+});
+
+// SIG-1758: also-accepted alternatives and the wrong-sideline quote localize
+// the SAN they interpolate; the stored alternative SAN stays English.
+test("SIG-1758: pt-BR also-accepted and wrong-sideline feedback localize SAN", () => {
+  act(() => {
+    useStudioStore.setState({
+      settings: { ...DEFAULT_SETTINGS, locale: "pt-br", moveSound: false },
+    });
+  });
+  const chapter = COURSE.chapters[0];
+  const variation = {
+    ...chapter.variations[0],
+    pgn: "1. e4 (1. Nf3 {Knight sideline note.}) e5",
+  };
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [variation] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  assert.ok(screen.getByText("Também aceitos: Cf3"));
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  clickSquare("g1");
+  clickSquare("f3");
+  assert.equal(
+    container.querySelector("[data-lesson-wrong-sideline-comment]")?.textContent,
+    "Sobre Cf3, o autor observa: Knight sideline note.",
+  );
+});
+
 // SIG-1714: with server-seeded content and progress not yet loaded (the
 // server render), a free lesson shows its real text — title as h1,
 // opening prose, numbered moves with comments — instead of a skeleton.

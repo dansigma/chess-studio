@@ -318,12 +318,38 @@ test("bubbleCopy renders Portuguese titles and bodies", () => {
   assert.equal(bubbleCopy({ ...base, status: "solved", sideToMove: "Brancas" }).body, "Muito bem!");
   assert.equal(
     bubbleCopy({ ...base, status: "failed", reveal: true, miss: MISS }).body,
-    "Melhor lance: Qh5",
+    "Melhor lance: Dh5",
   );
   assert.equal(
     bubbleCopy({ ...base, status: "playing", sideToMove: "Pretas" }).title,
     "Pretas a jogar",
   );
+});
+
+// SIG-1758: puzzle feedback names the best move with Portuguese letters in
+// pt-BR (stored miss SAN unchanged) and standard SAN in English.
+test("bubbleCopy localizes the best-move SAN by locale (promotion, capture, check, castling)", () => {
+  const base = {
+    mode: "rated" as const,
+    secondsLeft: 0,
+    sessionOver: false,
+    reveal: true,
+    hintLevel: 0,
+    userTurn: true,
+    themes: [] as const,
+    runStreak: 1,
+    sessionSolved: 0,
+    sideToMove: "White",
+  };
+  const miss = (san: string): Miss => ({ fen: START_FEN, from: "e2", to: "e4", san });
+  assert.equal(bubbleCopy({ ...base, status: "failed", miss: miss("Nf3"), locale: "en" }).body, "Best move: Nf3");
+  assert.equal(bubbleCopy({ ...base, status: "failed", miss: miss("Nf3"), locale: "pt-br" }).body, "Melhor lance: Cf3");
+  assert.equal(bubbleCopy({ ...base, status: "failed", miss: miss("e8=Q"), locale: "pt-br" }).body, "Melhor lance: e8=D");
+  assert.equal(bubbleCopy({ ...base, status: "failed", miss: miss("e8=Q"), locale: "en" }).body, "Best move: e8=Q");
+  assert.equal(bubbleCopy({ ...base, status: "failed", miss: miss("Rf8+"), locale: "pt-br" }).body, "Melhor lance: Tf8+");
+  assert.equal(bubbleCopy({ ...base, status: "failed", miss: miss("Kxh7"), locale: "pt-br" }).body, "Melhor lance: Rxh7");
+  assert.equal(bubbleCopy({ ...base, status: "failed", miss: miss("O-O"), locale: "pt-br" }).body, "Melhor lance: O-O");
+  assert.equal(miss("Nf3").san, "Nf3");
 });
 
 test("destinationSquares lists legal targets for the selected piece", () => {

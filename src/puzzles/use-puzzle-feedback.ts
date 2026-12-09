@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { Chess, type Square } from "chess.js";
 import { MARK_HEX } from "@/src/chess/marks";
+import { formatSanForLocale } from "@/src/chess/move-notation";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tPuzzle } from "@/src/i18n/puzzle-strings";
 import { levelFromXp, type CompiledPuzzle } from "./engine";
@@ -125,7 +126,7 @@ export function bubbleCopy({
       : status === "solved"
         ? solvedPraise(runStreak, locale)
         : reveal && miss
-          ? tPuzzle(locale, "puzzle.panel.bestMove", { san: miss.san })
+          ? tPuzzle(locale, "puzzle.panel.bestMove", { san: formatSanForLocale(miss.san, locale) })
           : status === "failed"
             ? tPuzzle(locale, "puzzle.feedback.lookAtMarked")
             : hintLevel > 1 && userTurn

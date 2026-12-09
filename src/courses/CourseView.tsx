@@ -252,8 +252,8 @@ function CourseBody({
     Object.entries(lineFrames).map(([id, frames]) => [id, frames.length]),
   ), [lineFrames]);
   const notations = useMemo(() => Object.fromEntries(
-    Object.entries(lineFrames).map(([id, frames]) => [id, lineNotation(frames)]),
-  ), [lineFrames]);
+    Object.entries(lineFrames).map(([id, frames]) => [id, lineNotation(frames, locale)]),
+  ), [lineFrames, locale]);
   const newMoveCounts = useMemo(() => Object.fromEntries(
     Object.entries(lineFrames).map(([id, frames]) => [id, newMoveCount(frames, progress[id]?.studentMoves)]),
   ), [lineFrames, progress]);

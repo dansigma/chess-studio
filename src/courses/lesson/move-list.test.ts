@@ -180,6 +180,42 @@ test("pinned sidelines stay hidden until the branching move is reached", () => {
   assert.deepEqual(moveListModel(withSidelines, 0, 0).entries, []);
 });
 
+// SIG-1758: the model's entry SAN is the display form in the passed locale;
+// the frames themselves (stored SAN) are never rewritten.
+test("move list localizes SAN in pt-BR and keeps stored SAN unchanged", () => {
+  const special: LessonFrame[] = [
+    frame(W, "", null),
+    frame(B, "", "Nf3", true),
+    frame(W2, "", "Rf8+"),
+    { fen: W2, comment: "", san: "e8=Q", move: null },
+    { fen: W2, comment: "", san: "O-O", move: null },
+    { fen: W2, comment: "", san: "Qxf7#", move: null },
+  ];
+  const before = special.map((item) => item.san);
+  const pt = moveListModel(special, 5, 5, { locale: "pt-br" });
+  assert.deepEqual(pt.entries.map((entry) => entry.san), ["Cf3", "Tf8+", "e8=D", "O-O", "Dxf7#"]);
+  const en = moveListModel(special, 5, 5, { locale: "en" });
+  assert.deepEqual(en.entries.map((entry) => entry.san), ["Nf3", "Rf8+", "e8=Q", "O-O", "Qxf7#"]);
+  // No locale keeps the historical English entry SAN.
+  assert.equal(moveListModel(special, 1, 1).entries[0].san, "Nf3");
+  assert.deepEqual(special.map((item) => item.san), before);
+});
+
+test("pinned labels localize SAN in pt-BR, including guide and last-played labels", () => {
+  const special: LessonFrame[] = [
+    frame(W, "Open", null),
+    frame(B, "Knight out", "Nf3", true),
+    frame(W2, "Reply", "Nc6"),
+  ];
+  assert.equal(pinnedCommentModel(special, 1, 1, { locale: "pt-br" }).label, "1. Cf3");
+  assert.equal(pinnedCommentModel(special, 1, 1, { locale: "en" }).label, "1. Nf3");
+  // Learn waiting: guide label is the move to play (Nc6 → Cc6), last played is Nf3.
+  const waiting = pinnedCommentModel(special, 2, 1, { guide: "Develop", locale: "pt-br" });
+  assert.equal(waiting.label, "1… Cc6");
+  assert.deepEqual(waiting.lastPlayed, { label: "1. Cf3", comment: "Knight out" });
+  assert.equal(special[1].san, "Nf3");
+});
+
 test("clampViewStep never goes past the reached step", () => {
   assert.equal(clampViewStep(5, 2), 2);
   assert.equal(clampViewStep(-1, 2), 0);

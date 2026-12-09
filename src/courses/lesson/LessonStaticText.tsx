@@ -5,7 +5,9 @@
 // on the first client render, so hydration matches. LessonView shows it
 // while per-user progress is still loading (`!effectiveReady`) and swaps
 // in the interactive lesson once progress resolves. It contains only
-// course data (no localized chrome), so it cannot mismatch on locale.
+// course data plus SIG-1758 SAN letters in the passed display locale (the
+// preferences store's default on server and first client render alike).
+import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame } from "../lesson.ts";
 import { LessonSidelines } from "./LessonSidelines.tsx";
 import { moveListModel } from "./move-list.ts";
@@ -15,14 +17,17 @@ export function LessonStaticText({
   chapterTitle,
   title,
   frames,
+  locale = "en",
 }: {
   courseTitle: string;
   chapterTitle: string;
   title: string;
   frames: LessonFrame[];
+  /** SIG-1758: display locale for SAN; LessonView passes the site locale. */
+  locale?: SiteLocale;
 }) {
   const last = Math.max(frames.length - 1, 0);
-  const model = moveListModel(frames, last, last);
+  const model = moveListModel(frames, last, last, { locale });
   return (
     <article data-lesson-static="" className="mx-auto max-w-3xl px-6 py-10">
       <p className="text-caption uppercase tracking-wide text-studio-muted">
@@ -44,6 +49,7 @@ export function LessonStaticText({
             {/* SIG-1718: sideline commentary is part of the lesson text. */}
             <LessonSidelines
               sidelines={entry.sidelines}
+              locale={locale}
               className="mt-1 ml-4 border-l border-studio-border-subtle pl-3 text-body leading-relaxed text-studio-muted"
             />
           </li>
