@@ -396,6 +396,47 @@ test("mobile studio: menu sheet, swipe, long-press menu, review, no h-scroll", a
 });
 
 /**
+ * SIG-1747: the Ask the Master launcher docks into the mobile top header
+ * (44px touch target) instead of floating over the Explorer's last
+ * column and the bottom tab bar.
+ */
+test("mobile studio: Ask the Master docks in the top header, clear of Explorer and the tab bar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/studio");
+
+  const studio = page.locator("[data-mobile-studio]");
+  await expect(studio).toBeVisible();
+
+  const launcher = page.getByRole("button", { name: "Ask the Master", exact: true });
+  await expect(launcher).toBeVisible();
+  await expect(launcher).toHaveAttribute("data-ask-master-launcher", "");
+  const launcherBox = await launcher.boundingBox();
+  expect(launcherBox).not.toBeNull();
+  // Inside the 44px top header (44px button centered in the 43px content
+  // box above the 1px bottom border, so allow the half-pixel overflow).
+  expect(launcherBox!.y).toBeGreaterThanOrEqual(-1);
+  expect(launcherBox!.y + launcherBox!.height).toBeLessThanOrEqual(44);
+
+  // On the Explorer tab the launcher still clears the panel area and the
+  // bottom tab bar (it used to cover the "Black %" column).
+  await page.locator("[data-mobile-tabbar]").getByRole("tab", { name: "Explorer", exact: true }).click();
+  const area = page.locator("[data-mobile-panel-area]");
+  await expect(area.getByLabel("Explorer source")).toBeVisible();
+  const tabbarBox = await page.locator("[data-mobile-tabbar]").boundingBox();
+  expect(tabbarBox).not.toBeNull();
+  expect(launcherBox!.y + launcherBox!.height).toBeLessThanOrEqual(tabbarBox!.y);
+
+  // Tapping it opens the bottom-sheet chat; Escape closes it.
+  await launcher.tap();
+  const dialog = page.getByRole("dialog", { name: "Ask the Master", exact: true });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+/**
  * SIG-1202: the hamburger sheet tops out with the same site navigation as
  * the desktop activity bar — Studio, Courses and Puzzles links with the
  * current section marked, so Courses and Puzzles are two taps away.

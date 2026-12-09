@@ -6,7 +6,7 @@ import { Chess } from "chess.js";
 import { useStudioStore } from "@/src/store/studio-store.ts";
 import { bookKey } from "@/src/chess/opening-book";
 import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
-import { AskMasterWidget } from "./AskMasterWidget.tsx";
+import { AskMasterLauncher, AskMasterPanel, AskMasterProvider, AskMasterWidget } from "./AskMasterWidget.tsx";
 
 const initial = useStudioStore.getState();
 
@@ -294,6 +294,48 @@ test("new question aborts and clears the chat, and Escape aborts the next answer
   assert.ok(requests[1].signal.aborted);
   assert.equal(screen.queryByRole("dialog"), null);
   await act(async () => stream.close());
+});
+
+test("SIG-1747: the desktop launcher is docked in chrome, not a fixed corner FAB", () => {
+  render(<AskMasterWidget visible isMobile={false} />);
+  const launcher = screen.getByRole("button", { name: "Pergunte ao Mestre" });
+  assert.ok(launcher.hasAttribute("data-ask-master-launcher"));
+  // Menu-bar sizing (h-[26px] like the other menubar buttons) with the
+  // visible label; no fixed-position ancestor floats it over the dock.
+  assert.ok(launcher.className.includes("h-[26px]"));
+  assert.match(launcher.textContent ?? "", /Pergunte ao Mestre/);
+  for (let node: HTMLElement | null = launcher; node; node = node.parentElement) {
+    assert.equal(node.classList.contains("fixed"), false);
+  }
+});
+
+test("SIG-1747: the mobile launcher is a 44px icon button for the top header", () => {
+  render(<AskMasterWidget visible isMobile />);
+  const launcher = screen.getByRole("button", { name: "Pergunte ao Mestre" });
+  assert.ok(launcher.hasAttribute("data-ask-master-launcher"));
+  assert.ok(launcher.className.includes("!size-11"));
+  assert.equal(launcher.textContent?.trim(), "");
+});
+
+test("SIG-1747: the split provider/launcher/panel composition opens anchored under the menu bar", async (t) => {
+  useStudioStore.setState({ user: { id: "user", email: null, displayName: null } });
+  mockApi(t, () => new Response("Answer"));
+  render(
+    <AskMasterProvider visible isMobile={false}>
+      <header><AskMasterLauncher /></header>
+      <AskMasterPanel />
+    </AskMasterProvider>,
+  );
+  const launcher = screen.getByRole("button", { name: "Pergunte ao Mestre" });
+  assert.equal(launcher.closest("header"), launcher.parentElement);
+  fireEvent.click(launcher);
+  const dialog = await screen.findByRole("dialog", { name: "Pergunte ao Mestre" });
+  assert.ok(dialog.classList.contains("top-[calc(2.25rem+0.5rem)]"));
+  assert.equal(dialog.classList.contains("bottom-20"), false);
+  await screen.findByText("3 perguntas restantes hoje");
+  fireEvent.keyDown(window, { key: "Escape" });
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.ok(document.activeElement === launcher, "focus returns to the docked launcher");
 });
 
 test("hides the launcher and closes the window in board-covering views", async (t) => {

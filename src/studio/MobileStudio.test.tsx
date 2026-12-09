@@ -112,6 +112,19 @@ test("top bar shows active board title, count badge when > 1, and switches/creat
   assert.equal(useStudioStore.getState().boards.length, 1);
 });
 
+test("SIG-1747: the Ask the Master action docks in the top header, above the tab bar", () => {
+  render(<MobileStudio onOpenPgn={() => {}} askMasterAction={<span data-testid="ask-master-slot" />} />);
+  const slot = screen.getByTestId("ask-master-slot");
+  const tabbar = document.querySelector("[data-mobile-tabbar]");
+  assert.ok(tabbar);
+  // 4 = DOCUMENT_POSITION_FOLLOWING (happy-dom leaves `Node` undefined).
+  assert.ok(
+    slot.compareDocumentPosition(tabbar) & 4,
+    "slot sits in the header, before the bottom tab bar",
+  );
+  assert.equal(slot.closest("[data-mobile-panel-area]"), null);
+});
+
 test("top bar shows <- Board action in Library and Live and returns to studio in one tap", () => {
   render(<MobileStudio onOpenPgn={() => {}} />);
 
