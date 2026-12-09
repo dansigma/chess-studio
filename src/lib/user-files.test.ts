@@ -3,7 +3,10 @@ import test from "node:test";
 import {
   canMoveFolder,
   FOLDER_CYCLE_MESSAGE,
+  FOLDER_NAME_TOO_LONG_MESSAGE,
+  TOO_MANY_FOLDERS_MESSAGE,
   folderWriteErrorMessage,
+  localizedSaveError,
   getDescendantFolderIds,
   isDescendantFolder,
   loadLocalFiles,
@@ -84,6 +87,23 @@ test("folderWriteErrorMessage maps the folder_cycle database error", () => {
   );
   assert.equal(folderWriteErrorMessage({ message: "folder_parent_owner" }), "folder_parent_owner");
   assert.equal(folderWriteErrorMessage(null), null);
+});
+
+test("folderWriteErrorMessage maps the SIG-1733 quota and name-size database errors", () => {
+  assert.equal(
+    folderWriteErrorMessage({ message: "quota_user_folders" }),
+    TOO_MANY_FOLDERS_MESSAGE,
+  );
+  assert.equal(
+    localizedSaveError(TOO_MANY_FOLDERS_MESSAGE, "pt-br"),
+    "Você pode manter até 1.000 pastas. Exclua uma para adicionar outra.",
+  );
+  assert.equal(
+    folderWriteErrorMessage({
+      message: 'new row for relation "user_folders" violates check constraint "user_folders_name_size"',
+    }),
+    FOLDER_NAME_TOO_LONG_MESSAGE,
+  );
 });
 
 test("localFiles roundtrip preserves parentId and migrates legacy entries", async () => {

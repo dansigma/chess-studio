@@ -269,6 +269,8 @@ export const BOARD_PGN_TOO_LARGE_MESSAGE = "One board is larger than 2 MB and wa
 export const LAYOUT_TOO_LARGE_MESSAGE = "The layout is larger than 256 KB and was not saved.";
 export const TOO_MANY_GAMES_MESSAGE = tLibrary("en", "library.quota.games");
 export const TOO_MANY_DATABASES_MESSAGE = tLibrary("en", "library.quota.databases");
+export const TOO_MANY_FOLDERS_MESSAGE = tLibrary("en", "library.quota.folders");
+export const FOLDER_NAME_TOO_LONG_MESSAGE = "A folder name is too long and was not saved.";
 
 export function localizedSaveError(message: string, locale: SiteLocale): string {
   if (message === TOO_MANY_GAMES_MESSAGE) {
@@ -276,6 +278,9 @@ export function localizedSaveError(message: string, locale: SiteLocale): string 
   }
   if (message === TOO_MANY_DATABASES_MESSAGE) {
     return tLibrary(locale, "library.quota.databases");
+  }
+  if (message === TOO_MANY_FOLDERS_MESSAGE) {
+    return tLibrary(locale, "library.quota.folders");
   }
   return message;
 }
@@ -293,6 +298,12 @@ export function databaseSaveErrorMessage(error: unknown): string | null {
   }
   if (message.includes("quota_databases")) {
     return TOO_MANY_DATABASES_MESSAGE;
+  }
+  if (message.includes("quota_user_folders")) {
+    return TOO_MANY_FOLDERS_MESSAGE;
+  }
+  if (message.includes("user_folders_name_size")) {
+    return FOLDER_NAME_TOO_LONG_MESSAGE;
   }
   if (isRecord(error) && error.code === "23514") {
     if (message.includes("games_pgn_size")) {
@@ -540,6 +551,12 @@ export function folderWriteErrorMessage(error: { message?: string } | null): str
   }
   if (typeof error.message === "string" && error.message.includes("folder_cycle")) {
     return FOLDER_CYCLE_MESSAGE;
+  }
+  if (typeof error.message === "string" && error.message.includes("quota_user_folders")) {
+    return TOO_MANY_FOLDERS_MESSAGE;
+  }
+  if (typeof error.message === "string" && error.message.includes("user_folders_name_size")) {
+    return FOLDER_NAME_TOO_LONG_MESSAGE;
   }
   return error.message ?? "Could not save the folder.";
 }
