@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tAuth, type AuthMessage as AuthFormMessage, type AuthStringKey } from "@/src/i18n/auth-strings";
 import { MIN_PASSWORD_LENGTH, passwordRequirementHint } from "@/src/lib/auth/password";
-import { loginModeFromParam, safeAuthNext } from "@/src/lib/auth/redirect-path";
+import { initialLoginMode, safeAuthNext } from "@/src/lib/auth/redirect-path";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { Button } from "@/src/studio/ui/Button";
 import { usePreferencesStore } from "@/src/store/preferences-store";
@@ -14,6 +14,7 @@ import { submitAuth, type AuthFormState } from "./actions";
 import { GoogleIcon } from "./GoogleIcon";
 import { AuthField, AuthLayout, AuthMessage, authInputClass } from "./AuthLayout";
 import { SignupConfirmHint } from "./SignupConfirmHint";
+import { CoachInviteBanner } from "./CoachInviteBanner";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -45,7 +46,9 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // SIG-1721: guest sign-up invites link here with ?mode=signup.
-  const [mode, setMode] = useState<Mode>(() => loginModeFromParam(searchParams.get("mode")));
+  // SIG-1760: with no explicit mode, a validated coach-invite `next` also
+  // opens on the sign-up tab (an explicit mode param still wins).
+  const [mode, setMode] = useState<Mode>(() => initialLoginMode(next, searchParams.get("mode")));
   const [state, formAction, pending] = useActionState(submitAuth, {} as AuthFormState);
   const [oauthPending, setOauthPending] = useState(false);
   const supabase = createBrowserSupabase();
@@ -77,6 +80,8 @@ function LoginForm() {
     <AuthLayout>
       <h1 className="text-2xl font-semibold tracking-tight">{tAuth(locale, heading.title)}</h1>
       <p className="mt-1.5 text-body text-studio-muted">{tAuth(locale, heading.subtitle)}</p>
+
+      {mode !== "reset" ? <CoachInviteBanner locale={locale} next={next} /> : null}
 
       {mode !== "reset" ? (
         <div role="tablist" className="mt-6 grid grid-cols-2 rounded-lg bg-studio-selected p-1">

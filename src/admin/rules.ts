@@ -73,6 +73,17 @@ export function coachInviteAcceptKey(code: CoachInviteResultCode): AdminUsersStr
   return `coach.invite.error.${code}`;
 }
 
+/**
+ * SIG-1760: invite outcomes that can never succeed by retrying — the token
+ * is invalid, gone, expired, revoked or already used. These dead ends link
+ * back home and to login instead of stranding the visitor on the alert.
+ */
+export function isCoachInviteDeadEndCode(code: CoachInviteResultCode): boolean {
+  return (
+    code === "invalid" || code === "not_found" || code === "expired" || code === "revoked" || code === "consumed"
+  );
+}
+
 export function adminUsersErrorKey(code: AdminUsersCode): AdminUsersStringKey {
   return `admin.users.error.${code}`;
 }

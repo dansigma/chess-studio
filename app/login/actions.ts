@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { finishSignIn } from "@/src/lib/auth/access";
 import type { AuthMessage } from "@/src/i18n/auth-strings";
 import { isValidPassword, passwordLengthError } from "@/src/lib/auth/password";
-import { safeAuthNext } from "@/src/lib/auth/redirect-path";
+import { isCoachInviteNext, loginHref, safeAuthNext } from "@/src/lib/auth/redirect-path";
 import { resolveSiteUrl } from "@/src/lib/auth/site-url";
 import { clientIp, createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 import { createServerSupabase } from "@/src/lib/supabase/server";
@@ -122,10 +122,17 @@ export async function submitAuth(_state: AuthFormState, formData: FormData): Pro
   redirect(next);
 }
 
-export async function signOut(): Promise<void> {
+/**
+ * SIG-1760: with a validated `next`, the visitor lands back on the login
+ * page for that return path (a coach-invite `next` reopens on sign-up, via
+ * the shared `loginHref` builder); without one — or with a rejected one —
+ * the plain login page applies, exactly as before.
+ */
+export async function signOut(next?: string): Promise<void> {
   const supabase = await createServerSupabase();
   if (supabase) {
     await supabase.auth.signOut();
   }
-  redirect("/login");
+  const safe = next ? safeAuthNext(next, "") : "";
+  redirect(loginHref(safe || null, safe && isCoachInviteNext(safe) ? "signup" : undefined));
 }

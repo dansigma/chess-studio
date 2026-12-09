@@ -11,6 +11,7 @@ import {
   coachInviteAcceptKey,
   courseAdminErrorToReviewCode,
   inviteActionErrorKey,
+  isCoachInviteDeadEndCode,
   isInvitePending,
   isReasonValid,
   reviewQueueErrorKey,
@@ -83,6 +84,15 @@ test("every invite action error maps to a localized message in both locales", ()
     assert.ok((ADMIN_USERS_STRING_KEYS as readonly string[]).includes(key), `${code} has no string key`);
     assert.ok(tAdminUsers("en", key).length > 0, `en:${key} must not be empty`);
     assert.ok(tAdminUsers("pt-br", key).length > 0, `pt-br:${key} must not be empty`);
+  }
+});
+
+test("SIG-1760: dead-end invite codes are invalid/not_found/expired/revoked/consumed only", () => {
+  for (const code of ["invalid", "not_found", "expired", "revoked", "consumed"] as const) {
+    assert.equal(isCoachInviteDeadEndCode(code), true, code);
+  }
+  for (const code of ["accepted", "email_mismatch", "role_unchanged", "unavailable", "rate_limited"] as const) {
+    assert.equal(isCoachInviteDeadEndCode(code), false, code);
   }
 });
 
