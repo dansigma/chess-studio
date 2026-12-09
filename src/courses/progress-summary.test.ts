@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chapterSummary, courseProgressSummary, reviewForecast } from "./progress-summary.ts";
+import { chapterSummary, courseProgressSummary, hasCourseProgress, reviewForecast } from "./progress-summary.ts";
+import { projectMoveProgress, type CourseMoveData, type CourseMoveProgress } from "./move-progress.ts";
 import type { Course, CourseChapter, VariationProgress } from "./types.ts";
 
 const NOW = new Date("2026-01-10T12:00:00Z");
@@ -53,6 +54,52 @@ test("chapterSummary: due reviews win over done and in progress", () => {
   assert.deepEqual(all, { learned: 3, total: 3, due: 1, status: "review" });
   const partial = chapterSummary(chapter, { a: learned(PAST), b: learned(PAST) }, NOW);
   assert.deepEqual(partial, { learned: 2, total: 3, due: 2, status: "review" });
+});
+
+// SIG-1683 fixture: lines a/b/c share trunk moves t1+t2; each has two own moves.
+// Line a is fully learned, so the trunk moves carry progress into b and c too.
+const trunkProgress: CourseMoveProgress = {
+  reviewLevel: 1,
+  reviewDueAt: FUTURE,
+  lastReviewedAt: PAST,
+  mistakeCount: 0,
+};
+function sharedTrunkProgress(extra: Record<string, CourseMoveProgress> = {}): Record<string, VariationProgress> {
+  const data: CourseMoveData = {
+    lines: {
+      a: ["t1", "t2", "a1", "a2"],
+      b: ["t1", "t2", "b1", "b2"],
+      c: ["t1", "t2", "c1", "c2"],
+    },
+    moves: { t1: trunkProgress, t2: trunkProgress, a1: trunkProgress, a2: trunkProgress, ...extra },
+  };
+  const projected: Record<string, VariationProgress> = projectMoveProgress({}, data);
+  return projected;
+}
+const siblingChapter: CourseChapter = {
+  id: "ch-siblings",
+  title: "Siblings",
+  variations: [
+    { id: "b", title: "B", pgn: "" },
+    { id: "c", title: "C", pgn: "" },
+  ],
+};
+
+test("SIG-1683 chapterSummary: learning line a does not mark the sibling chapter in progress", () => {
+  const progress = sharedTrunkProgress();
+  assert.deepEqual(chapterSummary(chapter, progress, NOW), { learned: 1, total: 3, due: 0, status: "inProgress" });
+  assert.deepEqual(chapterSummary(siblingChapter, progress, NOW), { learned: 0, total: 2, due: 0, status: "new" });
+});
+
+test("SIG-1683 chapterSummary: progress on a line's own exclusive move marks its chapter in progress", () => {
+  const progress = sharedTrunkProgress({ b1: trunkProgress });
+  assert.equal(progress.b.learned, false);
+  assert.deepEqual(chapterSummary(siblingChapter, progress, NOW), {
+    learned: 0,
+    total: 2,
+    due: 0,
+    status: "inProgress",
+  });
 });
 
 test("chapterSummary: an empty chapter counts as new, never done", () => {
@@ -119,4 +166,21 @@ test("reviewForecast and courseProgressSummary: counts multiple buckets together
   assert.deepEqual(reviewForecast(forecastCourse, progress, NOW), { in4h: 1, in1d: 2, in3d: 1, in7d: 1 });
   const summary = courseProgressSummary(forecastCourse as Course, progress, NOW);
   assert.deepEqual([summary.due, summary.in4h, summary.in1d, summary.in3d, summary.in7d], [1, 1, 2, 1, 1]);
+});
+
+test("SIG-1683 course summary: one learning line still counts as having started the course", () => {
+  const progress = sharedTrunkProgress();
+  const summary = courseProgressSummary(forecastCourse as Course, progress, NOW);
+  assert.equal(summary.statuses.learning, 1);
+  assert.equal(summary.statuses.notLearned, 5);
+  assert.equal(summary.learned, 1);
+  assert.equal(summary.hasProgress, true);
+  assert.equal(hasCourseProgress(forecastCourse as Course, progress), true);
+  // With only the shared trunk studied, no line (and no course) has started.
+  const trunkData: CourseMoveData = {
+    lines: { a: ["t1", "t2", "a1"], b: ["t1", "t2", "b1"], c: ["t1", "t2", "c1"] },
+    moves: { t1: trunkProgress, t2: trunkProgress },
+  };
+  const trunkOnly: Record<string, VariationProgress> = projectMoveProgress({}, trunkData);
+  assert.equal(hasCourseProgress(forecastCourse as Course, trunkOnly), false);
 });

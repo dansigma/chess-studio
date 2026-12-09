@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CourseChrome } from "@/src/courses/CourseChrome";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { STATUS_BADGE_KEY } from "@/src/courses/AdminCourseTable";
 import { emptyCourse, previewChapterPgn } from "@/src/courses/admin-draft";
 import { COURSE_LEVELS, isCourseLanguage, isCourseLevel } from "@/src/courses/catalog-fields";
@@ -60,7 +61,7 @@ import {
   type AiChapterPipelineStage,
   type AiChapterWorkspace,
 } from "@/src/lib/courses/ai-chapter/workspace";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { Button } from "@/src/studio/ui/Button";
 import { Dialog } from "@/src/studio/ui/Dialog";
 import { AiChapterPreview } from "./AiChapterPreview";
@@ -207,7 +208,7 @@ export function AiChapterGeneratorView({
   saveCourseDraftFn?: typeof saveCourseDraft;
   fetchFn?: typeof fetch;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [courses, setCourses] = useState<Course[]>(initialCourses);
 
   const defaultExistingId = pickInitialCourseId(initialCourses, initialCourseId, initialWorkspace);
@@ -964,7 +965,7 @@ export function AiChapterGeneratorView({
   return (
     <div className="min-h-full bg-studio-bg text-studio-fg">
       <CourseChrome admin isAdmin />
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-6xl space-y-6 px-4 py-6 outline-none sm:px-6">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-xl font-semibold text-studio-fg">

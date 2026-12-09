@@ -20,6 +20,9 @@ export const AUTH_STRING_KEYS = [
   "auth.google.startError",
   "auth.divider.or",
   "auth.field.email",
+  // SIG-1744: the email placeholder follows the locale (the pt-BR form was
+  // showing the English address).
+  "auth.field.emailPlaceholder",
   "auth.field.password",
   "auth.field.forgotPassword",
   "auth.submit.reset",
@@ -35,9 +38,9 @@ export const AUTH_STRING_KEYS = [
   "auth.supabaseMissing",
   "auth.error.confirmLink",
   "auth.layout.tagline",
+  "auth.layout.featureCourses",
+  "auth.layout.featurePuzzles",
   "auth.layout.featureAnalysis",
-  "auth.layout.featureExplorer",
-  "auth.layout.featureSync",
   "auth.layout.guestNote",
   "auth.update.title",
   "auth.update.subtitle",
@@ -58,6 +61,10 @@ export const AUTH_STRING_KEYS = [
   "auth.message.resetSent",
   "auth.error.signupFailed",
   "auth.message.signupConfirm",
+  "auth.signupConfirm.signin",
+  "auth.signupConfirm.forgotPassword",
+  "auth.message.signupGoogleHint",
+  "auth.coachInvite.banner",
   "auth.error.enterPassword",
   "auth.error.passwordTooShort",
   "auth.hint.passwordRequirement",
@@ -85,6 +92,7 @@ const EN: Record<AuthStringKey, string> = {
   "auth.google.startError": "Could not start Google sign-in. Try again.",
   "auth.divider.or": "or",
   "auth.field.email": "Email",
+  "auth.field.emailPlaceholder": "you@example.com",
   "auth.field.password": "Password",
   "auth.field.forgotPassword": "Forgot password?",
   "auth.submit.reset": "Send reset link",
@@ -100,9 +108,11 @@ const EN: Record<AuthStringKey, string> = {
   "auth.supabaseMissing": "Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to enable accounts.",
   "auth.error.confirmLink": "The confirmation link is invalid or expired. Try again.",
   "auth.layout.tagline": "Your chess study, in one place.",
-  "auth.layout.featureAnalysis": "Stockfish analysis right in the browser",
-  "auth.layout.featureExplorer": "Opening explorer with master and online games",
-  "auth.layout.featureSync": "Repertoires, notes and boards synced to your account",
+  // SIG-1743: the login side panel lists the same benefits as the landing
+  // (free courses, puzzles, engine analysis) instead of the old sync pitch.
+  "auth.layout.featureCourses": "Free courses with explanations next to the board",
+  "auth.layout.featurePuzzles": "Tactics puzzles to train your calculation",
+  "auth.layout.featureAnalysis": "Engine analysis studio, right in the browser",
   "auth.layout.guestNote": "Guest analysis works without an account.",
   "auth.update.title": "Choose a new password",
   "auth.update.subtitle": "You'll use it the next time you sign in.",
@@ -122,7 +132,16 @@ const EN: Record<AuthStringKey, string> = {
   "auth.error.resetSendFailed": "Could not send the reset link. Try again.",
   "auth.message.resetSent": "If an account exists for that email, a reset link is on its way.",
   "auth.error.signupFailed": "Could not create the account. Try again.",
-  "auth.message.signupConfirm": "Check your email to confirm your account, then sign in.",
+  // SIG-1739: neutral wording — identical whether the email is new or
+  // already has an account (then no confirmation email is sent).
+  "auth.message.signupConfirm":
+    "We've sent a confirmation email. If this email already has an account, sign in or reset your password.",
+  "auth.signupConfirm.signin": "Sign in",
+  "auth.signupConfirm.forgotPassword": "Forgot password",
+  "auth.message.signupGoogleHint": "If you created your account with Google, use Sign in with Google.",
+  // SIG-1760: generic invite wording — the login page never resolves the
+  // inviting coach's name from the token, so no personal data is echoed.
+  "auth.coachInvite.banner": "You've been invited by a coach — create your account or sign in",
   "auth.error.enterPassword": "Enter a password.",
   "auth.error.passwordTooShort": "Password must be at least {min} characters.",
   "auth.hint.passwordRequirement": "At least {min} characters",
@@ -145,6 +164,7 @@ const PT_BR: Record<AuthStringKey, string> = {
   "auth.google.startError": "Não foi possível iniciar o login com o Google. Tente novamente.",
   "auth.divider.or": "ou",
   "auth.field.email": "E-mail",
+  "auth.field.emailPlaceholder": "voce@exemplo.com",
   "auth.field.password": "Senha",
   "auth.field.forgotPassword": "Esqueceu a senha?",
   "auth.submit.reset": "Enviar link de redefinição",
@@ -160,9 +180,9 @@ const PT_BR: Record<AuthStringKey, string> = {
   "auth.supabaseMissing": "Adicione NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY para ativar as contas.",
   "auth.error.confirmLink": "O link de confirmação é inválido ou expirou. Tente novamente.",
   "auth.layout.tagline": "Seu estudo de xadrez, em um só lugar.",
-  "auth.layout.featureAnalysis": "Análise com Stockfish direto no navegador",
-  "auth.layout.featureExplorer": "Explorador de aberturas com partidas de mestres e online",
-  "auth.layout.featureSync": "Repertórios, anotações e tabuleiros sincronizados na sua conta",
+  "auth.layout.featureCourses": "Cursos gratuitos com explicação ao lado do tabuleiro",
+  "auth.layout.featurePuzzles": "Exercícios de tática para treinar o cálculo",
+  "auth.layout.featureAnalysis": "Studio de análise com engine, direto no navegador",
   "auth.layout.guestNote": "A análise como visitante funciona sem conta.",
   "auth.update.title": "Escolha uma nova senha",
   "auth.update.subtitle": "Você a usará na próxima vez que entrar.",
@@ -182,7 +202,16 @@ const PT_BR: Record<AuthStringKey, string> = {
   "auth.error.resetSendFailed": "Não foi possível enviar o link de redefinição. Tente novamente.",
   "auth.message.resetSent": "Se existir uma conta para esse e-mail, um link de redefinição está a caminho.",
   "auth.error.signupFailed": "Não foi possível criar a conta. Tente novamente.",
-  "auth.message.signupConfirm": "Verifique seu e-mail para confirmar a conta e entrar.",
+  // SIG-1739: texto neutro — idêntico para e-mail novo ou já cadastrado
+  // (neste caso, nenhum e-mail de confirmação é enviado).
+  "auth.message.signupConfirm":
+    "Enviamos um e-mail de confirmação. Se este e-mail já tiver conta, entre ou redefina a senha.",
+  "auth.signupConfirm.signin": "Entrar",
+  "auth.signupConfirm.forgotPassword": "Esqueceu a senha",
+  "auth.message.signupGoogleHint": "Se você criou a conta com o Google, use Entrar com Google.",
+  // SIG-1760: texto genérico do convite — a página de entrada nunca resolve o
+  // nome de quem convidou a partir do token, então nenhum dado é ecoado.
+  "auth.coachInvite.banner": "Você foi convidado por um treinador — crie sua conta ou entre",
   "auth.error.enterPassword": "Informe uma senha.",
   "auth.error.passwordTooShort": "A senha deve ter pelo menos {min} caracteres.",
   "auth.hint.passwordRequirement": "Pelo menos {min} caracteres",

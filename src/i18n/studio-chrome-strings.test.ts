@@ -7,6 +7,12 @@ test("studio chrome string tables are aligned across locales", () => {
   assertStringTablesAligned(TABLES.en, TABLES["pt-br"]);
 });
 
+test("SIG-1731: pt-BR studio chrome strings never call the puzzles feature puzzle/problema", () => {
+  for (const [key, value] of Object.entries(TABLES["pt-br"])) {
+    assert.doesNotMatch(value, /puzzle|problema/i, `pt-br:${key} must not contain puzzle/problema`);
+  }
+});
+
 test("every studio chrome string key renders non-empty in both locales", () => {
   const keys = new Set<string>(STUDIO_CHROME_STRING_KEYS);
   assert.equal(keys.size, STUDIO_CHROME_STRING_KEYS.length, "studio chrome string keys must be unique");
@@ -25,17 +31,22 @@ test("my games activity title is translated", () => {
 
 test("studio chrome interpolated strings render whole sentences with vars", () => {
   assert.equal(
-    tStudioChrome("en", "chrome.account.waitingToSync.other", { count: 3 }),
-    "3 boards waiting to sync",
-  );
-  assert.equal(
-    tStudioChrome("pt-br", "chrome.account.waitingToSync.other", { count: 3 }),
-    "3 tabuleiros aguardando sincronização",
-  );
-  assert.equal(
     tStudioChrome("pt-br", "chrome.menu.aboutSite", { site: "Chess Studio" }),
     "Sobre Chess Studio",
   );
+});
+
+test("SIG-1752: clipboard source name and dock aria/announcement strings localize", () => {
+  assert.equal(tStudioChrome("en", "chrome.file.clipboardSource"), "Clipboard");
+  assert.equal(tStudioChrome("pt-br", "chrome.file.clipboardSource"), "Área de transferência");
+  assert.equal(tStudioChrome("en", "chrome.dock.closeTab", { title: "Engine" }), "Close tab Engine");
+  assert.equal(tStudioChrome("pt-br", "chrome.dock.closeTab", { title: "Engine" }), "Fechar a aba Engine");
+  assert.equal(tStudioChrome("en", "chrome.dock.closeTabPlain"), "Close tab");
+  assert.equal(tStudioChrome("pt-br", "chrome.dock.closeTabPlain"), "Fechar aba");
+  assert.equal(tStudioChrome("en", "chrome.dock.panelOpened", { title: "Engine" }), "Engine opened");
+  assert.equal(tStudioChrome("pt-br", "chrome.dock.panelOpened", { title: "Engine" }), "Painel aberto: Engine");
+  assert.equal(tStudioChrome("en", "chrome.dock.panelClosed", { title: "Engine" }), "Engine closed");
+  assert.equal(tStudioChrome("pt-br", "chrome.dock.panelClosed", { title: "Engine" }), "Painel fechado: Engine");
 });
 
 test("dialog hint 'Esc to close' is translated", () => {

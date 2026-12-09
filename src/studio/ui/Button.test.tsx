@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, afterEach, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { Button } from "./Button.tsx";
+import { Button, buttonClasses } from "./Button.tsx";
 
 before(() => setupDom());
 after(() => teardownDom());
@@ -18,6 +18,17 @@ test("Button danger variant applies tinted studio-danger styling and disabled cl
   assert.match(button.className, /hover:bg-studio-danger\/25/);
   assert.match(button.className, /disabled:bg-studio-hover-strong/);
   assert.match(button.className, /disabled:text-studio-disabled/);
+});
+
+test("buttonClasses primary uses the AA solid accent and matches Button exactly (SIG-1697)", () => {
+  const primary = buttonClasses({ variant: "primary" });
+  assert.match(primary, /bg-studio-accent-solid/);
+  assert.match(primary, /hover:bg-studio-accent-hover/);
+  assert.ok(!/(?:^|\s)bg-studio-accent(?:\s|$)/.test(primary), primary);
+  render(<Button variant="primary" size="sm" block>Go</Button>);
+  const button = screen.getByRole("button", { name: "Go" });
+  assert.equal(button.className, buttonClasses({ variant: "primary", size: "sm", block: true }));
+  assert.equal(buttonClasses(), buttonClasses({ variant: "secondary", size: "md" }));
 });
 
 test("Button respects disabled and fires onClick when enabled", () => {

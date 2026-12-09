@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { useMemo } from "react";
+import { RotateCcw } from "lucide-react";
 import type { CourseMoves } from "../move-store";
 import { continueRail } from "../continue-rail";
+import { CourseCoverFallback } from "./CourseCoverFallback";
+import { CourseCoverImg } from "./CourseCoverImg";
 import { courseImageUrl } from "../media";
 import { reviewHref } from "../review-queue";
 import type { CatalogCourse, VariationProgress } from "../types";
@@ -61,9 +64,14 @@ export function ContinueRail({
               >
                 <div className="aspect-video bg-studio-hover">
                   {cover ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- arbitrary user-supplied https cover URL
-                    <img src={cover} alt="" className="h-full w-full object-cover" />
-                  ) : null}
+                    <CourseCoverImg
+                      coverUrl={cover}
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <CourseCoverFallback theme={course.theme} color={course.color} locale={locale} />
+                  )}
                 </div>
                 <div className="p-3">
                   <div className="truncate text-body font-semibold text-studio-fg">{course.title}</div>
@@ -90,7 +98,8 @@ export function ContinueRail({
                     })}
                     className="inline-block"
                   >
-                    <Badge tone="accent">
+                    <Badge tone="accent" className="gap-1">
+                      <RotateCcw size={12} aria-hidden="true" />
                       {tCourse(locale, "course.rail.review", { count: formatInteger(locale, item.dueCount) })}
                     </Badge>
                   </Link>

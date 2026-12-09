@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { Course, CourseChapter } from "../types.ts";
 
 before(() => setupDom());
@@ -70,12 +70,15 @@ test("one line card per line, in chapter order, opening the lesson", () => {
   assert.match(texts[1], /Variante Dragão/);
 });
 
-test("a chapter without a video keeps the track but renders no embed", () => {
+test("SIG-1702: a chapter without a video hides the track and renders no embed", () => {
   const c = view({ value: { ...chapter, videoUrl: undefined, description: undefined, hasVideo: false } });
   assert.equal(c.querySelector("iframe"), null);
   assert.equal(c.querySelector("video"), null);
-  assert.match(c.textContent ?? "", /Aula em vídeo/);
+  assert.equal(c.querySelector("ol[aria-label='Etapas do capítulo']"), null);
+  assert.ok(!(c.textContent ?? "").includes("Aula em vídeo"));
   assert.ok(!(c.textContent ?? "").includes("Plano do capítulo."));
+  // The lines themselves still render.
+  assert.match(c.textContent ?? "", /Variante Najdorf/);
 });
 
 test("chapter view labels render in English too", () => {
@@ -119,6 +122,10 @@ test("previous and next chapter navigation keeps the filter and stops at the end
   let c = nav(2);
   assert.equal(c.querySelector("a[data-chapter-prev]")?.getAttribute("href"), "/courses/caro?capitulo=1");
   assert.equal(c.querySelector("a[data-chapter-next]")?.getAttribute("href"), "/courses/caro?capitulo=3");
+  // SIG-1702: the same links also sit at the top, before the chapter heading.
+  assert.equal(c.querySelectorAll("a[data-chapter-prev]").length, 2);
+  assert.equal(c.querySelectorAll("a[data-chapter-next]").length, 2);
+  assert.ok(c.innerHTML.indexOf("data-chapter-prev") < c.innerHTML.indexOf("<h2"), "top prev link precedes the heading");
   cleanup();
   c = nav(1);
   assert.equal(c.querySelector("a[data-chapter-prev]"), null);
@@ -138,6 +145,10 @@ test("chapter Learn goes to the first line with new moves and Review to the chap
   const learn = c.querySelector("a[data-chapter-learn]");
   assert.equal(learn?.getAttribute("href"), "/courses/caro/b");
   assert.equal(learn?.textContent, "Learn 4 new moves");
+  // SIG-1702: chapter actions are secondary (h-8, h-10 below sm), never a second primary.
+  assert.match(learn?.className ?? "", /bg-studio-hover-strong/);
+  assert.ok(!(learn?.className ?? "").includes("bg-studio-accent-solid"));
+  assert.match(learn?.className ?? "", /max-sm:h-10/);
   const review = c.querySelector("a[data-chapter-review-all]");
   assert.equal(review?.getAttribute("href"), "/courses/caro/revisar?capitulo=2");
   assert.equal(review?.textContent, "Review 1 due moves");
@@ -153,8 +164,9 @@ test("chapter menu pauses every line and asks before resetting", async () => {
       onResetLines={async (ids) => { calls.push(`reset ${ids.join(",")}`); return null; }}
     />,
   ).container;
-  fireEvent.click(c.querySelector("[data-chapter-pause]")!);
-  fireEvent.click(c.querySelector("[data-chapter-reset]")!);
+  fireEvent.click(screen.getByRole("button", { name: "Chapter options" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Pause chapter" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Reset chapter progress" }));
   assert.deepEqual(calls, ["pause a,b true"]);
   fireEvent.click(c.querySelector("[data-chapter-reset-confirm]")!);
   assert.deepEqual(calls, ["pause a,b true", "reset a,b"]);

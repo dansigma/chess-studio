@@ -5,7 +5,7 @@ import { LEGAL_COMPANY as P, type LegalText } from "./config";
 export const PRIVACY_PT: LegalText = {
   lang: "pt-BR",
   title: "Política de Privacidade",
-  updated: `Última atualização: ${P.date}`,
+  updated: `Última atualização: ${P.privacyDate}`,
   intro: [
     "Esta Política explica como o Xadrez Digital (o “Serviço”) trata dados pessoais, em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 – LGPD). Escrevemos em linguagem simples e descrevemos apenas o que o Serviço realmente faz.",
     "Você pode usar a análise de partidas como visitante, sem criar conta. Neste caso, seus dados ficam apenas no seu dispositivo (veja a seção “Cookies e armazenamento no dispositivo”).",
@@ -28,6 +28,7 @@ export const PRIVACY_PT: LegalText = {
         "Perfil e permissões: um registro por usuário com o identificador da conta, o e-mail e o papel (aluno ou administrador).",
         "Conteúdo que você cria: tabuleiros e análises, partidas e arquivos PGN importados, bases de partidas e pastas, anotações, e jogadores marcados como favoritos (nome de usuário e site de origem).",
         "Progresso e preferências: progresso em cursos, exercícios e repertórios; configurações do Serviço (tema, peças, profundidade da engine, layout e idioma do site).",
+        "Atividade de estudo por lance: quando você conclui uma aula (Aprender, Treinar ou Revisar) com a conta ativa, registramos cada lance respondido — curso, linha, lance, modo, número de erros e data — para melhorar os cursos. Esses registros são apenas nossos (primeira parte), não são compartilhados com terceiros e são apagados com a sua conta.",
         "Comunidade dos cursos: o nome de exibição público que você escolher para comentários e ranking (nunca seu nome real, e-mail ou identificador interno), comentários que você publica nas linhas de um curso (públicos, visíveis aos alunos do curso, ou notas privadas que só você vê) e denúncias de comentários. Se você optar por entrar no ranking, seus pontos (lances aprendidos e revisados) também ficam visíveis sob esse nome de exibição.",
         "Dados técnicos: endereço IP e cabeçalhos da requisição, tratados pela infraestrutura de hospedagem e usados no limite de tentativas de login (rate limiting) e nos registros (logs) de operação e segurança. Não usamos o IP para criar perfil de comportamento.",
         "Termos pesquisados: quando você busca um jogador ou consulta aberturas, o nome de usuário buscado ou a posição consultada é enviado pelo nosso servidor a serviços de terceiros (veja a seção 5). Não enviamos seu e-mail ou identificador de conta a eles.",
@@ -47,6 +48,7 @@ export const PRIVACY_PT: LegalText = {
         "Cumprir obrigações legais ou regulatórias e exercer direitos em processos. Base legal: art. 7º, II e VI.",
         "Cursos publicados por autores: o progresso de aula do aluno é tratado para exibir seu andamento (execução de contrato).",
         "Comunidade dos cursos: exibir seus comentários públicos com seu nome de exibição aos alunos do curso, permitir denúncias e a moderação por administradores (execução de contrato e legítimo interesse, art. 7º, V e IX). Erros por lance são somados de forma anônima entre os alunos e só aparecem quando pelo menos 3 alunos erraram o mesmo lance; nunca mostramos quem errou. O ranking é opcional: só entra quem escolhe participar (consentimento, art. 7º, I), sob seu nome de exibição público, e pode sair a qualquer momento, o que remove sua participação e seus pontos do ranking.",
+        "Atividade de estudo por lance: registramos cada lance respondido nas aulas (curso, linha, lance, modo, erros e data) para medir o aproveitamento dos cursos e melhorá-los, e para mostrar aos administradores quem treinou e voltou a revisar. Base legal: legítimo interesse (art. 7º, IX).",
         "Painel administrativo de cursos: administradores do Serviço consultam, em área restrita, dados agregados e por aluno (nome, e-mail, datas de abertura e atividade, progresso e compras do curso) para acompanhar o uso e a receita dos cursos (legítimo interesse, art. 7º, IX).",
       ],
       after: ["Se no futuro usarmos seus dados para outra finalidade, atualizaremos esta Política e, quando necessário, pediremos seu consentimento (art. 7º, I)."],
@@ -78,7 +80,7 @@ export const PRIVACY_PT: LegalText = {
       id: "retencao",
       title: "6. Por quanto tempo guardamos os dados",
       paragraphs: [
-        "Mantemos os dados da conta e o conteúdo salvo enquanto a conta existir. Ao excluir a conta, o conteúdo associado (tabuleiros, partidas, pastas, favoritos, progresso e configurações) é apagado do banco de dados, salvo o que precisarmos guardar para cumprir obrigação legal ou defender direitos. Cursos que você tenha publicado como autor podem continuar disponíveis aos alunos, sem vínculo com a sua conta. Registros técnicos (logs) são mantidos pelo período necessário à segurança e operação, conforme as configurações dos prestadores de infraestrutura.",
+        "Mantemos os dados da conta e o conteúdo salvo enquanto a conta existir. Ao excluir a conta, o conteúdo associado (tabuleiros, partidas, pastas, favoritos, progresso, atividade de estudo e configurações) é apagado do banco de dados, salvo o que precisarmos guardar para cumprir obrigação legal ou defender direitos. Cursos que você tenha publicado como autor podem continuar disponíveis aos alunos, sem vínculo com a sua conta. Registros técnicos (logs) são mantidos pelo período necessário à segurança e operação, conforme as configurações dos prestadores de infraestrutura.",
       ],
     },
     {
@@ -139,7 +141,7 @@ export const PRIVACY_PT: LegalText = {
 export const PRIVACY_EN: LegalText = {
   lang: "en",
   title: "Privacy Policy (English version)",
-  updated: `Last updated: ${P.dateEn}`,
+  updated: `Last updated: ${P.privacyDateEn}`,
   intro: [
     "This is an English version of the Portuguese Privacy Policy above, provided for convenience. It explains how Xadrez Digital (the “Service”) processes personal data under the Brazilian General Data Protection Law (Law No. 13,709/2018, “LGPD”). If the two versions differ, the Portuguese version prevails.",
     "You can use game analysis as a guest without an account. In that case your data stays on your device only (see “Cookies and on-device storage”).",
@@ -161,6 +163,7 @@ export const PRIVACY_EN: LegalText = {
         "Profile and permissions: one record per user with the account identifier, email and role (student or admin).",
         "Content you create: boards and analyses, imported games and PGN files, game databases and folders, notes, and bookmarked players (username and source site).",
         "Progress and preferences: progress in courses, puzzles and repertoires; Service settings (theme, pieces, engine depth, layout and site language).",
+        "Study activity per move: when you finish a lesson (Learn, Train or Review) while signed in, we record each answered move — course, line, move, mode, number of mistakes and date — to improve the courses. These records are first-party only, are not shared with third parties, and are deleted with your account.",
         "Course community: the public display name you choose for comments and the leaderboard (never your real name, email, or internal identifier), comments you post on a course line (public, visible to the course's students, or private notes only you can see), and reports of comments. If you choose to join the leaderboard, your points (moves learned and reviewed) are also shown under that display name.",
         "Technical data: IP address and request headers, handled by the hosting infrastructure and used for login rate limiting and for operational and security logs. We do not use IP addresses to build behavioral profiles.",
         "Search terms: when you search for a player or look up openings, the searched username or position is sent by our server to third-party services (section 4). We do not send your email or account identifier to them.",
@@ -180,6 +183,7 @@ export const PRIVACY_EN: LegalText = {
         "Comply with legal or regulatory obligations and exercise rights in proceedings. Legal basis: art. 7, II and VI.",
         "Courses published by authors: a student's lesson progress is processed to show their progress (performance of a contract).",
         "Course community: show your public comments with your display name to the course's students, allow reports and moderation by administrators (performance of a contract and legitimate interest, art. 7, V and IX). Mistakes per move are added up anonymously across students and shown only when at least 3 students missed the same move; we never show who. The leaderboard is optional: only students who choose to take part appear (consent, art. 7, I), under their public display name, and can leave at any time, which removes their entry and points from the ranking.",
+        "Study activity per move: we record each answered move in lessons (course, line, move, mode, mistakes and date) to measure how well courses work and improve them, and to show administrators who trained and came back to review. Legal basis: legitimate interest (art. 7, IX).",
         "Course admin dashboard: Service administrators view, in a restricted area, aggregate and per-student data (name, e-mail, opening and activity dates, progress and course purchases) to monitor course usage and revenue (legitimate interest).",
       ],
       after: ["If we later use your data for another purpose, we will update this Policy and, where required, ask for your consent (art. 7, I)."],
@@ -211,7 +215,7 @@ export const PRIVACY_EN: LegalText = {
       id: "retention",
       title: "6. Retention",
       paragraphs: [
-        "We keep account data and saved content while your account exists. When the account is deleted, the associated content (boards, games, folders, bookmarks, progress and settings) is removed from the database, except what we must keep to comply with legal obligations or defend rights. Courses you published as an author may remain available to students, no longer linked to your account. Technical logs are kept for the period needed for security and operations, according to our infrastructure providers' settings.",
+        "We keep account data and saved content while your account exists. When the account is deleted, the associated content (boards, games, folders, bookmarks, progress, study activity and settings) is removed from the database, except what we must keep to comply with legal obligations or defend rights. Courses you published as an author may remain available to students, no longer linked to your account. Technical logs are kept for the period needed for security and operations, according to our infrastructure providers' settings.",
       ],
     },
     {

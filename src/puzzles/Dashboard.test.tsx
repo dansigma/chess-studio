@@ -111,12 +111,12 @@ test("loading: skeletons replace the values, hidden from assistive tech, main is
   assert.equal(screen.queryByText("Saved in this browser"), null);
 });
 
-test("signed out: one sign-in prompt linking to /login, no 'saved in browser' line, no streak panel without activity", async () => {
+test("signed out: one sign-in prompt linking back to /puzzles, no 'saved in browser' line, no streak panel without activity", async () => {
   ctl.progress = emptyProgress();
   const { container } = render(<PuzzleDashboard />);
   const prompt = await screen.findByTestId("signin-prompt");
   assert.equal(prompt.textContent, "Sign in to keep your progress.");
-  assert.equal(prompt.querySelector("a")?.getAttribute("href"), "/login");
+  assert.equal(prompt.querySelector("a")?.getAttribute("href"), "/login?next=%2Fpuzzles");
   assert.equal(screen.queryByText("Saved in this browser"), null);
   assert.equal(skeletons(container).length, 0);
   assert.equal(container.querySelector("main")?.getAttribute("aria-busy"), "false");
@@ -516,4 +516,40 @@ test("SIG-1412 follow-up: transient lookup failure shows retryable error, allows
   unmount();
   assert.equal(ctl.byIdSignals[1]?.aborted, true);
   releasePending();
+});
+
+// SIG-1745: the daily preview inside its link renders a static board (no
+// focusable draggable pieces inside aria-hidden / nested in the link),
+// and its accessible name contains the visible caption (label-in-name).
+test("daily preview: static board in the link, label-in-name accessible name, main skip target", async () => {
+  ctl.catalog = [
+    compilePuzzle({
+      id: "daily-preview-board",
+      fen: "7k/5Qpp/8/8/8/8/6PP/6K1 w - - 0 1",
+      moves: ["Qf8#"],
+      rating: 1310,
+      themes: ["mate"],
+    }),
+  ];
+  ctl.progress = emptyProgress();
+  const { container } = render(<PuzzleDashboard />);
+  const link = await waitFor(() => {
+    const found = container.querySelector('a[href="/puzzles/play?mode=daily"]');
+    assert.ok(found);
+    return found as HTMLAnchorElement;
+  });
+  // The visible caption is the link's own span (the board's sr-only piece
+  // names are spans too, so pick the one carrying the rating).
+  const visible =
+    [...link.querySelectorAll("span")].find((el) => /1,310/.test(el.textContent ?? ""))?.textContent ?? "";
+  assert.match(visible, /1,310/);
+  assert.ok(
+    (link.getAttribute("aria-label") ?? "").startsWith(visible),
+    `aria-label starts with the visible caption ${JSON.stringify(visible)}`,
+  );
+  assert.equal(link.querySelectorAll('[role="button"]').length, 0, "no draggable pieces inside the link");
+  assert.ok(container.querySelectorAll("[data-square]").length >= 8, "the static board squares render");
+  const mains = container.querySelectorAll("main");
+  assert.equal(mains.length, 1);
+  assert.equal(mains[0]?.getAttribute("id"), "main-content");
 });

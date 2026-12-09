@@ -207,25 +207,46 @@ test("buildScrubFrames and nextViewPly step backward and forward on solved multi
     { fen: m2.fen, last: { from: m2.from, to: m2.to } },
   ];
 
+  // SIG-1759: this catalog puzzle carries an opponent-move intro, so the
+  // timeline is [initial, solver-fen (highlighted), m0, m1, m2].
+  assert.ok(multi.initialFen && multi.lastMove);
   const frames = buildScrubFrames(multi, played, "solved", 3);
-  assert.equal(frames.length, 4);
-  assert.deepEqual(frames[0], { fen: multi.fen, last: null });
-  assert.equal(frames[3]?.fen, m2.fen);
+  assert.equal(frames.length, 5);
+  assert.deepEqual(frames[0], { fen: multi.initialFen, last: null });
+  assert.deepEqual(frames[1], {
+    fen: multi.fen,
+    last: { from: multi.lastMove.from, to: multi.lastMove.to },
+  });
+  assert.equal(frames[4]?.fen, m2.fen);
 
-  assert.equal(nextViewPly({ currentViewPly: null, status: "playing", ply: 1, frameCount: 4, delta: -1 }), null);
-  const back1 = nextViewPly({ currentViewPly: null, status: "solved", ply: 3, frameCount: 4, delta: -1 });
-  assert.equal(back1, 2);
-  const back2 = nextViewPly({ currentViewPly: back1, status: "solved", ply: 3, frameCount: 4, delta: -1 });
-  assert.equal(back2, 1);
-  const back3 = nextViewPly({ currentViewPly: back2, status: "solved", ply: 3, frameCount: 4, delta: -1 });
-  assert.equal(back3, 0);
-  const clampedStart = nextViewPly({ currentViewPly: back3, status: "solved", ply: 3, frameCount: 4, delta: -1 });
+  assert.equal(
+    nextViewPly({ currentViewPly: null, status: "playing", ply: 1, frameCount: 5, delta: -1, baseIndex: 1 }),
+    null,
+  );
+  const back1 = nextViewPly({ currentViewPly: null, status: "solved", ply: 3, frameCount: 5, delta: -1, baseIndex: 1 });
+  assert.equal(back1, 3);
+  const back2 = nextViewPly({ currentViewPly: back1, status: "solved", ply: 3, frameCount: 5, delta: -1, baseIndex: 1 });
+  assert.equal(back2, 2);
+  const back3 = nextViewPly({ currentViewPly: back2, status: "solved", ply: 3, frameCount: 5, delta: -1, baseIndex: 1 });
+  assert.equal(back3, 1);
+  const back4 = nextViewPly({ currentViewPly: back3, status: "solved", ply: 3, frameCount: 5, delta: -1, baseIndex: 1 });
+  assert.equal(back4, 0);
+  const clampedStart = nextViewPly({ currentViewPly: back4, status: "solved", ply: 3, frameCount: 5, delta: -1, baseIndex: 1 });
   assert.equal(clampedStart, 0);
 
-  const forward1 = nextViewPly({ currentViewPly: clampedStart, status: "solved", ply: 3, frameCount: 4, delta: 1 });
+  const forward1 = nextViewPly({ currentViewPly: clampedStart, status: "solved", ply: 3, frameCount: 5, delta: 1, baseIndex: 1 });
   assert.equal(forward1, 1);
-  const clampedEnd = nextViewPly({ currentViewPly: 3, status: "solved", ply: 3, frameCount: 4, delta: 1 });
-  assert.equal(clampedEnd, 3);
+  const clampedEnd = nextViewPly({ currentViewPly: 4, status: "solved", ply: 3, frameCount: 5, delta: 1, baseIndex: 1 });
+  assert.equal(clampedEnd, 4);
+});
+
+test("buildScrubFrames without an opponent intro keeps the solver frame first (SIG-1759)", () => {
+  const raw = PUZZLE_CATALOG.find((p) => p.id === "double-rook-back-rank");
+  assert.ok(raw);
+  const bare = compilePuzzle({ ...raw, initialFen: undefined, lastMove: undefined });
+  assert.equal(bare.lastMove, null);
+  const frames = buildScrubFrames(bare, [], "solved", 0);
+  assert.deepEqual(frames, [{ fen: bare.fen, last: null }]);
 });
 
 test("buildScrubFrames reveals remaining solution moves on failure and anchors at the miss ply", () => {
@@ -238,21 +259,24 @@ test("buildScrubFrames reveals remaining solution moves on failure and anchors a
     { fen: m1.fen, last: { from: m1.from, to: m1.to } },
   ];
 
-  // Failed on ply 2: frames should include start, m0, m1, and revealed m2.
+  // Failed on ply 2: frames should include the SIG-1759 intro pair, m0, m1,
+  // and revealed m2. The anchor lands on the missed ply's frame (index 3 =
+  // ply 2 + baseIndex 1), so stepping in still reaches the solution end.
   const frames = buildScrubFrames(multi, played, "failed", 2);
-  assert.equal(frames.length, 4);
-  assert.equal(frames[3]?.fen, multi.endFen);
+  assert.equal(frames.length, 5);
+  assert.equal(frames[4]?.fen, multi.endFen);
 
-  const stepIntoSolution = nextViewPly({ currentViewPly: null, status: "failed", ply: 2, frameCount: 4, delta: 1 });
-  assert.equal(stepIntoSolution, 3);
+  const stepIntoSolution = nextViewPly({ currentViewPly: null, status: "failed", ply: 2, frameCount: 5, delta: 1, baseIndex: 1 });
+  assert.equal(stepIntoSolution, 4);
   const stepBackToMiss = nextViewPly({
     currentViewPly: stepIntoSolution,
     status: "failed",
     ply: 2,
-    frameCount: 4,
+    frameCount: 5,
     delta: -1,
+    baseIndex: 1,
   });
-  assert.equal(stepBackToMiss, 2);
-  const stepEarlier = nextViewPly({ currentViewPly: null, status: "failed", ply: 2, frameCount: 4, delta: -1 });
-  assert.equal(stepEarlier, 1);
+  assert.equal(stepBackToMiss, 3);
+  const stepEarlier = nextViewPly({ currentViewPly: null, status: "failed", ply: 2, frameCount: 5, delta: -1, baseIndex: 1 });
+  assert.equal(stepEarlier, 2);
 });

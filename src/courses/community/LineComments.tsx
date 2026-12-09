@@ -20,11 +20,13 @@ import {
  * Row-level security decides what is listed, so a student without course access
  * (or a hidden comment) simply never comes back from the database.
  */
-export function LineComments({ courseId, variationId, locale, isAdmin }: {
+export function LineComments({ courseId, variationId, locale, isAdmin, onCountChange }: {
   courseId: string;
   variationId: string;
   locale: SiteLocale;
   isAdmin: boolean;
+  /** SIG-1700: loaded comment count, for the lesson panel's discussion tab. */
+  onCountChange?: (count: number) => void;
 }) {
   const [comments, setComments] = useState<LineComment[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -58,6 +60,12 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
       cancel = true;
     };
   }, [courseId, variationId]);
+
+  useEffect(() => {
+    if (comments) {
+      onCountChange?.(comments.length);
+    }
+  }, [comments, onCountChange]);
 
   async function submit() {
     const body = cleanCommentBody(draft);
@@ -111,7 +119,7 @@ export function LineComments({ courseId, variationId, locale, isAdmin }: {
 
   return (
     <section aria-labelledby="line-comments-title" data-line-comments className="space-y-3">
-      <h3 id="line-comments-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.comments.title")}</h3>
+      <h2 id="line-comments-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.comments.title")}</h2>
       <form
         className="space-y-2"
         onSubmit={(event) => {

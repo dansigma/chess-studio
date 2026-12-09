@@ -19,8 +19,9 @@ import {
   tierName,
   tReview,
 } from "@/src/chess/review-strings";
-import { lookupBookOpening } from "@/src/lib/opening-book";
+import { indexCatalogOpenings, resolveLineOpening } from "@/src/lib/line-opening";
 import { resolveOpeningName } from "@/src/lib/opening-names";
+import { loadCatalog } from "@/src/lib/openings-catalog";
 import { KeyMomentsList, ReportDetails, ReportSummary, type TimeView } from "./review/ReviewReportCard";
 import { nextTierPath, tierPaths } from "@/src/chess/review-tier-nav";
 import { useReviewLabelsStore } from "@/src/store/review-labels";
@@ -101,6 +102,15 @@ export function ReviewPanel() {
     () => variationPoints(board.tree, board.path),
     [board.tree, board.path],
   );
+  // SIG-1723: name the reviewed line from the opening catalog, as the Explorer does.
+  const [openingIndex, setOpeningIndex] = useState<ReturnType<typeof indexCatalogOpenings>>();
+  useEffect(() => {
+    let active = true;
+    void loadCatalog().then((entries) => {
+      if (active) setOpeningIndex(indexCatalogOpenings(entries));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const {
     trainBanner,
     preset,
@@ -170,6 +180,18 @@ export function ReviewPanel() {
     }
   }, [running, setupMode, progress, rows, locale, preset]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  // SIG-1749: tick once a second while a review runs so the ETA extrapolates
+  // from the last progress report (and lapses to "estimating…" when a slow
+  // position outlasts it) instead of freezing at the last computed value.
+  const [etaNow, setEtaNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running || setupMode) {
+      return;
+    }
+    const timer = window.setInterval(() => setEtaNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [running, setupMode]);
 
   // Finished report, else the read-only partial preview (SIG-966).
   const displayRows = rows ?? previewRows;
@@ -385,18 +407,16 @@ export function ReviewPanel() {
     setStatus(tReview(locale, edits.length > 0 ? "annotate.done" : "annotate.upToDate"));
   };
   const openingName = useMemo(() => {
-    if (!displayRows) {
+    if (!displayRows || !openingIndex) {
       return null;
     }
-    for (let index = points.length - 1; index > 0; index -= 1) {
-      const opening = lookupBookOpening(points[index].fen);
-      if (opening?.name) {
-        const name = resolveOpeningName(opening.eco, opening.name, locale);
-        return opening.eco ? `${opening.eco} · ${name}` : name;
-      }
+    const opening = resolveLineOpening(points.map((point) => point.fen), openingIndex);
+    if (!opening?.name) {
+      return null;
     }
-    return null;
-  }, [displayRows, points, locale]);
+    const name = resolveOpeningName(opening.eco, opening.name, locale);
+    return opening.eco ? `${opening.eco} · ${name}` : name;
+  }, [displayRows, points, locale, openingIndex]);
   // SIG-1207: both-player verdict from every reviewed row; none for a partial preview.
   const verdict = useMemo(
     () =>
@@ -802,7 +822,7 @@ export function ReviewPanel() {
               </span>
               <span className="text-caption text-studio-faint">
                 {(() => {
-                  const remaining = estimateRemainingMs(progress);
+                  const remaining = estimateRemainingMs(progress, etaNow);
                   return remaining == null ? tReview(locale, "panel.estimating") : formatReviewEta(locale, remaining);
                 })()}
               </span>

@@ -1,17 +1,14 @@
 "use client";
 
 import { selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
-import { getFenAt } from "@/src/chess/tree";
-import { boardImageElement, fenToCopy } from "@/src/chess/copy-board";
-import { shareBoardUrl } from "@/src/chess/share-board";
-import { isLegalSetupFen } from "@/src/chess/setup-fen";
+import { boardImageElement } from "@/src/chess/copy-board";
 import { boardPngBlob, copyPngToClipboard, downloadPng } from "@/src/chess/copy-board-image";
 import { printActiveBoard } from "./print-board";
 import { closeBoardAndPanel, openBoardPanel, openStudioPanel } from "./dock-api";
 import { MenuDivider as Divider, MenuItem as Item } from "./ui/Menu";
 import { downloadTextFile } from "@/src/lib/download-file";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
-import { openSharedLinks, shareActiveBoardLink } from "./shared-board-actions";
+import { copyActiveFen, openSharedLinks, shareActiveBoard, shareActiveBoardLink } from "./shared-board-actions";
 import { pasteMovesFromClipboard } from "./paste-moves";
 import { saveActiveBoard, saveActiveBoardAs, suggestedActivePgnFilename } from "./save-board";
 
@@ -29,6 +26,8 @@ export function FileMenuItems({
   onShare,
   close,
   run,
+  showShortcuts = true,
+  omitPriorityActions = false,
 }: {
   onOpenPgn: () => void;
   /** Shows the games of the PGN just opened; the mobile sheet passes its own. */
@@ -36,6 +35,14 @@ export function FileMenuItems({
   onShare: (url: string, copied: boolean) => void;
   close: () => void;
   run: (action: () => void) => () => void;
+  /** SIG-1753: touch surfaces pass false so no "Ctrl+…" hints render. */
+  showShortcuts?: boolean;
+  /**
+   * SIG-1753: the mobile sheet renders Share / Copy FEN / New board /
+   * Open PGN itself, first (interleaved with Flip); omit them here so each
+   * action appears exactly once.
+   */
+  omitPriorityActions?: boolean;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
   const setStatus = useStudioStore((state) => state.setStatus);
@@ -71,41 +78,16 @@ export function FileMenuItems({
     close();
   }
 
+  // SIG-1753: bodies live in shared-board-actions so the mobile sheet's
+  // priority section runs the exact same actions.
   async function copyFen() {
-    try {
-      const active = useStudioStore.getState().active();
-      const fen = fenToCopy(getFenAt(active.tree, active.path));
-      await navigator.clipboard.writeText(fen);
-      setStatus(tStudioChrome(locale, "chrome.status.fenCopied"));
-    } catch {
-      setStatus(tStudioChrome(locale, "chrome.status.fenFailed"));
-    }
+    await copyActiveFen();
     close();
   }
 
   async function shareBoard() {
     close();
-    let url: string;
-    try {
-      const active = useStudioStore.getState().active();
-      const fen = fenToCopy(getFenAt(active.tree, active.path));
-      if (!isLegalSetupFen(fen)) {
-        setStatus(tStudioChrome(locale, "chrome.status.cannotShare"));
-        return;
-      }
-      url = shareBoardUrl(window.location.origin, fen);
-    } catch {
-      setStatus(tStudioChrome(locale, "chrome.status.cannotShare"));
-      return;
-    }
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(url);
-      copied = true;
-    } catch {
-      copied = false;
-    }
-    onShare(url, copied);
+    await shareActiveBoard(onShare);
   }
 
   async function copyBoardImage() {
@@ -152,7 +134,10 @@ export function FileMenuItems({
 
   async function openClipboard() {
     const text = await navigator.clipboard.readText();
-    if (openPgnSource("Clipboard", text) === "database") {
+    // SIG-1752: name the new board/database from the clipboard in the current
+    // locale at creation time; `boardTitle` re-localizes both stored forms at
+    // display time, so saved boards are never rewritten.
+    if (openPgnSource(tStudioChrome(locale, "chrome.file.clipboardSource"), text) === "database") {
       onShowFileGames();
     }
     close();
@@ -160,20 +145,24 @@ export function FileMenuItems({
 
   return (
     <>
-      <Item label={tStudioChrome(locale, "chrome.file.newBoard")} shortcut="Ctrl+N" onClick={run(handleNewBoard)} />
-      <Item label={tStudioChrome(locale, "chrome.file.openPgn")} shortcut="Ctrl+O" onClick={run(onOpenPgn)} />
+      {omitPriorityActions ? null : (
+        <>
+          <Item label={tStudioChrome(locale, "chrome.file.newBoard")} shortcut={showShortcuts ? "Ctrl+N" : undefined} onClick={run(handleNewBoard)} />
+          <Item label={tStudioChrome(locale, "chrome.file.openPgn")} shortcut={showShortcuts ? "Ctrl+O" : undefined} onClick={run(onOpenPgn)} />
+        </>
+      )}
       <Item label={tStudioChrome(locale, "chrome.file.openClipboard")} onClick={() => void openClipboard()} />
       <Item
         label={tStudioChrome(locale, "chrome.file.pasteMoves")}
-        shortcut="Ctrl+V"
+        shortcut={showShortcuts ? "Ctrl+V" : undefined}
         onClick={() => {
           close();
           void pasteMovesFromClipboard();
         }}
       />
       <Divider />
-      <Item label={tStudioChrome(locale, "chrome.file.save")} shortcut="Ctrl+S" onClick={saveBoard} />
-      <Item label={tStudioChrome(locale, "chrome.file.saveAs")} shortcut="Ctrl+Shift+S" onClick={saveBoardAs} />
+      <Item label={tStudioChrome(locale, "chrome.file.save")} shortcut={showShortcuts ? "Ctrl+S" : undefined} onClick={saveBoard} />
+      <Item label={tStudioChrome(locale, "chrome.file.saveAs")} shortcut={showShortcuts ? "Ctrl+Shift+S" : undefined} onClick={saveBoardAs} />
       <Item
         label={tStudioChrome(locale, "chrome.file.addToDatabase")}
         onClick={run(() => useStudioStore.getState().setAddToDatabaseOpen(true))}
@@ -183,13 +172,13 @@ export function FileMenuItems({
       <Item label={tStudioChrome(locale, "chrome.file.sharedLinks")} onClick={run(openSharedLinks)} />
       <Divider />
       <Item label={tStudioChrome(locale, "chrome.file.copyPgn")} onClick={() => void copyPgn()} />
-      <Item label={tStudioChrome(locale, "chrome.file.copyFen")} onClick={() => void copyFen()} />
+      {omitPriorityActions ? null : <Item label={tStudioChrome(locale, "chrome.file.copyFen")} onClick={() => void copyFen()} />}
       <Item label={tStudioChrome(locale, "chrome.file.copyImage")} onClick={() => void copyBoardImage()} />
-      <Item label={tStudioChrome(locale, "chrome.file.share")} onClick={() => void shareBoard()} />
-      <Item label={tStudioChrome(locale, "chrome.file.print")} shortcut="Ctrl+P" onClick={() => void printBoard()} />
+      {omitPriorityActions ? null : <Item label={tStudioChrome(locale, "chrome.file.share")} onClick={() => void shareBoard()} />}
+      <Item label={tStudioChrome(locale, "chrome.file.print")} shortcut={showShortcuts ? "Ctrl+P" : undefined} onClick={() => void printBoard()} />
       <Divider />
       <Item label={tStudioChrome(locale, "chrome.file.clone")} onClick={run(handleCloneBoard)} />
-      <Item label={tStudioChrome(locale, "chrome.file.closeBoard")} shortcut="Ctrl+Q" onClick={run(handleCloseBoard)} />
+      <Item label={tStudioChrome(locale, "chrome.file.closeBoard")} shortcut={showShortcuts ? "Alt+Shift+W" : undefined} onClick={run(handleCloseBoard)} />
     </>
   );
 }

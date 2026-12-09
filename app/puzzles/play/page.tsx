@@ -1,10 +1,13 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PuzzleTrainer } from "@/src/puzzles/Trainer";
-import { SITE_NAME } from "@/src/site/sections";
 
 export const metadata: Metadata = {
-  title: `Puzzles · ${SITE_NAME}`,
+  title: "Exercícios",
+  description: "Tática ranqueada, exercício do dia, sequências e rush de 3 minutos.",
+  // SIG-1711: duplicates the /puzzles title and has thin content — keep it
+  // out of the index but let crawlers follow its links.
+  robots: { index: false, follow: true },
 };
 
 export default function PuzzlePlayPage() {

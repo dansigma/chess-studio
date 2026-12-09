@@ -40,6 +40,29 @@ test("personal explorer indexes sidelines as well as the mainline", () => {
   assert.equal(response.games.length, 1);
 });
 
+test("opening stays null so the client names the position from the catalog", () => {
+  const sicilian: FileDatabase = {
+    ...secondDb(),
+    id: "db-3",
+    games: [{
+      id: "g3", white: "E", black: "F", result: "1-0", event: "Test", date: "2022.01.01", title: "E vs F",
+      pgn: `[Event "Test"]
+[White "E"]
+[Black "F"]
+[Result "1-0"]
+[ECO "B90"]
+[Opening "Sicilian Najdorf"]
+
+1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 1-0`,
+    }],
+  };
+  const afterC5 = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+  const response = lookupFilesExplorer(sicilian, afterC5, DEFAULT_EXPLORER_FILTERS);
+  assert.ok(response.moves.length > 0);
+  // SIG-1723: not the stored game's B90 Najdorf header.
+  assert.equal(response.opening, null);
+});
+
 test("rating filter drops games below the threshold", () => {
   const response = lookupFilesExplorer(annotated, START_FEN, {
     ...DEFAULT_EXPLORER_FILTERS,

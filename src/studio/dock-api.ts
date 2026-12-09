@@ -1,7 +1,9 @@
 import type { DockviewApi } from "dockview-react";
+import type { DockviewMessages } from "dockview-core";
 import { persistDockLayout, selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
 import type { SiteLocale } from "@/src/i18n/locale.ts";
 import { tPanels, type StudioPanelStringKey } from "@/src/i18n/studio-panel-strings.ts";
+import { tStudioChrome } from "@/src/i18n/studio-chrome-strings.ts";
 import {
   currentDockLayoutEpoch,
   DOCK_LAYOUT_VERSION,
@@ -10,6 +12,7 @@ import {
   isPlayerPanelId,
   isPlayerGamesPanelId,
   sanitizeDockLayout,
+  type DockLayoutSnapshot,
   type DockPresetId,
 } from "./dock-layout";
 import type { PrepPanelParams } from "./prep-panel-params";
@@ -41,9 +44,44 @@ const BOARD_TITLE: Record<SiteLocale, string> = {
 /**
  * Localized per-board title. The stored default title "Board" (and an empty
  * one) is a sentinel localized at display time; any other title is shown as is.
+ * SIG-1752: a board created from the clipboard carries the source name as its
+ * stored title; both stored forms ("Clipboard" created in English and
+ * "Área de transferência" created in pt-BR) are sentinels too, resolved to
+ * the current locale here — tabs, the sidebar and the suggested `.pgn`
+ * filename all display through this helper, and stored titles are never
+ * rewritten.
  */
 export function boardTitle(locale: SiteLocale, title: string): string {
-  return !title || title === "Board" ? BOARD_TITLE[locale] : title;
+  if (!title || title === "Board") {
+    return BOARD_TITLE[locale];
+  }
+  if (
+    title === tStudioChrome("en", "chrome.file.clipboardSource") ||
+    title === tStudioChrome("pt-br", "chrome.file.clipboardSource")
+  ) {
+    return tStudioChrome(locale, "chrome.file.clipboardSource");
+  }
+  return title;
+}
+
+/**
+ * SIG-1752: dockview's own assistive-technology strings (live-region
+ * announcements such as "Engine opened", and the core tab close button),
+ * localized per locale. The keyboard-docking `move*` narration is not
+ * overridden: keyboard navigation stays off, so those strings never speak.
+ */
+export function dockviewMessages(locale: SiteLocale): Partial<DockviewMessages> {
+  return {
+    panelOpened: (title) => tStudioChrome(locale, "chrome.dock.panelOpened", { title }),
+    panelClosed: (title) => tStudioChrome(locale, "chrome.dock.panelClosed", { title }),
+    groupMaximized: (title) => tStudioChrome(locale, "chrome.dock.groupMaximized", { title }),
+    groupRestored: (title) => tStudioChrome(locale, "chrome.dock.groupRestored", { title }),
+    groupFloated: (title) => tStudioChrome(locale, "chrome.dock.groupFloated", { title }),
+    groupDocked: (title) => tStudioChrome(locale, "chrome.dock.groupDocked", { title }),
+    groupPoppedOut: (title) => tStudioChrome(locale, "chrome.dock.groupPoppedOut", { title }),
+    closeTab: (title) => tStudioChrome(locale, "chrome.dock.closeTab", { title }),
+    closeTabPlain: () => tStudioChrome(locale, "chrome.dock.closeTabPlain"),
+  };
 }
 
 /**
@@ -180,6 +218,66 @@ export function openExplorerPanel(source?: ExplorerSource, explorerUid?: string)
     params: { explorerId: uid, source: effective },
     position: sibling ? { referencePanel: sibling.id, direction: "right" } : undefined,
   });
+}
+
+/**
+ * SIG-1746: View → Open panel → Explorer reveals the Explorer as a tab instead
+ * of splitting a new column to its right (which shrank the board). An existing
+ * bare or dynamic explorer is activated; only when the layout has none is the
+ * bare panel opened, as a tab in an existing group (see openStudioPanel). The
+ * in-panel duplicate button still opens a side-by-side explorer via
+ * openExplorerPanel — that split stays an explicit choice.
+ */
+export function openExplorerTab(): void {
+  if (!dockApi) {
+    return;
+  }
+  const existing = dockApi.getPanel("explorer") ?? firstExplorerPanel(dockApi);
+  if (existing) {
+    existing.api.setActive();
+    return;
+  }
+  openStudioPanel("explorer");
+}
+
+/**
+ * SIG-1746: one-time upgrade for layouts saved before the Explorer joined the
+ * default layout. Adds the bare Explorer as an inactive tab next to Notation
+ * (else Engine, else Games) when the layout has no explorer at all; the caller
+ * marks it ensured so closing the tab later sticks.
+ */
+export function ensureExplorerTab(api: DockviewApi): void {
+  if (api.getPanel("explorer") ?? firstExplorerPanel(api)) {
+    return;
+  }
+  const reference = api.getPanel("notation") ?? api.getPanel("engine") ?? api.getPanel("games");
+  if (!reference) {
+    return;
+  }
+  api.addPanel({
+    id: "explorer",
+    component: "explorer",
+    title: explorerTitleForSource(
+      useStudioStore.getState().databaseSource,
+      useStudioStore.getState().files.databases,
+      currentLocale(),
+    ),
+    inactive: true,
+    position: { referencePanel: reference.id },
+  });
+}
+
+/**
+ * SIG-1746 (OCR): restoring a legacy (previous-version) layout upgrades it
+ * with the Explorer tab. Tied to the snapshot's migration marker, not the
+ * global ensured flag — applying an unrelated preset first (which sets that
+ * flag) must not suppress the upgrade when a legacy saved layout is restored
+ * later. ensureExplorerTab is idempotent, so re-restoring stays safe.
+ */
+export function ensureMigratedExplorerTab(api: DockviewApi, snapshot: DockLayoutSnapshot): void {
+  if (snapshot.migratedFrom) {
+    ensureExplorerTab(api);
+  }
 }
 
 /** Brings an Explorer forward, opening one only when the layout has none. */
@@ -447,12 +545,14 @@ function addStaticPanel(
 }
 
 // SIG-1382: the default "Essential" layout — board over Engine with Notation
-// to the right. Nothing else is added; every other panel stays reachable via
-// View → Open panel.
+// to the right. SIG-1746: the Explorer ships as an inactive tab next to
+// Notation (one of the most used tools) instead of hiding behind View → Open
+// panel, where opening it added a column and shrank the board.
 export function seedEssentialLayout(api: DockviewApi, boardTitle: string, boardId: string): void {
   const board = addBoardPanel(api, boardTitle, boardId);
   addStaticPanel(api, "notation", board, { direction: "right", initialWidth: 460 });
   addStaticPanel(api, "engine", board, { direction: "below", initialHeight: 220 });
+  addStaticPanel(api, "explorer", "notation", { inactive: true });
 }
 
 // SIG-1316: the "Full analysis" layout. Left column: board over an
@@ -620,6 +720,75 @@ export function closeBoardAndPanel(boardId: string, api: DockviewApi | null = do
   }
 }
 
+// SIG-1751: undoing a board close restores the store session (see
+// `undoCloseBoard`) and its dock panel. The restored panel is added into the
+// board group before the reseeded replacement panel (when the closed board
+// was the last one) is closed, so the group never empties and the grid keeps
+// its shape — the mirror of closeBoardAndPanel. A board closed while active
+// takes focus again; one closed in the background returns as an inactive tab
+// and the current active panel keeps focus.
+export function undoCloseBoardAndPanel(api: DockviewApi | null = dockApi): void {
+  const pending = useStudioStore.getState().pendingCloseUndo;
+  // No dock, no undo: the store session and the dock must move together, so
+  // never restore one without the other (the toast expiry dismisses instead).
+  if (!pending || !api) {
+    return;
+  }
+  const restoredId = pending.board.id;
+  const wasActive = pending.wasActive;
+  useStudioStore.getState().undoCloseBoard();
+  const state = useStudioStore.getState();
+  // Same " · N" disambiguation the live panels carry (reconcileBoardPanels).
+  const title =
+    dedupedBoardTitles(state.settings.locale, state.boards).get(restoredId) ??
+    boardTitle(state.settings.locale, pending.board.title);
+  const restoredPanelId = boardPanelId(restoredId);
+  const focusRestored = (): void => {
+    if (wasActive) {
+      api.getPanel(restoredPanelId)?.api.setActive();
+    } else {
+      api.getPanel(boardPanelId(state.activeBoardId))?.api.setActive();
+    }
+  };
+  try {
+    if (!api.getPanel(restoredPanelId)) {
+      const reseededPanel =
+        pending.reseededBoardId !== null ? api.getPanel(boardPanelId(pending.reseededBoardId)) : undefined;
+      const sibling = reseededPanel ?? firstBoardPanel(api);
+      api.addPanel({
+        id: restoredPanelId,
+        component: "board",
+        title,
+        params: { boardId: restoredId },
+        inactive: !wasActive,
+        position: sibling ? { referencePanel: sibling.id } : undefined,
+      });
+    }
+    if (pending.reseededBoardId !== null) {
+      closeBoardPanel(pending.reseededBoardId, api);
+    }
+    focusRestored();
+  } catch {
+    // The manual re-add was rejected (e.g. a duplicate-id race): let the
+    // generic open path guarantee the restored board a panel (still anchored
+    // on the reseeded panel, so the group survives), drop the reseeded
+    // replacement, then re-apply the focus rule.
+    try {
+      openBoardPanel(restoredId, title, api);
+    } catch {
+      return;
+    }
+    if (pending.reseededBoardId !== null) {
+      try {
+        closeBoardPanel(pending.reseededBoardId, api);
+      } catch {
+        // The dock is already misbehaving; the store session is restored.
+      }
+    }
+    focusRestored();
+  }
+}
+
 function addPlentyChessPanel(api: DockviewApi, inactive = false): void {
   const existing = api.getPanel("plentychess");
   if (existing) {
@@ -701,6 +870,47 @@ export function reconcilePlentyChessPanel(api: DockviewApi | null = dockApi): vo
   }
 }
 
+function preferredTabPanel(api: DockviewApi, ids: readonly string[]) {
+  for (const id of ids) {
+    const panel = api.getPanel(id);
+    if (panel) {
+      return panel;
+    }
+  }
+  return undefined;
+}
+
+// SIG-1746: the existing group a View-menu panel tabs into — analysis panels
+// with the analysis group, reading panels with Notation's group, database
+// panels with the explorer/games group. Every list prefers a non-board panel
+// so the board keeps its size: tabbing into the board group would hide the
+// board behind the new tab.
+function tabReferencePanel(api: DockviewApi, id: StudioPanelId) {
+  if (id === "engine" || id === "evalGraph" || id === "insights" || id === "plentychess") {
+    return (
+      preferredTabPanel(api, [
+        "evalGraph", "engine", "insights", "plentychess",
+        "notation", "repertoire", "review", "myStats",
+        "explorer", "games", "fileGames", "positionSearch",
+      ]) ?? firstExplorerPanel(api)
+    );
+  }
+  if (id === "explorer" || id === "games" || id === "fileGames" || id === "positionSearch") {
+    return (
+      preferredTabPanel(api, [
+        "explorer", "games", "notation", "repertoire",
+        "engine", "evalGraph", "review", "myStats", "fileGames", "positionSearch",
+      ]) ?? firstExplorerPanel(api)
+    );
+  }
+  return (
+    preferredTabPanel(api, [
+      "notation", "repertoire", "review", "myStats",
+      "explorer", "games", "engine", "evalGraph", "insights", "fileGames", "positionSearch",
+    ]) ?? firstExplorerPanel(api)
+  );
+}
+
 export function openStudioPanel(id: StudioPanelId): void {
   if (!dockApi) {
     return;
@@ -715,47 +925,33 @@ export function openStudioPanel(id: StudioPanelId): void {
     return;
   }
 
-  if (id === "engine" || id === "evalGraph" || id === "review" || id === "insights") {
-    const locale = currentLocale();
-    const fallbackBoard = firstBoardPanel(dockApi);
-    // SIG-1316: Game Review goes with Notation (right column); Insights with
-    // the engine group, as in the default layout.
-    const reference =
-      id === "review"
-        ? (dockApi.getPanel("notation") ?? dockApi.getPanel("evalGraph") ?? dockApi.getPanel("engine") ?? fallbackBoard)
-        : id === "insights"
-        ? (dockApi.getPanel("evalGraph") ?? dockApi.getPanel("engine") ?? fallbackBoard)
-        : id === "evalGraph"
-          ? (dockApi.getPanel("engine") ?? fallbackBoard ?? dockApi.getPanel("notation"))
-          : (fallbackBoard ?? dockApi.getPanel("notation"));
-    dockApi.addPanel({
-      id,
-      component: id,
-      title: panelTitleForId(locale, id),
-      initialHeight: 220,
-      position:
-        id === "evalGraph" || id === "review" || id === "insights"
-          ? reference
-            ? { referencePanel: reference.id }
-            : undefined
-          : reference
-            ? { referencePanel: reference.id, direction: "below" }
-            : undefined,
-    });
-    return;
-  }
-
-  const reference =
-    dockApi.getPanel("notation") ??
-    dockApi.getPanel("explorer") ??
-    dockApi.getPanel("games") ??
-    firstBoardPanel(dockApi);
+  // SIG-1746: opening a panel adds it as a tab in an existing group, keeping
+  // the board size. Only a board-only layout has no group to tab into without
+  // hiding the board. There the panel keeps its pre-1746 split placement
+  // (OCR): analysis panels below the board at 220px height (the old Engine
+  // placement — no wide right column), the rest right at 460px width.
+  const reference = tabReferencePanel(dockApi, id) ?? firstBoardPanel(dockApi);
+  const boardReference = reference ? isBoardPanelId(reference.id) : false;
+  // (plentychess never reaches here — it returns via openPlentyChessTab above.)
+  const analysisPanel = id === "engine" || id === "evalGraph" || id === "insights";
   dockApi.addPanel({
     id,
     component: id,
-    title: panelTitleForId(currentLocale(), id),
-    initialWidth: id === "notation" ? 460 : undefined,
-    position: reference ? { referencePanel: reference.id } : undefined,
+    title:
+      id === "explorer"
+        ? explorerTitleForSource(
+            useStudioStore.getState().databaseSource,
+            useStudioStore.getState().files.databases,
+            currentLocale(),
+          )
+        : panelTitleForId(currentLocale(), id),
+    initialWidth: boardReference && !analysisPanel ? 460 : undefined,
+    initialHeight: boardReference && analysisPanel ? 220 : undefined,
+    position: reference
+      ? boardReference
+        ? { referencePanel: reference.id, direction: analysisPanel ? "below" : "right" }
+        : { referencePanel: reference.id }
+      : undefined,
   });
 }
 

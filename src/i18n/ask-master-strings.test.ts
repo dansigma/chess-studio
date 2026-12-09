@@ -10,4 +10,12 @@ test("Ask the Master string tables are aligned across locales", () => {
   }
   assert.equal(tAskMaster("pt-br", "remaining", { count: 3 }), "3 perguntas restantes hoje");
   assert.equal(tAskMaster("en", "remainingOne", { count: 1 }), "1 question left today");
+  assert.equal(
+    tAskMaster("en", "conversationLimit"),
+    "You have reached the limit of saved conversations. Delete an old conversation to start a new one.",
+  );
+  assert.equal(
+    tAskMaster("pt-br", "conversationLimit"),
+    "Você atingiu o limite de conversas salvas. Exclua uma conversa antiga para começar uma nova.",
+  );
 });

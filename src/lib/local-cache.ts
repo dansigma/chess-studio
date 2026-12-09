@@ -7,6 +7,12 @@
 // while unmarked (anonymous trial / legacy) data stays mergeable.
 export const COURSE_MOVE_PROGRESS_KEY = "xd-course-move-progress";
 export const COURSE_PROGRESS_KEY = "xd-course-progress";
+// SIG-1690: `{ [courseId]: { slug, title } }` for courses opened in this
+// browser, so the header badge can link straight to a course's review.
+// It can also hold titles of a user's own unpublished courses, so it is in
+// `USER_LOCAL_CACHE_KEYS` and purged on an account change (the badge then
+// falls back to `/courses` until the course is opened again).
+export const COURSE_INDEX_KEY = "xd-course-index";
 export const CUSTOM_COURSES_KEY = "xd-custom-courses";
 export const PUZZLE_PROGRESS_KEY = "xadrez-digital.puzzles";
 export const COURSE_PROGRESS_OWNER_KEY = `${COURSE_PROGRESS_KEY}:owner`;
@@ -37,6 +43,7 @@ export const USER_LOCAL_CACHE_KEYS = [
   DOCK_LAYOUTS_KEY,
   DOCK_LAYOUT_CURRENT_KEY,
   COURSE_PROGRESS_KEY,
+  COURSE_INDEX_KEY,
   COURSE_MOVE_PROGRESS_KEY,
   CUSTOM_COURSES_KEY,
   PUZZLE_PROGRESS_KEY,
@@ -140,6 +147,59 @@ export function writeCourseProgressOwner(userId: string | null): void {
     return;
   }
   writeRawCache(COURSE_PROGRESS_OWNER_KEY, userId);
+}
+
+export type CourseIndexEntry = { slug: string; title: string };
+export type CourseIndex = Record<string, CourseIndexEntry>;
+
+function isCourseIndexEntry(value: unknown): value is CourseIndexEntry {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const entry = value as Record<string, unknown>;
+  return typeof entry.slug === "string" && entry.slug !== "" && typeof entry.title === "string";
+}
+
+/** SIG-1690: the course id → { slug, title } map remembered from course pages opened in this browser. */
+export function readCourseIndex(): CourseIndex {
+  const raw = readJsonCache<unknown>(COURSE_INDEX_KEY, {});
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {};
+  }
+  const index: CourseIndex = {};
+  for (const [courseId, entry] of Object.entries(raw)) {
+    if (isCourseIndexEntry(entry)) {
+      index[courseId] = { slug: entry.slug, title: entry.title };
+    }
+  }
+  return index;
+}
+
+/**
+ * SIG-1690: remember courses by id (written once from the shared
+ * course/lesson/review progress hook, not per component). Returns whether
+ * the stored map changed, so the caller can refresh listeners (the header
+ * badge) only on a real change.
+ */
+export function rememberCourses(
+  courses: readonly { id: string; slug: string; title: string }[],
+): boolean {
+  const index = readCourseIndex();
+  let changed = false;
+  for (const course of courses) {
+    if (!course.id || !course.slug) {
+      continue;
+    }
+    const previous = index[course.id];
+    if (previous?.slug !== course.slug || previous?.title !== course.title) {
+      index[course.id] = { slug: course.slug, title: course.title };
+      changed = true;
+    }
+  }
+  if (changed) {
+    writeRawCache(COURSE_INDEX_KEY, JSON.stringify(index));
+  }
+  return changed;
 }
 
 export function isCourseProgressOwnedBy(userId: string | null): boolean {

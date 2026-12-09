@@ -205,7 +205,7 @@ test("pt-BR strings, including the encouraging line", () => {
     fireEvent.click(screen.getByRole("button", { name: "Próximo" }));
     assert.equal(cardTitle(), "Rating");
     screen.getByRole("button", { name: "Treinar de novo" });
-    screen.getByRole("link", { name: "Voltar aos problemas" });
+    screen.getByRole("link", { name: "Voltar aos exercícios" });
   } finally {
     cleanup();
   }
@@ -290,7 +290,7 @@ test("pt-BR list: breakdown, action and singular/plural in text and aria-labels"
     mount(summaryFor("rated", [attempt(true), attempt(true), attempt(false)]), "pt-br", false, () => {});
     const text = screen.getByTestId("summary-puzzles").textContent ?? "";
     assert.match(text, /\+30 XP · 20 resolvido × 1,27 rápido × 1,2 de primeira/);
-    screen.getByRole("button", { name: "Analisar o problema 3 no Studio" });
+    screen.getByRole("button", { name: "Analisar o exercício 3 no Studio" });
     screen.getByRole("img", { name: "Errado" });
     screen.getByText("Errado", { selector: "dt" });
     screen.getByText("Resolvidos", { selector: "dt" });

@@ -1,7 +1,7 @@
 import { DEFAULT_CATALOG_FIELDS } from "./catalog-fields.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { catalogCoursePercent, toCatalogCourse } from "./catalog.ts";
+import { catalogCoursePercent, courseThemeColorLabel, toCatalogCourse } from "./catalog.ts";
 import type { Course } from "./types.ts";
 
 function course(overrides: Partial<Course> = {}): Course {
@@ -87,6 +87,11 @@ describe("catalog card DTO", () => {
       }),
       100,
     );
+  });
+
+  it("SIG-1684: builds the shared theme · colour label for the card badge and default cover", () => {
+    assert.equal(courseThemeColorLabel({ theme: "openings", color: "white" }, "pt-br"), "Aberturas · Brancas");
+    assert.equal(courseThemeColorLabel({ theme: "openings", color: "black" }, "en"), "Openings · Black");
   });
 
   it("reports zero percent for a card with no lines", () => {

@@ -71,6 +71,8 @@ function seedBoards(repTree: GameTree, gameTree: GameTree): void {
     trainingStart: null,
     drillDueOnly: false,
     statusMessage: null,
+    // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+    settings: { ...useStudioStore.getState().settings, locale: "en" },
     repertoireProgress: {},
   });
 }

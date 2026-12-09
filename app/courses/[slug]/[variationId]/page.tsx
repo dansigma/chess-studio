@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
+import { courseSlugLookup } from "@/src/courses/course-existence";
 import { LessonRouteView } from "@/src/courses/LessonRouteView";
 import { COURSE_SELECT_FIELDS, isPublishedCourse, toCourse } from "@/src/courses/catalog";
 import { loadCourse } from "@/src/courses/load-course";
-import { SITE_NAME } from "@/src/site/sections";
+import { loadFreeCourseContent } from "@/src/courses/load-course-content";
+import type { ContentState } from "@/src/courses/use-course-content";
+import { lessonPageMetadata } from "@/src/courses/course-metadata";
 import { findVariation } from "@/src/courses/store";
 import type { Course } from "@/src/courses/types";
 import { isSupabaseConfigured } from "@/src/lib/supabase/env";
@@ -47,25 +50,15 @@ export async function generateStaticParams(): Promise<{ slug: string; variationI
   }
 }
 
+// SIG-1710: branch policy lives in lessonPageMetadata (unit-tested
+// there); both not-found branches are noindex with no canonical/og:url.
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ slug: string; variationId: string }>;
 }): Promise<Metadata> {
   const { slug, variationId } = await params;
-  let course: Course | null = null;
-  try {
-    ({ course } = await loadCourse(slug));
-  } catch {
-    course = null;
-  }
-  const found = course ? findVariation(course, variationId) : null;
-  if (!course || !found) {
-    return { title: `Line not found · ${SITE_NAME}`, robots: { index: false, follow: false } };
-  }
-  return {
-    title: `${found.variation.title} · ${course.title} · ${SITE_NAME}`,
-  };
+  return lessonPageMetadata(slug, variationId);
 }
 
 export default async function LessonPage({
@@ -76,13 +69,43 @@ export default async function LessonPage({
   const { slug, variationId } = await params;
   const { course, notice } = await loadCourse(slug);
   const found = course ? findVariation(course, variationId) : null;
+  if (!course && notice) {
+    // Fresh project (missing courses schema): keep the explanatory
+    // notice like the catalog does instead of 404ing every slug.
+    return (
+      <>
+        <p className="border-b border-studio-border bg-studio-chrome px-6 py-2 text-center text-caption text-studio-warning-fg">
+          {notice}
+        </p>
+        <ArchivedCourseFallback slug={slug} variationId={variationId} />
+      </>
+    );
+  }
   if (!course) {
     // SIG-1654: archived courses resolve in the browser (see course page).
+    // SIG-1727: a nonexistent slug 404s here too instead of a 200 shell.
+    if ((await courseSlugLookup(slug)) === "missing") {
+      notFound();
+    }
     return <ArchivedCourseFallback slug={slug} variationId={variationId} />;
   }
   if (!found) {
     notFound();
   }
+  // SIG-1714: FREE courses ship their gated chapters in the server HTML
+  // (seeded into the client tree, so LessonView renders the lesson text
+  // during SSR and crawlers see it). The loader runs on the cookie-free
+  // public client (RLS is the gate) and never queries for premium/paid
+  // tiers; those seed "locked" so the server renders title + outline +
+  // locked CTA only, while the client fetch can still unlock for a
+  // signed-in student with access. No searchParams read: the route
+  // stays ISR.
+  const freeChapters = await loadFreeCourseContent(course);
+  const initialContent: ContentState | undefined = freeChapters
+    ? { status: "ready", chapters: freeChapters }
+    : course.accessTier !== "free"
+      ? { status: "locked", chapters: [] }
+      : undefined;
   return (
     <>
       {notice ? (
@@ -90,7 +113,7 @@ export default async function LessonPage({
           {notice}
         </p>
       ) : null}
-      <LessonRouteView course={course} variationId={variationId} />
+      <LessonRouteView course={course} variationId={variationId} initialContent={initialContent} />
     </>
   );
 }

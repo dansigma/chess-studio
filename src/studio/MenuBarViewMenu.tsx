@@ -6,7 +6,7 @@ import { BOARD_THEME_IDS, BOARD_THEMES } from "@/src/chess/board-themes";
 import { PIECE_SET_IDS, PIECE_SETS } from "@/src/chess/piece-sets";
 import { MOVE_NOTATION_IDS } from "@/src/chess/move-notation";
 import { COLOR_SCHEME_IDS } from "@/src/studio/color-scheme";
-import { OPEN_PANEL_ITEMS, openBoardPanel, openExplorerPanel, openPlayerPanel, openStudioPanel } from "./dock-api";
+import { OPEN_PANEL_ITEMS, openBoardPanel, openExplorerTab, openPlayerPanel, openStudioPanel } from "./dock-api";
 import { supportsPlentyChess } from "@/src/engine/plentychess";
 import { useLiveStore } from "./live/live-store";
 import { MenuDivider as Divider, MenuItem as Item, MenuSurface } from "./ui/Menu";
@@ -37,13 +37,36 @@ function Submenu({
 }) {
   return (
     <div className="relative">
-      <Item label={label} submenu highlighted={open} onMouseEnter={onOpen} onClick={onOpen} />
+      <Item label={label} submenu expanded={open} highlighted={open} onMouseEnter={onOpen} onClick={onOpen} />
       {open ? (
         <MenuSurface className="absolute left-full top-[-5px] ml-1.5 max-h-80 min-w-52 overflow-auto" onClose={onClose}>
           {children}
         </MenuSurface>
       ) : null}
     </div>
+  );
+}
+
+// SIG-1753: touch sheets have no hover flyout, so a flat group is a single
+// toggle row that expands its options inline (indented) below it. Collapsed
+// by default — board themes (10) and piece sets (12) no longer stretch the
+// mobile menu; Settings carries the same choices for anyone who prefers it.
+function FlatSubmenuGroup({
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <Item label={label} submenu expanded={open} highlighted={open} onClick={onToggle} />
+      {open ? <div className="ml-4">{children}</div> : null}
+    </>
   );
 }
 
@@ -62,6 +85,8 @@ export function ViewMenuItems({
   run,
   flat = false,
   showPanels = true,
+  showShortcuts = true,
+  showFlip = true,
 }: {
   viewSub: "theme" | "pieces" | "notation" | "panel" | "scheme" | "layouts" | null;
   setViewSub: (sub: "theme" | "pieces" | "notation" | "panel" | "scheme" | "layouts" | null) => void;
@@ -70,6 +95,13 @@ export function ViewMenuItems({
   run: (action: () => void) => () => void;
   flat?: boolean;
   showPanels?: boolean;
+  /** SIG-1753: touch surfaces pass false so no "Ctrl+…" hints render. */
+  showShortcuts?: boolean;
+  /**
+   * SIG-1753: the mobile sheet renders Flip in its priority section, so it
+   * passes false here to keep exactly one Flip row.
+   */
+  showFlip?: boolean;
 }) {
   const flip = useStudioStore((state) => state.flip);
   const workspaceView = useStudioStore((state) => state.workspaceView);
@@ -104,7 +136,7 @@ export function ViewMenuItems({
     <>
       <Item
         label={tStudioChrome(locale, "chrome.view.library")}
-        shortcut={flat ? undefined : "Ctrl+Shift+L"}
+        shortcut={flat || !showShortcuts ? undefined : "Ctrl+Shift+L"}
         checked={workspaceView === "library"}
         onMouseEnter={flat ? undefined : leaveSubmenu}
         onClick={run(toggleLibrary)}
@@ -124,8 +156,12 @@ export function ViewMenuItems({
         onMouseEnter={flat ? undefined : leaveSubmenu}
         onClick={run(toggleLive)}
       />
-      <Divider />
-      <Item label={tStudioChrome(locale, "chrome.view.flip")} shortcut="Ctrl+F" onMouseEnter={leaveSubmenu} onClick={run(flip)} />
+      {showFlip ? (
+        <>
+          <Divider />
+          <Item label={tStudioChrome(locale, "chrome.view.flip")} shortcut={showShortcuts ? "Ctrl+F" : undefined} onMouseEnter={flat ? undefined : leaveSubmenu} onClick={run(flip)} />
+        </>
+      ) : null}
       <Divider />
       <Item label={tStudioChrome(locale, "chrome.view.showCoordinates")} checked={showCoordinates} onMouseEnter={leaveSubmenu} onClick={run(toggleCoordinates)} />
       <Item label={tStudioChrome(locale, "chrome.view.showEvalBar")} checked={showEvalBar} onMouseEnter={leaveSubmenu} onClick={run(toggleEvalBar)} />
@@ -143,7 +179,7 @@ export function ViewMenuItems({
           <>
             <Item
               label={tStudioChrome(locale, "chrome.view.explorer")}
-              onClick={run(() => openExplorerPanel())}
+              onClick={run(() => openExplorerTab())}
             />
             <Item label={tStudioChrome(locale, "chrome.view.player")} onClick={run(() => openPlayerPanel())} />
             {visiblePanelItems.map((item) => (
@@ -160,10 +196,11 @@ export function ViewMenuItems({
                 openBoardPanel(active.id, active.title);
               })}
             />
-            {/* SIG-908: a second explorer opens side by side with its own source
-                (seeded from the sidebar-driven global source); the bare panel stays
-                for the default single-explorer flow. */}
-            <Item label={tStudioChrome(locale, "chrome.view.explorer")} onClick={run(() => openExplorerPanel())} />
+            {/* SIG-1746: the menu Explorer reveals the explorer tab (opening it
+                as a tab when none exists) instead of splitting a new column;
+                SIG-908's side-by-side second explorer stays on the in-panel
+                duplicate button. */}
+            <Item label={tStudioChrome(locale, "chrome.view.explorer")} onClick={run(() => openExplorerTab())} />
             <Item label={tStudioChrome(locale, "chrome.view.player")} onClick={run(() => openPlayerPanel())} />
             {visiblePanelItems.map((item) => (
               <Item key={item.id} label={tStudioChrome(locale, `chrome.view.panel.${item.id}` as StudioChromeStringKey)} onClick={run(() => openStudioPanel(item.id))} />
@@ -174,43 +211,58 @@ export function ViewMenuItems({
       {flat ? (
         <>
           <Divider />
-          {BOARD_THEME_IDS.map((id) => (
-            <Item
-              key={id}
-              label={`${tStudioChrome(locale, "chrome.view.boardTheme")}: ${BOARD_THEMES[id].label}`}
-              leading={<ThemeSwatch light={BOARD_THEMES[id].light} dark={BOARD_THEMES[id].dark} />}
-              checked={boardTheme === id}
-              onClick={run(() => setBoardTheme(id))}
-            />
-          ))}
-          <Divider />
-          {PIECE_SET_IDS.map((id) => (
-            <Item key={id} label={`${tStudioChrome(locale, "chrome.view.pieceSet")}: ${PIECE_SETS[id].label}`} checked={pieceSet === id} onClick={run(() => setPieceSet(id))} />
-          ))}
-          <Divider />
-          {COLOR_SCHEME_IDS.map((id) => (
-            <Item
-              key={id}
-              label={`${tStudioChrome(locale, "chrome.view.colorScheme")}: ${tStudioChrome(
-                locale,
-                `chrome.settings.colorScheme.${id}`,
-              )}`}
-              checked={colorScheme === id}
-              onClick={run(() => setColorScheme(id))}
-            />
-          ))}
-          <Divider />
-          {MOVE_NOTATION_IDS.map((id) => (
-            <Item
-              key={id}
-              label={`${tStudioChrome(locale, "chrome.view.moveNotation")}: ${tStudioChrome(
-                locale,
-                `chrome.settings.moveNotation.${id}`,
-              )}`}
-              checked={moveNotation === id}
-              onClick={run(() => setMoveNotation(id))}
-            />
-          ))}
+          <FlatSubmenuGroup
+            label={tStudioChrome(locale, "chrome.view.boardTheme")}
+            open={viewSub === "theme"}
+            onToggle={() => setViewSub(viewSub === "theme" ? null : "theme")}
+          >
+            {BOARD_THEME_IDS.map((id) => (
+              <Item
+                key={id}
+                label={BOARD_THEMES[id].label}
+                leading={<ThemeSwatch light={BOARD_THEMES[id].light} dark={BOARD_THEMES[id].dark} />}
+                checked={boardTheme === id}
+                onClick={run(() => setBoardTheme(id))}
+              />
+            ))}
+          </FlatSubmenuGroup>
+          <FlatSubmenuGroup
+            label={tStudioChrome(locale, "chrome.view.pieceSet")}
+            open={viewSub === "pieces"}
+            onToggle={() => setViewSub(viewSub === "pieces" ? null : "pieces")}
+          >
+            {PIECE_SET_IDS.map((id) => (
+              <Item key={id} label={PIECE_SETS[id].label} checked={pieceSet === id} onClick={run(() => setPieceSet(id))} />
+            ))}
+          </FlatSubmenuGroup>
+          <FlatSubmenuGroup
+            label={tStudioChrome(locale, "chrome.view.colorScheme")}
+            open={viewSub === "scheme"}
+            onToggle={() => setViewSub(viewSub === "scheme" ? null : "scheme")}
+          >
+            {COLOR_SCHEME_IDS.map((id) => (
+              <Item
+                key={id}
+                label={tStudioChrome(locale, `chrome.settings.colorScheme.${id}`)}
+                checked={colorScheme === id}
+                onClick={run(() => setColorScheme(id))}
+              />
+            ))}
+          </FlatSubmenuGroup>
+          <FlatSubmenuGroup
+            label={tStudioChrome(locale, "chrome.view.moveNotation")}
+            open={viewSub === "notation"}
+            onToggle={() => setViewSub(viewSub === "notation" ? null : "notation")}
+          >
+            {MOVE_NOTATION_IDS.map((id) => (
+              <Item
+                key={id}
+                label={tStudioChrome(locale, `chrome.settings.moveNotation.${id}`)}
+                checked={moveNotation === id}
+                onClick={run(() => setMoveNotation(id))}
+              />
+            ))}
+          </FlatSubmenuGroup>
         </>
       ) : (
         <>

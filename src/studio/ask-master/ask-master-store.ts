@@ -1,6 +1,6 @@
 import { createStore } from "zustand";
 import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
-import { readAnswerStatus } from "@/src/lib/ask-master/answer-status";
+import { drainAnswerFrames } from "@/src/lib/ask-master/answer-status";
 import type { AnswerPosition } from "@/src/lib/ask-master/answer-lines";
 import type { SiteLocale } from "@/src/i18n/locale";
 
@@ -16,7 +16,7 @@ export type AnswerSource = AnswerPosition & {
 type Message =
   | { role: "user"; text: string; createdAt?: number }
   | { role: "assistant"; text: string; createdAt?: number; source?: AnswerSource };
-type ChatError = "rateLimit" | "userLimit" | "siteLimit" | "unavailable" | "signInPrompt";
+type ChatError = "rateLimit" | "userLimit" | "siteLimit" | "conversationLimit" | "unavailable" | "signInPrompt";
 type ChatStatus = "idle" | "analyzing" | "answering" | "checking" | ChatError;
 
 export const MAX_QUESTION_LENGTH = 1000;
@@ -43,6 +43,9 @@ async function responseError(response: Response): Promise<ChatError> {
     if (body?.error === "rate_limit") return "rateLimit";
     if (body?.error === "quota" && body.reason === "user_limit") return "userLimit";
     if (body?.error === "quota" && body.reason === "site_limit") return "siteLimit";
+    // SIG-1733: the saved-conversation cap refuses only new conversations;
+    // the daily question quota stands, so this must not zero questionsLeft.
+    if (body?.error === "quota" && body.reason === "conversation_limit") return "conversationLimit";
   }
   return "unavailable";
 }
@@ -122,13 +125,14 @@ export function createAskMasterStore() {
             const { done, value } = await reader.read();
             if (request.signal.aborted) break;
             pending += done ? decoder.decode() : decoder.decode(value, { stream: true });
-            if (!answer) pending = readAnswerStatus(pending, (status) => set({ status }));
-            if (pending.startsWith("\0") && !answer) {
-              if (done) throw new Error("Incomplete answer status");
-              continue;
-            }
-            answer += pending;
-            pending = "";
+            // Frames can arrive anywhere in the stream now: status frames
+            // before/during the answer, and a replace frame when the verified
+            // answer supersedes the provisionally streamed draft (SIG-1725).
+            pending = drainAnswerFrames(pending, {
+              onStatus: (status) => set({ status }),
+              onText: (text) => { answer += text; },
+              onReplace: () => { answer = ""; },
+            });
             if (answer) {
               answerCreatedAt ??= Date.now();
               set({ messages: [...submitted, {
@@ -137,12 +141,22 @@ export function createAskMasterStore() {
             }
             if (done) break;
           }
+          if (!request.signal.aborted && pending) throw new Error("Incomplete answer status");
         } finally {
           reader.releaseLock();
         }
         if (!answer.trim()) status = "unavailable";
       } catch {
-        status = "unavailable";
+        // A stream that fails mid-answer (including an unfinished upstream
+        // stream in verify mode) leaves only provisional partial text on
+        // screen; discard it and show the error state instead of presenting
+        // the truncated draft as the answer (SIG-1725). When the request was
+        // aborted on purpose (close/loadConversation/reset), the store may
+        // already hold a newer conversation — leave its messages alone.
+        if (!request.signal.aborted) {
+          set({ messages: submitted });
+          status = "unavailable";
+        }
       } finally {
         if (answerRequest === request) {
           answerRequest = undefined;

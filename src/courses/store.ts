@@ -14,7 +14,9 @@ import {
 } from "../lib/local-cache";
 import { COURSE_SELECT_FIELDS, MISSING_SCHEMA_NOTICE, isCourseAccessTier, isCourseColor, isCourseId, isCourseStatus, isCourseTheme, isMissingSchemaError, parseChapters, toCourse } from "./catalog";
 import { recordCompletion, shouldRecordCompletion } from "./enrollment";
-import { mergeProgress } from "./progress";
+import { stripSourceHeadersFromChapters } from "./pgn-headers";
+import { recordStudyEvents, studyEventRows } from "./study-events";
+import { dropOrphanLegacyProgress, mergeProgress } from "./progress";
 import { exclusiveMoveKeys, mergeCourseMoves, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData, type MoveResult } from "./move-progress";
 import { addActivityDay } from "./community/streak.ts";
 import { notifyCourseProgress, readLocalCourseMoves, syncCourseMoves, uploadCourseMoves, writeLocalCourseMoves, type CourseMoves } from "./move-store";
@@ -323,9 +325,17 @@ function withEditableChapters(attached: { course: Course | null; chapters?: unkn
   return { ...course, chapters: parseChapters(chapters), contentLoaded: true };
 }
 
-/** Parse the gated course_content row for one course (lesson content). */
+/**
+ * Parse the gated course_content row for one course (lesson content).
+ * SIG-1717: this is the PUBLIC lesson parser (useCourseContent,
+ * loadFreeCourseContent), so source PGN headers are stripped here — a
+ * course published before header stripping stops exposing e.g. a third
+ * party [Site ...] to students immediately, with no database rewrite.
+ * Author reads (parseChapters via attachEditableChapters, admin preview)
+ * keep the original PGNs.
+ */
 export function parseContentChapters(value: unknown): CourseChapter[] {
-  return parseChapters(value);
+  return stripSourceHeadersFromChapters(parseChapters(value));
 }
 
 export async function hydrateProgress(userId: string | null): Promise<Record<string, VariationProgress>> {
@@ -335,7 +345,11 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
   // the anonymous trial (or legacy) and stays mergeable; marked foreign
   // data is dropped on sight so no later hydrate can adopt it.
   const owned = isCourseProgressOwnedBy(userId);
-  const local = owned ? stored : {};
+  // SIG-1680: drop orphan legacy entries (no courseId — the removed built-in
+  // demo course) up front, so they are neither kept in the cache nor merged
+  // into `toUpload` and sent back to the account on sign-in. A later
+  // `writeLocalProgress` then removes them from the browser copy for good.
+  const local = owned ? dropOrphanLegacyProgress(stored) : {};
   if (accountUserId !== userId) {
     generation += 1;
     progressCache = local;
@@ -351,6 +365,11 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
   }
   if (!userId) {
     progressCache = local;
+    // SIG-1680: signed out, no later merge rewrites the browser copy, so
+    // drop the orphans from storage right away.
+    if (owned && Object.keys(local).length !== Object.keys(stored).length) {
+      writeLocalProgress(local);
+    }
     return loadProgress();
   }
   const supabase = createBrowserSupabase();
@@ -398,7 +417,10 @@ export async function hydrateProgress(userId: string | null): Promise<Record<str
       updatedAt: row.updated_at,
     };
   }
-  const { merged, toUpload } = mergeProgress(local, remote);
+  // SIG-1680: remote orphans (rows with a null course_id) are dropped too,
+  // so they never reach the merged result written back to the local cache.
+  // Nothing is deleted in the database from the client.
+  const { merged, toUpload } = mergeProgress(local, dropOrphanLegacyProgress(remote));
   const ids = Object.keys(toUpload);
   let uploadFailed = false;
   if (ids.length > 0) {
@@ -598,7 +620,7 @@ export function saveVariationProgress(
   if (course && result) {
     moveData = prepareCourseMoves(course, progressCache, courseMoves[course.id]);
     for (const [key, mistakes] of Object.entries(result.answers)) {
-      moveData.moves[key] = scheduleCourseMove(moveData.moves[key], result.mode, mistakes, now, result.firstTrain?.has(key));
+      moveData.moves[key] = scheduleCourseMove(moveData.moves[key], result.mode, mistakes, now, result.firstTrain?.has(key), key);
     }
     moveData.activityDays = addActivityDay(moveData.activityDays, now);
     courseMoves = { ...courseMoves, [course.id]: moveData };
@@ -615,6 +637,18 @@ export function saveVariationProgress(
   const supabase = createBrowserSupabase();
   if (!supabase) {
     return Promise.resolve(PROGRESS_BROWSER_ONLY);
+  }
+
+  // SIG-1687: one append-only study event per answered move, in a single
+  // batched insert when signed in on a real (non-builtin) course. Fire-and-
+  // forget on purpose: not awaited here and never throws (recordStudyEvents
+  // swallows failures), so a failed stats write cannot delay or break the
+  // progress save below, nor change its return value.
+  if (course && !course.builtin && result) {
+    const rows = studyEventRows(userId, course.id, variationId, result.mode, result.answers);
+    if (rows.length > 0) {
+      void recordStudyEvents(supabase, rows);
+    }
   }
 
   const write = progressWrites.then(async () => {

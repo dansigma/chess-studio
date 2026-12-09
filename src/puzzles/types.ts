@@ -59,6 +59,14 @@ export type Puzzle = {
   moves: string[];
   rating: number;
   themes: PuzzleTheme[];
+  // SIG-1759: the position before the opponent's last move and that move in
+  // UCI. Optional: rows/catalogs predating the intro (the `public.puzzles`
+  // table, the generated catalog, mistake exercises) serve the solver
+  // position directly and simply skip the animation. When both are present,
+  // `compilePuzzle` proves that playing `lastMove` from `initialFen` lands
+  // exactly on `fen` (board/turn/castling/en-passant identity).
+  initialFen?: string;
+  lastMove?: string;
 };
 
 export type PuzzleModeAttempt = {
@@ -77,6 +85,11 @@ export type PuzzleModeAttempt = {
   // SIG-1256: a difficulty-band session never changes the rating. XP and the
   // rest stay as in rated mode.
   unrated?: boolean;
+  // SIG-1734: IANA time zone for the local-day activity bucket. The client
+  // leaves this unset (the runtime zone is the browser's); the server
+  // attempt route passes the validated client zone so the day counters it
+  // writes land on the same local date the client would have used.
+  timeZone?: string;
 };
 
 // SIG-1103: per-motif solve stats. `recent` holds the last 10 results as

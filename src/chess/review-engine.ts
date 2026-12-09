@@ -90,10 +90,22 @@ export type ReviewRow = ReportRow & {
   afterPawns: number | null;
 };
 
+/**
+ * Progress of a review run, in moves (plies played) — the unit every
+ * user-facing string names. `total` is the move count, known before the
+ * opening book resolves, so it never changes mid-run; `done` counts book
+ * moves once the book is known and scored moves as their positions land.
+ * `etaMs` is the run's own recent-pace estimate (null until a position has
+ * been scored, and during the post-scoring recheck pass); `updatedAtMs` is
+ * the `now()` timestamp of the report, so the UI can let a stale estimate
+ * lapse to indeterminate instead of freezing "~1s left".
+ */
 export type ReviewProgress = {
   done: number;
   total: number;
   elapsedMs: number;
+  etaMs?: number | null;
+  updatedAtMs?: number;
 };
 
 export type ReviewInput = {
@@ -159,12 +171,51 @@ export function toPositionScore(evaluation: PositionEval): PositionScore | null 
   };
 }
 
-/** Remaining time from the measured per-position pace; null until something was measured. */
-export function estimateRemainingMs(progress: ReviewProgress): number | null {
+/**
+ * Remaining-time estimate. Runs reporting `etaMs` (recent-pace, from
+ * `runReview`) decay by the time waited since that report: a position still
+ * being scored eats into the estimate, and once the wait outlasts it the
+ * estimate lapses to null (the UI shows an indeterminate state) instead of
+ * holding a stale "~1s" for as long as a slow position takes. Hand-built
+ * progress without `etaMs` keeps the measured overall-pace fallback.
+ */
+export function estimateRemainingMs(progress: ReviewProgress, nowMs?: number): number | null {
+  if (progress.etaMs !== undefined) {
+    if (progress.etaMs == null) {
+      return null;
+    }
+    if (nowMs == null || progress.updatedAtMs == null) {
+      return progress.etaMs;
+    }
+    const remaining = progress.etaMs - Math.max(0, nowMs - progress.updatedAtMs);
+    return remaining > 0 ? Math.round(remaining) : null;
+  }
   if (progress.done <= 0 || progress.elapsedMs <= 0) {
     return null;
   }
   return Math.round((progress.elapsedMs / progress.done) * (progress.total - progress.done));
+}
+
+/**
+ * Moves (plies) complete in a position-indexed score array: the leading
+ * `bookPlies` book moves (labelled without scoring) plus every later move
+ * whose before AND after positions are both scored. A missed or not-yet-
+ * scored position completes neither adjacent move, so out-of-order
+ * concurrent completions and carried resume entries can never over-report.
+ */
+export function scoredMoveCount(
+  scores: ReadonlyArray<PositionScore | null>,
+  moveCount: number,
+  bookPlies = 0,
+): number {
+  const book = Math.max(0, Math.min(bookPlies, moveCount));
+  let done = book;
+  for (let index = book; index < moveCount; index += 1) {
+    if (scores[index] != null && scores[index + 1] != null) {
+      done += 1;
+    }
+  }
+  return Math.min(moveCount, done);
 }
 
 /** Win-chance weights per move, from every position's white win chance (unscored positions repeat the last one). */
@@ -277,8 +328,29 @@ export async function runReview(input: ReviewInput): Promise<ReviewOutcome> {
   // matter and results equal the sequential run.
   const concurrency = Math.max(1, Math.min(Math.max(1, work), Math.floor(engine.concurrency ?? 1)));
   let nextIndex = scoreStart;
-  // Positions finished (scored, carried or missed), in any order: drives progress.
-  let finished = 0;
+  // SIG-1749: progress is reported in moves, not positions. The total is the
+  // move count (known before the book, so it never flips mid-run), and done
+  // always means moves whose both positions are scored (book moves count
+  // once known) — counted from the score array itself, so carried resume
+  // entries and out-of-order concurrent completions report accurately.
+  const totalMoves = moves.length;
+  const movesDone = (): number => scoredMoveCount(scores, totalMoves, bookPlies);
+  // Recent-pace ETA basis: wall-clock intervals between engine completions
+  // (throughput, so concurrency is already accounted for). Carried resume
+  // entries finish instantly and are excluded from both the samples and the
+  // remaining-work count, or they would fake a near-zero pace.
+  const carriedTotal = resume
+    ? resume.slice(scoreStart, total).filter((entry) => entry?.depth === depth).length
+    : 0;
+  const engineTotal = work - carriedTotal;
+  let engineFinished = 0;
+  const RECENT_SAMPLES = 5;
+  const recentIntervals: number[] = [];
+  let lastEngineAt = now();
+  // The first interval after carried resume entries spans the carried-credit
+  // phase since scoring start, not engine throughput — drop that sample
+  // (later intervals are true inter-completion times).
+  let dropNextEngineSample = carriedTotal > 0;
   // Consecutive positions without any engine result, counted in completion order:
   // a success anywhere resets it, so one slow worker cannot trip the give-up by
   // itself, and a dead engine (every worker returning null) still trips after
@@ -289,7 +361,17 @@ export async function runReview(input: ReviewInput): Promise<ReviewOutcome> {
   const gaveUpSignal = new Promise<void>((resolve) => {
     signalGaveUp = resolve;
   });
-  const reportProgress = () => input.onProgress?.({ done: finished, total: work, elapsedMs: now() - startedAt });
+  const reportProgress = () => {
+    const at = now();
+    const engineRemaining = Math.max(0, engineTotal - engineFinished);
+    const etaMs =
+      recentIntervals.length > 0 && engineRemaining > 0
+        ? Math.round(
+            (recentIntervals.reduce((sum, ms) => sum + ms, 0) / recentIntervals.length) * engineRemaining,
+          )
+        : null;
+    input.onProgress?.({ done: movesDone(), total: totalMoves, elapsedMs: at - startedAt, etaMs, updatedAtMs: at });
+  };
   reportProgress();
 
   const lane = async (): Promise<void> => {
@@ -303,7 +385,6 @@ export async function runReview(input: ReviewInput): Promise<ReviewOutcome> {
       if (carried && carried.depth === depth) {
         scores[index] = carried;
         misses = 0;
-        finished += 1;
         reportProgress();
         continue;
       }
@@ -314,7 +395,17 @@ export async function runReview(input: ReviewInput): Promise<ReviewOutcome> {
         evaluation = await engine.analyze(fens[index], analyzeOptions(fens[index]));
       }
       scores[index] = evaluation ? toPositionScore(evaluation) : null;
-      finished += 1;
+      engineFinished += 1;
+      const completedAt = now();
+      if (dropNextEngineSample) {
+        dropNextEngineSample = false;
+      } else {
+        recentIntervals.push(Math.max(0, completedAt - lastEngineAt));
+        if (recentIntervals.length > RECENT_SAMPLES) {
+          recentIntervals.shift();
+        }
+      }
+      lastEngineAt = completedAt;
       misses = evaluation ? 0 : misses + 1;
       if (misses >= MAX_CONSECUTIVE_MISSES && !cancelled()) {
         gaveUp = true;
@@ -331,7 +422,10 @@ export async function runReview(input: ReviewInput): Promise<ReviewOutcome> {
   if (cancelled()) {
     return { status: "cancelled", partial: partialSoFar() };
   }
-  input.onProgress?.({ done: work, total: work, elapsedMs: now() - startedAt });
+  // Scoring is complete; the grading/recheck pass below reports an
+  // indeterminate ETA (engineRemaining is 0, so etaMs is null) rather than a
+  // "~1s left" promise while sacrifice rechecks run.
+  reportProgress();
 
   const division = dividePhases(fens);
   const weights = moveWeights(scores);

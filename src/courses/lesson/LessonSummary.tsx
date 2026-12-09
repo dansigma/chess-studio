@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -14,12 +15,15 @@ export function LessonSummaryPanel({
   mistakes,
   quiz,
   comment,
+  guestSignupHref,
 }: {
   locale: SiteLocale;
   moves: number;
   mistakes: number;
   quiz?: { rightFirstTime: number; neededRetry: number };
   comment: string;
+  /** SIG-1721: sign-up link shown to guests only (built by LessonView). */
+  guestSignupHref?: string;
 }) {
   return (
     <div data-lesson-summary className="space-y-2">
@@ -55,6 +59,13 @@ export function LessonSummaryPanel({
           </p>
         ) : null}
       </div>
+      {guestSignupHref ? (
+        <p data-lesson-guest-signup>
+          <Link href={guestSignupHref} className="text-body text-studio-accent-text hover:underline">
+            {tCourse(locale, "course.lesson.summary.guestSignup")}
+          </Link>
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -382,6 +382,9 @@ export type Database = {
           // courses_select_published).
           status: "draft" | "in_review" | "published" | "rejected" | "archived";
           review_note: string | null;
+          // SIG-1691: SHA-256 of the content version submitted for review;
+          // null outside in_review. Not granted to anon/authenticated.
+          review_hash: string | null;
           // SIG-1050: access_tier free/premium/paid; price_cents non-null
           // exactly when paid; currency is BRL-only.
           access_tier: "free" | "premium" | "paid";
@@ -423,6 +426,7 @@ export type Database = {
           published_at?: string | null;
           status?: "draft" | "in_review" | "published" | "rejected" | "archived";
           review_note?: string | null;
+          review_hash?: string | null;
           access_tier?: "free" | "premium" | "paid";
           price_cents?: number | null;
           currency?: string;
@@ -455,6 +459,7 @@ export type Database = {
           published_at?: string | null;
           status?: "draft" | "in_review" | "published" | "rejected" | "archived";
           review_note?: string | null;
+          review_hash?: string | null;
           access_tier?: "free" | "premium" | "paid";
           price_cents?: number | null;
           currency?: string;
@@ -720,6 +725,41 @@ export type Database = {
         Row: { user_id: string; course_key: string; data: Json; revision: number };
         Insert: { user_id: string; course_key: string; data: Json; revision?: number };
         Update: { data?: Json; revision?: number };
+        Relationships: [];
+      };
+      // SIG-1687: append-only per-move study attempts. Clients may only
+      // insert their own rows (no select/update/delete grant or policy);
+      // admins read through server functions later (SIG-1688).
+      course_study_events: {
+        Row: {
+          id: number;
+          user_id: string;
+          course_id: string;
+          variation_id: string;
+          move_key: string;
+          mode: "learn" | "train" | "review";
+          mistakes: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          user_id: string;
+          course_id: string;
+          variation_id: string;
+          move_key: string;
+          mode: "learn" | "train" | "review";
+          mistakes: number;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          course_id?: string;
+          variation_id?: string;
+          move_key?: string;
+          mode?: "learn" | "train" | "review";
+          mistakes?: number;
+          created_at?: string;
+        };
         Relationships: [];
       };
       puzzle_progress: {
@@ -1133,6 +1173,26 @@ export type Database = {
         Args: { p_user_id: string; p_user_limit: number; p_site_limit: number };
         Returns: Array<{ allowed: boolean; reason: string | null; remaining: number }>;
       };
+      // SIG-1725: split question/answer appends and the quota refund.
+      save_ask_master_question: {
+        Args: {
+          p_id: string;
+          p_position_key: string;
+          p_fen: string;
+          p_game_title: string | null;
+          p_question: string;
+          p_model: string;
+        };
+        Returns: undefined;
+      };
+      save_ask_master_answer: {
+        Args: { p_id: string; p_question: string; p_answer: string; p_model: string };
+        Returns: boolean;
+      };
+      refund_ask_master_question: {
+        Args: { p_user_id: string; p_day: string };
+        Returns: boolean;
+      };
       record_ask_master_model_request: { Args: { p_site_limit: number }; Returns: boolean };
       // SIG-1102: seed-stable sampling over public.puzzles (serving slice).
       puzzles_window: {
@@ -1249,6 +1309,15 @@ export type Database = {
           purchased_at: string | null;
           refunded_at: string | null;
           created_at: string;
+        }>;
+      };
+      // SIG-1688: per-student first train/review timestamps (service role only).
+      admin_course_study_milestones: {
+        Args: { p_course_id: string };
+        Returns: Array<{
+          user_id: string;
+          first_train_at: string | null;
+          first_review_at: string | null;
         }>;
       };
       // SIG-1656: admin courses overview, one row per course (service role only).

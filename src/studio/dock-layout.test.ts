@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DOCK_LAYOUT_VERSION, sanitizeDockLayout } from "./dock-layout.ts";
+import { DOCK_LAYOUT_VERSION, remapBoardPanels, sanitizeDockLayout } from "./dock-layout.ts";
 
 const notation = { id: "notation", contentComponent: "notation", title: "Notation" };
 const explorer = { id: "explorer", contentComponent: "explorer", title: "Opening Explorer" };
@@ -354,6 +354,47 @@ test("the my stats panel survives sanitize", () => {
   assert.ok(snapshot);
   assert.deepEqual(Object.keys(snapshot.dock.panels).sort(), ["myStats", "notation"]);
   assert.equal(snapshot.dock.activeGroup, "g");
+});
+
+test("SIG-1746: a board-tabs-1 layout migrates to the current version and still loads", () => {
+  const snapshot = sanitizeDockLayout({
+    version: "board-tabs-1",
+    dock: {
+      grid: {
+        root: {
+          type: "branch",
+          data: [
+            { type: "leaf", data: { id: "g-board", views: ["board:b1"], activeView: "board:b1" } },
+            { type: "leaf", data: { id: "g-note", views: ["notation"], activeView: "notation" } },
+          ],
+        },
+        width: 100,
+        height: 100,
+        orientation: "HORIZONTAL",
+      },
+      panels: { "board:b1": board, notation },
+      activeGroup: "g-note",
+    },
+  });
+
+  assert.ok(snapshot);
+  assert.equal(snapshot.version, DOCK_LAYOUT_VERSION);
+  assert.notEqual(DOCK_LAYOUT_VERSION, "board-tabs-1");
+  // OCR: the marker ties the one-time Explorer upgrade to this restore.
+  assert.equal(snapshot.migratedFrom, "board-tabs-1");
+  assert.deepEqual(Object.keys(snapshot.dock.panels).sort(), ["board:b1", "notation"]);
+  assert.equal(snapshot.dock.activeGroup, "g-note");
+
+  // A native current-version snapshot carries no marker…
+  const native = sanitizeDockLayout({ ...snapshot, migratedFrom: undefined });
+  assert.ok(native);
+  assert.equal(native.migratedFrom, undefined);
+
+  // …and remapping boards (applying a saved layout) preserves the marker.
+  const remapped = remapBoardPanels(snapshot, ["x9"]);
+  assert.ok(remapped);
+  assert.equal(remapped.migratedFrom, "board-tabs-1");
+  assert.ok("board:x9" in remapped.dock.panels);
 });
 
 test("a mismatched component or a stale version is rejected", () => {

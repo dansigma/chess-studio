@@ -19,7 +19,7 @@ export async function loadPreviewCourse(id: string, nextPath: string): Promise<C
   if (!supabase || !isAdmin(await getRole(supabase, user))) {
     redirect("/courses");
   }
-  const result = await getReviewCourseAction(id);
+  const result = await getReviewCourseAction(id, { restamp: true });
   if (!result.ok) {
     notFound();
   }

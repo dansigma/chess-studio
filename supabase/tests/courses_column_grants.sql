@@ -8,7 +8,7 @@
 --
 -- Requires the gate + revocation migrations:
 -- 20261021290000_course_content_gate.sql, 20261021300000_courses_hide_chapters.sql,
--- 20261115000000_course_catalog_fields.sql.
+-- 20261115000000_course_catalog_fields.sql, 20261207130000_course_review_hash.sql.
 
 begin;
 
@@ -46,6 +46,7 @@ declare
     'elo_best_min', 'elo_best_max', 'author_title', 'author_rating', 'author_photo_url', 'stats'
   ];
   col text;
+  current_role_name text;
   row_count integer;
   denied_via_star boolean;
 begin
@@ -88,6 +89,36 @@ begin
     execute format('select %I from public.courses where slug = %L limit 1', col, 'grant-check');
   end loop;
   raise notice 'grant check ok: authenticated reads the other columns';
+
+  -- SIG-1691: review_hash is service-role only — neither role may read or
+  -- write it (writes would let a client forge the reviewed fingerprint).
+  for current_role_name in select unnest(array['anon', 'authenticated']) loop
+    perform pg_temp.as_role(
+      current_role_name,
+      case when current_role_name = 'authenticated' then '40000000-0000-0000-0000-000000000001' else null end
+    );
+    begin
+      perform c.review_hash from public.courses c where c.slug = 'grant-check';
+      raise exception '% review_hash read was allowed', current_role_name;
+    exception
+      when insufficient_privilege then
+        raise notice 'grant check ok: % review_hash denied', current_role_name;
+    end;
+    begin
+      execute $q$update public.courses set review_hash = 'forged' where slug = 'grant-check'$q$;
+    exception
+      when insufficient_privilege then
+        raise notice 'grant check ok: % review_hash write denied at grant layer', current_role_name;
+    end;
+    -- The courses write posture (SIG-1120): session roles hold table-level
+    -- write grants but no write policy exists, so the update above must
+    -- have changed nothing even if it did not raise.
+    perform pg_temp.as_role('postgres', null);
+    if exists (select 1 from public.courses where slug = 'grant-check' and review_hash is not null) then
+      raise exception '% review_hash write took effect', current_role_name;
+    end if;
+    raise notice 'grant check ok: % review_hash write did not take effect', current_role_name;
+  end loop;
 
   -- Outline carries no move text: the public static payload is titles only.
   perform pg_temp.as_role('anon', null);

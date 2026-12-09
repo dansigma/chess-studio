@@ -84,6 +84,7 @@ function makeFeedback(overrides: Partial<PuzzleFeedback> = {}): PuzzleFeedback {
     level: { level: 1, into: 24, span: 100, toNext: 76 },
     bubbleTitle: "Solved",
     bubbleBody: "Great stuff!",
+    themeReveal: null,
     squareStyles: {},
     arrows: [],
     ...overrides,
@@ -119,6 +120,32 @@ test("post-attempt CTAs render primary Continue above secondary Analyze in Studi
   );
 });
 
+test("panel renders the theme reveal only when feedback carries one after the attempt (SIG-1722)", () => {
+  const view = render(
+    <PuzzlePanel
+      mode="rated"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ bubbleTitle: "White to move", bubbleBody: "", themeReveal: null })}
+      locale="en"
+    />,
+  );
+  assert.equal(screen.queryByTestId("puzzle-theme-reveal"), null);
+  // An empty bubble body renders no empty paragraph (only the title remains).
+  assert.equal(view.container.querySelectorAll('[aria-live="polite"] p').length, 1);
+
+  view.rerender(
+    <PuzzlePanel
+      mode="rated"
+      theme={null}
+      session={makeSession({ status: "solved" })}
+      feedback={makeFeedback({ themeReveal: "Mate in one move." })}
+      locale="en"
+    />,
+  );
+  assert.equal(screen.getByTestId("puzzle-theme-reveal").textContent, "Mate in one move.");
+});
+
 test("active Rush hides Analyze in Studio, while ended Rush shows it", () => {
   const view = render(
     <PuzzlePanel
@@ -141,6 +168,89 @@ test("active Rush hides Analyze in Studio, while ended Rush shows it", () => {
     />,
   );
   screen.getByRole("button", { name: "Analyze in Studio" });
+});
+
+// SIG-1759: Streak has no hint and Rush has no solution; the rule is shown.
+test("streak disables Hint and shows the rule; rated keeps both buttons enabled", () => {
+  const view = render(
+    <PuzzlePanel
+      mode="streak"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ modeLabel: "Streak" })}
+      locale="en"
+    />,
+  );
+  const hint = screen.getByRole("button", { name: "Hint" }) as HTMLButtonElement;
+  assert.equal(hint.disabled, true);
+  assert.equal((screen.getByRole("button", { name: "Solution" }) as HTMLButtonElement).disabled, false);
+  assert.equal(screen.getByTestId("hint-unavailable-rule").textContent, "Hints are unavailable in Streak.");
+  assert.equal(screen.queryByTestId("solution-unavailable-rule"), null);
+
+  view.rerender(
+    <PuzzlePanel
+      mode="rated"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ modeLabel: "Rated" })}
+      locale="en"
+    />,
+  );
+  assert.equal((screen.getByRole("button", { name: "Hint" }) as HTMLButtonElement).disabled, false);
+  assert.equal(screen.queryByTestId("hint-unavailable-rule"), null);
+});
+
+test("rush disables Solution and shows the rule in both locales (SIG-1759)", () => {
+  const view = render(
+    <PuzzlePanel
+      mode="rush"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ modeLabel: "Rush", continueLabel: null })}
+      locale="en"
+    />,
+  );
+  assert.equal((screen.getByRole("button", { name: "Solution" }) as HTMLButtonElement).disabled, true);
+  assert.equal((screen.getByRole("button", { name: "Hint" }) as HTMLButtonElement).disabled, false);
+  assert.equal(screen.getByTestId("solution-unavailable-rule").textContent, "The solution is unavailable in Rush.");
+
+  view.rerender(
+    <PuzzlePanel
+      mode="rush"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ modeLabel: "Rush", continueLabel: null })}
+      locale="pt-br"
+    />,
+  );
+  assert.equal(screen.getByTestId("solution-unavailable-rule").textContent, "A solução não está disponível no Rush.");
+});
+
+// SIG-1758: the ended-Rush best-move line localizes SAN by locale; the
+// session's stored miss SAN is untouched.
+test("ended rush names the best move in Portuguese letters in pt-BR and SAN in English", () => {
+  const miss = { fen: SAMPLE_PUZZLE.fen, from: "e1", to: "e8", san: "Rf8+" };
+  const view = render(
+    <PuzzlePanel
+      mode="rush"
+      theme={null}
+      session={makeSession({ status: "failed", sessionOver: true, reveal: true, miss })}
+      feedback={makeFeedback({ modeLabel: "Rush", continueLabel: null })}
+      locale="en"
+    />,
+  );
+  assert.ok(screen.getByText("Best move: Rf8+"));
+  view.rerender(
+    <PuzzlePanel
+      mode="rush"
+      theme={null}
+      session={makeSession({ status: "failed", sessionOver: true, reveal: true, miss })}
+      feedback={makeFeedback({ modeLabel: "Rush", continueLabel: null })}
+      locale="pt-br"
+    />,
+  );
+  assert.ok(screen.getByText("Melhor lance: Tf8+"));
+  assert.equal(miss.san, "Rf8+");
 });
 
 test("mistakes mode renders X of Y queue progress and active phase/tier filter pill with clear link", () => {
@@ -167,7 +277,7 @@ test("mistakes mode renders X of Y queue progress and active phase/tier filter p
       theme={null}
       mistakeFilter={{ phase: "opening", label: "mistake" }}
       session={makeSession({ status: "playing", userTurn: true, mistakesTotal: 4, mistakesIndex: 0 })}
-      feedback={makeFeedback({ modeLabel: "Meus erros", continueLabel: "Próximo problema" })}
+      feedback={makeFeedback({ modeLabel: "Meus erros", continueLabel: "Próximo exercício" })}
       locale="pt-br"
     />,
   );

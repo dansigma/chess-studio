@@ -15,7 +15,8 @@ import type { LibraryGameItem } from "@/src/lib/library/types";
 
 before(() => {
   setupDom();
-  useStudioStore.setState({ filesHydrated: true });
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ filesHydrated: true, settings: { ...useStudioStore.getState().settings, locale: "en" } });
 });
 const realMatchMedia = window.matchMedia;
 function setPhone(matches: boolean) {

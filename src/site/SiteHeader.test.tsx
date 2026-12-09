@@ -20,6 +20,7 @@ const ctl = {
   reviewCount: 0,
   supabaseAvailable: false,
   authUser: null as AuthUserStub | null,
+  remoteRow: null as Record<string, unknown> | null,
 };
 
 mock.module("next/navigation", {
@@ -61,7 +62,7 @@ mock.module("@/src/lib/supabase/client", {
         from: () => ({
           select: () => ({
             eq: () => ({
-              maybeSingle: async () => ({ data: null, error: null }),
+              maybeSingle: async () => ({ data: ctl.remoteRow, error: null }),
             }),
             order: async () => ({ data: [], error: null }),
           }),
@@ -92,6 +93,7 @@ mock.module("@/app/admin/courses/actions", {
 
 const { SiteHeader } = await import("./SiteHeader.tsx");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
+const { usePreferencesStore } = await import("@/src/store/preferences-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 
 before(() => setupDom());
@@ -111,6 +113,7 @@ beforeEach(() => {
   ctl.reviewCount = 0;
   ctl.supabaseAvailable = false;
   ctl.authUser = null;
+  ctl.remoteRow = null;
   act(() => {
     useStudioStore.setState({
       user: null,
@@ -141,8 +144,12 @@ test("signed out: renders section links, Settings button and Sign in trigger in 
   assert.ok(settingsBtn);
 
   const signInBtn = screen.getByRole("button", { name: "Sign in" });
+  // SIG-1721: the header sign-in keeps the current page and query.
+  (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(
+    "http://localhost/puzzles?from=nav",
+  );
   fireEvent.click(signInBtn);
-  assert.deepEqual(ctl.pushed, ["/login"]);
+  assert.deepEqual(ctl.pushed, ["/login?next=%2Fpuzzles%3Ffrom%3Dnav"]);
 
   act(() => {
     useStudioStore.getState().setLocale("pt-br");
@@ -154,12 +161,43 @@ test("signed out: renders section links, Settings button and Sign in trigger in 
   assert.ok(screen.getByRole("button", { name: "Entrar" }));
 });
 
-test("Settings button opens SettingsDialog on demand and updates store immediately", () => {
+// SIG-1745: the skip link is the header's first link, targeting
+// #main-content, in the current locale (en from the synced settings).
+test("renders the skip-to-content link first, targeting #main-content", async () => {
+  const { container } = render(<SiteHeader admin={false} isAdmin={false} />);
+  const skip = await screen.findByRole("link", { name: "Skip to content" });
+  assert.equal(skip.getAttribute("href"), "#main-content");
+  const header = container.querySelector("header");
+  assert.equal(header?.querySelector("a"), skip, "skip link is the first link in the header");
+  act(() => {
+    useStudioStore.getState().setLocale("pt-br");
+  });
+  assert.ok(await screen.findByRole("link", { name: "Ir para o conteúdo" }));
+});
+
+test("defers prefetch for Studio/Puzzles nav links until intent (SIG-1728)", () => {
+  render(<SiteHeader admin={false} isAdmin={false} />);
+
+  const courses = screen.getByRole("link", { name: "Courses" });
+  const puzzles = screen.getByRole("link", { name: "Puzzles" });
+  const studio = screen.getByRole("link", { name: "Studio" });
+  assert.equal(courses.getAttribute("data-prefetch"), null);
+  assert.equal(puzzles.getAttribute("data-prefetch"), "false");
+  assert.equal(studio.getAttribute("data-prefetch"), "false");
+
+  fireEvent.mouseEnter(studio);
+  assert.equal(studio.getAttribute("data-prefetch"), "null");
+  // Untouched links keep their initial convention.
+  assert.equal(puzzles.getAttribute("data-prefetch"), "false");
+});
+
+test("Settings button opens SettingsDialog on demand and updates store immediately", async () => {
   render(<SiteHeader admin={false} isAdmin={false} />);
   assert.equal(screen.queryByRole("dialog"), null);
 
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-  const dialog = screen.getByRole("dialog");
+  // SIG-1729: the dialog chunk loads lazily on first open.
+  const dialog = await screen.findByRole("dialog");
   assert.ok(screen.getByRole("heading", { name: "Settings" }));
 
   fireEvent.change(selectInDialogRow(dialog, "Color scheme"), { target: { value: "light" } });
@@ -191,6 +229,8 @@ test("signed in: shows initials avatar, opens account menu without Studio-only i
   });
 
   render(<SiteHeader admin={false} isAdmin={false} />);
+  // SIG-1693: signed in, the header gear is hidden; Settings lives in the avatar menu.
+  assert.equal(screen.queryByRole("button", { name: "Settings" }), null);
   const chip = screen.getByRole("button", { name: "Account: Danilo Alves (danvalves@example.com)" });
   assert.equal(chip.getAttribute("title"), "Danilo Alves · danvalves@example.com");
   assert.equal(chip.textContent, "DA");
@@ -202,7 +242,7 @@ test("signed in: shows initials avatar, opens account menu without Studio-only i
   assert.equal(screen.queryByText(/All boards synced|waiting to sync/), null);
 
   fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
-  assert.ok(screen.getByRole("dialog"));
+  assert.ok(await screen.findByRole("dialog"));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   assert.equal(screen.queryByRole("dialog"), null);
 
@@ -214,6 +254,45 @@ test("signed in: shows initials avatar, opens account menu without Studio-only i
   fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
   await waitFor(() => assert.equal(ctl.signOutCalls, 1));
   assert.equal(useStudioStore.getState().user, null);
+});
+
+test("signed-in header hides the Settings gear; signing out (and a user without e-mail) brings it back without remounting", async () => {
+  act(() => {
+    useStudioStore.setState({
+      user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
+    });
+  });
+
+  render(<SiteHeader admin={false} isAdmin={false} />);
+  assert.equal(screen.queryByRole("button", { name: "Settings" }), null);
+  assert.ok(screen.getByRole("button", { name: "Account: Danilo Alves (danvalves@example.com)" }));
+
+  // Signing out updates the same mounted header: the gear reappears next to "Sign in".
+  act(() => {
+    useStudioStore.setState({ user: null });
+  });
+  const gear = screen.getByRole("button", { name: "Settings" });
+  assert.ok(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(gear);
+  assert.ok(await screen.findByRole("dialog"));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  assert.equal(screen.queryByRole("dialog"), null);
+
+  // A user without an e-mail gets no avatar menu (AccountMenu shows "Sign in"),
+  // so the gear must stay for them too.
+  act(() => {
+    useStudioStore.setState({ user: { id: "u-no-email", email: null } });
+  });
+  assert.ok(screen.getByRole("button", { name: "Settings" }));
+  assert.ok(screen.getByRole("button", { name: "Sign in" }));
+
+  // Signing back in hides the gear again.
+  act(() => {
+    useStudioStore.setState({
+      user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
+    });
+  });
+  assert.equal(screen.queryByRole("button", { name: "Settings" }), null);
 });
 
 test("hydrates signed-in user from browser supabase session on pages outside Studio", async () => {
@@ -231,13 +310,49 @@ test("hydrates signed-in user from browser supabase session on pages outside Stu
   assert.equal(useStudioStore.getState().user?.id, "u2");
 });
 
+test("signed-in: remote settings row reaches the already-loaded Studio store, preferences and storage", async () => {
+  ctl.supabaseAvailable = true;
+  ctl.authUser = {
+    id: "u3",
+    email: "bia@example.com",
+    user_metadata: { display_name: "Bia" },
+  };
+  ctl.role = "student";
+  ctl.remoteRow = {
+    show_coordinates: false,
+    board_theme: "green",
+    piece_theme: "staunty",
+    engine_depth: 20,
+    multi_pv: 3,
+    locale: "pt-br",
+  };
+
+  render(<SiteHeader admin={false} isAdmin={false} />);
+  // The Studio store is loaded in this suite, so the remote row must land in
+  // its in-memory settings (not just localStorage), or a later Studio-side
+  // persist would write the stale values back over the merged record.
+  await waitFor(() => {
+    assert.equal(useStudioStore.getState().settings.boardTheme, "green");
+  });
+  const settings = useStudioStore.getState().settings;
+  assert.equal(settings.pieceSet, "staunty");
+  assert.equal(settings.showCoordinates, false);
+  assert.equal(settings.engineDepth, 20);
+  assert.equal(settings.multiPv, 3);
+  assert.equal(settings.locale, "pt-br");
+  assert.equal(usePreferencesStore.getState().locale, "pt-br");
+  const stored = JSON.parse(window.localStorage.getItem("studio-clone-settings") ?? "{}") as Record<string, unknown>;
+  assert.equal(stored.boardTheme, "green");
+  assert.equal(stored.locale, "pt-br");
+});
+
 test("uses SSR admin hints directly when provided without running client role lookup", () => {
   render(<SiteHeader admin isAdmin reviewCount={4} />);
   assert.equal(ctl.roleCalls, 0);
   assert.ok(screen.getByRole("link", { name: "Admin" }));
   assert.ok(screen.getByRole("link", { name: /Course review/ }));
   assert.ok(screen.getByLabelText("4 courses waiting for review"));
-  assert.ok(screen.getByRole("link", { name: "Create course" }));
+  assert.ok(screen.getByRole("link", { name: "Manage courses" }));
 });
 
 test("prop-less SiteHeader hydrates admin links and review badge for admins", async () => {
@@ -248,14 +363,14 @@ test("prop-less SiteHeader hydrates admin links and review badge for admins", as
   await screen.findByRole("link", { name: "Admin" });
   assert.ok(screen.getByRole("link", { name: /Course review/ }));
   assert.ok(await screen.findByLabelText("2 courses waiting for review"));
-  assert.ok(screen.getByRole("link", { name: "Create course" }));
+  assert.ok(screen.getByRole("link", { name: "Manage courses" }));
 });
 
-test("prop-less SiteHeader hydrates Create course only for coaches", async () => {
+test("prop-less SiteHeader hydrates Manage courses only for coaches", async () => {
   ctl.role = "coach";
 
   render(<SiteHeader />);
-  await screen.findByRole("link", { name: "Create course" });
+  await screen.findByRole("link", { name: "Manage courses" });
   assert.equal(screen.queryByRole("link", { name: "Admin" }), null);
   assert.equal(screen.queryByRole("link", { name: /Course review/ }), null);
 });
@@ -265,9 +380,23 @@ test("partial admin prop still hydrates isAdmin client-side", async () => {
   ctl.reviewCount = 3;
 
   render(<SiteHeader admin />);
-  assert.ok(screen.getByRole("link", { name: "Create course" }));
+  assert.ok(screen.getByRole("link", { name: "Manage courses" }));
   await screen.findByRole("link", { name: "Admin" });
   assert.ok(await screen.findByLabelText("3 courses waiting for review"));
+});
+
+test("brand wordmark is icon-only on mobile by default, but stays visible with showFullBrand (SIG-1743)", () => {
+  const { rerender } = render(<SiteHeader admin={false} isAdmin={false} />);
+  const brand = () => {
+    const logo = screen.getByRole("link", { name: /Xadrez Digital/ });
+    // The wordmark span (the outer lockup span also contains its text).
+    return Array.from(logo.querySelectorAll("span")).find((span) => span.className.includes("font-semibold"));
+  };
+  assert.ok(brand()?.className.includes("max-sm:sr-only"));
+
+  rerender(<SiteHeader admin={false} isAdmin={false} showFullBrand />);
+  assert.ok(brand());
+  assert.ok(!brand()?.className.includes("sr-only"));
 });
 
 test("header keeps a single 48px non-wrapping row with internal nav scrolling for 390px viewports", () => {

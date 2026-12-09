@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { loginHref } from "@/src/lib/auth/redirect-path";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { CatalogFilters } from "./ui/CatalogFilters";
 import {
@@ -14,7 +15,8 @@ import {
 import { tCourse } from "@/src/i18n/course-strings";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { CourseChrome } from "./CourseChrome";
-import { useStudioStore } from "@/src/store/studio-store";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import type { CatalogCourse } from "./types";
 import { BetaRail } from "./ui/BetaRail";
 import { ContinueRail } from "./ui/ContinueRail";
@@ -25,7 +27,7 @@ import { hasStartedLine } from "./progress";
 import { useCourseData } from "./use-courses";
 
 export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const { progress, moveProgress, admin, isAdmin, ready, signedIn, source } = useCourseData();
   // SIG-1356: the filters live in the address. They are read on mount (not
   // with useSearchParams) so the static page still prerenders the full grid
@@ -62,6 +64,10 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
   const loading = Boolean((position && !result) || (query.mine && !ready));
   const positionError = result?.matches === null;
   const visible = filterCatalog(courses, query, { started, matches: result?.matches ?? undefined });
+  // SIG-1721: the sign-in link returns here with the active filters, so the
+  // signed-in catalog reopens exactly as the guest left it.
+  const catalogQuery = serializeCatalogQuery(query);
+  const signInHref = loginHref(`/courses${catalogQuery ? `?${catalogQuery}` : ""}`);
   const updateQuery = (next: CatalogQuery) => {
     setQuery(next);
     const qs = serializeCatalogQuery(next);
@@ -72,7 +78,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
   return (
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
-      <main className="mx-auto max-w-5xl px-6 py-8">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-5xl px-6 py-8 outline-none">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold text-studio-fg">{tCourse(locale, "course.catalog.heading")}</h1>
@@ -87,7 +93,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
         <CatalogFilters locale={locale} query={query} onChange={updateQuery} />
         {ready && !signedIn ? (
           <p className="mt-3 text-caption text-studio-muted">
-            <Link href="/login" className="text-studio-accent-text">
+            <Link href={signInHref} className="inline-block min-h-6 min-w-6 text-studio-accent-text underline underline-offset-2">
               {tCourse(locale, "course.common.signIn")}
             </Link>{" "}
             {tCourse(locale, "course.catalog.signinSuffix")}
@@ -115,8 +121,9 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
               </button>
             </div>
           ) : null}
-          {!loading && !positionError && visible.map((course) => (
-            <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} isAdmin={isAdmin} />
+          {!loading && !positionError && visible.map((course, index) => (
+            // SIG-1730: only the first card's cover can be above the fold.
+            <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} isAdmin={isAdmin} priority={index === 0} />
           ))}
         </div>
       </main>

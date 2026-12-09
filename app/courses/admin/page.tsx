@@ -5,17 +5,26 @@ import { toPreviewCourse } from "@/src/courses/catalog";
 import { parseTrash } from "@/src/courses/trash";
 import { currentUserCanAuthor } from "@/src/courses/publish";
 
+// SIG-1711: author-only route (non-authors are redirected below), but keep
+// it out of the index like the other admin pages under app/admin/**.
+export const metadata = {
+  robots: { index: false, follow: false },
+};
+
 export default async function CourseAdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ course?: string | string[] }>;
+  searchParams: Promise<{ course?: string | string[]; novo?: string | string[] }>;
 }) {
   if (!(await currentUserCanAuthor())) {
     redirect("/courses");
   }
-  const { course } = await searchParams;
+  const { course, novo } = await searchParams;
   if (typeof course !== "string") {
-    return <AdminView key="new" />;
+    // SIG-1696: the bare route is the course list; `?novo=1` the empty editor.
+    // Distinct keys remount a clean view when moving between them.
+    const startNew = novo === "1";
+    return <AdminView key={startNew ? "new" : "list"} startNew={startNew} />;
   }
   const result = await getReviewCourseAction(course);
   const loaded = result.ok ? toPreviewCourse(result.data.row) : null;

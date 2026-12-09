@@ -11,6 +11,7 @@ import {
   coachInviteAcceptKey,
   courseAdminErrorToReviewCode,
   inviteActionErrorKey,
+  isCoachInviteDeadEndCode,
   isInvitePending,
   isReasonValid,
   reviewQueueErrorKey,
@@ -62,6 +63,7 @@ test("course-admin reject failures map to the queue's note / not-found codes", (
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.invalidId" }), "invalid_id");
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.publishFailed" }), "invalid_id");
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.invalid_status_change" }), "invalid_id");
+  assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.changedAfterReview" }), "changed_after_review");
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.serverUnavailable" }), "unavailable");
   assert.equal(courseAdminErrorToReviewCode({ key: "course.admin.error.cannotPublish" }), "unavailable");
 });
@@ -82,6 +84,15 @@ test("every invite action error maps to a localized message in both locales", ()
     assert.ok((ADMIN_USERS_STRING_KEYS as readonly string[]).includes(key), `${code} has no string key`);
     assert.ok(tAdminUsers("en", key).length > 0, `en:${key} must not be empty`);
     assert.ok(tAdminUsers("pt-br", key).length > 0, `pt-br:${key} must not be empty`);
+  }
+});
+
+test("SIG-1760: dead-end invite codes are invalid/not_found/expired/revoked/consumed only", () => {
+  for (const code of ["invalid", "not_found", "expired", "revoked", "consumed"] as const) {
+    assert.equal(isCoachInviteDeadEndCode(code), true, code);
+  }
+  for (const code of ["accepted", "email_mismatch", "role_unchanged", "unavailable", "rate_limited"] as const) {
+    assert.equal(isCoachInviteDeadEndCode(code), false, code);
   }
 });
 

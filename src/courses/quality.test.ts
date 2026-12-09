@@ -4,7 +4,7 @@ import { importPgn } from "@/src/chess/pgn";
 import { fenKey, flattenMainLine } from "@/src/chess/tree";
 import { isAcceptedAlternative } from "./line-editor";
 import { previewEngineAlternatives } from "./quality-engine";
-import { previewQuality, qualityChecklist, type QualityChange } from "./quality";
+import { blockingQualityIssues, courseQualityWarnings, previewQuality, qualityChecklist, type QualityChange } from "./quality";
 import type { CourseChapter } from "./types";
 
 function course(...pgns: string[]): CourseChapter[] {
@@ -106,6 +106,170 @@ test("checklist reports comments, student moves, duplicates, ECO, and the long-l
     ["noComments", "duplicate", "missingEco"], ["duplicate"], ["longLine"], ["noComments", "missingEco"],
   ]);
   assert.deepEqual(qualityChecklist(chapters, "black")[1].warnings, ["noStudent", "duplicate"]);
+});
+
+// SIG-1686: only noStudent/duplicate block; the other warnings stay warnings.
+test("blockers are lines with no student move or an exact duplicate", () => {
+  const chapters = course(
+    '[ECO "B12"]\n\n1. e4 {A move} *',
+    "1. e4 e5 *",
+    "1. e4 e5 *",
+  );
+  // Black to play: line 1 has only White's move; lines 2-3 repeat each other.
+  assert.deepEqual(
+    blockingQualityIssues(chapters, "black").map(({ lineId, warnings }) => [lineId, warnings]),
+    [["0", ["noStudent"]], ["1", ["duplicate"]], ["2", ["duplicate"]]],
+  );
+  assert.deepEqual(blockingQualityIssues(chapters, "white").map(({ warnings }) => warnings), [
+    ["duplicate"], ["duplicate"],
+  ]);
+});
+
+test("non-blocking warnings are not returned as blockers", () => {
+  // No comments + missing ECO only.
+  assert.deepEqual(blockingQualityIssues(course("1. e4 e5 *"), "white"), []);
+  // A long line (with comments + ECO) is a warning, not a blocker.
+  const long = ["1. Nf3 Nf6", ...Array.from({ length: 20 }, (_, i) =>
+    `${i * 2 + 2}. Ng1 Ng8 ${i * 2 + 3}. Nf3 Nf6`)].join(" ");
+  const chapters = course(`[ECO "A04"]\n\n{Introduction} ${long} *`);
+  assert.deepEqual(qualityChecklist(chapters, "white").map(({ warnings }) => warnings), [["longLine"]]);
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+});
+
+test("an informational reading line with no moves does not block", () => {
+  const chapters: CourseChapter[] = [{
+    id: "chapter",
+    title: "Chapter",
+    variations: [
+      { id: "reader", title: "Reader", pgn: "{Control the center.} *", kind: "informational" },
+      { id: "main", title: "Main", pgn: "1. e4 e5 *" },
+    ],
+  }];
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+});
+
+// SIG-1718: sideline commentary in a trainable line is shown as reading,
+// not trained — warn (never block) so the author can split it into its own
+// line. Main-line comments and informational lines stay quiet.
+test("checklist warns about untrained sideline commentary without blocking", () => {
+  const chapters = course(
+    '[ECO "B12"]\n\n1. e4 {Main.} (1. d4 {Sideline words.}) e5 *',
+    '[ECO "B12"]\n\n1. d4 {Main only.} d5 *',
+    '[ECO "A04"]\n\n1. c4 {Main.} (1. e4 {[%cal Ge2e4]}) c5 *',
+  );
+  // Only lines with warnings appear: the main-line-only line and the
+  // mark-token-only sideline stay quiet.
+  assert.deepEqual(
+    qualityChecklist(chapters, "white").map(({ warnings }) => warnings),
+    [["sidelineComments"]],
+  );
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+  // An informational (reading) line never warns about its sidelines.
+  const reading: CourseChapter[] = [{
+    id: "chapter",
+    title: "Chapter",
+    variations: [
+      { id: "r", title: "Reader", pgn: "1. e4 (1. d4 {Sideline words.}) e5 *", kind: "informational" },
+    ],
+  }];
+  assert.deepEqual(
+    qualityChecklist(reading, "white").map(({ warnings }) => warnings),
+    [["missingEco"]],
+  );
+});
+
+// SIG-1719: sibling lines with the same title (case/whitespace-insensitive)
+// read identically in lists and lesson <title>s. Warn per line, never block;
+// the same title in another chapter stays distinct via the chapter title,
+// and empty titles are ignored.
+test("checklist flags duplicate line titles within a chapter without blocking", () => {
+  const line = (id: string, title: string, pgn: string) => ({ id, title, pgn });
+  const chapters: CourseChapter[] = [
+    {
+      id: "a",
+      title: "Chapter A",
+      variations: [
+        line("1", "1.e4 c5 2.c3", '[ECO "B12"]\n\n1. e4 {Alapin.} c5 2. c3 *'),
+        line("2", "1.e4  C5   2.C3", '[ECO "B12"]\n\n1. e4 {Other Alapin.} c5 2. Nf3 *'),
+        line("3", "Other line", '[ECO "B20"]\n\n1. e4 {Other.} e5 *'),
+        line("4", "", '[ECO "A00"]\n\n1. c4 {Empty title.} e5 *'),
+        line("5", "  ", '[ECO "A00"]\n\n1. Nf3 {Also empty.} d5 *'),
+      ],
+    },
+    {
+      id: "b",
+      title: "Chapter B",
+      variations: [
+        line("6", "1.e4 c5 2.c3", '[ECO "B12"]\n\n1. d4 {Cross-chapter.} d5 *'),
+      ],
+    },
+  ];
+  assert.deepEqual(
+    qualityChecklist(chapters, "white").map(({ lineId, warnings }) => [lineId, warnings]),
+    [["1", ["duplicateLineTitle"]], ["2", ["duplicateLineTitle"]]],
+  );
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+});
+
+// SIG-1717: a leading [Site "..."] naming a third party warns (never
+// blocks — publishing strips the header). Our own domain in any form and
+// the "Studio" value our export writes stay quiet.
+test("checklist warns when the PGN Site header names a third party", () => {
+  const chapters = course(
+    '[Site "Chessly.com"]\n[ECO "B20"]\n\n1. e4 {Alapin.} c5 *',
+    '[Site "https://www.xadrez.digital/courses"]\n[ECO "B12"]\n\n1. e4 {Caro.} c6 *',
+    '[Site "Studio"]\n[ECO "A00"]\n\n1. c4 {English.} e5 *',
+    '[Site "www.xadrez.digital"]\n[ECO "A04"]\n\n1. Nf3 {Réti.} d5 *',
+    '[ECO "D00"]\n\n1. d4 {London.} d5 *',
+  );
+  assert.deepEqual(
+    qualityChecklist(chapters, "white").map(({ lineId, warnings }) => [lineId, warnings]),
+    [["0", ["thirdPartySite"]]],
+  );
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+});
+
+test("course-level warnings flag duplicate chapter titles and description equal to the title", () => {
+  const chapter = (id: string, title: string): CourseChapter => ({ id, title, variations: [] });
+  assert.deepEqual(
+    courseQualityWarnings({
+      title: "London System",
+      summary: "A solid opening.",
+      chapters: [chapter("a", "Basics"), chapter("b", " basics  "), chapter("c", "Other"), chapter("d", ""), chapter("e", "  ")],
+    }),
+    [{ kind: "duplicateChapterTitle", title: "Basics" }],
+  );
+  // Distinct titles (and empty ones) are fine.
+  assert.deepEqual(
+    courseQualityWarnings({
+      title: "London System",
+      summary: "A solid opening.",
+      chapters: [chapter("a", "Basics"), chapter("b", "Advanced"), chapter("c", "")],
+    }),
+    [],
+  );
+  // Description equal to the title, as plain text and as HTML.
+  assert.deepEqual(
+    courseQualityWarnings({ title: "London System", summary: "London System", chapters: [] }),
+    [{ kind: "descriptionEqualsTitle" }],
+  );
+  assert.deepEqual(
+    courseQualityWarnings({ title: "London System", summary: "<p>London <strong>System</strong></p>", chapters: [] }),
+    [{ kind: "descriptionEqualsTitle" }],
+  );
+  assert.deepEqual(
+    courseQualityWarnings({ title: "London System", summary: "<p>  london   system </p>", chapters: [] }),
+    [{ kind: "descriptionEqualsTitle" }],
+  );
+  // ...and their negatives.
+  assert.deepEqual(
+    courseQualityWarnings({ title: "London System", summary: "<p>London System!</p>", chapters: [] }),
+    [],
+  );
+  assert.deepEqual(
+    courseQualityWarnings({ title: "", summary: "", chapters: [] }),
+    [],
+  );
 });
 
 test("engine compares against the course move, preserves existing alternatives, and is cancellable", async () => {

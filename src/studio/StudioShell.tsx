@@ -16,8 +16,9 @@ import { LibraryView } from "./library/LibraryView";
 import { LiveView } from "./live/LiveView";
 import { useLiveStore } from "./live/live-store";
 import { useWorkspaceViewUrl } from "./use-workspace-view-url";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { ResizeHandle } from "./ui/ResizeHandle";
-import { openBoardPanel, openStudioPanel } from "./dock-api";
+import { closeBoardAndPanel, openBoardPanel, openStudioPanel } from "./dock-api";
 import { toUserInfo } from "@/src/lib/auth/user-info";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { clearGuestBoards, loadGuestBoards, saveGuestBoards } from "@/src/lib/guest-boards";
@@ -50,7 +51,7 @@ import { PRINT_SHEET_ID } from "@/src/chess/print-sheet";
 import { applyStudioEntryImport, entryImportReady } from "@/src/studio/entry-import";
 import { StatusBar, StatusToast } from "./StatusBar";
 import { CutUndoToast } from "./CutUndoToast";
-import { AskMasterWidget } from "./ask-master/AskMasterWidget";
+import { AskMasterLauncher, AskMasterPanel, AskMasterProvider } from "./ask-master/AskMasterWidget";
 import { VariationChoiceDialog } from "./VariationChoiceDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { AddToDatabaseDialog } from "./AddToDatabaseDialog";
@@ -78,6 +79,7 @@ export function StudioShell() {
   const workspaceView = useStudioStore((state) => state.workspaceView);
   const activeBoardId = useStudioStore((state) => state.activeBoardId);
   useWorkspaceViewUrl();
+  useHydrateLocalSettingsOnce();
   useReferenceSourcePersistence();
   // SIG-1406: tear down the live broadcast stream only when leaving the /studio
   // route, not when switching workspaceView between "live" and "studio".
@@ -514,6 +516,11 @@ export function StudioShell() {
           const active = useStudioStore.getState().active();
           openBoardPanel(active.id, active.title);
         },
+        closeBoard: () => {
+          // SIG-1751: Alt+Shift+W closes through the same dock-aware path as
+          // the board tabs, sidebar and File menu.
+          closeBoardAndPanel(useStudioStore.getState().activeBoardId);
+        },
         print: () => {
           void printActiveBoard();
         },
@@ -546,14 +553,21 @@ export function StudioShell() {
   return (
     <>
     <div className="studio-screen flex h-dvh flex-col overflow-hidden bg-studio-bg text-studio-fg">
+    {/* SIG-1747: Ask the Master owns its provider here so the launcher can
+        dock into the desktop menu bar / mobile header slots below while
+        the panel stays mounted at the root. */}
+    <AskMasterProvider visible={workspaceView === "studio"} isMobile={isMobile}>
       {courseEdit && <CourseStudioReturn {...courseEdit} />}
-      {isMobile ? null : <MenuBar onOpenPgn={() => fileRef.current?.click()} />}
+      {isMobile ? null : (
+        <MenuBar onOpenPgn={() => fileRef.current?.click()} askMasterAction={<AskMasterLauncher />} />
+      )}
       {isMobile ? (
         <MobileStudio
           onOpenPgn={() => fileRef.current?.click()}
           fileGamesOpen={mobileFileGamesOpen}
           onCloseFileGames={() => setMobileFileGamesOpen(false)}
           onShowFileGames={showFileGames}
+          askMasterAction={<AskMasterLauncher />}
         />
       ) : (
       <div className="flex min-h-0 flex-1">
@@ -596,7 +610,7 @@ export function StudioShell() {
         </div>
       </div>
       )}
-      <AskMasterWidget visible={workspaceView === "studio"} isMobile={isMobile} />
+      <AskMasterPanel />
       {/* SIG-1197: the status bar stays on mobile; desktop shows messages as a
           toast and the sync state in the menubar (+24px for the dock). */}
       {isMobile ? <StatusBar message={mobileFileGamesOpen ? null : status} /> : null}
@@ -666,6 +680,7 @@ export function StudioShell() {
       <SharedLinksDialog />
       {variationChoice ? <VariationChoiceDialog /> : null}
       <LayoutDialogs />
+    </AskMasterProvider>
     </div>
     <div id={PRINT_SHEET_ID} />
     </>

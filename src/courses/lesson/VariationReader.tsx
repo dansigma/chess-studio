@@ -2,18 +2,23 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ArrowLeft, BookOpen, Keyboard, Swords } from "lucide-react";
 import { START_FEN } from "@/src/chess/tree";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { MoveNavBar } from "@/src/studio/ui/MoveNavBar";
 import type { LessonFrame } from "../lesson";
 import type { CourseColor } from "../types";
-import { PlayFromHereButton } from "../ui/PlayFromHereButton";
+import { playFromHere } from "../ui/PlayFromHereButton";
 import { StudyBoard } from "../ui/StudyBoard";
 import { LessonMoveList, LessonMoveStrip } from "./LessonMoveList";
+import { LessonPinnedComment } from "./LessonPinnedComment";
+import { LessonActionsMenu } from "./LessonActionsMenu";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import type { LessonVideo } from "./LessonVideoPanel";
 import { StudyLayout } from "./StudyLayout";
-import { StudyTransport } from "./StudyTransport";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
+import { courseMoveNavLabels, StudyTransport } from "./StudyTransport";
 import { lessonShortcut } from "./model";
 
 export function VariationReader({
@@ -56,20 +61,45 @@ export function VariationReader({
     return () => window.removeEventListener("keydown", onKey);
   }, [last, showShortcuts]);
 
-  const moveList = { locale, frames, reachedStep: last, viewStep: step, onSelect: setStep, showComments: true };
+  const moveList = { locale, frames, reachedStep: last, viewStep: step, onSelect: setStep };
   return (
     <>
-      <header className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-3">
-        <Link href={courseHref} className="text-caption text-studio-muted hover:text-studio-fg">{courseTitle}</Link>
-        <div className="flex items-center gap-2">
-          <h1 className="text-body font-semibold text-studio-fg">{title}</h1>
-          <span className="text-caption text-studio-muted">{tCourse(locale, "course.variation.reader")}</span>
-          {frame ? (
-            <span className="ml-auto">
-              <PlayFromHereButton locale={locale} title={`${courseTitle} — ${title}`} fen={frame.fen} side={color} />
-            </span>
-          ) : null}
+      {/* SIG-1745: the reader bar + board/panel are the page's one <main>
+          (the bar inside it is not a second banner landmark). */}
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+      {/* SIG-1699: one line, like the lesson header; secondary actions in "⋯". */}
+      <header className="relative z-20 flex h-10 shrink-0 items-center gap-2 border-b border-studio-border bg-studio-chrome px-2 sm:h-11 sm:px-3">
+        <Link
+          href={courseHref}
+          aria-label={tCourse(locale, "course.lesson.headerBack", { course: courseTitle })}
+          title={tCourse(locale, "course.lesson.headerBack", { course: courseTitle })}
+          className="flex size-7 shrink-0 items-center justify-center rounded-md text-studio-muted hover:bg-studio-hover-strong hover:text-studio-fg"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+        </Link>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <Link href={courseHref} className="hidden min-h-6 min-w-0 shrink-[3] items-center truncate text-caption text-studio-muted hover:text-studio-fg md:inline-flex">{courseTitle}</Link>
+          <span aria-hidden className="hidden shrink-0 text-caption text-studio-faint md:inline">/</span>
+          <h1 className="min-w-12 shrink truncate text-body font-semibold text-studio-fg">{title}</h1>
+          <span className="inline-flex shrink-0 items-center gap-1 text-caption text-studio-muted"><BookOpen size={14} aria-hidden="true" />{tCourse(locale, "course.variation.reader")}</span>
         </div>
+        <LessonActionsMenu
+          label={tCourse(locale, "course.lesson.menu")}
+          actions={[
+            ...(frame ? [{
+              id: "play-from-here",
+              label: tCourse(locale, "course.studio.playFromHere"),
+              icon: <Swords size={14} aria-hidden="true" />,
+              onSelect: () => playFromHere(`${courseTitle} — ${title}`, frame.fen, color),
+            }] : []),
+            {
+              id: "shortcuts",
+              label: tCourse(locale, "course.lesson.shortcuts.open"),
+              icon: <Keyboard size={14} aria-hidden="true" />,
+              onSelect: () => setShowShortcuts(true),
+            },
+          ]}
+        />
       </header>
       <StudyLayout
         locale={locale}
@@ -78,6 +108,10 @@ export function VariationReader({
         videos={videos}
         watched={watched}
         onWatched={onWatched}
+        pinned={
+          // SIG-1700: the shared list no longer repeats the viewed comment.
+          <LessonPinnedComment locale={locale} frames={frames} reachedStep={last} viewStep={step} />
+        }
         board={
           <StudyBoard
             id={`reader-${id}`}
@@ -88,24 +122,30 @@ export function VariationReader({
             interactive={false}
           />
         }
-        controls={
-          <StudyTransport
-            locale={locale}
-            atStart={step === 0}
-            canForward={step < last}
-            canEnd={step < last}
-            onStart={() => setStep(0)}
-            onBack={() => setStep((value) => Math.max(0, value - 1))}
-            onForward={() => setStep((value) => Math.min(last, value + 1))}
-            onEnd={() => setStep(last)}
-            onFlip={() => setFlipped(!flipped)}
-            onHelp={() => setShowShortcuts(true)}
-          />
+        boardControls={
+          <>
+            <MoveNavBar
+              atStart={step === 0}
+              canForward={step < last}
+              canEnd={step < last}
+              labels={courseMoveNavLabels(locale)}
+              onStart={() => setStep(0)}
+              onBack={() => setStep((value) => Math.max(0, value - 1))}
+              onForward={() => setStep((value) => Math.min(last, value + 1))}
+              onEnd={() => setStep(last)}
+            />
+            <StudyTransport
+              locale={locale}
+              onFlip={() => setFlipped(!flipped)}
+              onHelp={() => setShowShortcuts(true)}
+            />
+          </>
         }
       >
         <LessonMoveList {...moveList} />
         <LessonMoveStrip {...moveList} />
       </StudyLayout>
+      </main>
       {showShortcuts ? <ShortcutsDialog locale={locale} onClose={() => setShowShortcuts(false)} /> : null}
     </>
   );

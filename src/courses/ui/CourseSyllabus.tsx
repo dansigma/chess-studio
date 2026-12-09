@@ -91,13 +91,22 @@ export function CourseSyllabus({
       <div className="space-y-3">
         {chapters.map((chapter, chapterIndex) => {
           const hasVideo = chapter.hasVideo || Boolean(chapter.videoUrl);
+          const description = chapter.description?.trim() ?? "";
+          const studioMenu = (
+            <ChapterStudioMenu
+              variations={chapter.variations}
+              locale={locale}
+              onOpen={onOpenInStudio}
+              onAddToRepertoire={onAddChapterToRepertoire && (() => onAddChapterToRepertoire(chapter))}
+            />
+          );
           return (
             <details
               key={chapter.id}
               open={chapterIndex === 0}
-              className="group overflow-hidden rounded-xl border border-studio-border"
+              className="group overflow-hidden rounded-[10px] border border-studio-border"
             >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-studio-chrome px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-studio-panel px-4 py-3 [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0">
                   <span className="block text-caption uppercase tracking-wide text-studio-muted">
                     {tCourse(locale, "course.course.chapterHeading", { n: formatInteger(locale, chapterIndex + 1) })}
@@ -107,30 +116,33 @@ export function CourseSyllabus({
                 <span className="flex shrink-0 items-center gap-3 text-caption text-studio-muted">
                   {hasVideo ? (
                     <Video
-                      size={16}
+                      size={14}
                       data-testid="chapter-video-icon"
                       aria-label={tCourse(locale, "course.syllabus.hasVideo")}
                       role="img"
                     />
                   ) : null}
                   <span className="flex items-center gap-1">
-                    <ListTree size={16} aria-hidden />
+                    <ListTree size={14} aria-hidden />
                     {linesLabel(locale, chapter.variations.length)}
                   </span>
-                  <ChevronDown size={16} aria-hidden className="transition-transform group-open:rotate-180" />
+                  <ChevronDown size={14} aria-hidden className="transition-transform group-open:rotate-180" />
                 </span>
               </summary>
-              <div className="flex items-start justify-between gap-3 border-t border-studio-border px-4 py-3">
-                <p className="min-w-0 whitespace-pre-line text-caption text-studio-muted">
-                  {chapter.description?.trim() ?? ""}
-                </p>
-                <ChapterStudioMenu
-                  variations={chapter.variations}
-                  locale={locale}
-                  onOpen={onOpenInStudio}
-                  onAddToRepertoire={onAddChapterToRepertoire && (() => onAddChapterToRepertoire(chapter))}
-                />
-              </div>
+              {/* SIG-1702: no bordered description strip when the description is
+                  empty; the studio menu keeps its own borderless row. */}
+              {description ? (
+                <div className="flex items-start justify-between gap-3 border-t border-studio-border px-4 py-3">
+                  <p data-testid="chapter-description" className="min-w-0 whitespace-pre-line text-caption text-studio-muted">
+                    {description}
+                  </p>
+                  {studioMenu}
+                </div>
+              ) : (
+                <div className="flex justify-end px-4 py-2">
+                  {studioMenu}
+                </div>
+              )}
               <ul>
                 {chapter.variations.map((variation) => {
                   const trainable = isTrainable(variation);

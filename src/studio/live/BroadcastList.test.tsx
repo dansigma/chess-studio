@@ -222,3 +222,28 @@ test("SIG-1407: search filters by tournament/round name, filter chips switch sec
   assert.equal(search.value, "");
   assert.ok(screen.getByText("Tata Steel Masters"));
 });
+
+// SIG-1726: real Lichess image responses carry CORP `cross-origin`, which
+// satisfies COEP `require-corp`, so covers render directly from
+// image.lichess.org. Only a failed load (e.g. a bot-challenge response)
+// falls back to the placeholder.
+test("SIG-1726: a Lichess cover renders directly from image.lichess.org", async () => {
+  const cover =
+    "https://image.lichess.org/display?fmt=webp&h=400&op=thumbnail&path=wWyTgO4wWJRR.webp&w=800&sig=5cce9d6c";
+  handler = async () =>
+    page({ active: [item("covered", { tour: { ...item("covered").tour, imageUrl: cover } }, true)] });
+  render(<LiveView />);
+  const img = await screen.findByRole("img", { name: "Tour covered cover" });
+  assert.equal(img.getAttribute("src"), cover);
+});
+
+test("SIG-1726: a failed cover load falls back to the placeholder instead of broken alt text", async () => {
+  const cover = "https://image.lichess.org/display?path=broken.webp&sig=x";
+  handler = async () =>
+    page({ active: [item("broken", { tour: { ...item("broken").tour, imageUrl: cover } }, true)] });
+  render(<LiveView />);
+  const img = await screen.findByRole("img", { name: "Tour broken cover" });
+  fireEvent.error(img);
+  assert.equal(screen.queryByRole("img"), null);
+  assert.ok(screen.getByText("Tour broken"));
+});

@@ -15,6 +15,9 @@ test("/login is not frameable and carries a CSP", async ({ request }) => {
   expect(csp).toContain("report-uri /api/csp-report");
   expect(csp).toContain("report-to csp-endpoint");
   expect(headers["reporting-endpoints"]).toBe('csp-endpoint="/api/csp-report"');
+  // SIG-1740: the e2e server is a production build, so HSTS is sent and must be
+  // preload-ready (max-age ≥ 31536000, includeSubDomains, preload).
+  expect(headers["strict-transport-security"]).toBe("max-age=31536000; includeSubDomains; preload");
 });
 
 test("/api/csp-report accepts both report formats and echoes nothing", async ({ request }) => {

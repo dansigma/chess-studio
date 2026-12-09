@@ -73,6 +73,17 @@ export function coachInviteAcceptKey(code: CoachInviteResultCode): AdminUsersStr
   return `coach.invite.error.${code}`;
 }
 
+/**
+ * SIG-1760: invite outcomes that can never succeed by retrying — the token
+ * is invalid, gone, expired, revoked or already used. These dead ends link
+ * back home and to login instead of stranding the visitor on the alert.
+ */
+export function isCoachInviteDeadEndCode(code: CoachInviteResultCode): boolean {
+  return (
+    code === "invalid" || code === "not_found" || code === "expired" || code === "revoked" || code === "consumed"
+  );
+}
+
 export function adminUsersErrorKey(code: AdminUsersCode): AdminUsersStringKey {
   return `admin.users.error.${code}`;
 }
@@ -82,6 +93,7 @@ export const REVIEW_QUEUE_ERROR_CODES: readonly ReviewQueueCode[] = [
   "invalid_note",
   "unavailable",
   "forbidden",
+  "changed_after_review",
 ] satisfies readonly ReviewQueueCode[];
 
 /** Maps a review-queue action code to its localized message key. */
@@ -95,6 +107,8 @@ export function reviewQueueErrorKey(code: ReviewQueueCode): AdminUsersStringKey 
       return "admin.review.error.unavailable";
     case "forbidden":
       return "admin.review.error.forbidden";
+    case "changed_after_review":
+      return "admin.review.error.changedAfterReview";
   }
 }
 
@@ -114,6 +128,8 @@ export function courseAdminErrorToReviewCode(message: CourseAdminMessage): Revie
       return "invalid_id";
     case "course.admin.error.invalid_status_change":
       return "invalid_id";
+    case "course.admin.error.changedAfterReview":
+      return "changed_after_review";
     case "course.admin.error.serverUnavailable":
       return "unavailable";
     default:

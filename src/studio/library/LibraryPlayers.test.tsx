@@ -81,7 +81,7 @@ async function searchFor(value: string, text: string | RegExp = "Magnus") {
 test("debounces both source requests and sends the selected player to its action", async () => {
   const selected: PlayerHit[] = [];
   render(<LibraryPlayers onOpen={(player) => selected.push(player)} />);
-  assert.ok(screen.getByText(/Type at least two letters/));
+  assert.ok(screen.getByText("Type at least two letters to search Lichess, Chess.com, FIDE, and your PGN files."));
   assert.equal(screen.queryByTestId("library-players-bookmarked"), null);
   assert.equal(screen.queryByTestId("library-players-local"), null);
   const input = screen.getByRole("textbox");

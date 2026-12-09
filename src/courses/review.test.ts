@@ -5,6 +5,7 @@ import {
   afterFirstLearn,
   afterReview,
   afterTrain,
+  dueAfterLevel,
   studyStatus,
 } from "./review.ts";
 
@@ -99,6 +100,80 @@ describe("afterTrain", () => {
     };
     assert.equal(afterTrain(learned, { mistakes: 0 }, T0).reviewLevel, 3);
     assert.equal(afterTrain(learned, { mistakes: 1 }, T0).reviewLevel, 1);
+  });
+});
+
+describe("seeded due dates (SIG-1689)", () => {
+  const key = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2:e2e4";
+
+  it("without a seed returns the exact ladder value", () => {
+    for (let level = 1; level <= 7; level++) {
+      assert.equal(dueAfterLevel(level, T0), plus(REVIEW_LADDER_HOURS[level - 1]).toISOString());
+      assert.equal(dueAfterLevel(level, T0, undefined), plus(REVIEW_LADDER_HOURS[level - 1]).toISOString());
+    }
+  });
+
+  it("same key, same level and same now gives the same due date twice", () => {
+    assert.equal(dueAfterLevel(3, T0, key), dueAfterLevel(3, T0, key));
+    const a = afterFirstLearn({ step: 3, learned: true }, T0, key);
+    const b = afterFirstLearn({ step: 3, learned: true }, T0, key);
+    assert.equal(a.reviewDueAt, b.reviewDueAt);
+    assert.equal(a.reviewDueAt, dueAfterLevel(1, T0, key));
+  });
+
+  it("50 different keys at the same instant spread within ±25% of the rung", () => {
+    const level = 4;
+    const baseMs = REVIEW_LADDER_HOURS[level - 1] * 3_600_000;
+    const dues = Array.from({ length: 50 }, (_, i) => dueAfterLevel(level, T0, `move-key-${i}`));
+    assert.ok(new Set(dues).size > 1, "not all due dates are equal");
+    assert.ok(new Set(dues).size >= 40, `many distinct due dates (got ${new Set(dues).size})`);
+    for (const due of dues) {
+      const delta = Date.parse(due) - T0.getTime();
+      assert.ok(delta >= baseMs * 0.75, `${due} is not before the -25% bound`);
+      assert.ok(delta <= baseMs * 1.25, `${due} is not after the +25% bound`);
+    }
+  });
+
+  it("every rung stays within ±25% for a seeded key", () => {
+    for (let level = 1; level <= 7; level++) {
+      const baseMs = REVIEW_LADDER_HOURS[level - 1] * 3_600_000;
+      const delta = Date.parse(dueAfterLevel(level, T0, key)) - T0.getTime();
+      assert.ok(delta >= baseMs * 0.75 && delta <= baseMs * 1.25, `level ${level}: ${delta}ms`);
+    }
+  });
+
+  it("rung 1 never slips past 6 h (and never before 3 h) for many keys", () => {
+    for (let i = 0; i < 200; i++) {
+      const deltaHours = (Date.parse(dueAfterLevel(1, T0, `rung1-key-${i}`)) - T0.getTime()) / 3_600_000;
+      assert.ok(deltaHours <= 6, `key ${i}: ${deltaHours}h exceeds 6h`);
+      assert.ok(deltaHours >= 3, `key ${i}: ${deltaHours}h is below 3h`);
+    }
+  });
+
+  it("level up/down rules are unchanged with a seed", () => {
+    const first = afterFirstLearn({ step: 3, learned: true }, T0, key);
+    assert.equal(first.reviewLevel, 1);
+    assert.equal(first.reviewDueAt, dueAfterLevel(1, T0, key));
+
+    const climbed = afterReview(first, { correct: true }, T0, key);
+    assert.equal(climbed.reviewLevel, 2);
+    assert.equal(climbed.reviewDueAt, dueAfterLevel(2, T0, key));
+
+    const dropped = afterReview({ ...climbed, reviewLevel: 5 }, { correct: false }, T0, key);
+    assert.equal(dropped.reviewLevel, 1);
+    assert.equal(dropped.reviewDueAt, dueAfterLevel(1, T0, key));
+
+    const capped = afterReview({ step: 3, learned: true, reviewLevel: 7 }, { correct: true }, T0, key);
+    assert.equal(capped.reviewLevel, 7);
+    assert.equal(capped.reviewDueAt, dueAfterLevel(7, T0, key));
+
+    // afterTrain forwards the seed on both the first-learn and review paths.
+    const trained = afterTrain({ step: 5, learned: true, reviewLevel: 3, reviewDueAt: T0.toISOString() }, { mistakes: 0 }, T0, key);
+    assert.equal(trained.reviewLevel, 4);
+    assert.equal(trained.reviewDueAt, dueAfterLevel(4, T0, key));
+    const flawedFirst = afterTrain(undefined, { mistakes: 1 }, T0, key);
+    assert.equal(flawedFirst.reviewLevel, 0);
+    assert.equal(flawedFirst.reviewDueAt, dueAfterLevel(1, T0, key));
   });
 });
 

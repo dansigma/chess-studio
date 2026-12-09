@@ -1,37 +1,41 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { importPgn } from "@/src/chess/pgn";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { CourseChrome } from "./CourseChrome";
+import { SiteFooter } from "@/src/site/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { DRILL_MOVE_PARAM } from "./difficult-moves";
 import { lineStudentColor } from "./student-side";
 import { lessonFrames, moveMatches, studentMoveCandidates, type LessonFrame } from "./lesson";
 import { LessonView } from "./LessonView";
 import { studentMoveKey } from "./move-progress";
-import { useCourseContent } from "./use-course-content";
+import { useCourseContent, type ContentState } from "./use-course-content";
+import { useUrlSearchParams } from "./use-url-params";
 import type { Course } from "./types";
 import { StudyBoard } from "./ui/StudyBoard";
 
-type Props = { course: Course; variationId: string };
+type Props = { course: Course; variationId: string; initialContent?: ContentState };
 
 export function LessonRouteView(props: Props) {
-  return <Suspense fallback={<div className="min-h-full bg-studio-bg" aria-busy="true" />}><LessonRouteContent {...props} /></Suspense>;
-}
-
-function LessonRouteContent(props: Props) {
-  const params = useSearchParams();
-  const key = params?.get("modo") === "treinar" ? params.get(DRILL_MOVE_PARAM) : null;
+  // SIG-1714: URL params in state (CourseView pattern, SIG-1712) instead of
+  // useSearchParams, which bailed this tree out of the ISR prerender to a
+  // client-side Suspense fallback. The initial (empty) params render the
+  // lesson — including its server text — on the server and on first
+  // hydration; the effect in useUrlSearchParams then applies a
+  // ?modo=treinar drill deep link.
+  const params = useUrlSearchParams();
+  const key = params.get("modo") === "treinar" ? params.get(DRILL_MOVE_PARAM) : null;
   return key ? <MoveDrill {...props} moveKey={key} /> : <LessonView {...props} />;
 }
 
-function MoveDrill({ course, variationId, moveKey }: Props & { moveKey: string }) {
-  const locale = useStudioStore((state) => state.settings.locale);
-  const content = useCourseContent(course);
+function MoveDrill({ course, variationId, moveKey, initialContent }: Props & { moveKey: string }) {
+  const locale = usePreferencesStore((state) => state.locale);
+  const content = useCourseContent(course, 0, true, initialContent);
   const line = content.chapters.flatMap((chapter) => chapter.variations).find(({ id }) => id === variationId);
   const frames = line?.pgn ? lessonFrames(importPgn(line.pgn).tree, course.color) : [];
   const step = frames.findIndex((frame) => studentMoveKey(frame) === moveKey);
@@ -40,7 +44,7 @@ function MoveDrill({ course, variationId, moveKey }: Props & { moveKey: string }
   return (
     <div className="min-h-full bg-studio-bg">
       <CourseChrome />
-      <main className="mx-auto max-w-xl px-4 py-6">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-xl px-4 py-6 outline-none">
         <h1 className="text-title font-semibold text-studio-fg">{line?.title ?? course.title}</h1>
         <Link href={lineHref} className="text-body text-studio-accent-text hover:underline">
           {tCourse(locale, "course.difficult.openLine")}
@@ -49,6 +53,7 @@ function MoveDrill({ course, variationId, moveKey }: Props & { moveKey: string }
           step < 0 ? <p className="mt-4 text-body text-studio-muted">{tCourse(locale, "course.difficult.unavailable")}</p> :
           <DrillBoard key={moveKey} frame={frames[step]} correctFen={frames[step + 1].fen} orientation={lineStudentColor(course.color, frames[0].fen)} locale={locale} />}
       </main>
+      <SiteFooter />
     </div>
   );
 }

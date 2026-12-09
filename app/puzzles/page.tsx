@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { PuzzleDashboard } from "@/src/puzzles/Dashboard";
-import { SITE_NAME } from "@/src/site/sections";
+import { buildPageMetadata } from "@/src/site/page-metadata";
 
-export const metadata: Metadata = {
-  title: `Puzzles · ${SITE_NAME}`,
-  description: "Rated tactics, a daily puzzle, streaks, and a 3-minute rush.",
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: "Exercícios",
+  description: "Tática ranqueada, exercício do dia, sequências e rush de 3 minutos.",
+  path: "/puzzles",
+});
 
 export default function PuzzlesPage() {
   return <PuzzleDashboard />;

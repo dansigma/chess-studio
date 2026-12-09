@@ -147,6 +147,14 @@ describe("dueMoveQueue", () => {
     assert.deepEqual(dueMoveQueue(moves, progress, NOW, { variationId: "a" }).map((move) => move.key), [nf3]);
   });
 
+  it("SIG-1757: a shared move is asked from the learned line, not a never-opened earlier one", () => {
+    // Only b's moves (e4 shared, Nc3) have records: b is learned, a is not.
+    const progress = view(data({ [e4]: DUE, [nc3]: DUE }));
+    assert.deepEqual(dueMoveQueue(moves, progress, NOW).map((move) => move.variationId), ["b", "b"]);
+    assert.deepEqual(dueMoveQueue(moves, progress, NOW, { chapterId: "ch1" }), []);
+    assert.deepEqual(dueMoveQueue(moves, progress, NOW, { chapterId: "ch2" }).map((move) => move.key), [e4, nc3]);
+  });
+
   it("a line session keeps a move that an earlier line also has", () => {
     const progress = view(data({ [e4]: DUE, [nc3]: DUE }));
     assert.deepEqual(dueMoveQueue(moves, progress, NOW, { variationId: "b" }).map((move) => move.key), [e4, nc3]);

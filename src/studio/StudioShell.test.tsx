@@ -33,6 +33,8 @@ const { StudioShell } = await import("./StudioShell");
 const { useStudioStore } = await import("@/src/store/studio-store");
 const { emptyBoard } = await import("@/src/store/slices/board-helpers");
 const { saveSessionBoards } = await import("@/src/lib/session-boards");
+// SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
 afterEach(() => {
   mockSupabase = null;
   cleanup();

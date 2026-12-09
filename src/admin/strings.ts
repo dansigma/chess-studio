@@ -76,6 +76,11 @@ export const ADMIN_USERS_STRING_KEYS = [
   "coach.invite.accepting",
   "coach.invite.continue",
   "coach.invite.success",
+  "coach.invite.home",
+  "coach.invite.login",
+  "coach.invite.switchAccount",
+  "coach.invite.signingOut",
+  "coach.invite.switchAccountFailed",
   "coach.invite.error.invalid",
   "coach.invite.error.not_found",
   "coach.invite.error.expired",
@@ -106,6 +111,7 @@ export const ADMIN_USERS_STRING_KEYS = [
   "admin.review.error.invalidNote",
   "admin.review.error.unavailable",
   "admin.review.error.forbidden",
+  "admin.review.error.changedAfterReview",
 ] as const;
 
 export type AdminUsersStringKey = (typeof ADMIN_USERS_STRING_KEYS)[number];
@@ -179,6 +185,11 @@ const EN: Record<AdminUsersStringKey, string> = {
   "coach.invite.accepting": "Accepting…",
   "coach.invite.continue": "Go to course admin",
   "coach.invite.success": "You are now a coach. Continue to the course admin.",
+  "coach.invite.home": "Back to home",
+  "coach.invite.login": "Sign in",
+  "coach.invite.switchAccount": "Sign out and sign in with another email",
+  "coach.invite.signingOut": "Signing out…",
+  "coach.invite.switchAccountFailed": "Could not sign out. Try again.",
   "coach.invite.error.invalid": "This invite link is invalid.",
   "coach.invite.error.not_found": "This invite link is invalid.",
   "coach.invite.error.expired": "This invite has expired. Ask an admin for a new one.",
@@ -209,6 +220,7 @@ const EN: Record<AdminUsersStringKey, string> = {
   "admin.review.error.invalidNote": "The review note must be 3–500 characters long.",
   "admin.review.error.unavailable": "The review service is unavailable. Try again later.",
   "admin.review.error.forbidden": "You need an admin role to review courses.",
+  "admin.review.error.changedAfterReview": "The course changed after review — open the preview again",
 };
 
 const PT_BR: Record<AdminUsersStringKey, string> = {
@@ -280,6 +292,11 @@ const PT_BR: Record<AdminUsersStringKey, string> = {
   "coach.invite.accepting": "Aceitando…",
   "coach.invite.continue": "Ir para administração de cursos",
   "coach.invite.success": "Você agora é treinador. Continue para a administração de cursos.",
+  "coach.invite.home": "Voltar ao início",
+  "coach.invite.login": "Entrar",
+  "coach.invite.switchAccount": "Sair e entrar com outro e-mail",
+  "coach.invite.signingOut": "Saindo…",
+  "coach.invite.switchAccountFailed": "Não foi possível sair. Tente novamente.",
   "coach.invite.error.invalid": "Este link de convite é inválido.",
   "coach.invite.error.not_found": "Este link de convite é inválido.",
   "coach.invite.error.expired": "Este convite expirou. Peça um novo a um admin.",
@@ -310,6 +327,7 @@ const PT_BR: Record<AdminUsersStringKey, string> = {
   "admin.review.error.invalidNote": "A nota de revisão deve ter de 3 a 500 caracteres.",
   "admin.review.error.unavailable": "O serviço de revisão está indisponível. Tente novamente mais tarde.",
   "admin.review.error.forbidden": "Você precisa do papel de admin para revisar cursos.",
+  "admin.review.error.changedAfterReview": "O curso mudou depois da revisão — abra a prévia de novo",
 };
 
 export const TABLES = { en: EN, "pt-br": PT_BR } as const;

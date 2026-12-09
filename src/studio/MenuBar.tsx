@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Check, Copy, Link2 } from "lucide-react";
 import { selectDirtyCount, useStudioStore } from "@/src/store/studio-store";
@@ -28,8 +28,12 @@ const TOP_MENUS = [
 
 export function MenuBar({
   onOpenPgn,
+  askMasterAction,
 }: {
   onOpenPgn: () => void;
+  // SIG-1747: the Ask the Master launcher docked into the menu bar's right
+  // cluster instead of floating over the dock panels.
+  askMasterAction?: ReactNode;
 }) {
   const [open, setOpen] = useState<MenuKey>(null);
   const [viewSub, setViewSub] = useState<ViewSubmenu>(null);
@@ -50,6 +54,7 @@ export function MenuBar({
   const openSettings = useStudioStore((state) => state.openSettings);
   const closeSettings = useStudioStore((state) => state.closeSettings);
   const locale = useStudioStore((state) => state.settings.locale);
+  const user = useStudioStore((state) => state.user);
 
   function close() {
     setOpen(null);
@@ -177,7 +182,10 @@ export function MenuBar({
       ))}
 
       <div className="relative z-20 ml-auto flex items-center gap-2">
+        {askMasterAction}
         <AccountMenu
+          user={user}
+          locale={locale}
           open={open === "account"}
           onToggle={() => toggleMenu("account")}
           onClose={close}

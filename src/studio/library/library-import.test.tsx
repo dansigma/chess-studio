@@ -7,7 +7,11 @@ import { resetImportQueue, useImportQueue } from "./import-queue-store";
 import { useLibraryStore } from "./library-store";
 import { useStudioStore } from "@/src/store/studio-store";
 
-before(() => setupDom());
+before(() => {
+  setupDom();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
+});
 after(() => teardownDom());
 afterEach(() => {
   cleanup();

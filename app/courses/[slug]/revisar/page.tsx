@@ -4,7 +4,6 @@ import { LINE_PARAM } from "@/src/courses/review-queue";
 import { CHAPTER_PARAM } from "@/src/courses/chapter-param";
 import { ReviewSession } from "@/src/courses/lesson/ReviewSession";
 import { loadCourse } from "@/src/courses/load-course";
-import { SITE_NAME } from "@/src/site/sections";
 import { STUDY_FILTER_PARAM, studyFilter } from "@/src/courses/variation-types";
 import type { Course } from "@/src/courses/types";
 
@@ -26,9 +25,10 @@ export async function generateMetadata({
     course = null;
   }
   if (!course) {
-    return { title: `Review not found · ${SITE_NAME}` };
+    return { title: "Revisão não encontrada", robots: { index: false, follow: false } };
   }
-  return { title: `Review · ${course.title} · ${SITE_NAME}` };
+  // SIG-1711: review sessions are per-student progress, never indexable.
+  return { title: `Revisar · ${course.title}`, robots: { index: false, follow: false } };
 }
 
 export default async function ReviewPage({

@@ -23,6 +23,9 @@ export default defineConfig({
         "/engine/maia/maia3-23m-int8-v1.onnx",
         "/engine/maia/maia3-23m-ft-int8-v1.onnx",
         "/engine/maia/rerank-v2-23mft-mlp-v1.json",
+        // SIG-1695: uploaded course covers are served from R2 by
+        // app/media/[...path]; keep static assets from shadowing them.
+        "/media/course-covers/*",
       ],
     },
     domains: ["xadrez.digital", "www.xadrez.digital"],
@@ -32,6 +35,10 @@ export default defineConfig({
       // SIG-1470: Base Xadrez Digital files, in a bucket with the ENAM location
       // hint (closest R2 region to Brazil). ENGINE stays in EEUR for Stockfish.
       XD_DATABASE: bindings.r2({ name: "chess-studio-xd" }),
+      // SIG-1695: course covers uploaded by authors (keys
+      // course-covers/<courseId>/<sha256>.<ext>), ENAM location hint like
+      // XD_DATABASE. The bucket must be created before deploy.
+      MEDIA: bindings.r2({ name: "chess-studio-media" }),
       // Data cache do ISR (courses revalidate=60) — ver vite.config.ts.
       VINEXT_KV_CACHE: bindings.kv({ id: "2abf45b38f9943b792848ec48562282d" }),
       // Edge-enforced rate limits (ver src/lib/rate-limit.ts): per-location

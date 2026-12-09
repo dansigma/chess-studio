@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Chessboard, type PieceRenderObject } from "react-chessboard";
-import { Eraser, MousePointer2 } from "lucide-react";
+import { Eraser, ImageUp, MousePointer2 } from "lucide-react";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { tLibrary } from "@/src/i18n/library-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -22,6 +22,16 @@ import { boardCoordinateOptions, boardSquareStyles } from "@/src/chess/board-the
 import { piecesForSet } from "@/src/chess/piece-sets";
 import { MaterialBoardLayout } from "./MaterialBoardLayout";
 import { Button, IconButton } from "./ui/Button";
+
+import type { ImagePosition } from "@/src/chess/image-to-fen";
+
+const ImportPositionDialog = lazy(() => import("./ImportPositionDialog"));
+
+function warmUpImageScan() {
+  void import("@/src/chess/image-to-fen")
+    .then((scanner) => scanner.warmUpImageScan())
+    .catch((error) => console.error("Could not load image recognition", error));
+}
 
 type Tool = "cursor" | "trash" | SetupPiece;
 
@@ -71,6 +81,7 @@ export type PositionEditorProps = {
   /** Apply legal cursor moves with chess rules before falling back to free setup. */
   trackLegalMoves?: boolean;
   /** Extra buttons at the start / end of the tool row (Apply, Close, …). */
+  imageImport?: boolean;
   toolbarStart?: ReactNode;
   toolbarEnd?: ReactNode;
   className?: string;
@@ -93,6 +104,7 @@ export function PositionEditor({
   boardId,
   advanced = false,
   trackLegalMoves = false,
+  imageImport = true,
   toolbarStart,
   toolbarEnd,
   className = "flex h-full min-h-0 w-full flex-col overflow-hidden bg-studio-panel",
@@ -102,13 +114,24 @@ export function PositionEditor({
     return advanced ? parsed : { ...parsed, enPassant: undefined };
   };
   const [position, setPosition] = useState<SetupPosition>(() => parse(value));
+  const [importOpen, setImportOpen] = useState(false);
+  const [blackImageFen, setBlackImageFen] = useState<string | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+
+  const closeImport = useCallback(() => setImportOpen(false), []);
+  const applyImage = useCallback(({ fen, orientation }: ImagePosition) => {
+    onChange(fen);
+    setBlackImageFen(orientation === "black" ? fen : null);
+    setImportOpen(false);
+  }, [onChange]);
+
   const [tool, setTool] = useState<Tool>("cursor");
   const [held, setHeld] = useState<string | null>(null);
   const [turnFlash, setTurnFlash] = useState(0);
   const [fenText, setFenText] = useState(() => buildSetupFen(parse(value)));
   const fen = buildSetupFen(position);
   const theme = boardSquareStyles(boardTheme);
-  const pieces = piecesForSet(pieceSet);
+  const pieces = piecesForSet(pieceSet, locale);
 
   useEffect(() => {
     if (turnFlash === 0) return;
@@ -206,6 +229,16 @@ export function PositionEditor({
         >
           <Eraser size={15} />
         </IconButton>
+        {imageImport && (
+          <IconButton
+            label={tPanels(locale, "panels.setup.importImage")}
+            className="max-md:size-11"
+            onPointerEnter={warmUpImageScan}
+            onClick={() => setImportOpen(true)}
+          >
+            <ImageUp size={15} />
+          </IconButton>
+        )}
         {toolbarEnd}
       </div>
       <div className="flex items-center gap-1 border-b border-studio-border-subtle px-2 py-1">
@@ -226,6 +259,8 @@ export function PositionEditor({
           showMaterialBalance={showMaterialBalance}
         >
           <div
+            ref={boardRef}
+            tabIndex={-1}
             data-board-image=""
             className="relative aspect-square h-full overflow-hidden rounded-lg shadow-[0_6px_20px_rgb(0_0_0/0.28)] ring-1 ring-studio-border-strong"
           >
@@ -351,6 +386,16 @@ export function PositionEditor({
           className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-studio-selected px-2 font-mono text-caption text-studio-fg outline-none focus:border-studio-accent"
         />
       </div>
+      {blackImageFen === fen && (
+        <p role="status" className="border-t border-studio-border-subtle px-2 py-1.5 text-caption text-studio-muted">
+          {tPanels(locale, "panels.setup.importImageBlackView")}
+        </p>
+      )}
+      {imageImport && importOpen && (
+        <Suspense fallback={null}>
+          <ImportPositionDialog locale={locale} onApply={applyImage} onClose={closeImport} boardRef={boardRef} />
+        </Suspense>
+      )}
       {error ? (
         <div
           role="alert"

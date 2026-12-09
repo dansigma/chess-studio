@@ -1,5 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+
+// SIG-1709: the site default is now pt-BR; these specs assert the English UI,
+// so seed the saved English locale explicitly.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    // Merge, so a reload keeps whatever settings the test itself saved.
+    const raw = window.localStorage.getItem("studio-clone-settings");
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    if (saved.locale === undefined) {
+      window.localStorage.setItem("studio-clone-settings", JSON.stringify({ ...saved, locale: "en" }));
+    }
+  });
+});
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -48,20 +61,31 @@ test("moves learned yesterday come back as per-move reviews, with counts, badge 
     // Two days later both moves are due: the header badge, the line card and the session agree.
     await page.clock.setSystemTime(new Date(Date.now() + 2 * 24 * 3_600_000));
     await page.goto(`${coursePath}?capitulo=1`);
-    await expect(page.locator("[data-due-reviews]")).toHaveText("2 reviews due");
+    // SIG-1701: full label as accessible name; visible text is icon + count below sm.
+    await expect(page.locator("[data-due-reviews]")).toHaveAttribute("aria-label", "2 reviews due");
+    await expect(page.locator("[data-due-reviews-count]")).toHaveText("2");
+    // SIG-1690: the single due course was opened in this browser, so the badge links straight to its review.
+    await expect(page.locator("[data-due-reviews]")).toHaveAttribute("href", `${coursePath}/revisar`);
     await expect(page.locator("a[data-line-review]")).toHaveText("Review 2");
     await expect(page.locator("a[data-line-review]")).toHaveAttribute("href", `${coursePath}/revisar?linha=line-1`);
 
     await page.locator("a[data-line-review]").click();
     const heading = page.locator("[data-review-heading]");
     await expect(heading).toHaveText("Review · 1 of 2");
+    // SIG-1682: the header names the chapter and line being asked.
+    await expect(page.locator("header:has([data-review-heading])").getByText("Main chapter · Main line")).toBeVisible();
+    // SIG-1701: the waiting card says whose turn it is, with line + chapter and the F hint.
+    await expect(page.locator("[data-review-waiting]")).toContainText("Your turn");
+    await expect(page.locator("[data-review-waiting]")).toContainText("Main chapter · Main line");
+    await expect(page.locator("[data-review-waiting]")).toContainText("to flip the board");
     // No hint button, no prompt: only the board.
     await expect(page.getByRole("button", { name: "Hint" })).toHaveCount(0);
     await play("review-", "e2", "e4");
     await expect(heading).toHaveText("Review · 2 of 2");
-    // A wrong move shows the right one, then the move comes back at the end.
+    // A wrong move pauses with the right move until Continue, then comes back at the end.
     await play("review-", "b1", "c3");
-    await expect(page.getByText("Nf3 is the correct move. This position will come back.")).toBeVisible();
+    await expect(page.getByText("Nc3 is not the correct move. Nf3 is the correct move. This position will come back.")).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(heading).toHaveText("Review · 2 of 2");
     await play("review-", "g1", "f3");
 

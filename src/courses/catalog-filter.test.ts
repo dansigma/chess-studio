@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   EMPTY_CATALOG_QUERY,
+  activeCatalogFilterCount,
+  clearCatalogPopoverFilters,
   filterCatalog,
   isCatalogQueryEmpty,
   parseCatalogQuery,
@@ -114,5 +116,19 @@ describe("catalog query URL", () => {
   it("detects empty queries", () => {
     assert.equal(isCatalogQueryEmpty(q({ q: " " })), true);
     assert.equal(isCatalogQueryEmpty(q({ themes: ["openings"] })), false);
+  });
+  it("SIG-1703: counts only the popover filters and clears only those", () => {
+    const query = q({
+      q: "siciliana",
+      colors: ["black"],
+      levels: ["beginner", "advanced"],
+      themes: ["tactics"],
+      languages: ["en"],
+      mine: true,
+      sort: "popular",
+    });
+    assert.equal(activeCatalogFilterCount(query), 5);
+    assert.equal(activeCatalogFilterCount(EMPTY_CATALOG_QUERY), 0);
+    assert.deepEqual(clearCatalogPopoverFilters(query), q({ q: "siciliana", themes: ["tactics"], sort: "popular" }));
   });
 });

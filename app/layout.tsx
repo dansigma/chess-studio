@@ -8,6 +8,8 @@ import { COLOR_SCHEME_BOOTSTRAP } from "@/src/studio/color-scheme";
 import { LocaleSync } from "@/src/i18n/LocaleSync";
 import { LANG_BOOTSTRAP } from "@/src/i18n/locale";
 import { SITE_NAME } from "@/src/site/sections";
+import { SITE_URL } from "@/src/site/sitemap";
+import { PAGE_LOCALE } from "@/src/site/page-metadata";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,15 +21,37 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// SIG-1710: `metadataBase` resolves every relative canonical/OG URL to
+// the apex. No root `alternates.canonical` on purpose: vinext merges
+// metadata per top-level key, so a root canonical would be inherited by
+// every page without its own and point them all at "/". Public pages set
+// their own via `buildPageMetadata` (src/site/page-metadata.ts); the
+// root `openGraph` below carries no `url`/`images` for the same reason —
+// pages without a social block (noindex branches) still inherit
+// siteName/locale/type, and the default `app/opengraph-image.png`
+// applies wherever a page omits `images`.
 export const metadata: Metadata = {
-  title: SITE_NAME,
-  description: "Chess analysis studio with board, engine, notation, and opening explorer",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: `${SITE_NAME} – análise de xadrez com engine`,
+    template: `%s · ${SITE_NAME}`,
+  },
+  description:
+    "Análise de xadrez com tabuleiro, engine, notação, explorador de aberturas, cursos e exercícios.",
+  openGraph: {
+    siteName: SITE_NAME,
+    locale: PAGE_LOCALE,
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
-      lang="en"
+      lang="pt-BR"
       suppressHydrationWarning
       data-color-scheme="dark"
       className={`${geistSans.variable} ${geistMono.variable} h-full dark`}

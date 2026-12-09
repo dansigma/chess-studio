@@ -1,4 +1,17 @@
 import { expect, test } from "@playwright/test";
+
+// SIG-1709: the site default is now pt-BR; these specs assert the English UI,
+// so seed the saved English locale explicitly.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    // Merge, so a reload keeps whatever settings the test itself saved.
+    const raw = window.localStorage.getItem("studio-clone-settings");
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    if (saved.locale === undefined) {
+      window.localStorage.setItem("studio-clone-settings", JSON.stringify({ ...saved, locale: "en" }));
+    }
+  });
+});
 import { Chess } from "chess.js";
 
 const PGN = `[Event "Digital Open"]
@@ -20,7 +33,9 @@ test("browse Base Xadrez Digital moves and open a database game", async ({ page 
     const uci = line.get(fen);
     return route.fulfill({ json: {
       total: uci ? 23 : 0,
-      opening: uci && uci !== "e2e4" ? { eco: "C20", name: "Database Opening" } : null,
+      // SIG-1723: the XD tree answers no opening; the header names the
+      // position from the opening catalog instead.
+      opening: null,
       moves: uci ? [{ uci, white: 10, draws: 8, black: 5, averageRating: 2360, lastYear: 2025 }] : [],
     } });
   });
@@ -73,7 +88,7 @@ test("browse Base Xadrez Digital moves and open a database game", async ({ page 
   await expect(explorer.getByText("Percentages cover all games; filters apply to the games list")).toBeVisible();
 
   await explorer.getByRole("button", { name: /^e4\b/ }).click();
-  await expect(explorer.getByTitle("Database Opening", { exact: true })).toBeVisible();
+  await expect(explorer.getByTitle("King's Pawn Game", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Sample White.*Sample Black/ })).toBeVisible();
   await explorer.getByRole("button", { name: /^e5\b/ }).click();
   await explorer.getByRole("button", { name: /^Nf3\b/ }).click();

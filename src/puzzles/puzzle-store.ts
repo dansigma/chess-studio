@@ -127,7 +127,18 @@ export async function queryPuzzleTable(options: PuzzleTableQuery = {}): Promise<
 }
 
 function compileRows(
-  rows: Array<{ id: string; fen: string; moves: string[]; rating: number; themes: string[] }>,
+  rows: Array<{
+    id: string;
+    fen: string;
+    moves: string[];
+    rating: number;
+    themes: string[];
+    // SIG-1759: carried only when the row source provides them (the puzzles
+    // table has no such columns yet — see the PR follow-up); compilePuzzle
+    // validates the pair before anything animates.
+    initial_fen?: string;
+    last_move?: string;
+  }>,
 ): CompiledPuzzle[] {
   const compiled: CompiledPuzzle[] = [];
   for (const row of rows) {
@@ -144,6 +155,8 @@ function compileRows(
           moves: row.moves,
           rating: row.rating,
           themes,
+          initialFen: row.initial_fen,
+          lastMove: row.last_move,
         }),
       );
     } catch {

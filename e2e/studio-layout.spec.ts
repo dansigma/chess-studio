@@ -1,5 +1,18 @@
 import { expect, test } from "@playwright/test";
 
+// SIG-1709: the site default is now pt-BR; these specs assert the English UI,
+// so seed the saved English locale explicitly.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    // Merge, so a reload keeps whatever settings the test itself saved.
+    const raw = window.localStorage.getItem("studio-clone-settings");
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    if (saved.locale === undefined) {
+      window.localStorage.setItem("studio-clone-settings", JSON.stringify({ ...saved, locale: "en" }));
+    }
+  });
+});
+
 /**
  * SIG-1189: studio layout — panel gaps are tight (6px rhythm), both horizontal
  * dividers compute `cursor: col-resize`, and dragging either divider resizes.
@@ -218,6 +231,85 @@ test.describe("studio layout: tight panel gaps and resize cursors", () => {
 });
 
 /**
+ * SIG-1746: the default desktop layout ships the Explorer as a tab next to
+ * Notation; opening it from View → Open panel reveals that tab instead of
+ * adding a column that shrinks the board. At 1440×900 every preset keeps
+ * readable panel widths (Full analysis keeps explorer/games at their floors).
+ */
+test.describe("studio layout: explorer tab and readable presets (SIG-1746)", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("default layout has the Explorer tab next to Notation and View → Explorer keeps the board size", async ({
+    page,
+  }) => {
+    await page.goto("/studio");
+    const board = page.locator("[data-board-image]");
+    await expect(board.locator('[data-square="e2"]')).toBeVisible();
+
+    const boardGroup = page.locator(".dv-groupview", { has: board }).first();
+    const notationTab = page.getByRole("tab", { name: "Notation", exact: true });
+    await expect(notationTab).toBeVisible();
+    const notationGroup = page.locator(".dv-groupview", { has: notationTab }).first();
+    // The Explorer sits in Notation's group as a second tab.
+    await expect(notationGroup.getByRole("tab")).toHaveCount(2);
+
+    const groupCount = await page.locator(".dv-groupview").count();
+    const boardBefore = (await boardGroup.boundingBox())!;
+    expect(boardBefore.width).toBeGreaterThanOrEqual(600);
+
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Open panel" }).hover();
+    await page.getByRole("menuitem", { name: "Explorer", exact: true }).click();
+    await page.waitForTimeout(500);
+
+    expect(await page.locator(".dv-groupview").count()).toBe(groupCount);
+    const boardAfter = (await boardGroup.boundingBox())!;
+    expect(Math.abs(boardAfter.width - boardBefore.width)).toBeLessThanOrEqual(2);
+  });
+
+  test("full analysis at 1440×900 keeps explorer, games and board readable without truncated tabs", async ({
+    page,
+  }) => {
+    await page.goto("/studio");
+    const board = page.locator("[data-board-image]");
+    await expect(board.locator('[data-square="e2"]')).toBeVisible();
+
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Layouts", exact: true }).press("Enter");
+    await page.getByRole("menuitemradio", { name: "Full analysis", exact: true }).press("Enter");
+    await page.waitForTimeout(800);
+
+    const explorerTab = page.getByRole("tab", { name: "Opening Explorer", exact: true });
+    const gamesTab = page.getByRole("tab", { name: "Games", exact: true });
+    await expect(explorerTab).toBeVisible();
+    await expect(gamesTab).toBeVisible();
+
+    const widths = await page.evaluate(() => {
+      const groupOf = (tabName: string) =>
+        [...document.querySelectorAll(".dv-groupview")].find((g) =>
+          [...g.querySelectorAll('[role="tab"]')].some((t) => (t.textContent ?? "").trim() === tabName),
+        )?.getBoundingClientRect().width ?? 0;
+      const tabTruncated = (tabName: string) => {
+        const tab = [...document.querySelectorAll('[role="tab"]')].find(
+          (t) => (t.textContent ?? "").trim() === tabName,
+        );
+        return tab ? tab.scrollWidth > tab.clientWidth + 2 : true;
+      };
+      return {
+        board: groupOf("Board"),
+        explorer: groupOf("Opening Explorer"),
+        games: groupOf("Games"),
+        explorerTruncated: tabTruncated("Opening Explorer"),
+      };
+    });
+    expect(widths.explorer).toBeGreaterThanOrEqual(280);
+    expect(widths.games).toBeGreaterThanOrEqual(280);
+    expect(widths.board).toBeGreaterThanOrEqual(360);
+    expect(widths.explorerTruncated).toBe(false);
+  });
+});
+
+/**
  * SIG-1201: the site sections moved from the brand popover to the activity
  * bar; the brand is plain branding.
  */
@@ -239,7 +331,8 @@ test.describe("studio site navigation (SIG-1201)", () => {
     await expect(brand).not.toHaveAttribute("aria-haspopup", /.*/);
     await brand.click();
     await expect(page.getByRole("menu")).toHaveCount(0);
-    // "/" redirects back to /studio.
-    await expect(page).toHaveURL(/\/studio$/);
+    // SIG-1713: "/" is the pt-BR landing page now (no redirect to /studio).
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 });

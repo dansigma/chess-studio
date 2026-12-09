@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Flame } from "lucide-react";
 import { COURSE_PROGRESS_KEY, isCourseProgressOwnedBy, readJsonCache } from "@/src/lib/local-cache";
 import { COURSE_PROGRESS_EVENT, readLocalCourseMoves } from "@/src/courses/move-store";
+import { dropOrphanLegacyProgress } from "@/src/courses/progress";
 import { allActivityDays, currentStreak } from "@/src/courses/community/streak";
 import type { VariationProgress } from "@/src/courses/types";
 import { tCommunity } from "@/src/i18n/course-community-strings";
@@ -23,7 +25,9 @@ export function StreakBadge({ locale, userId }: { locale: SiteLocale; userId: st
         return;
       }
       const progress = readJsonCache<Record<string, VariationProgress>>(COURSE_PROGRESS_KEY, {});
-      setStreak(currentStreak(allActivityDays(readLocalCourseMoves(), progress), new Date()));
+      // SIG-1680: activity timestamps of orphan legacy lines (removed
+      // built-in course) must not feed the streak either.
+      setStreak(currentStreak(allActivityDays(readLocalCourseMoves(), dropOrphanLegacyProgress(progress)), new Date()));
     }
     refresh();
     window.addEventListener(COURSE_PROGRESS_EVENT, refresh);
@@ -36,12 +40,20 @@ export function StreakBadge({ locale, userId }: { locale: SiteLocale; userId: st
     };
   }, [userId]);
   if (streak < 2) return null;
+  const label = tCommunity(locale, "community.streak.other", { count: formatInteger(locale, streak) });
+  // SIG-1701: below `sm` only the flame + number, so the site menu keeps its
+  // room on a 375px phone; the full text stays the accessible name and title.
   return (
     <span
       data-study-streak={streak}
-      className="shrink-0 rounded-md bg-studio-hover px-2 py-1 text-caption font-medium text-studio-fg"
+      role="img"
+      aria-label={label}
+      title={label}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-studio-hover px-1.5 py-1 text-caption sm:px-2 font-medium text-studio-fg"
     >
-      🔥 {tCommunity(locale, streak === 1 ? "community.streak.one" : "community.streak.other", { count: formatInteger(locale, streak) })}
+      <Flame size={13} aria-hidden="true" className="shrink-0" />
+      <span aria-hidden="true" className="tabular-nums sm:hidden">{formatInteger(locale, streak)}</span>
+      <span aria-hidden="true" className="max-sm:hidden">{label}</span>
     </span>
   );
 }

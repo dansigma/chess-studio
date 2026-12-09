@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -934,6 +934,35 @@ describe("SIG-1483 Ask the Master conversations", () => {
   });
 });
 
+describe("SIG-1725 Ask the Master split turn saves and quota refund", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261209172500_sig1725_ask_master_history.sql"),
+    "utf8",
+  );
+
+  it("saves question and answer through owner-scoped invoker functions", () => {
+    assert.match(sql, /create function public\.save_ask_master_question\(/);
+    assert.match(sql, /create function public\.save_ask_master_answer\(/);
+    assert.equal((sql.match(/security invoker\s+set search_path = ''/g) ?? []).length, 2);
+    assert.match(sql, /revoke all on function public\.save_ask_master_question[^;]+from public, anon, authenticated, service_role;/);
+    assert.match(sql, /grant execute on function public\.save_ask_master_question[^;]+to authenticated;/);
+    assert.match(sql, /revoke all on function public\.save_ask_master_answer[^;]+from public, anon, authenticated, service_role;/);
+    assert.match(sql, /grant execute on function public\.save_ask_master_answer[^;]+to authenticated;/);
+    // The answer appends only while the conversation ends with its question.
+    assert.match(sql, /conversation\.messages -> -1 ->> 'role' = 'user'\s+and conversation\.messages -> -1 ->> 'text' = p_question/);
+    assert.match(sql, /return found;/);
+  });
+
+  it("refunds quota through a service-role-only definer function with a fixed search_path", () => {
+    assert.match(sql, /create function public\.refund_ask_master_question\(p_user_id uuid, p_day date\)/);
+    assert.match(sql, /security definer\s+set search_path = ''/);
+    assert.match(sql, /for update;/);
+    assert.match(sql, /revoke all on function public\.refund_ask_master_question[^;]+from public, anon, authenticated, service_role;/);
+    assert.match(sql, /grant execute on function public\.refund_ask_master_question\(uuid, date\) to service_role;/);
+    assert.doesNotMatch(sql, /grant execute on function public\.refund_ask_master_question[^;]+to authenticated;/);
+  });
+});
+
 describe("SIG-1635 course move progress", () => {
   const sql = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204130000_course_move_progress.sql"),
@@ -957,6 +986,44 @@ describe("SIG-1635 course move progress", () => {
     assert.match(sql, /primary key \(user_id, course_key\)/);
     assert.match(sql, /references auth\.users \(id\) on delete cascade/);
     assert.match(sql, /constraint course_move_progress_data_size check \(\s*jsonb_typeof\(data\) = 'object' and octet_length\(data::text\) <= 1048576/);
+  });
+});
+
+describe("SIG-1687 course study events", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261206120000_course_study_events.sql"),
+    "utf8",
+  );
+
+  it("stores one append-only attempt per move with checked mode and mistakes", () => {
+    assert.match(sql, /id bigint generated always as identity primary key/);
+    assert.match(sql, /user_id uuid not null references auth\.users \(id\) on delete cascade/);
+    assert.match(sql, /course_id uuid not null references public\.courses \(id\) on delete cascade/);
+    assert.match(sql, /variation_id text not null/);
+    assert.match(sql, /move_key text not null/);
+    assert.match(sql, /mode text not null check \(mode in \('learn', 'train', 'review'\)\)/);
+    assert.match(sql, /mistakes smallint not null check \(mistakes >= 0\)/);
+    assert.match(sql, /created_at timestamptz not null default now\(\)/);
+    assert.match(sql, /on public\.course_study_events \(course_id, created_at\)/);
+    assert.match(sql, /on public\.course_study_events \(user_id, created_at\)/);
+  });
+
+  it("lets students only insert their own events and read nobody's", () => {
+    assert.match(sql, /alter table public\.course_study_events enable row level security/);
+    assert.match(
+      sql,
+      /create policy "course_study_events_insert_own" on public\.course_study_events\s+for insert to authenticated with check \(\s+user_id = \(select auth\.uid\(\)\)[\s\S]*?and public\.can_access_course\(course_id\)\s+\);/,
+    );
+    assert.deepEqual(
+      sql.split("\n").filter((line) => /for (select|update|delete)/.test(line)),
+      [],
+      "no read/update/delete policy for study events",
+    );
+    assert.match(sql, /revoke all on public\.course_study_events from public, anon, authenticated;/);
+    assert.deepEqual(sql.match(/^grant [^;]+;/gm), [
+      "grant insert on public.course_study_events to authenticated;",
+      "grant usage on sequence public.course_study_events_id_seq to authenticated;",
+    ]);
   });
 });
 
@@ -1029,6 +1096,31 @@ describe("sig-1655 admin course dashboard migration", () => {
     assert.equal((sql.match(/security definer/g) ?? []).length, 2);
     assert.equal((sql.match(/set search_path = ''/g) ?? []).length, 2);
     assert.ok(!/create policy|alter table|grant select/i.test(sql));
+  });
+});
+
+describe("SIG-1688 admin course study milestones migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261207120000_admin_course_study_milestones.sql"),
+    "utf8",
+  );
+
+  it("public.admin_course_study_milestones is security definer, pinned, and service_role only", () => {
+    assert.ok(sql.includes("create or replace function public.admin_course_study_milestones(p_course_id uuid)"));
+    assert.ok(sql.includes("revoke execute on function public.admin_course_study_milestones(uuid) from public, anon, authenticated"));
+    assert.ok(sql.includes("grant execute on function public.admin_course_study_milestones(uuid) to service_role"));
+    assert.ok(!/grant execute on function public\.admin_course_study_milestones\(uuid\) to (public|anon|authenticated)/.test(sql));
+    assert.equal((sql.match(/security definer/g) ?? []).length, 1);
+    assert.equal((sql.match(/set search_path = ''/g) ?? []).length, 1);
+  });
+
+  it("derives the earliest train and review per student in the course and opens no RLS", () => {
+    assert.match(sql, /min\(e\.created_at\) filter \(where e\.mode = 'train'\) as first_train_at/);
+    assert.match(sql, /min\(e\.created_at\) filter \(where e\.mode = 'review'\) as first_review_at/);
+    assert.match(sql, /from public\.course_study_events e\s+where e\.course_id = p_course_id\s+group by e\.user_id/);
+    assert.match(sql, /returns table \(\s+user_id uuid,\s+first_train_at timestamptz,\s+first_review_at timestamptz\s+\)/);
+    assert.match(sql, /language sql\s+stable\s+security definer\s+set search_path = ''/);
+    assert.ok(!/create policy|alter table|grant select/i.test(sql), "milestones must not open client reads on course_study_events");
   });
 });
 
@@ -1184,5 +1276,187 @@ describe("SIG-1665 public display name migration", () => {
     assert.ok(grant.length > 0);
     assert.doesNotMatch(grant, /\buser_id\b/);
     assert.match(sql, /notify pgrst, 'reload schema'/);
+  });
+});
+
+describe("SIG-1691 course review hash migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261207130000_course_review_hash.sql"),
+    "utf8",
+  );
+
+  it("adds a nullable review_hash column and opens no RLS surface", () => {
+    assert.match(sql, /alter table public\.courses\s+add column if not exists review_hash text;/);
+    assert.doesNotMatch(sql, /create policy/);
+    assert.match(sql, /notify pgrst, 'reload schema'/);
+  });
+
+  it("keeps review_hash out of client grants (column-grant pattern, SIG-1120)", () => {
+    assert.match(
+      sql,
+      /revoke select \(review_hash\), insert \(review_hash\), update \(review_hash\) on public\.courses from anon, authenticated;/,
+    );
+    assert.doesNotMatch(sql, /grant[^;]*on public\.courses[^;]*review_hash/);
+    assert.doesNotMatch(sql, /grant (insert|update|delete)[^;]*on public\.courses to (anon|authenticated)/);
+  });
+});
+
+describe("SIG-1732 leaderboard real moves migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261209173200_sig1732_leaderboard_real_moves.sql"),
+    "utf8",
+  );
+
+  it("derives legitimate keys by replaying the line PGN in private helpers", () => {
+    assert.match(sql, /create function private\.course_line_move_keys\(pgn text, p_student_color text\)/);
+    assert.match(sql, /create function private\.square_is_attacked\(/);
+    assert.match(
+      sql,
+      /revoke all on function private\.square_is_attacked\(text\[\], integer, integer, boolean\),\s*\n?\s*private\.course_line_move_keys\(text, text\)\s*\n?\s*from public, anon, authenticated;/,
+    );
+    assert.doesNotMatch(sql, /grant execute on function private\./);
+    // Every definer in the file pins its search_path.
+    const definers = sql.match(/security definer\s+set search_path = ''/g) ?? [];
+    assert.equal(definers.length, (sql.match(/security definer/g) ?? []).length);
+    assert.ok(definers.length >= 1);
+  });
+
+  it("scores only keys that occur in the replayed course lines", () => {
+    const fn = sql.match(/create or replace function public\.course_leaderboard[\s\S]*?\$\$;/)?.[0] ?? "";
+    assert.match(fn, /returns table \(place bigint, nickname text, points bigint, mine boolean\)/);
+    assert.match(fn, /join public\.course_leaderboard_members lm on lm\.user_id = p\.user_id/);
+    assert.match(fn, /join public\.public_profiles pp on pp\.user_id = lm\.user_id/);
+    assert.match(fn, /private\.course_line_move_keys\(cl\.pgn, cl\.color\)/);
+    assert.match(fn, /join valid_keys vk on vk\.line_id = l\.id and vk\.key = mk/);
+    // The user's own lines index feeds the join, never the scoring alone.
+    assert.match(fn, /jsonb_array_elements_text\(/);
+  });
+
+  it("keeps the leaderboard execute grant to authenticated only", () => {
+    assert.match(sql, /revoke all on function public\.course_leaderboard\(uuid, text, text\) from public, anon, authenticated;/);
+    assert.match(sql, /grant execute on function public\.course_leaderboard\(uuid, text, text\) to authenticated;/);
+    assert.doesNotMatch(sql, /grant execute on function [^;]* to (public|anon)/);
+    assert.match(sql, /notify pgrst, 'reload schema'/);
+  });
+});
+
+describe("SIG-1733 per-user quotas migration", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261209173300_sig1733_user_quotas.sql"),
+    "utf8",
+  );
+
+  it("defines one reusable invoker quota trigger serialized by an advisory lock", () => {
+    assert.match(sql, /create function public\.check_user_row_quota\(\)\s+returns trigger\s+language plpgsql\s+security invoker\s+set search_path = ''/);
+    assert.match(sql, /pg_catalog\.pg_advisory_xact_lock\(least\(v_previous_lock, v_lock\)\)/);
+    assert.match(sql, /if v_owned >= v_cap then\s+raise exception using errcode = 'P0001', message = v_token;/);
+    assert.match(sql, /revoke all on function public\.check_user_row_quota\(\) from public, anon, authenticated;/);
+    // Upserts that conflict on the primary key update an existing row and
+    // must not count against the cap.
+    assert.match(sql, /select exists \(select 1 from %I\.%I where %s\)/);
+  });
+
+  it("caps every multi-row user-owned table with its typed quota token", () => {
+    for (const [table, cap, token, pk] of [
+      ["course_move_progress", "1000", "quota_course_move_progress", "user_id,course_key"],
+      ["ask_master_conversations", "1000", "quota_ask_master_conversations", "id"],
+      ["boards", "1000", "quota_boards", "id"],
+      ["course_progress", "10000", "quota_course_progress", "user_id,variation_id"],
+      ["player_reports", "100", "quota_player_reports", "user_id,id"],
+      ["user_folders", "1000", "quota_user_folders", "id"],
+    ] as const) {
+      assert.ok(
+        sql.includes(`before insert or update of user_id on public.${table}`),
+        `${table} quota trigger must fire on insert and ownership changes`,
+      );
+      assert.ok(
+        sql.includes(`execute function public.check_user_row_quota('${cap}', '${token}', '${pk}')`),
+        `${table} must cap at ${cap} rows with token ${token}`,
+      );
+    }
+    // One-row-per-user tables (PK on user_id) need no count trigger: the
+    // primary key is the row cap and the client writes them by upsert.
+    assert.doesNotMatch(sql, /execute function public\.check_user_row_quota\([^)]*'(?:user_settings|repertoire_progress|mistake_exercises)'/);
+  });
+
+  it("requires course_move_progress.course_key to name an existing course", () => {
+    assert.match(sql, /create function public\.check_course_move_progress_course_key\(\)\s+returns trigger\s+language plpgsql\s+security definer\s+set search_path = ''/);
+    assert.match(sql, /v_course_id := new\.course_key::uuid;/);
+    assert.match(sql, /when invalid_text_representation then\s+raise exception using errcode = 'P0001', message = 'course_key_unknown';/);
+    assert.match(sql, /if not exists \(select 1 from public\.courses where id = v_course_id\) then\s+raise exception using errcode = 'P0001', message = 'course_key_unknown';/);
+    assert.match(sql, /before insert or update of course_key on public\.course_move_progress/);
+    assert.match(sql, /revoke all on function public\.check_course_move_progress_course_key\(\) from public, anon, authenticated;/);
+  });
+
+  it("adds the per-row size caps as grandfathering NOT VALID checks", () => {
+    assert.match(sql, /add constraint ask_master_conversations_row_size check \(\s+pg_column_size\(messages\) < 262144/);
+    assert.match(sql, /add constraint boards_row_size check \(\s+char_length\(title\) <= 1000\s+and pg_column_size\(current_node_path\) < 262144/);
+    assert.match(sql, /add constraint user_settings_text_size check \(/);
+    assert.match(sql, /add constraint player_reports_row_size check \(\s+char_length\(name\) <= 500\s+and pg_column_size\(accounts\) < 65536\s+and pg_column_size\(filters\) < 4096/);
+    assert.match(sql, /add constraint user_folders_name_size check \(\s+char_length\(name\) <= 500\s+\) not valid;/);
+    assert.equal((sql.match(/\) not valid;/g) ?? []).length, 5);
+    assert.doesNotMatch(sql, /validate constraint/);
+  });
+
+  it("grants no execute to clients beyond the trigger revokes", () => {
+    assert.doesNotMatch(sql, /grant execute on function [^;]* to (public|anon|authenticated|service_role)/);
+  });
+});
+
+describe("SIG-1741 auth.users FK delete actions (all migrations)", () => {
+  // Cross-cutting complement to supabase/tests/account_delete_cascades.sql:
+  // the SQL test classifies against the live catalog (30 cascade + 5
+  // allowlisted SET NULL); this scan keeps the migration text honest so a
+  // new `references auth.users` without an explicit action fails fast.
+  const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations");
+  const refs: string[] = [];
+  for (const file of readdirSync(migrationsDir).filter((name) => name.endsWith(".sql")).sort()) {
+    const sql = readFileSync(join(migrationsDir, file), "utf8");
+    for (const match of sql.matchAll(/references\s+auth\.users\s*\(\s*id\s*\)[^\n]*/gi)) {
+      refs.push(`${file}: ${match[0].trim()}`);
+    }
+  }
+
+  it("every FK to auth.users declares cascade or set null on delete", () => {
+    const bad = refs.filter((ref) => !/on delete (cascade|set null)/i.test(ref));
+    assert.deepEqual(bad, []);
+  });
+
+  it("inventories exactly the classified FKs (keep in sync with account_delete_cascades.sql)", () => {
+    assert.equal(refs.length, 35);
+  });
+});
+
+describe("sig-1734 puzzle progress server-owned migration", () => {
+  const sig1734 = readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../supabase/migrations/20261209173400_sig1734_puzzle_progress_server_owned.sql",
+    ),
+    "utf8",
+  );
+
+  it("revokes direct writes from client roles and restores select only", () => {
+    assert.ok(
+      sig1734.includes("revoke all on public.puzzle_progress from anon, authenticated"),
+      "client roles must lose all table privileges on puzzle_progress",
+    );
+    assert.ok(
+      sig1734.includes("grant select on public.puzzle_progress to authenticated"),
+      "authenticated keeps SELECT on puzzle_progress",
+    );
+    assert.doesNotMatch(sig1734, /grant\s+(insert|update|all)\b[^;]*on public\.puzzle_progress/);
+  });
+
+  it("drops the own-row write policies and leaves reads to the select policy", () => {
+    assert.ok(
+      sig1734.includes('drop policy if exists "puzzle_progress_insert_own" on public.puzzle_progress'),
+      "missing insert policy drop",
+    );
+    assert.ok(
+      sig1734.includes('drop policy if exists "puzzle_progress_update_own" on public.puzzle_progress'),
+      "missing update policy drop",
+    );
+    assert.doesNotMatch(sig1734, /create policy/);
   });
 });

@@ -26,7 +26,11 @@ function focusablesIn(root: HTMLElement): HTMLElement[] {
  * Stores the previously focused element, moves focus inside on mount,
  * traps Tab / Shift+Tab, and restores focus on unmount.
  */
-export function useDialogFocus(rootRef: RefObject<HTMLElement | null>, active = true): void {
+export function useDialogFocus(
+  rootRef: RefObject<HTMLElement | null>,
+  active = true,
+  getReturnFocus?: () => HTMLElement | null,
+): void {
   useEffect(() => {
     if (!active) {
       return;
@@ -74,7 +78,7 @@ export function useDialogFocus(rootRef: RefObject<HTMLElement | null>, active = 
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
-      previous?.focus?.();
+      (getReturnFocus?.() ?? previous)?.focus();
     };
-  }, [active, rootRef]);
+  }, [active, getReturnFocus, rootRef]);
 }

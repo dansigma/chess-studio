@@ -12,7 +12,8 @@ async function signIn(page: Page, email: string, password: string, baseURL?: str
   await page.goto(baseURL ? new URL("/login", baseURL).href : "/login");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.locator('input[type="password"]').fill(password);
-  await page.getByRole("button", { name: /^(Sign in|Entrar)$/ }).click();
+  // SIG-1743: the site header's own sign-in trigger lives outside <main>.
+  await page.locator("main").getByRole("button", { name: /^(Sign in|Entrar)$/ }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
 }
 
@@ -44,7 +45,8 @@ test("admin edits and archives a course while its enrolled student retains acces
     await page.goto(`/courses/${slug}`);
     await page.getByRole("link", { name: /^(Edit|Editar)$/ }).click();
     await expect(page).toHaveURL(new RegExp(`/courses/admin\\?course=${id}$`));
-    await expect(page.getByRole("row").filter({ hasText: before }).getByRole("cell").nth(3)).toHaveText("1");
+    // SIG-1696: the editor shows no course list; the list is one link away.
+    await expect(page.getByRole("table")).toHaveCount(0);
     const title = page.getByLabel(/^(Title|Título)$/);
     await expect(title).toHaveValue(before);
     await title.fill(after);
@@ -53,7 +55,13 @@ test("admin edits and archives a course while its enrolled student retains acces
 
     page.once("dialog", (dialog) => void dialog.accept());
     await page.getByRole("button", { name: /^(Archive|Arquivar)$/ }).click();
-    await expect(page.getByRole("row").filter({ hasText: after })).toContainText(/Archived|Arquivado/);
+    // Archiving stays in the editor; the list shows the new status and the enrollment.
+    await expect(page.getByText(/^(Archived|Arquivado) — /)).toBeVisible();
+    await page.getByRole("link", { name: /^← (Courses|Cursos)$/ }).click();
+    await expect(page).toHaveURL(/\/courses\/admin$/);
+    const row = page.getByRole("row").filter({ hasText: after });
+    await expect(row).toContainText(/Archived|Arquivado/);
+    await expect(row.getByRole("cell").nth(3)).toHaveText("1");
 
     await page.goto("/courses");
     await expect(page.getByRole("link", { name: after, exact: true })).toHaveCount(0);
@@ -61,8 +69,10 @@ test("admin edits and archives a course while its enrolled student retains acces
     const student = await browser.newPage();
     try {
       const courseUrl = new URL(`/courses/${slug}`, page.url()).href;
-      // The ISR route renders a client fallback for archived slugs: anonymous
-      // visitors get the not-found UI (noindex) instead of the course.
+      // The slug still exists (archived), so the route renders the client
+      // fallback (SIG-1727 existence check); without a session RLS hides
+      // the course and the fallback shows the not-found UI instead. The
+      // enrolled student's session resolves it below.
       await student.goto(courseUrl);
       await expect(student.getByRole("heading", { name: after, exact: true })).toHaveCount(0);
       await expect(student.getByRole("link", { name: /Back to|Voltar/ })).toBeVisible();

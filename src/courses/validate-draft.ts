@@ -5,7 +5,7 @@ import { isElo, validateCatalogFields } from "./catalog-fields";
 import { countDescriptionDiagrams, sanitizeCourseHtml } from "./description";
 import { hasPlayableContent, normalizeChapters } from "./draft";
 import { COURSES_FREE_LAUNCH } from "./free-launch";
-import { courseCoverUrl, courseImageUrl, courseVideo } from "./media";
+import { courseCoverUrl, courseImageUrl, courseVideo, uploadedCourseCoverPath } from "./media";
 import type { CourseDraft } from "./admin-draft";
 import type { CourseAccessTier } from "./types";
 
@@ -152,6 +152,12 @@ export function validateCourseDraft(draft: CourseDraft): DraftValidation {
   }
   const coverInput = draft.coverUrl?.trim() ?? "";
   if (coverInput && !courseCoverUrl(coverInput)) {
+    return fail({ key: "course.admin.error.coverHost" });
+  }
+  // SIG-1695: an uploaded cover must belong to this course (the path embeds
+  // the course id the upload was authorized for).
+  const uploadedCover = uploadedCourseCoverPath(coverInput);
+  if (uploadedCover && !uploadedCover.startsWith(`/media/course-covers/${draft.id}/`)) {
     return fail({ key: "course.admin.error.coverHost" });
   }
   const videoInput = draft.videoUrl?.trim() ?? "";

@@ -63,6 +63,28 @@ test("header shows Revisão · X de N, Treinar and one segment per line", () => 
   );
 });
 
+test("SIG-1701: filter controls merge into the header, right of the heading", () => {
+  const { container } = render(
+    <ReviewHeader
+      locale="pt-br"
+      courseSlug="caro"
+      courseTitle="Caro-Kann"
+      lineTitle="Avanço"
+      chapterTitle="Capítulo um"
+      position={1}
+      total={2}
+      completed={0}
+      controls={<span>Controles do filtro</span>}
+    />,
+  );
+  const controls = container.querySelector("[data-review-header-controls]");
+  assert.ok(controls, "controls render inside the header");
+  assert.match(controls?.textContent ?? "", /Controles do filtro/);
+  assert.ok(controls?.className.includes("sm:ml-auto"), "desktop: controls sit at the right");
+  // The heading stays the header's title, above the progress segments.
+  screen.getByText("Revisão · 1 de 2");
+});
+
 test("summary lists every reviewed line with its result and next due date", () => {
   const { container } = render(
     <ReviewSummary
@@ -207,8 +229,8 @@ test("the next actions read in English too", () => {
 test("order toggle marks the current order and reports the other one", () => {
   const picked: string[] = [];
   render(<ReviewOrderToggle locale="pt-br" order="learned" onChange={(order) => picked.push(order)} />);
-  assert.equal(screen.getByRole("button", { name: "Ordem de aprendizado" }).getAttribute("aria-pressed"), "true");
-  assert.equal(screen.getByRole("button", { name: "Aleatória" }).getAttribute("aria-pressed"), "false");
-  fireEvent.click(screen.getByRole("button", { name: "Aleatória" }));
+  assert.equal(screen.getByRole("radio", { name: "Ordem de aprendizado" }).getAttribute("aria-checked"), "true");
+  assert.equal(screen.getByRole("radio", { name: "Aleatória" }).getAttribute("aria-checked"), "false");
+  fireEvent.click(screen.getByRole("radio", { name: "Aleatória" }));
   assert.deepEqual(picked, ["random"]);
 });

@@ -6,12 +6,15 @@ import { useSearchParams } from "next/navigation";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tAuth, type AuthMessage as AuthFormMessage, type AuthStringKey } from "@/src/i18n/auth-strings";
 import { MIN_PASSWORD_LENGTH, passwordRequirementHint } from "@/src/lib/auth/password";
-import { safeAuthNext } from "@/src/lib/auth/redirect-path";
+import { initialLoginMode, safeAuthNext } from "@/src/lib/auth/redirect-path";
+import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { Button } from "@/src/studio/ui/Button";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { submitAuth, type AuthFormState } from "./actions";
 import { GoogleIcon } from "./GoogleIcon";
 import { AuthField, AuthLayout, AuthMessage, authInputClass } from "./AuthLayout";
+import { SignupConfirmHint } from "./SignupConfirmHint";
+import { CoachInviteBanner } from "./CoachInviteBanner";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -36,13 +39,16 @@ function authText(
 }
 
 function LoginForm() {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const searchParams = useSearchParams();
   const next = searchParams.get("next") ?? "";
   const authError = searchParams.get("error") === "auth";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [mode, setMode] = useState<Mode>("signin");
+  // SIG-1721: guest sign-up invites link here with ?mode=signup.
+  // SIG-1760: with no explicit mode, a validated coach-invite `next` also
+  // opens on the sign-up tab (an explicit mode param still wins).
+  const [mode, setMode] = useState<Mode>(() => initialLoginMode(next, searchParams.get("mode")));
   const [state, formAction, pending] = useActionState(submitAuth, {} as AuthFormState);
   const [oauthPending, setOauthPending] = useState(false);
   const supabase = createBrowserSupabase();
@@ -61,12 +67,21 @@ function LoginForm() {
 
   const heading = HEADING_KEYS[mode];
   const errorText = authText(locale, state.error);
-  const messageText = authText(locale, state.message);
+  // SIG-1739: the sign-up confirmation (with its sign-in/reset/Google
+  // hints) only belongs to the sign-up tab; once the visitor follows a
+  // hint into another mode, the confirmation no longer applies.
+  const isSignupConfirm = mode === "signup" && state.message?.key === "auth.message.signupConfirm";
+  const messageText =
+    state.message?.key === "auth.message.signupConfirm" && mode !== "signup"
+      ? null
+      : authText(locale, state.message);
 
   return (
     <AuthLayout>
       <h1 className="text-2xl font-semibold tracking-tight">{tAuth(locale, heading.title)}</h1>
       <p className="mt-1.5 text-body text-studio-muted">{tAuth(locale, heading.subtitle)}</p>
+
+      {mode !== "reset" ? <CoachInviteBanner locale={locale} next={next} /> : null}
 
       {mode !== "reset" ? (
         <div role="tablist" className="mt-6 grid grid-cols-2 rounded-lg bg-studio-selected p-1">
@@ -126,7 +141,7 @@ function LoginForm() {
             autoFocus
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
+            placeholder={tAuth(locale, "auth.field.emailPlaceholder")}
             className={authInputClass}
           />
         </AuthField>
@@ -138,7 +153,7 @@ function LoginForm() {
               mode === "signin" ? (
                 <button
                   type="button"
-                  className="text-dense font-normal text-studio-accent-text hover:underline"
+                  className="inline-flex min-h-6 items-center text-dense font-normal text-studio-accent-text hover:underline"
                   onClick={() => switchMode("reset")}
                 >
                   {tAuth(locale, "auth.field.forgotPassword")}
@@ -168,6 +183,13 @@ function LoginForm() {
         ) : null}
         {errorText ? <AuthMessage tone="error">{errorText}</AuthMessage> : null}
         {messageText ? <AuthMessage tone="success">{messageText}</AuthMessage> : null}
+        {isSignupConfirm ? (
+          <SignupConfirmHint
+            locale={locale}
+            onSignIn={() => switchMode("signin")}
+            onResetPassword={() => switchMode("reset")}
+          />
+        ) : null}
         <Button type="submit" variant="primary" block disabled={pending || !supabase} className="h-9">
           {pending ? tAuth(locale, "auth.submit.pending") : tAuth(locale, SUBMIT_KEYS[mode])}
         </Button>
@@ -175,11 +197,11 @@ function LoginForm() {
 
       <p className="mt-4 text-caption text-studio-faint">
         {tAuth(locale, "auth.consent.prefix")}{" "}
-        <Link href="/termos" className="text-studio-muted hover:text-studio-fg hover:underline">
+        <Link href="/termos" className="inline-block min-h-6 min-w-6 text-studio-muted underline underline-offset-2 hover:text-studio-fg">
           {tAuth(locale, "auth.consent.terms")}
         </Link>{" "}
         {tAuth(locale, "auth.consent.middle")}{" "}
-        <Link href="/privacidade" className="text-studio-muted hover:text-studio-fg hover:underline">
+        <Link href="/privacidade" className="inline-block min-h-6 min-w-6 text-studio-muted underline underline-offset-2 hover:text-studio-fg">
           {tAuth(locale, "auth.consent.privacy")}
         </Link>
         .
@@ -187,15 +209,16 @@ function LoginForm() {
 
       <div className="mt-6 flex items-center justify-between text-dense">
         {mode === "reset" ? (
-          <button type="button" className="text-studio-muted hover:text-studio-fg" onClick={() => switchMode("signin")}>
+          <button type="button" className="inline-flex min-h-6 items-center text-studio-muted hover:text-studio-fg" onClick={() => switchMode("signin")}>
             {tAuth(locale, "auth.backToSignin")}
           </button>
         ) : (
           <span />
         )}
-        <Link href="/studio" className="text-studio-muted hover:text-studio-fg">
+        {/* SIG-1728: the guest Studio link prefetches on intent only. */}
+        <HoverPrefetchLink href="/studio" className="inline-flex min-h-6 items-center text-studio-muted hover:text-studio-fg">
           {tAuth(locale, "auth.guest")}
-        </Link>
+        </HoverPrefetchLink>
       </div>
     </AuthLayout>
   );

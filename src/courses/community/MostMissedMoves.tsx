@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { formatSanForLocale } from "@/src/chess/move-notation";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tCommunity } from "@/src/i18n/course-community-strings";
 import { formatInteger } from "@/src/i18n/format";
@@ -29,12 +30,12 @@ export function MostMissedMoves({ course, variation, locale }: { course: Course;
   if (moves.length === 0) return null;
   return (
     <section aria-labelledby="missed-moves-title" data-missed-moves className="space-y-1.5">
-      <h3 id="missed-moves-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.missed.title")}</h3>
+      <h2 id="missed-moves-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.missed.title")}</h2>
       <ul className="space-y-0.5 text-body text-studio-fg">
         {moves.map((move) => (
           <li key={move.key}>
             {tCommunity(locale, move.mistakes === 1 ? "community.missed.one" : "community.missed.other", {
-              san: move.san, count: formatInteger(locale, move.mistakes),
+              san: formatSanForLocale(move.san, locale), count: formatInteger(locale, move.mistakes),
             })}
           </li>
         ))}

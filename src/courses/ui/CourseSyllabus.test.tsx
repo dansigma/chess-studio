@@ -76,6 +76,15 @@ test("shows the description when set and links lines to their lesson", () => {
   assert.deepEqual(hrefs, ["/courses/caro/a", "/courses/caro/b", "/courses/caro/c"]);
 });
 
+test("SIG-1702: a chapter without a description gets no description strip, but keeps its studio menu", () => {
+  const c = view(makeCourse());
+  const descriptions = c.querySelectorAll("[data-testid='chapter-description']");
+  assert.equal(descriptions.length, 1, "only the chapter with a description renders one");
+  assert.equal(descriptions[0].textContent, "About one");
+  // Both chapters still offer the studio menu (borderless row when empty).
+  assert.equal(c.querySelectorAll("button").length, 2);
+});
+
 test("renders nothing when no chapter has lines", () => {
   const c = view(makeCourse([{ id: "e", title: "E", variations: [] }]));
   assert.equal(c.querySelector("section"), null);

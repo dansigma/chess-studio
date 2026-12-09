@@ -1,5 +1,18 @@
 import { expect, test } from "@playwright/test";
 
+// SIG-1709: the site default is now pt-BR; these specs assert the English UI,
+// so seed the saved English locale explicitly.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    // Merge, so a reload keeps whatever settings the test itself saved.
+    const raw = window.localStorage.getItem("studio-clone-settings");
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    if (saved.locale === undefined) {
+      window.localStorage.setItem("studio-clone-settings", JSON.stringify({ ...saved, locale: "en" }));
+    }
+  });
+});
+
 /**
  * SIG-1199: a board closed with the `x` in the "Open boards" sidebar must stay
  * closed after a reload (guest path), and the active board is kept. The reload

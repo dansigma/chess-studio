@@ -6,7 +6,7 @@ import { Chess } from "chess.js";
 import { useStudioStore } from "@/src/store/studio-store.ts";
 import { bookKey } from "@/src/chess/opening-book";
 import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
-import { AskMasterWidget } from "./AskMasterWidget.tsx";
+import { AskMasterLauncher, AskMasterPanel, AskMasterProvider, AskMasterWidget } from "./AskMasterWidget.tsx";
 
 const initial = useStudioStore.getState();
 
@@ -128,10 +128,123 @@ test("streams plain paragraphs and bold, sends the active line, and keeps the co
   await act(async () => stream.close());
 });
 
+test("replaces the provisionally streamed draft with the verified answer", async (t) => {
+  const chess = new Chess();
+  const move = chess.move("d4");
+  const fen = chess.fen();
+  const board = initial.active();
+  useStudioStore.setState({
+    boards: [{ ...board, path: [1], tree: { ...board.tree, children: [
+      { id: "active", san: move.san, uci: "d2d4", fen, from: move.from, to: move.to, children: [] },
+    ] } }],
+  });
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  mockApi(t, () => new Response(new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } })));
+  open();
+  await screen.findByText("3 perguntas restantes hoje");
+  ask();
+  await screen.findByText("Escrevendo…");
+
+  const encoder = new TextEncoder();
+  await act(async () => stream.enqueue(encoder.encode("\0status:analyzing\nRascunho provisório.")));
+  assert.ok(screen.getByText("Rascunho provisório."));
+  await act(async () => {
+    stream.enqueue(encoder.encode("\0status:checking\n\0replace\nResposta verificada."));
+    stream.close();
+  });
+  await screen.findByText("Resposta verificada.");
+  assert.equal(screen.queryByText(/Rascunho/), null);
+  assert.doesNotMatch(screen.getByRole("log").textContent ?? "", /status:|replace/);
+});
+
+test("discards the provisional draft and shows the error state when the stream fails", async (t) => {
+  const chess = new Chess();
+  const move = chess.move("d4");
+  const fen = chess.fen();
+  const board = initial.active();
+  useStudioStore.setState({
+    boards: [{ ...board, path: [1], tree: { ...board.tree, children: [
+      { id: "active", san: move.san, uci: "d2d4", fen, from: move.from, to: move.to, children: [] },
+    ] } }],
+  });
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  mockApi(t, () => new Response(new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } })));
+  open();
+  await screen.findByText("3 perguntas restantes hoje");
+  ask();
+  await screen.findByText("Escrevendo…");
+
+  const encoder = new TextEncoder();
+  await act(async () => stream.enqueue(encoder.encode("\0status:analyzing\nRascunho parcial.")));
+  assert.ok(screen.getByText("Rascunho parcial."));
+  await act(async () => {
+    stream.error(new Error("stream failed"));
+  });
+  await screen.findByText("O Mestre está indisponível agora. Tente novamente mais tarde.");
+  assert.equal(screen.queryByText(/Rascunho parcial/), null);
+});
+
+test("loading a conversation mid-answer is not overwritten when the aborted stream rejects", async (t) => {
+  const chess = new Chess();
+  const startFen = chess.fen();
+  const { from, to, san } = chess.move("Nf3");
+  const fen = chess.fen();
+  const board = initial.active();
+  useStudioStore.setState({ boards: [{
+    ...board, title: "Minha partida", path: [0],
+    tree: { startFen, children: [{ id: "move", from, to, san, uci: from + to, fen, children: [] }] },
+  }] });
+  const rows = [{
+    id: crypto.randomUUID(), positionKey: bookKey(fen).toString(), updatedAt: "2026-11-23T19:15:00Z",
+    gameTitle: "Partida de ontem", firstQuestion: "Por que Nf3?", messageCount: 2, model: "modelo",
+  }];
+  const messages = [
+    { role: "user", text: "Por que Nf3?" },
+    { role: "assistant", text: "Para desenvolver o cavalo." },
+  ];
+  let firstSignal: AbortSignal | null | undefined;
+  let firstStream!: ReadableStreamDefaultController<Uint8Array>;
+  const endpoint = "/api/ask-master/conversations";
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url === "/api/ask-master/quota") return Response.json({ questionsLeft: 3 });
+    if (url === endpoint) return Response.json({ conversations: rows });
+    if (url === `${endpoint}?id=${rows[0].id}`) return Response.json({ ...rows[0], messages });
+    assert.equal(url, "/api/ask-master");
+    firstSignal = init.signal;
+    return new Response(new ReadableStream<Uint8Array>({ start(controller) { firstStream = controller; } }));
+  });
+  open({ isMobile: true });
+  await screen.findByText("3 perguntas restantes hoje");
+  ask("Pergunta em andamento");
+  await waitFor(() => assert.ok(firstStream));
+  const encoder = new TextEncoder();
+  await act(async () => firstStream.enqueue(encoder.encode("\0status:analyzing\nRascunho em andamento.")));
+  assert.ok(screen.getByText("Rascunho em andamento."));
+
+  fireEvent.click(screen.getByRole("button", { name: /^Histórico/ }));
+  const panel = screen.getByRole("tabpanel", { name: "Nesta partida" });
+  fireEvent.click(await within(panel).findByRole("button", { name: "Abrir" }));
+  await within(await screen.findByRole("log")).findByText("Para desenvolver o cavalo.");
+  assert.ok(firstSignal?.aborted);
+
+  // The aborted fetch rejects its pending read; the catch must not restore
+  // the previous conversation's submitted messages over the loaded one.
+  await act(async () => {
+    firstStream.error(new Error("aborted"));
+    await Promise.resolve();
+  });
+  assert.ok(screen.getByText("Para desenvolver o cavalo."));
+  assert.ok(screen.getByText("Por que Nf3?"));
+  assert.equal(screen.queryByText("Pergunta em andamento"), null);
+  assert.equal(screen.queryByText(/Rascunho em andamento/), null);
+  assert.equal(screen.queryByText(/indisponível/), null);
+});
+
 for (const [body, message] of [
   [{ error: "rate_limit" }, "Muitas perguntas seguidas. Aguarde um minuto."],
   [{ error: "quota", reason: "site_limit" }, "O Mestre atingiu o limite de hoje. Volte amanhã."],
   [{ error: "quota", reason: "user_limit" }, "Você usou suas perguntas de hoje. Volte amanhã."],
+  [{ error: "quota", reason: "conversation_limit" }, "Você atingiu o limite de conversas salvas. Exclua uma conversa antiga para começar uma nova."],
 ] as const) {
   test(`shows the localized message for ${"reason" in body ? body.reason : body.error}`, async (t) => {
     mockApi(t, () => Response.json(body, { status: 429 }));
@@ -181,6 +294,91 @@ test("new question aborts and clears the chat, and Escape aborts the next answer
   assert.ok(requests[1].signal.aborted);
   assert.equal(screen.queryByRole("dialog"), null);
   await act(async () => stream.close());
+});
+
+test("SIG-1747: the desktop launcher is docked in chrome, not a fixed corner FAB", () => {
+  render(<AskMasterWidget visible isMobile={false} />);
+  const launcher = screen.getByRole("button", { name: "Pergunte ao Mestre" });
+  assert.ok(launcher.hasAttribute("data-ask-master-launcher"));
+  // Menu-bar sizing (h-[26px] like the other menubar buttons) with the
+  // visible label; no fixed-position ancestor floats it over the dock.
+  assert.ok(launcher.className.includes("h-[26px]"));
+  assert.match(launcher.textContent ?? "", /Pergunte ao Mestre/);
+  for (let node: HTMLElement | null = launcher; node; node = node.parentElement) {
+    assert.equal(node.classList.contains("fixed"), false);
+  }
+});
+
+test("SIG-1747: the mobile launcher is a 44px icon button for the top header", () => {
+  render(<AskMasterWidget visible isMobile />);
+  const launcher = screen.getByRole("button", { name: "Pergunte ao Mestre" });
+  assert.ok(launcher.hasAttribute("data-ask-master-launcher"));
+  assert.ok(launcher.className.includes("!size-11"));
+  assert.equal(launcher.textContent?.trim(), "");
+});
+
+test("SIG-1747: the split provider/launcher/panel composition opens anchored under the menu bar", async (t) => {
+  useStudioStore.setState({ user: { id: "user", email: null, displayName: null } });
+  mockApi(t, () => new Response("Answer"));
+  render(
+    <AskMasterProvider visible isMobile={false}>
+      <header><AskMasterLauncher /></header>
+      <AskMasterPanel />
+    </AskMasterProvider>,
+  );
+  const launcher = screen.getByRole("button", { name: "Pergunte ao Mestre" });
+  assert.equal(launcher.closest("header"), launcher.parentElement);
+  fireEvent.click(launcher);
+  const dialog = await screen.findByRole("dialog", { name: "Pergunte ao Mestre" });
+  assert.ok(dialog.classList.contains("top-[calc(2.25rem+0.5rem)]"));
+  assert.equal(dialog.classList.contains("bottom-20"), false);
+  await screen.findByText("3 perguntas restantes hoje");
+  fireEvent.keyDown(window, { key: "Escape" });
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.ok(document.activeElement === launcher, "focus returns to the docked launcher");
+});
+
+test("SIG-1747: closing falls back to the mounted launcher when the opening one unmounted", async (t) => {
+  useStudioStore.setState({ user: { id: "user", email: null, displayName: null } });
+  mockApi(t, () => new Response("Answer"));
+  const ui = (withLauncher: boolean) => (
+    <AskMasterProvider visible isMobile={false}>
+      {withLauncher
+        ? <AskMasterLauncher />
+        : <button type="button" data-ask-master-launcher="">Remounted launcher</button>}
+      <AskMasterPanel />
+    </AskMasterProvider>
+  );
+  const { rerender } = render(ui(true));
+  fireEvent.click(screen.getByRole("button", { name: "Pergunte ao Mestre" }));
+  await screen.findByText("3 perguntas restantes hoje");
+  // Simulate a breakpoint switch: the opening launcher unmounts and the
+  // remounted chrome provides a different [data-ask-master-launcher].
+  rerender(ui(false));
+  fireEvent.keyDown(window, { key: "Escape" });
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.ok(
+    document.activeElement === screen.getByRole("button", { name: "Remounted launcher" }),
+    "focus lands on the currently mounted launcher",
+  );
+});
+
+test("SIG-1747: closing with no launcher mounted returns focus to the body", async (t) => {
+  useStudioStore.setState({ user: { id: "user", email: null, displayName: null } });
+  mockApi(t, () => new Response("Answer"));
+  const ui = (withLauncher: boolean) => (
+    <AskMasterProvider visible isMobile={false}>
+      {withLauncher ? <AskMasterLauncher /> : null}
+      <AskMasterPanel />
+    </AskMasterProvider>
+  );
+  const { rerender } = render(ui(true));
+  fireEvent.click(screen.getByRole("button", { name: "Pergunte ao Mestre" }));
+  const dialog = await screen.findByRole("dialog", { name: "Pergunte ao Mestre" });
+  rerender(ui(false));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Fechar Pergunte ao Mestre" }));
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.ok(document.activeElement === document.body, "focus is not stranded on the closed panel");
 });
 
 test("hides the launcher and closes the window in board-covering views", async (t) => {

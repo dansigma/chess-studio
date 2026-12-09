@@ -1,10 +1,11 @@
 "use client";
 
 import { StudyFilterSelect } from "./ui/StudyFilterSelect";
-import { STUDY_FILTER_PARAM, studyFilter, studyScope, withStudyFilter, type StudyFilter } from "./variation-types";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { STUDY_FILTER_PARAM, isTrainable, studyFilter, studyScope, withStudyFilter, type StudyFilter } from "./variation-types";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { GitBranch } from "lucide-react";
 import { importPgn } from "@/src/chess/pgn";
 import { writeCourseStudyImport } from "@/src/chess/share-board";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -12,6 +13,8 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { newMoveCount, projectMoveProgress } from "./move-progress";
 import { lessonFrames } from "./lesson.ts";
 import { CourseChrome } from "./CourseChrome";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
+import { SiteFooter } from "@/src/site/SiteFooter";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { CourseEditLink } from "./ui/CourseEditLink";
 import { CourseRatings } from "./ui/CourseRatings";
@@ -25,16 +28,19 @@ import { Button } from "@/src/studio/ui/Button";
 import { ChapterDetail } from "./ui/ChapterDetail";
 import { ChapterGrid } from "./ui/ChapterGrid";
 import { CHAPTER_PARAM, chapterIndex } from "./chapter-param";
+import { COURSE_TAB_ABOUT, COURSE_TAB_PARAM, courseTab, withCourseTab, type CourseTab } from "./course-tab-param";
+import { Segmented } from "@/src/studio/ui/Controls";
 import { hasCourseProgress } from "./progress-summary";
 import { courseVariationIds, resetCourseLines, setCourseLinePaused, setCourseLinesPaused } from "./store";
 import { lineNotation } from "./line-list";
 import { checkCourseAccess, recordEnrollment } from "./enrollment";
+import { loginHref } from "@/src/lib/auth/redirect-path";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import type { Course, CourseVariation, VariationProgress } from "./types";
 import { useCourseContent } from "./use-course-content";
 import { useProjectedCourseProgress } from "./use-course-progress";
 import { useCourseData } from "./use-courses";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 
 export function CourseView({
   course,
@@ -45,7 +51,7 @@ export function CourseView({
   previewBasePath?: string;
   previewQueueHref?: string;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const { progress, moveProgress, admin, isAdmin, ready, signedIn, userId, source, refreshProgress } = useCourseData();
   const isPreview = Boolean(previewBasePath || previewQueueHref);
   const courseHref = previewBasePath ?? `/courses/${course.slug}`;
@@ -63,6 +69,62 @@ export function CourseView({
     [course, content],
   );
   const effectiveProgress = useProjectedCourseProgress(studyCourse, progress, moveProgress, effectiveReady);
+
+  // SIG-1712: the URL params (?linhas/?capitulo/?aba) live in state, read on
+  // mount — following CatalogView (SIG-1356) instead of useSearchParams,
+  // which suspended this tree into a client-side-render bailout and left the
+  // ISR prerender with only the site chrome (no h1, no syllabus links).
+  // Initial state is empty so the server render and the first client render
+  // agree (filter "all", chapter grid closed); the effect then syncs from
+  // the address. popstate covers Back/Forward; the document click listener
+  // covers same-page <Link> navigations (?capitulo=…), which Next soft-
+  // navigates via history.pushState without firing popstate — the anchor's
+  // href is the target either way. The router.push writers inside the body
+  // (study filter, tabs) update this state at the write site instead.
+  const [urlParams, setUrlParams] = useState<URLSearchParams>(() => new URLSearchParams());
+  useEffect(() => {
+    const readUrl = () => setUrlParams(new URLSearchParams(window.location.search));
+    const onClick = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) {
+        return;
+      }
+      const href = new URL(anchor.href, window.location.href);
+      if (
+        href.origin === window.location.origin &&
+        href.pathname === window.location.pathname &&
+        href.search !== window.location.search
+      ) {
+        setUrlParams(new URLSearchParams(href.search));
+      }
+    };
+    readUrl();
+    window.addEventListener("popstate", readUrl);
+    document.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("popstate", readUrl);
+      document.removeEventListener("click", onClick);
+    };
+  }, []);
+  const onFilterChange = (next: StudyFilter) => {
+    setUrlParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === "all") params.delete(STUDY_FILTER_PARAM);
+      else params.set(STUDY_FILTER_PARAM, next);
+      return params;
+    });
+  };
+  const onTabParamChange = (tab: CourseTab) => {
+    setUrlParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (tab === "sobre") params.set(COURSE_TAB_PARAM, COURSE_TAB_ABOUT);
+      else params.delete(COURSE_TAB_PARAM);
+      return params;
+    });
+  };
 
   // SIG-1052: first open per signed-in user and course. Fires once per
   // session via the module guard inside recordEnrollment; anonymous visitors
@@ -90,6 +152,10 @@ export function CourseView({
   const body = {
     course, studyCourse, courseHref, progress: effectiveProgress, ready: effectiveReady,
     locale, isPreview, source, signedIn, isAdmin, userId,
+    filter: studyFilter(urlParams.get(STUDY_FILTER_PARAM)),
+    chapterParam: urlParams.get(CHAPTER_PARAM),
+    tabParam: urlParams.get(COURSE_TAB_PARAM),
+    onFilterChange, onTabParamChange,
     onPause: async (id: string, paused: boolean) => {
       const result = setCourseLinePaused(studyCourse, id, paused);
       refreshProgress();
@@ -117,27 +183,11 @@ export function CourseView({
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
       {previewQueueHref ? <AdminPreviewBanner href={previewQueueHref} locale={locale} /> : null}
-      <Suspense fallback={<CourseSkeleton />}>
-        <CourseBodyFromUrl {...body} />
-      </Suspense>
+      <CourseBody {...body} />
+      {/* SIG-1743: course pages carry the shared site footer. */}
+      <SiteFooter />
     </div>
   );
-}
-
-/** Neutral first paint while the URL (filter, chapter) is not known yet. */
-function CourseSkeleton() {
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-8" aria-busy="true">
-      <div className="h-8 w-2/3 animate-pulse rounded-lg bg-studio-hover-subtle" />
-      <div className="mt-4 h-24 animate-pulse rounded-xl bg-studio-hover-subtle" />
-      <div className="mt-6 h-40 animate-pulse rounded-xl bg-studio-hover-subtle" />
-    </main>
-  );
-}
-
-function CourseBodyFromUrl(props: CourseBodyProps) {
-  const params = useSearchParams();
-  return <CourseBody {...props} filter={studyFilter(params?.get(STUDY_FILTER_PARAM))} chapterParam={params?.get(CHAPTER_PARAM)} />;
 }
 
 type CourseBodyProps = {
@@ -158,15 +208,28 @@ type CourseBodyProps = {
   isAdmin: boolean;
   filter?: StudyFilter;
   chapterParam?: string | null;
+  tabParam?: string | null;
+  /** SIG-1712: keep the URL-param state in step with the router.push writers. */
+  onFilterChange?: (filter: StudyFilter) => void;
+  onTabParamChange?: (tab: CourseTab) => void;
 };
 
 function CourseBody({
   course, studyCourse, courseHref, progress, ready, locale, isPreview, source, signedIn, isAdmin, userId,
-  filter = "all", chapterParam, onPause, onPauseLines, onResetLines,
+  filter = "all", chapterParam, tabParam, onPause, onPauseLines, onResetLines, onFilterChange, onTabParamChange,
 }: CourseBodyProps) {
   const router = useRouter();
   // SIG-1646: what the student is about to add to the repertoire (course or chapter).
   const [adding, setAdding] = useState<{ scope: string; variations: CourseVariation[] } | null>(null);
+  // SIG-1702: the returning student's tab. The URL (`?aba=sobre`) is the
+  // source of truth on load; local state mirrors it so switching feels
+  // instant, and re-syncs during render when Back/Forward changes the URL.
+  const [activeTab, setActiveTab] = useState<CourseTab>(() => courseTab(tabParam));
+  const [syncedTabParam, setSyncedTabParam] = useState(tabParam);
+  if (syncedTabParam !== tabParam) {
+    setSyncedTabParam(tabParam);
+    setActiveTab(courseTab(tabParam));
+  }
   const addable = (variations: readonly CourseVariation[]) => {
     // Gated content arrives in `studyCourse`; the outline has empty PGNs.
     const full = new Map(studyCourse.chapters.flatMap((chapter) => chapter.variations).map((line) => [line.id, line]));
@@ -189,8 +252,8 @@ function CourseBody({
     Object.entries(lineFrames).map(([id, frames]) => [id, frames.length]),
   ), [lineFrames]);
   const notations = useMemo(() => Object.fromEntries(
-    Object.entries(lineFrames).map(([id, frames]) => [id, lineNotation(frames)]),
-  ), [lineFrames]);
+    Object.entries(lineFrames).map(([id, frames]) => [id, lineNotation(frames, locale)]),
+  ), [lineFrames, locale]);
   const newMoveCounts = useMemo(() => Object.fromEntries(
     Object.entries(lineFrames).map(([id, frames]) => [id, newMoveCount(frames, progress[id]?.studentMoves)]),
   ), [lineFrames, progress]);
@@ -200,21 +263,90 @@ function CourseBody({
   // else keeps the syllabus. Progress is client-only, so the switch happens
   // once `ready` — never during the prerender. Preview stays on full syllabus.
   const studentGrid = ready && hasCourseProgress(course, progress);
-
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-8">
-      {isAdmin && !isPreview && !course.builtin ? <CourseEditLink id={course.id} locale={locale} /> : null}
-      <CourseProgressHeader
-        course={course}
-        courseHref={courseHref}
-        progress={progress}
-        ready={ready}
-        filter={filter}
-        locale={locale}
-      />
+  // SIG-1702: a returning student (progress, or a `?capitulo=N` deep link)
+  // gets the compact bar and Capítulos | Sobre o curso tabs instead of the
+  // full presentation; first-time visitors keep the presentation page.
+  const shownChapterCount = course.chapters.filter((chapter) => chapter.variations.length > 0).length;
+  const openChapterIndex = chapterIndex(chapterParam ?? null, shownChapterCount);
+  const returning = !isPreview && ready && (studentGrid || openChapterIndex !== null);
+  const onTabChange = (value: CourseTab) => {
+    setActiveTab(value);
+    onTabParamChange?.(value);
+    const params = new URLSearchParams();
+    if (chapterParam) params.set(CHAPTER_PARAM, chapterParam);
+    if (filter !== "all") params.set(STUDY_FILTER_PARAM, filter);
+    const query = params.toString();
+    router.push(withCourseTab(query ? `${courseHref}?${query}` : courseHref, value), { scroll: false });
+  };
+  // SIG-1702: the study filter only earns its place when a line is tagged
+  // priority or quick-start; it shares one row with the repertoire button.
+  const showStudyFilter = shownChapterCount > 0 && course.chapters.some((chapter) =>
+    chapter.variations.some((line) => isTrainable(line) && (line.priority === true || line.quickstart === true)));
+  const courseRepertoireLines = addable(course.chapters.flatMap((chapter) => chapter.variations));
+  const showRepertoire = !isPreview && courseRepertoireLines.length > 0;
+  const studyControls = showStudyFilter || showRepertoire ? (
+    <div className="mt-6 flex flex-wrap items-center gap-3">
+      {showStudyFilter ? (
+        <StudyFilterSelect
+          locale={locale}
+          href={chapterParam ? `${courseHref}?${CHAPTER_PARAM}=${encodeURIComponent(chapterParam)}` : courseHref}
+          filter={filter}
+          onChange={onFilterChange}
+        />
+      ) : null}
+      {showRepertoire ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="ml-auto"
+          onClick={() => setAdding({ scope: course.title, variations: courseRepertoireLines })}
+        >
+          <GitBranch size={14} aria-hidden="true" />
+          {tCourse(locale, "course.studio.addCourseToRepertoire")}
+        </Button>
+      ) : null}
+    </div>
+  ) : null;
+  // SIG-1721: the sign-in link returns to this course page, keeping the
+  // URL params (study filter, open chapter, tab) the guest was looking at.
+  const noticeParams = new URLSearchParams();
+  if (filter !== "all") noticeParams.set(STUDY_FILTER_PARAM, filter);
+  if (chapterParam) noticeParams.set(CHAPTER_PARAM, chapterParam);
+  if (tabParam) noticeParams.set(COURSE_TAB_PARAM, tabParam);
+  const noticeQuery = noticeParams.toString();
+  const signInHref = loginHref(`${courseHref}${noticeQuery ? `?${noticeQuery}` : ""}`);
+  const savedNotice = variationIds.length > 0 && !isPreview ? (<div className="mt-5">
+    {source === "account" ? (
+      <p className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.course.savedAccount")}</p>
+    ) : signedIn ? (
+      <p className="mt-2 text-caption text-studio-warning-fg">{tCourse(locale, "course.catalog.browserOnly")}</p>
+    ) : (
+      <p className="mt-2 text-caption text-studio-muted">
+        <Link href={signInHref} className="inline-block min-h-6 min-w-6 text-studio-accent-text underline underline-offset-2">
+          {tCourse(locale, "course.common.signIn")}
+        </Link>{" "}
+        {tCourse(locale, "course.catalog.signinSuffix")}
+      </p>
+    )}
+  </div>) : null;
+  const ratings = !isPreview && course.status === "published" && !course.builtin ? (
+    <CourseRatings
+      key={course.id}
+      id={course.id}
+      userId={userId}
+      ready={ready}
+      hasProgress={studentGrid}
+      initialRating={course.rating}
+      initialReviews={course.reviews}
+      locale={locale}
+    />
+  ) : null;
+  const presentation = (showCta: boolean, showTitleHeading = true) => (
+    <>
       <CourseOverview
         course={course}
         locale={locale}
+        showTitleHeading={showTitleHeading}
         aside={
           <CourseInfoCard
             course={course}
@@ -223,47 +355,83 @@ function CourseBody({
             ready={ready}
             filter={filter}
             locale={locale}
+            showCta={showCta}
           />
         }
       />
-      {variationIds.length > 0 && !isPreview ? <div className="mt-5">
-        {source === "account" ? (
-          <p className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.course.savedAccount")}</p>
-        ) : signedIn ? (
-          <p className="mt-2 text-caption text-studio-warning-fg">{tCourse(locale, "course.catalog.browserOnly")}</p>
-        ) : (
-          <p className="mt-2 text-caption text-studio-muted">
-            <Link href="/login" className="text-studio-accent-text">
-              {tCourse(locale, "course.common.signIn")}
-            </Link>{" "}
-            {tCourse(locale, "course.catalog.signinSuffix")}
-          </p>
-        )}
-      </div> : null}
+      {savedNotice}
+    </>
+  );
 
-      {course.chapters.some((chapter) => chapter.variations.length > 0) ? (
-        <div className="mt-6">
-          <StudyFilterSelect
-            locale={locale}
-            href={chapterParam ? `${courseHref}?${CHAPTER_PARAM}=${encodeURIComponent(chapterParam)}` : courseHref}
+  return (
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-5xl px-6 py-8 outline-none">
+      {isAdmin && !isPreview && !course.builtin ? <CourseEditLink id={course.id} locale={locale} /> : null}
+      {returning ? (
+        <>
+          <CourseProgressHeader
+            course={course}
+            courseHref={courseHref}
+            progress={progress}
+            ready={ready}
             filter={filter}
+            locale={locale}
+            chapterNumber={openChapterIndex !== null ? openChapterIndex + 1 : null}
           />
-        </div>
-      ) : null}
-      {!isPreview && addable(course.chapters.flatMap((chapter) => chapter.variations)).length > 0 ? (
-        <div className="mt-4 flex justify-end">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setAdding({
-              scope: course.title,
-              variations: addable(course.chapters.flatMap((chapter) => chapter.variations)),
-            })}
-          >
-            {tCourse(locale, "course.studio.addCourseToRepertoire")}
-          </Button>
-        </div>
-      ) : null}
+          <div className="mb-6">
+            <Segmented
+              compact
+              ariaLabel={tCourse(locale, "course.course.tabsAria")}
+              value={activeTab}
+              options={[
+                { value: "capitulos", label: tCourse(locale, "course.chapters.heading") },
+                { value: "sobre", label: tCourse(locale, "course.course.aboutTab") },
+              ]}
+              onChange={onTabChange}
+            />
+          </div>
+          {activeTab === "sobre" ? (
+            <>
+              {presentation(false, false)}
+              {ratings}
+            </>
+          ) : (
+            <>
+              {studyControls}
+              <CourseChapters newMoveCounts={newMoveCounts} notations={notations} onPause={isPreview ? undefined : onPause} onPauseLines={isPreview ? undefined : onPauseLines} onResetLines={isPreview ? undefined : onResetLines} course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          {presentation(true)}
+          {studyControls}
+          {filter === "all" || scopedCourse.chapters.some((chapter) => chapter.variations.length > 0) ? (
+            <CourseSyllabus
+              course={scopedCourse}
+              filter={filter}
+              courseHref={courseHref}
+              locale={locale}
+              progress={progress}
+              frameCounts={frameCounts}
+              newMoveCounts={newMoveCounts}
+              onAddChapterToRepertoire={(chapter) => {
+                const variations = addable(chapter.variations);
+                if (variations.length > 0) setAdding({ scope: chapter.title, variations });
+              }}
+              onOpenInStudio={(variation) => {
+                const written = writeCourseStudyImport({
+                  title: `${course.title} — ${variation.title}`,
+                  pgn: variation.pgn,
+                });
+                router.push(written ? "/studio" : withStudyFilter(`${courseHref}/${variation.id}`, filter));
+              }}
+            />
+          ) : (
+            <p className="mt-4 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>
+          )}
+          {ratings}
+        </>
+      )}
       {adding ? (
         <AddToRepertoireDialog
           locale={locale}
@@ -276,44 +444,6 @@ function CourseBody({
             setAdding(null);
             if (payload && writeCourseStudyImport(payload)) router.push("/studio");
           }}
-        />
-      ) : null}
-      {studentGrid ? (
-        <CourseChapters newMoveCounts={newMoveCounts} notations={notations} onPause={isPreview ? undefined : onPause} onPauseLines={isPreview ? undefined : onPauseLines} onResetLines={isPreview ? undefined : onResetLines} course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
-      ) : filter === "all" || scopedCourse.chapters.some((chapter) => chapter.variations.length > 0) ? (
-        <CourseSyllabus
-          course={scopedCourse}
-          filter={filter}
-          courseHref={courseHref}
-          locale={locale}
-          progress={progress}
-          frameCounts={frameCounts}
-          newMoveCounts={newMoveCounts}
-          onAddChapterToRepertoire={(chapter) => {
-            const variations = addable(chapter.variations);
-            if (variations.length > 0) setAdding({ scope: chapter.title, variations });
-          }}
-          onOpenInStudio={(variation) => {
-            const written = writeCourseStudyImport({
-              title: `${course.title} — ${variation.title}`,
-              pgn: variation.pgn,
-            });
-            router.push(written ? "/studio" : withStudyFilter(`${courseHref}/${variation.id}`, filter));
-          }}
-        />
-      ) : (
-        <p className="mt-4 text-body text-studio-muted">{tCourse(locale, "course.variation.empty")}</p>
-      )}
-      {!isPreview && course.status === "published" && !course.builtin ? (
-        <CourseRatings
-          key={course.id}
-          id={course.id}
-          userId={userId}
-          ready={ready}
-          hasProgress={studentGrid}
-          initialRating={course.rating}
-          initialReviews={course.reviews}
-          locale={locale}
         />
       ) : null}
     </main>

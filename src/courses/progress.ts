@@ -5,6 +5,27 @@ export type ProgressMergeResult = {
   toUpload: Record<string, VariationProgress>;
 };
 
+/**
+ * SIG-1680: a legacy entry without `courseId` is an orphan. Only built-in
+ * courses were ever saved without a course id (their `course_progress`
+ * rows carry a null `course_id`), and no built-in courses exist anymore —
+ * the removed Caro-Kann demo course left such entries behind. Orphans must
+ * not be counted as due reviews, re-uploaded on sign-in, or kept in the
+ * browser cache. Progress on current courses always carries `courseId`
+ * (see `saveVariationProgress`), so it is untouched.
+ */
+export function dropOrphanLegacyProgress(
+  progress: Readonly<Record<string, VariationProgress | undefined>>,
+): Record<string, VariationProgress> {
+  const kept: Record<string, VariationProgress> = {};
+  for (const [id, entry] of Object.entries(progress)) {
+    if (entry?.courseId) {
+      kept[id] = entry;
+    }
+  }
+  return kept;
+}
+
 export function mergeProgress(
   local: Record<string, VariationProgress>,
   remote: Record<string, VariationProgress>,
@@ -104,8 +125,49 @@ function reviewDiffers(entry: VariationProgress, remote: VariationProgress): boo
 
 type LineProgress = Readonly<Record<string, VariationProgress | undefined>>;
 
+/**
+ * SIG-1683: started = learned, opened past the first step, or progress on a
+ * move exclusive to this line. Progress on moves shared with sibling lines
+ * (the opening trunk learned through another line) never starts a line on
+ * its own. Moves without a `shared` flag (legacy/manual views) count as the
+ * line's own. A strict-prefix line has no exclusive moves; it is covered by
+ * `learned`/`step`.
+ */
 export function hasStartedLine(line: VariationProgress | undefined): boolean {
-  return Boolean(line?.learned || (line?.step ?? 0) > 0 || line?.studentMoves?.some((move) => move.progress));
+  return Boolean(
+    line?.learned ||
+      (line?.step ?? 0) > 0 ||
+      line?.studentMoves?.some((move) => Boolean(move.progress) && !move.shared),
+  );
+}
+
+/**
+ * SIG-1757: a shared move (the same position + move in several lines) counts
+ * as due for a line only once the student has learned that line, so learning
+ * line 2 never creates reviews in sibling lines/chapters that share its
+ * opening trunk but were never opened. A move exclusive to the line can only
+ * carry a schedule from answering it in that line, so it counts as soon as
+ * the line has started; unflagged moves (legacy/manual views) are the line's
+ * own, as in `hasStartedLine`.
+ */
+function countsAsDue(
+  line: VariationProgress,
+  move: NonNullable<VariationProgress["studentMoves"]>[number],
+): boolean {
+  return !move.shared || Boolean(line.learned);
+}
+
+/** Due dates a line contributes; legacy lines keep their single schedule. */
+function lineDueDates(line: VariationProgress | undefined): Array<string | null | undefined> {
+  if (!line || line.paused) {
+    return [];
+  }
+  if (line.studentMoves?.length) {
+    return line.studentMoves
+      .filter((move) => countsAsDue(line, move))
+      .map((move) => move.progress?.reviewDueAt);
+  }
+  return [line.learned ? line.reviewDueAt : null];
 }
 
 /** One due date per trained move in the selected lines of one course. Outlines that have
@@ -114,14 +176,14 @@ export function moveDueDates(ids: readonly string[], progress: LineProgress): Ma
   const dates = new Map<string, string>();
   for (const id of ids) {
     const line = progress[id];
-    if (line?.paused) continue;
-    if (line?.studentMoves?.length) {
+    if (!line || line.paused) continue;
+    if (line.studentMoves?.length) {
       for (const move of line.studentMoves) {
-        if (move.progress?.reviewDueAt) {
+        if (countsAsDue(line, move) && move.progress?.reviewDueAt) {
           dates.set(move.key, move.progress.reviewDueAt);
         }
       }
-    } else if (line?.learned && line.reviewDueAt) {
+    } else if (line.learned && line.reviewDueAt) {
       dates.set(`legacy:${id}`, line.reviewDueAt);
     }
   }
@@ -133,12 +195,8 @@ export function dueMoves(ids: readonly string[], progress: LineProgress, now: Da
 }
 
 export function firstDueDate(line: VariationProgress | undefined): string | null {
-  if (line?.paused) return null;
-  const dates = line?.studentMoves?.length
-    ? line.studentMoves.map((move) => move.progress?.reviewDueAt)
-    : [line?.learned ? line.reviewDueAt : null];
   let earliest: string | null = null;
-  for (const date of dates) {
+  for (const date of lineDueDates(line)) {
     if (date && Number.isFinite(Date.parse(date)) && (!earliest || Date.parse(date) < Date.parse(earliest))) {
       earliest = date;
     }

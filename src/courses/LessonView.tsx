@@ -4,9 +4,10 @@ import { VariationReader } from "./lesson/VariationReader";
 import { isTrainable, matchesStudyFilter, STUDY_FILTER_PARAM, studyFilter, withStudyFilter } from "./variation-types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Chess, type Square } from "chess.js";
-import { ExternalLink } from "lucide-react";
+import { Dumbbell, ExternalLink, GitBranch, GraduationCap, Lightbulb, Swords } from "lucide-react";
+import { formatSanForLocale } from "@/src/chess/move-notation";
 import { importPgn } from "@/src/chess/pgn";
 import { START_FEN } from "@/src/chess/tree";
 import { isTestChapter } from "./types";
@@ -15,9 +16,12 @@ import { MARK_FILL } from "@/src/chess/marks";
 import { playMoveSound } from "@/src/chess/move-sound";
 import { shareBoardUrl, writeCourseStudyImport } from "@/src/chess/share-board";
 import { useStudioStore } from "@/src/store/studio-store";
-import { Button } from "@/src/studio/ui/Button";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
+import { usePreferencesStore } from "@/src/store/preferences-store";
+import { Button, buttonClasses } from "@/src/studio/ui/Button";
+import { MoveNavBar } from "@/src/studio/ui/MoveNavBar";
 import { AddToRepertoireDialog } from "./ui/AddToRepertoireDialog";
-import { PlayFromHereButton } from "./ui/PlayFromHereButton";
+import { playFromHere } from "./ui/PlayFromHereButton";
 import { repertoireImport } from "./studio-bridge";
 import { Skeleton } from "@/src/site/ui/Skeleton";
 import { lineAnswers, newMoveSteps, studentMoveKey, type MoveResult } from "./move-progress";
@@ -28,6 +32,8 @@ import {
   planMarks,
   progressAfterStep,
   classifyStudentMove,
+  sidelineCommentForMove,
+  studentMoveSan,
 } from "./lesson.ts";
 import {
   PROGRESS_BROWSER_ONLY,
@@ -36,22 +42,29 @@ import {
   saveVariationProgress,
 } from "./store";
 import { recordEnrollment } from "./enrollment";
+import { loginHref } from "@/src/lib/auth/redirect-path";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import { useCourseData } from "./use-courses";
-import { useCourseContent } from "./use-course-content";
+import { useCourseContent, type ContentState } from "./use-course-content";
+import { useUrlSearchParams } from "./use-url-params";
+import { LessonStaticText } from "./lesson/LessonStaticText";
 import { LockedLesson } from "./LockedLesson";
 import { LineCommunity } from "./community/LineCommunity";
 import { CourseChrome } from "./CourseChrome";
+import { SiteFooter } from "@/src/site/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { StudyBoard } from "./ui/StudyBoard";
 import { LessonHeader } from "./lesson/LessonHeader";
 import { StudyLayout } from "./lesson/StudyLayout";
 import { useLessonVideos } from "./lesson/use-lesson-videos";
-import { StudyTransport } from "./lesson/StudyTransport";
+import { courseMoveNavLabels, StudyTransport } from "./lesson/StudyTransport";
 import { ShortcutsDialog } from "./lesson/ShortcutsDialog";
 import { LessonMoveList, LessonMoveStrip } from "./lesson/LessonMoveList";
+import { LessonPinnedComment } from "./lesson/LessonPinnedComment";
+import { Segmented } from "@/src/studio/ui/Controls";
 import { LessonSummaryPanel } from "./lesson/LessonSummary";
 import { chapterSegments, lessonShortcut } from "./lesson/model";
 import {
@@ -77,18 +90,24 @@ export function LessonView({
   variationId,
   previewBasePath,
   previewQueueHref,
+  initialContent,
 }: {
   course: Course;
   variationId: string;
   previewBasePath?: string;
   previewQueueHref?: string;
+  /** SIG-1714: server-loaded gated content (free) or locked seed (premium). */
+  initialContent?: ContentState;
 }) {
   const router = useRouter();
+  useHydrateLocalSettingsOnce();
   const isPreview = Boolean(previewBasePath || previewQueueHref);
   // SIG-1119: the gated lesson payload. Seed/local courses ship full content
   // (contentLoaded undefined) and skip the fetch; outline rows load it here.
+  // SIG-1714: a server-seeded payload renders the real lesson on the server
+  // already (free courses), so no skeleton/flash and crawlers see the text.
   const [attempt, setAttempt] = useState(0);
-  const content = useCourseContent(course, attempt);
+  const content = useCourseContent(course, attempt, true, initialContent);
   const effectiveCourse = useMemo<Course>(
     () =>
       content.status === "ready" && course.contentLoaded === false
@@ -100,14 +119,24 @@ export function LessonView({
   // (Treinar). Browsing back only moves the view and never saves progress.
   const [session, setSession] = useState<LessonSession>(INITIAL_LESSON_SESSION);
   const [notice, setNotice] = useState("");
+  // SIG-1756: the rejected move at the open question (wrong or accepted
+  // alternative) and the author's sideline comment on it, if any. Cleared
+  // wherever `notice` is cleared (advance, browse, restart, reopen).
+  const [playedMove, setPlayedMove] = useState<{ san: string; sidelineComment: string } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [addToRepertoire, setAddToRepertoire] = useState(false);
   const [lessonKey, setLessonKey] = useState<string | null>(null);
+  // SIG-1700: panel tabs live in session state only (never persisted).
+  const [panelTab, setPanelTab] = useState<"lesson" | "discussion">("lesson");
+  const [discussionCount, setDiscussionCount] = useState<number | null>(null);
   // Moves first learned here keep the first-pass Train scheduling rule.
   const learnedInSession = useRef(new Map<string, Set<string>>());
-  const locale = useStudioStore((state) => state.settings.locale);
+  const continueButtonRef = useRef<HTMLButtonElement>(null);
+  const boardContainerRef = useRef<HTMLDivElement>(null);
+  const wasRevealingRef = useRef(false);
+  const locale = usePreferencesStore((state) => state.locale);
   const moveSound = useStudioStore((state) => state.settings.moveSound);
   const {
     progress: savedProgress,
@@ -154,17 +183,21 @@ export function LessonView({
   const informational = loaded?.variation.kind === "informational";
   // SIG-1647: a Test chapter goes straight to the quiz; the author's text is the solution after the answer.
   const isTest = isTestChapter(loaded?.chapter);
-  const filterParam = useSearchParams()?.get(STUDY_FILTER_PARAM);
+  // SIG-1714: study filter from URL state (CourseView pattern) — reading it
+  // via useSearchParams bailed this tree out of the ISR prerender.
+  const filterParam = useUrlSearchParams().get(STUDY_FILTER_PARAM);
   const filter = useMemo(() => studyFilter(filterParam), [filterParam]);
   const lastStep = Math.max(frames.length - 1, 0);
   const currentLessonKey = `${course.slug}/${variationId}`;
   if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded && !informational) {
     setLessonKey(currentLessonKey);
-    const mode = isTest ? "train" : lessonModeFromUrl();
     const saved = effectiveProgress[variationId];
     const steps = newMoveSteps(frames, saved?.studentMoves);
     const firstNewStep = steps.values().next().value;
     const allKnown = steps.size === 0 && frames.some((frame) => frame.move?.student);
+    // SIG-1757: a fully known line is training material, not new learning —
+    // reopening it starts in Treinar instead of "Aprender · 0 lances novos".
+    const mode: LessonMode = isTest || allKnown ? "train" : lessonModeFromUrl();
     setSession(
       lessonSessionReducer(INITIAL_LESSON_SESSION, {
         type: "open",
@@ -180,7 +213,10 @@ export function LessonView({
     setFlipped(false);
     setShowShortcuts(false);
     setNotice("");
+    setPlayedMove(null);
     setSelected(null);
+    setPanelTab("lesson");
+    setDiscussionCount(null);
   }
 
   const frame = frames[Math.min(session.viewStep, lastStep)];
@@ -230,6 +266,7 @@ export function LessonView({
       playMoveSound();
     }
     setNotice("");
+    setPlayedMove(null);
     setSelected(null);
     if (isPreview || (!completed && (session.mode === "train" || fastForward))) {
       return;
@@ -276,6 +313,9 @@ export function LessonView({
 
   // Navigation only: never persists, never reveals frames past the reached one.
   function go(nextStep: number) {
+    if (session.revealing) {
+      return;
+    }
     if (moveSound && nextStep > session.viewStep && session.viewStep < Math.min(session.reachedStep, lastStep)) {
       playMoveSound();
     }
@@ -283,6 +323,7 @@ export function LessonView({
       lessonSessionReducer(state, { type: "view", step: nextStep, lastStep }),
     );
     setNotice("");
+    setPlayedMove(null);
     setSelected(null);
   }
 
@@ -291,7 +332,7 @@ export function LessonView({
       go(session.viewStep + 1);
       return;
     }
-    if (autoAdvance(session, frame)) {
+    if (session.revealing || autoAdvance(session, frame)) {
       persist();
     }
   }
@@ -301,18 +342,34 @@ export function LessonView({
       return false;
     }
     const result = classifyStudentMove(frame, from, to);
+    // SIG-1756: remember the rejected move so the feedback can name it and,
+    // when the author wrote it as a sideline, quote that sideline's comment.
+    // A sideline move at a student turn classifies as an accepted
+    // alternative, so this covers that soft-fail path as well as a plain
+    // wrong move; the correct move/comment stay hidden until a mistake
+    // actually reveals them (Train), exactly as before.
+    const playedSan = studentMoveSan(frame.fen, from, to) ?? `${from}-${to}`;
+    const rejectedMove = {
+      san: playedSan,
+      sidelineComment: sidelineCommentForMove(frame, playedSan),
+    };
     if (result === "alternative") {
+      setPlayedMove(rejectedMove);
       setNotice(tCourse(locale, "course.lesson.alternativeMove"));
       setSelected(null);
       return false;
     }
     if (result === "wrong") {
+      setPlayedMove(rejectedMove);
       setSession((state) =>
         lessonSessionReducer(state, { type: "wrong" }),
       );
       setNotice(
         session.mode === "train"
-          ? tCourse(locale, "course.lesson.quiz.answer", { move: frame.move.san })
+          ? tCourse(locale, "course.lesson.quiz.answer", {
+              played: formatSanForLocale(playedSan, locale),
+              move: formatSanForLocale(frame.move.san, locale),
+            })
           : tCourse(locale, "course.lesson.notInLine"),
       );
       setSelected(null);
@@ -334,6 +391,7 @@ export function LessonView({
       lessonSessionReducer(state, { type: "start", mode, lastStep, wholeLine }),
     );
     setNotice("");
+    setPlayedMove(null);
     setSelected(null);
     syncModeUrl(mode);
   }
@@ -346,6 +404,7 @@ export function LessonView({
     startTrain: () => startMode("train"),
     step: session.viewStep,
     waiting,
+    revealing: Boolean(session.revealing),
     done: finished,
     mode: session.mode,
     nextHref,
@@ -360,6 +419,7 @@ export function LessonView({
       startTrain: () => startMode("train"),
       step: session.viewStep,
       waiting,
+      revealing: Boolean(session.revealing),
       done: finished,
       mode: session.mode,
       nextHref,
@@ -379,9 +439,9 @@ export function LessonView({
       if (!action) {
         return;
       }
-      // Space / Enter only act as the summary's primary button; while playing
-      // they keep their normal browser behaviour.
-      if (action === "primary" && !current.done) {
+      // Space / Enter act as Continue after a mistake or the summary's primary
+      // button; otherwise they keep their normal browser behaviour.
+      if (action === "primary" && !current.done && !current.revealing) {
         return;
       }
       event.preventDefault();
@@ -400,7 +460,9 @@ export function LessonView({
       } else if (action === "flip") {
         setFlipped((value) => !value);
       } else if (action === "primary") {
-        if (current.mode === "train") {
+        if (current.revealing) {
+          current.playExpected();
+        } else if (current.mode === "train") {
           router.push(current.nextHref);
         } else {
           current.startTrain();
@@ -412,6 +474,17 @@ export function LessonView({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [router]);
+
+  // SIG-1682: move focus to "Continuar" on a mistake so Enter/Space advances,
+  // and return focus to the board container once the student continues.
+  useEffect(() => {
+    if (session.revealing) {
+      continueButtonRef.current?.focus();
+    } else if (wasRevealingRef.current) {
+      boardContainerRef.current?.focus();
+    }
+    wasRevealingRef.current = Boolean(session.revealing);
+  }, [session.revealing]);
 
   // SIG-1373: the opponent answers by itself after a short pause. SIG-1374
   // keeps that rule in Treinar, where only the student's own moves wait.
@@ -429,10 +502,10 @@ export function LessonView({
       window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     const timer = window.setTimeout(
       () => actions.current.playExpected(),
-      session.revealing ? 1200 : reduced ? 0 : fastForward ? 100 : 500,
+      reduced ? 0 : fastForward ? 100 : 500,
     );
     return () => window.clearTimeout(timer);
-  }, [shouldAutoAdvance, fastForward, session.mode, session.viewStep, session.reachedStep, session.revealing]);
+  }, [shouldAutoAdvance, fastForward, session.mode, session.viewStep, session.reachedStep]);
 
   const dests = useMemo(() => {
     if (!selected || !frame || !waiting) {
@@ -457,9 +530,10 @@ export function LessonView({
       <div className="min-h-full bg-studio-bg">
         <CourseChrome admin={admin} isAdmin={isAdmin} />
         {previewBanner}
-        <main className="px-6 py-10 text-studio-muted">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="px-6 py-10 text-studio-muted outline-none">
           {tCourse(locale, "course.lesson.notFound")}
         </main>
+        <SiteFooter />
       </div>
     );
   }
@@ -472,7 +546,8 @@ export function LessonView({
         <div className="min-h-full bg-studio-bg">
           <CourseChrome admin={admin} isAdmin={isAdmin} />
           {previewBanner}
-          <LockedLesson course={course} courseHref={courseHref || undefined} />
+          <LockedLesson course={course} courseHref={courseHref || undefined} variationTitle={loaded.variation.title} />
+          <SiteFooter />
         </div>
       );
     }
@@ -481,7 +556,7 @@ export function LessonView({
         <CourseChrome admin={admin} isAdmin={isAdmin} />
         {previewBanner}
         {content.status === "error" ? (
-          <main className="mx-auto max-w-5xl px-4 py-10" role="alert">
+          <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-5xl px-4 py-10 outline-none" role="alert">
             <p className="text-body text-studio-fg">
               {tCourse(locale, "course.lesson.loadError")}
             </p>
@@ -498,15 +573,42 @@ export function LessonView({
             label={tCourse(locale, "course.lesson.loadingAria")}
           />
         )}
+        <SiteFooter />
       </div>
     );
   }
   if (!frame || !effectiveReady) {
+    // SIG-1714: content is readable but per-user progress has not loaded
+    // yet (always true on the server). Show the lesson's real text — the
+    // same markup the first client render produces, so hydration matches
+    // and no-JS crawlers get the title, prose and move list — instead of
+    // a skeleton. The interactive board swaps in once progress resolves.
+    // A Test chapter's text is the quiz solution (SIG-1647): never print it
+    // before the student answers, so those keep the skeleton.
+    if (loaded && frames.length > 0 && !isTest) {
+      return (
+        <div className="min-h-full bg-studio-bg">
+          <CourseChrome admin={admin} isAdmin={isAdmin} />
+          {previewBanner}
+          <main id={MAIN_CONTENT_ID} tabIndex={-1} className="outline-none">
+            <LessonStaticText
+              courseTitle={loaded.course.title}
+              chapterTitle={loaded.chapter.title}
+              title={loaded.variation.title}
+              frames={frames}
+              locale={locale}
+            />
+          </main>
+          <SiteFooter />
+        </div>
+      );
+    }
     return (
       <div className="min-h-full bg-studio-bg">
         <CourseChrome admin={admin} isAdmin={isAdmin} />
         {previewBanner}
         <LessonSkeleton label={tCourse(locale, "course.lesson.loadingAria")} />
+        <SiteFooter />
       </div>
     );
   }
@@ -531,6 +633,9 @@ export function LessonView({
           watched={lessonVideos.watched}
           onWatched={lessonVideos.onWatched}
         />
+        {/* SIG-1743: shared site footer on lesson pages, reader included;
+            hidden below lg in this h-dvh shell so phones keep the board. */}
+        <SiteFooter hideBelowLg />
       </div>
     );
   }
@@ -568,18 +673,47 @@ export function LessonView({
         "radial-gradient(circle, rgba(0,0,0,0.28) 22%, transparent 23%)",
     };
   }
-  // Aprender's blue guide arrow and Treinar's second hint never overlap.
+  // Aprender's blue guide arrow and Treinar's second hint/mistake reveal never overlap.
   const arrows = [...guideArrows(session, frame), ...hintArrows(session, frame)];
+  const revealComment = session.revealing ? guideComment(frames, session.viewStep) : "";
   const orientation =
     (studentColor === "white") !== flipped ? "white" : "black";
   const segments = chapterSegments({
     variations: loaded.chapter.variations.filter((line) => isTrainable(line) && matchesStudyFilter(line, filter)),
   }, effectiveProgress, variationId);
 
+  // SIG-1700: the guidance line lives only in the pinned block; the footer
+  // renders only when it holds an interactive control. Tabs appear only
+  // where the community block itself renders (signed-in, published course).
+  const communityUserId = isPreview ? null : userId;
+  const showCommunityTabs = Boolean(
+    communityUserId && !loaded.course.builtin && loaded.course.status === "published",
+  );
+  const activePanelTab = showCommunityTabs ? panelTab : "lesson";
+  const lessonGuide =
+    waiting && session.mode === "learn" ? guideComment(frames, session.viewStep) : undefined;
+  const guidance = waiting
+    ? tCourse(
+        locale,
+        session.mode === "train" && session.hintLevel === 0
+          ? "course.lesson.hintHidden"
+          : "course.lesson.hintShown",
+      )
+    : null;
+  const discussionLabel =
+    discussionCount === null
+      ? tCourse(locale, "course.lesson.tab.discussion")
+      : tCourse(locale, "course.lesson.tab.discussionCount", {
+          count: formatInteger(locale, discussionCount),
+        });
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
       {previewBanner}
+      {/* SIG-1745: one <main> for the lesson (the header bar inside it is
+          not a second banner landmark); the site header above is the banner. */}
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       <LessonHeader
         locale={locale}
         courseSlug={loaded.course.slug}
@@ -589,36 +723,39 @@ export function LessonView({
         chapterTitle={loaded.chapter.title}
         lineTitle={loaded.variation.title}
         mode={session.mode}
-        newMoveCount={session.newSteps?.size}
+        // SIG-1757: `newSteps` is the snapshot of new moves at open and stays
+        // Train's question set after Learn completes, when those moves are no
+        // longer new — the count belongs to Aprender only.
+        newMoveCount={session.mode === "learn" ? session.newSteps?.size : undefined}
         onPlayWholeLine={canPlayWholeLine ? () => startMode(session.mode, true) : undefined}
         quiz={quiz && quiz.total > 0 ? { ...quiz, color: studentColor } : undefined}
         deferQuizHref={quiz ? backHref : undefined}
         segments={segments}
         progress={effectiveProgress}
-        actions={
-          <div className="flex flex-wrap items-start justify-end gap-2">
-          {hasCustomStart(frames[0]?.fen ?? START_FEN) ? null : (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-0.5 shrink-0"
-            onClick={() => setAddToRepertoire(true)}
-          >
-            {tCourse(locale, "course.studio.addLineToRepertoire")}
-          </Button>
-          )}
-          <PlayFromHereButton
-            locale={locale}
-            title={`${loaded.course.title} — ${loaded.variation.title}`}
-            fen={frame.fen}
-            side={studentColor}
-            navigate={(href) => router.push(href)}
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-0.5 shrink-0"
-            onClick={() => {
+        onShortcuts={() => setShowShortcuts(true)}
+        actions={[
+          ...(hasCustomStart(frames[0]?.fen ?? START_FEN) ? [] : [{
+            id: "add-to-repertoire",
+            label: tCourse(locale, "course.studio.addLineToRepertoire"),
+            icon: <GitBranch size={14} aria-hidden="true" />,
+            onSelect: () => setAddToRepertoire(true),
+          }]),
+          {
+            id: "play-from-here",
+            label: tCourse(locale, "course.studio.playFromHere"),
+            icon: <Swords size={14} aria-hidden="true" />,
+            onSelect: () => playFromHere(
+              `${loaded.course.title} — ${loaded.variation.title}`,
+              frame.fen,
+              studentColor,
+              (href) => router.push(href),
+            ),
+          },
+          {
+            id: "open-in-studio",
+            label: tCourse(locale, "course.lesson.openInStudio"),
+            icon: <ExternalLink size={14} aria-hidden="true" />,
+            onSelect: () => {
               const title = `${loaded.course.title} — ${loaded.variation.title}`;
               const written = writeCourseStudyImport({
                 title,
@@ -630,30 +767,26 @@ export function LessonView({
               } else {
                 router.push(shareBoardUrl(window.location.origin, frame.fen));
               }
-            }}
-          >
-            <ExternalLink size={14} aria-hidden />
-            {tCourse(locale, "course.lesson.openInStudio")}
-          </Button>
-          {addToRepertoire ? (
-            <AddToRepertoireDialog
-              locale={locale}
-              scope={loaded.variation.title}
-              lineCount={1}
-              color={loaded.course.color}
-              onClose={() => setAddToRepertoire(false)}
-              onConfirm={() => {
-                setAddToRepertoire(false);
-                const payload = repertoireImport(
-                  `${loaded.course.title} — ${loaded.variation.title}`, loaded.course.color, [loaded.variation],
-                );
-                if (payload && writeCourseStudyImport(payload)) router.push("/studio");
-              }}
-            />
-          ) : null}
-          </div>
-        }
+            },
+          },
+        ]}
       />
+      {addToRepertoire ? (
+        <AddToRepertoireDialog
+          locale={locale}
+          scope={loaded.variation.title}
+          lineCount={1}
+          color={loaded.course.color}
+          onClose={() => setAddToRepertoire(false)}
+          onConfirm={() => {
+            setAddToRepertoire(false);
+            const payload = repertoireImport(
+              `${loaded.course.title} — ${loaded.variation.title}`, loaded.course.color, [loaded.variation],
+            );
+            if (payload && writeCourseStudyImport(payload)) router.push("/studio");
+          }}
+        />
+      ) : null}
       <StudyLayout
         locale={locale}
         videoUrl={loaded.chapter.videoUrl}
@@ -662,54 +795,78 @@ export function LessonView({
         watched={lessonVideos.watched}
         onWatched={lessonVideos.onWatched}
         board={
-          <StudyBoard
-            id={`lesson-${variationId}`}
-            fen={frame.fen}
-            orientation={orientation}
-            arrows={arrows}
-            marks={
-              finished
-                ? planMarks(frames)
-                : session.mode === "learn"
-                  ? frame.marks
-                  : undefined
-            }
-            squareStyles={squareStyles}
-            interactive={waiting}
-            canDragPiece={({ piece }) =>
-              (piece.pieceType.startsWith("w") ? "w" : "b") === studentSide
-            }
-            onMove={tryStudentMove}
-            onSquareClick={({ square, piece }) => {
-              if (selected && dests.includes(square)) {
-                tryStudentMove(selected, square);
-                return;
+          <div ref={boardContainerRef} tabIndex={-1} className="size-full outline-none">
+            <StudyBoard
+              id={`lesson-${variationId}`}
+              fen={frame.fen}
+              orientation={orientation}
+              arrows={arrows}
+              marks={
+                finished
+                  ? planMarks(frames)
+                  : session.mode === "learn"
+                    ? frame.marks
+                    : undefined
               }
-              if (piece) {
-                const color = piece.pieceType.startsWith("w") ? "w" : "b";
-                if (color === studentSide) {
-                  setSelected(square);
+              squareStyles={squareStyles}
+              interactive={waiting}
+              canDragPiece={({ piece }) =>
+                (piece.pieceType.startsWith("w") ? "w" : "b") === studentSide
+              }
+              onMove={tryStudentMove}
+              onSquareClick={({ square, piece }) => {
+                if (selected && dests.includes(square)) {
+                  tryStudentMove(selected, square);
                   return;
                 }
-              }
-              setSelected(null);
-            }}
-          />
+                if (piece) {
+                  const color = piece.pieceType.startsWith("w") ? "w" : "b";
+                  if (color === studentSide) {
+                    setSelected(square);
+                    return;
+                  }
+                }
+                setSelected(null);
+              }}
+            />
+          </div>
         }
-        controls={
+        boardControls={
           <>
-            <StudyTransport
-              locale={locale}
+            <MoveNavBar
               atStart={session.viewStep === 0}
               canForward={!waiting && !finished}
               canEnd={endStep > session.viewStep}
+              labels={courseMoveNavLabels(locale)}
               onStart={() => go(0)}
               onBack={() => go(session.viewStep - 1)}
               onForward={playExpected}
               onEnd={() => go(endStep)}
+            />
+            <StudyTransport
+              locale={locale}
               onFlip={() => setFlipped((value) => !value)}
               onHelp={() => setShowShortcuts(true)}
             />
+          </>
+        }
+        controls={
+          <>
+            {showCommunityTabs ? (
+              <Segmented
+                compact
+                ariaLabel={tCourse(locale, "course.lesson.panelTabs")}
+                value={panelTab}
+                options={[
+                  {
+                    value: "lesson",
+                    label: tCourse(locale, "course.lesson.tab.lesson"),
+                  },
+                  { value: "discussion", label: discussionLabel },
+                ]}
+                onChange={setPanelTab}
+              />
+            ) : null}
             <span className="ml-auto px-2 text-caption tabular-nums text-studio-muted">
               {tCourse(locale, "course.lesson.stepCounter", {
                 current: formatInteger(locale, session.viewStep + 1),
@@ -717,6 +874,24 @@ export function LessonView({
               })}
             </span>
           </>
+        }
+        pinned={
+          activePanelTab === "lesson" ? (
+            <LessonPinnedComment
+              locale={locale}
+              frames={frames}
+              reachedStep={session.reachedStep}
+              viewStep={session.viewStep}
+              showComments={session.mode === "learn" || isTest}
+              showOpening={session.mode === "learn" || (isTest && finished)}
+              // SIG-1718: sideline reading in Learn and, once the quiz is
+              // finished, in the summary — never while a question is open.
+              showSidelines={session.mode === "learn" || isTest || finished}
+              finished={finished}
+              guide={lessonGuide}
+              guidance={guidance}
+            />
+          ) : undefined
         }
         footer={
           summary ? (
@@ -727,8 +902,9 @@ export function LessonView({
                     <Link
                       href={nextHref}
                       data-lesson-next
-                      className="inline-flex h-8 items-center justify-center rounded-lg bg-studio-accent px-3.5 text-body font-medium text-studio-accent-fg hover:bg-studio-accent-strong max-sm:h-11"
+                      className={buttonClasses({ variant: "primary", className: "max-sm:h-11" })}
                     >
+                      <GraduationCap size={14} aria-hidden="true" />
                       {tCourse(locale, "course.lesson.summary.next")}
                     </Link>
                   ) : null}
@@ -755,38 +931,38 @@ export function LessonView({
                     className="max-sm:h-11"
                     onClick={() => startMode("train")}
                   >
+                    <Dumbbell size={14} aria-hidden="true" />
                     {tCourse(locale, "course.lesson.summary.review")}
                   </Button>
                 </>
               )}
             </div>
+          ) : session.revealing ? (
+            <Button
+              ref={continueButtonRef}
+              variant="primary"
+              className="max-sm:h-11"
+              data-lesson-continue
+              onClick={playExpected}
+            >
+              {tCourse(locale, "course.review.continue")}
+            </Button>
           ) : waiting ? (
+            // SIG-1700: Learn waiting has no footer control (the guidance
+            // line is in the pinned block); Train keeps the Hint button only.
             session.mode === "train" ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="secondary"
-                  className="max-sm:h-11"
-                  data-lesson-hint
-                  data-hint-level={session.hintLevel}
-                  disabled={session.hintLevel >= 2}
-                  onClick={revealHint}
-                >
-                  {tCourse(locale, "course.lesson.hint")}
-                </Button>
-                <span className="text-caption text-studio-muted">
-                  {tCourse(
-                    locale,
-                    session.hintLevel === 0
-                      ? "course.lesson.hintHidden"
-                      : "course.lesson.hintShown",
-                  )}
-                </span>
-              </div>
-            ) : (
-              <p className="text-caption text-studio-muted">
-                {tCourse(locale, "course.lesson.hintShown")}
-              </p>
-            )
+              <Button
+                variant="secondary"
+                className="max-sm:h-11"
+                data-lesson-hint
+                data-hint-level={session.hintLevel}
+                disabled={session.hintLevel >= 2}
+                onClick={revealHint}
+              >
+                <Lightbulb size={14} aria-hidden="true" />
+                {tCourse(locale, "course.lesson.hint")}
+              </Button>
+            ) : undefined
           ) : finished ? (
             <Link
               href={backHref}
@@ -805,68 +981,83 @@ export function LessonView({
           )
         }
       >
-        <LessonMoveList
-          locale={locale}
-          frames={frames}
-          reachedStep={session.reachedStep}
-          viewStep={session.viewStep}
-          onSelect={go}
-          showComments={session.mode === "learn" || isTest}
-          showOpening={session.mode === "learn" || (isTest && finished)}
-        />
-        <LessonMoveStrip
-          locale={locale}
-          frames={frames}
-          reachedStep={session.reachedStep}
-          viewStep={session.viewStep}
-          onSelect={go}
-          showComments={session.mode === "learn" || isTest}
-          showOpening={session.mode === "learn" || (isTest && finished)}
-        />
-        <div className="space-y-3 p-4 text-body leading-relaxed text-studio-fg">
-          {frame.alternatives?.length ? (
-            <p className="text-caption text-studio-muted">
-              {tCourse(locale, "course.lesson.alsoAccepted", {
-                moves: frame.alternatives.map(({ san }) => san).join(", "),
-              })}
-            </p>
-          ) : null}
-          {waiting && session.mode === "learn" ? (
-            <p data-lesson-guide className="text-studio-comment">
-              {guideComment(frames, session.viewStep) ||
-                tCourse(locale, "course.lesson.hintShown")}
-            </p>
-          ) : null}
-          {waiting && session.mode === "train" && session.hintLevel === 0 ? (
-            <p className="font-medium text-studio-accent-text lg:hidden">
-              {tCourse(locale, "course.lesson.yourTurn")}
-            </p>
-          ) : null}
-          {notice ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-studio-warning-bg px-3 py-2 text-studio-warning-fg"
-            >
-              {notice}
-            </p>
-          ) : null}
-          {summary ? (
-            <LessonSummaryPanel
-              locale={locale}
-              moves={summary.moves}
-              mistakes={summary.mistakes}
-              quiz={session.mode === "train" ? quizResults(session, frames) : undefined}
-              comment={summary.comment}
-            />
-          ) : null}
-          {finished && !summary ? (
-            <p className="rounded-lg bg-studio-hover px-3 py-2 text-studio-success">
-              {tCourse(locale, "course.lesson.complete")}
-            </p>
-          ) : null}
+        <div className={activePanelTab === "lesson" ? undefined : "hidden"}>
+          <LessonMoveList
+            locale={locale}
+            frames={frames}
+            reachedStep={session.reachedStep}
+            viewStep={session.viewStep}
+            onSelect={go}
+            showComments={session.mode === "learn" || isTest}
+            showOpening={session.mode === "learn" || (isTest && finished)}
+            // SIG-1718: as in the pinned block above.
+            showSidelines={session.mode === "learn" || isTest || finished}
+            guide={lessonGuide}
+          />
+          <LessonMoveStrip
+            locale={locale}
+            frames={frames}
+            reachedStep={session.reachedStep}
+            viewStep={session.viewStep}
+            onSelect={go}
+          />
+          <div className="space-y-3 p-4 text-body leading-relaxed text-studio-fg">
+            {frame.alternatives?.length ? (
+              <p className="text-caption text-studio-muted">
+                {tCourse(locale, "course.lesson.alsoAccepted", {
+                  moves: frame.alternatives
+                    .map(({ san }) => formatSanForLocale(san, locale))
+                    .join(", "),
+                })}
+              </p>
+            ) : null}
+            {notice ? (
+              <p
+                role="alert"
+                className="rounded-lg bg-studio-warning-bg px-3 py-2 text-studio-warning-fg"
+              >
+                {notice}
+              </p>
+            ) : null}
+            {revealComment ? (
+              <p data-lesson-reveal-comment className="text-studio-comment">
+                {revealComment}
+              </p>
+            ) : null}
+            {playedMove?.sidelineComment ? (
+              <p data-lesson-wrong-sideline-comment className="text-studio-comment">
+                {tCourse(locale, "course.lesson.quiz.wrongSideline", {
+                  move: formatSanForLocale(playedMove.san, locale),
+                  comment: playedMove.sidelineComment,
+                })}
+              </p>
+            ) : null}
+            {summary ? (
+              <LessonSummaryPanel
+                locale={locale}
+                moves={summary.moves}
+                mistakes={summary.mistakes}
+                quiz={session.mode === "train" ? quizResults(session, frames) : undefined}
+                comment={summary.comment}
+                guestSignupHref={!signedIn && !isPreview ? loginHref(backHref, "signup") : undefined}
+              />
+            ) : null}
+            {finished && !summary ? (
+              <p className="rounded-lg bg-studio-hover px-3 py-2 text-studio-success">
+                {tCourse(locale, "course.lesson.complete")}
+              </p>
+            ) : null}
+          </div>
         </div>
-        <LineCommunity course={loaded.course} chapter={loaded.chapter} variation={loaded.variation} locale={locale} userId={isPreview ? null : userId} isAdmin={isAdmin} moveData={moveProgress?.[loaded.course.id]} />
+        {showCommunityTabs ? (
+          <div className={activePanelTab === "discussion" ? undefined : "hidden"}>
+            <LineCommunity course={loaded.course} chapter={loaded.chapter} variation={loaded.variation} locale={locale} userId={communityUserId} isAdmin={isAdmin} moveData={moveProgress?.[loaded.course.id]} onCommentsCount={setDiscussionCount} />
+          </div>
+        ) : null}
       </StudyLayout>
+      </main>
+      {/* SIG-1743 review: h-dvh shell — footer from lg up only. */}
+      <SiteFooter hideBelowLg />
       {showShortcuts ? (
         <ShortcutsDialog
           locale={locale}
@@ -905,13 +1096,16 @@ function syncModeUrl(mode: LessonMode) {
 }
 
 function LessonSkeleton({ label }: { label: string }) {
+  // SIG-1699/1704: mirrors StudyLayout (board track `1fr`, default 420px panel capped at 45vw).
   return (
     <main
+      id={MAIN_CONTENT_ID}
+      tabIndex={-1}
       role="status"
       aria-label={label}
-      className="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]"
+      className="mx-auto grid w-full max-w-[1480px] gap-3 px-3 pb-3 pt-4 outline-none lg:grid-cols-[minmax(0,1fr)_min(420px,45vw)] lg:gap-6 lg:px-6"
     >
-      <Skeleton className="aspect-square w-full" />
+      <Skeleton className="aspect-square w-full max-w-[min(calc(100vw-24px),46dvh)] justify-self-center lg:max-w-[780px] lg:justify-self-end" />
       <div className="space-y-3">
         <Skeleton className="w-2/3" />
         <Skeleton lines={4} />

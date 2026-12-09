@@ -13,11 +13,30 @@ import {
 } from "./types";
 import { xpBreakdown, type XpBreakdown } from "./xp";
 
-export type CompiledPuzzle = Puzzle & {
+export type CompiledPuzzle = Omit<Puzzle, "initialFen" | "lastMove"> & {
   uci: string[];
   sans: string[];
   endFen: string;
+  // SIG-1759: normalized intro (null when the source puzzle carries none —
+  // the trainer then starts straight at `fen`, exactly as before).
+  initialFen: string | null;
+  lastMove: { from: string; to: string; san: string; uci: string } | null;
 };
+
+// SIG-1759: hint/solution availability per mode (the rule the trainer UI
+// enforces and shows). Streak records lose their meaning with a hint
+// (Lichess streak has none) and Rush records with a shown solution, so both
+// are simply unavailable there; every other mode keeps both. The server
+// stays consistent without new checks: a Rush "solution" claim is an empty
+// move list, which `validateAttemptMoves` already scores as failed, and a
+// Streak hint claim only ever lowers XP via the existing `hinted` factor.
+export function hintAvailableForMode(mode: PuzzleMode): boolean {
+  return mode !== "streak";
+}
+
+export function solutionAvailableForMode(mode: PuzzleMode): boolean {
+  return mode !== "rush";
+}
 
 const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -52,10 +71,46 @@ function isSquare(value: string): value is Square {
   return /^[a-h][1-8]$/.test(value);
 }
 
+const LAST_MOVE_UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+
+// SIG-1759: board/turn/castling/en-passant identity of a FEN. Move counters
+// are deliberately excluded: the opponent move increments them, and authored
+// or imported positions legitimately differ there while describing the same
+// position.
+function positionIdentity(fen: string): string {
+  return fen.split(" ").slice(0, 4).join(" ");
+}
+
 export function compilePuzzle(puzzle: Puzzle): CompiledPuzzle {
   const chess = new Chess(puzzle.fen);
   if (chess.isCheck()) {
     throw new Error(`${puzzle.id} starts in check`);
+  }
+  // SIG-1759: optional opponent-move intro. Both fields must arrive together
+  // and the move must land exactly on the solver position — a mismatch is a
+  // data error, never something to animate around.
+  let initialFen: string | null = null;
+  let lastMove: CompiledPuzzle["lastMove"] = null;
+  if (puzzle.initialFen !== undefined || puzzle.lastMove !== undefined) {
+    if (!puzzle.initialFen || !puzzle.lastMove) {
+      throw new Error(`${puzzle.id} needs both initialFen and lastMove`);
+    }
+    if (!LAST_MOVE_UCI_RE.test(puzzle.lastMove)) {
+      throw new Error(`${puzzle.id} has a bad lastMove ${puzzle.lastMove}`);
+    }
+    try {
+      const step = playUci(puzzle.initialFen, puzzle.lastMove);
+      if (positionIdentity(step.fen) !== positionIdentity(puzzle.fen)) {
+        throw new Error(`${puzzle.id} lastMove does not land on fen`);
+      }
+      initialFen = puzzle.initialFen;
+      lastMove = { from: step.from, to: step.to, san: step.san, uci: puzzle.lastMove };
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("does not land")) {
+        throw error;
+      }
+      throw new Error(`${puzzle.id} rejected lastMove ${puzzle.lastMove}`);
+    }
   }
   const uci: string[] = [];
   const sans: string[] = [];
@@ -70,7 +125,7 @@ export function compilePuzzle(puzzle: Puzzle): CompiledPuzzle {
   if (uci.length === 0 || uci.length % 2 === 0) {
     throw new Error(`${puzzle.id} line must end on the solver's move`);
   }
-  return { ...puzzle, moves: sans, uci, sans, endFen: chess.fen() };
+  return { ...puzzle, moves: sans, uci, sans, endFen: chess.fen(), initialFen, lastMove };
 }
 
 export function materialFor(fen: string, color: "w" | "b"): number {
@@ -225,6 +280,67 @@ export function judgeMove(
     return { kind: "illegal" };
   }
   return { kind: "wrong", ...played };
+}
+
+// SIG-1734: server-side attempt validation. Replays the solver's played UCI
+// moves against the compiled solution with the same judgeMove the trainer
+// uses (including alternative mates for mate-themed puzzles), so the outcome
+// a server derives is the outcome the client committed. `invalid` means the
+// sequence itself is impossible (bad UCI, illegal move, more solver moves
+// than the solution has) and must not be scored at all; `failed` covers a
+// wrong move and a give-up (a correct prefix, possibly empty).
+export type AttemptValidation =
+  | { kind: "solved" }
+  | { kind: "failed" }
+  | { kind: "invalid"; reason: string };
+
+const PLAYED_UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+
+export function validateAttemptMoves(
+  puzzle: CompiledPuzzle,
+  played: readonly string[],
+): AttemptValidation {
+  const solverMoves = Math.ceil(puzzle.uci.length / 2);
+  if (played.length > solverMoves) {
+    return { kind: "invalid", reason: "more solver moves than the solution" };
+  }
+  let fen = puzzle.fen;
+  for (let index = 0; index < played.length; index += 1) {
+    const uci = played[index] ?? "";
+    if (!PLAYED_UCI_RE.test(uci)) {
+      return { kind: "invalid", reason: `bad uci ${uci}` };
+    }
+    const ply = index * 2;
+    const expected = puzzle.uci[ply] ?? "";
+    const promotion = uci[4] as PromotionPiece | undefined;
+    const judged = judgeMove(
+      fen,
+      expected,
+      uci.slice(0, 2),
+      uci.slice(2, 4),
+      puzzle.themes.includes("mate"),
+      promotion,
+    );
+    if (judged.kind === "illegal") {
+      return { kind: "invalid", reason: `illegal uci ${uci}` };
+    }
+    if (judged.kind === "wrong") {
+      return { kind: "failed" };
+    }
+    if (judged.mate || ply === puzzle.uci.length - 1) {
+      return { kind: "solved" };
+    }
+    try {
+      fen = playUci(judged.fen, puzzle.uci[ply + 1] ?? "").fen;
+    } catch {
+      // A truncated/malformed solution line (missing or illegal opponent
+      // reply) is an impossible sequence, never a crash: compilePuzzle
+      // guarantees well-formed lines, but this pure validator must not
+      // throw on any input it is handed.
+      return { kind: "invalid", reason: "solution reply is not playable" };
+    }
+  }
+  return { kind: "failed" };
 }
 
 export function playUci(fen: string, uci: string): { fen: string; from: string; to: string; san: string } {
@@ -399,7 +515,13 @@ export function applyResult(progress: PuzzleProgress, attempt: PuzzleModeAttempt
   // SIG-1232: the one exception is today's activity counter (practice still
   // counts as a day played); it carries no rating/xp.
   if (attempt.mode === "mistakes") {
-    return recordActivity(progress, { now: attempt.now, success: attempt.success, ms: attempt.ms, xp: 0 });
+    return recordActivity(progress, {
+      now: attempt.now,
+      success: attempt.success,
+      ms: attempt.ms,
+      xp: 0,
+      timeZone: attempt.timeZone,
+    });
   }
   if (attempt.mode === "daily" && progress.daily === dateKey(attempt.now)) {
     return progress;
@@ -439,7 +561,13 @@ export function applyResult(progress: PuzzleProgress, attempt: PuzzleModeAttempt
     motifs,
     days: progress.days,
   };
-  return recordActivity(next, { now: attempt.now, success: attempt.success, ms: attempt.ms, xp: gained });
+  return recordActivity(next, {
+    now: attempt.now,
+    success: attempt.success,
+    ms: attempt.ms,
+    xp: gained,
+    timeZone: attempt.timeZone,
+  });
 }
 
 // SIG-1268: the themes, time and puzzle rating of an attempt, validated like

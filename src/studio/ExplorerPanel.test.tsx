@@ -13,6 +13,8 @@ import type { ExplorerResponse } from "@/src/lib/explorer-types";
 
 before(() => {
   setupDom();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
 });
 
 afterEach(() => {
@@ -167,6 +169,34 @@ test("SIG-1447: falls back to the active line and gives an exact source opening 
 
     await act(async () => setPath([]));
     assert.ok(screen.getByText("Sem nome de abertura"));
+  } finally {
+    cleanup();
+    useStudioStore.setState({ boards: before.boards, settings: before.settings });
+  }
+});
+
+test("SIG-1723: XD header names the current position from the catalog, in pt-BR, with a grouped count", async () => {
+  const before = useStudioStore.getState();
+  const board = selectActiveBoard(before);
+  const { tree } = importPgn("1. e4 c5");
+  const path = [0, 0];
+  const explorer: ExplorerResponse = {
+    fen: getFenAt(tree, path), source: "xadrez-digital", total: 2360572,
+    white: 1000000, draws: 360572, black: 1000000,
+    // SIG-1723: the XD tree answers no opening; the header falls back to the catalog.
+    opening: null, games: [],
+    moves: [{ san: "Nf3", uci: "g1f3", games: 2000000, white: 900000, draws: 300000, black: 800000, averageRating: null }],
+  };
+  try {
+    useStudioStore.setState({
+      boards: before.boards.map((candidate) => candidate.id === board.id ? { ...board, tree, path } : candidate),
+      explorer, explorerLoading: false, explorerError: null, databaseSource: "xadrez-digital",
+      settings: { ...before.settings, locale: "pt-br" },
+    });
+    render(<ExplorerPanel />);
+    assert.ok(await screen.findByText("Defesa Siciliana"));
+    assert.ok(screen.getByText("B20"));
+    assert.ok(screen.getByText("2.360.572 partidas"));
   } finally {
     cleanup();
     useStudioStore.setState({ boards: before.boards, settings: before.settings });

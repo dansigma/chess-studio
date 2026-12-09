@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Chess } from "chess.js";
 import type { MistakeExercisesMap } from "../lib/mistake-exercises-store";
 import { compilePuzzle, emptyProgress, type CompiledPuzzle } from "./engine";
 
@@ -123,6 +124,24 @@ beforeEach(() => {
   act(() => {
     useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS, locale: "en", moveSound: false } });
   });
+});
+
+// SIG-1745 review: the trainer <main> always carries exactly one h1 —
+// visually hidden while loading (PuzzlePanel's h1 is not rendered yet).
+test("loading state has exactly one visually hidden h1", () => {
+  render(<PuzzleTrainer />);
+  const h1s = screen.getAllByRole("heading", { level: 1 });
+  assert.equal(h1s.length, 1);
+  assert.match(h1s[0]!.className, /sr-only/);
+});
+
+// SIG-1743 review: the trainer is an h-dvh shell, so its site footer only
+// renders from lg up — on phones the board keeps the full height.
+test("site footer is hidden below lg in the trainer shell", () => {
+  render(<PuzzleTrainer />);
+  const footer = screen.getByRole("contentinfo");
+  assert.ok(footer.className.includes("hidden"));
+  assert.ok(footer.className.includes("lg:flex"));
 });
 
 test("underpromotion tactic: dropping pawn opens chooser and knight promotion solves puzzle", async () => {
@@ -324,6 +343,70 @@ test("mistakes mode shows X of Y queue progress and active phase/tier filter pil
   });
 });
 
+// SIG-1759: the trainer starts one move earlier when the puzzle carries the
+// opponent move, blocks input during the animation, then hands over the turn.
+test("opponent last move animates in before the solver can play", async () => {
+  assert.ok(CATALOG_3PLY.initialFen && CATALOG_3PLY.lastMove);
+  ctl.catalog = [CATALOG_3PLY];
+  render(<PuzzleTrainer />);
+  await waitFor(() => {
+    assert.equal(screen.getByTestId("trainer-board").getAttribute("data-position"), CATALOG_3PLY.initialFen);
+  });
+
+  // Mid-animation the board refuses the solver's first move.
+  const first = CATALOG_3PLY.uci[0];
+  let accepted: boolean | undefined;
+  act(() => {
+    accepted = ctl.boardOptions.onPieceDrop?.({
+      sourceSquare: first?.slice(0, 2) ?? "",
+      targetSquare: first?.slice(2, 4) ?? "",
+    });
+  });
+  assert.equal(accepted, false);
+
+  // After the animation the solver position shows and the move lands.
+  await waitFor(() => {
+    assert.equal(screen.getByTestId("trainer-board").getAttribute("data-position"), CATALOG_3PLY.fen);
+  });
+  act(() => {
+    accepted = ctl.boardOptions.onPieceDrop?.({
+      sourceSquare: first?.slice(0, 2) ?? "",
+      targetSquare: first?.slice(2, 4) ?? "",
+    });
+  });
+  assert.equal(accepted, true);
+});
+
+// SIG-1759: Streak disables the Hint button, the rule is shown, and the `h`
+// shortcut does nothing.
+test("streak mode: hint is unavailable and the h shortcut is inert", async () => {
+  ctl.search = "mode=streak";
+  ctl.catalog = [CATALOG_3PLY];
+  render(<PuzzleTrainer />);
+  await waitFor(() => {
+    assert.equal(screen.getByTestId("trainer-board").getAttribute("data-position"), CATALOG_3PLY.fen);
+  });
+  assert.equal((screen.getByRole("button", { name: "Hint" }) as HTMLButtonElement).disabled, true);
+  assert.equal(screen.getByTestId("hint-unavailable-rule").textContent, "Hints are unavailable in Streak.");
+  fireEvent.keyDown(window, { key: "h" });
+  assert.equal(screen.queryByText("The piece to move is highlighted."), null);
+  assert.equal(screen.queryByText("The move is marked."), null);
+});
+
+function wrongDrop(): boolean | undefined {
+  assert.ok(CATALOG_3PLY);
+  const solution = CATALOG_3PLY.uci[0] ?? "";
+  const candidate = new Chess(CATALOG_3PLY.fen)
+    .moves({ verbose: true })
+    .find((move) => `${move.from}${move.to}${move.promotion ?? ""}` !== solution);
+  assert.ok(candidate, "expected a wrong legal move");
+  let accepted: boolean | undefined;
+  act(() => {
+    accepted = ctl.boardOptions.onPieceDrop?.({ sourceSquare: candidate.from, targetSquare: candidate.to });
+  });
+  return accepted;
+}
+
 test("Rush disables scrubbing and filtered empty mistakes queue still renders filter pill with clear link", async () => {
   // 1. Rush mode: wrong move enters failed state with auto-advance, ArrowLeft/Right must not scrub
   ctl.search = "mode=rush";
@@ -332,7 +415,10 @@ test("Rush disables scrubbing and filtered empty mistakes queue still renders fi
   await waitFor(() => {
     assert.equal(screen.getByTestId("trainer-board").getAttribute("data-position"), CATALOG_3PLY.fen);
   });
-  fireEvent.click(screen.getByRole("button", { name: "Solution" }));
+  // SIG-1759: Rush has no solution — the button is disabled and the rule shown.
+  assert.equal((screen.getByRole("button", { name: "Solution" }) as HTMLButtonElement).disabled, true);
+  assert.equal(screen.getByTestId("solution-unavailable-rule").textContent, "The solution is unavailable in Rush.");
+  wrongDrop();
   await screen.findByText("Incorrect");
   await act(async () => {
     await sleep(450);
@@ -365,6 +451,10 @@ test("speaker button toggles puzzleSound independently of moveSound and plays di
   assert.equal(speaker.getAttribute("aria-pressed"), "true");
   assert.equal(useStudioStore.getState().settings.puzzleSound, true);
   assert.equal(useStudioStore.getState().settings.moveSound, false);
+
+  // SIG-1759: the opponent intro move already played its move sound while
+  // animating in; clear it so the assertions below cover the solver's moves.
+  ctl.sounds = [];
 
   // Play intermediate correct move -> move sound; wait for opponent reply -> move sound; final move -> success chime
   const [m0, , m2] = CATALOG_3PLY.uci;

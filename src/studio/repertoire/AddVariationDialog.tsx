@@ -185,7 +185,7 @@ function LinePreview({ line, title, moves, fen, color, locale, onMove }: {
           allowDrawingArrows: false,
           lightSquareStyle: theme.light,
           darkSquareStyle: theme.dark,
-          pieces: piecesForSet(pieceSet),
+          pieces: piecesForSet(pieceSet, locale),
         }} />
       </div>
       {pendingPromotion && (

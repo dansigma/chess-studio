@@ -1,5 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+
+// SIG-1709: the site default is now pt-BR; these specs assert the English UI,
+// so seed the saved English locale explicitly.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    // Merge, so a reload keeps whatever settings the test itself saved.
+    const raw = window.localStorage.getItem("studio-clone-settings");
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    if (saved.locale === undefined) {
+      window.localStorage.setItem("studio-clone-settings", JSON.stringify({ ...saved, locale: "en" }));
+    }
+  });
+});
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -39,10 +52,13 @@ test("Learn starts the quiz and a missed move comes back before results", async 
     await play("g1", "f3");
 
     await expect(mode).toHaveText("Quiz 1/2 – White to play");
+    // SIG-1757: Learn just completed, so its moves are no longer new in Train.
+    await expect(page.getByText("2 new moves in this line")).toHaveCount(0);
     await expect(page).toHaveURL(/\?modo=treinar$/);
     await expect(page.getByRole("link", { name: "Not now" })).toHaveAttribute("href", coursePath);
     await play("d2", "d4");
-    await expect(page.getByText("e4 is the correct move. This position will come back.")).toBeVisible();
+    await expect(page.getByText("d4 is not the correct move. e4 is the correct move. This position will come back.")).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(mode).toHaveText("Quiz 2/2 – White to play");
     await page.getByRole("button", { name: "Hint", exact: true }).waitFor();
     await play("g1", "f3");
@@ -53,6 +69,13 @@ test("Learn starts the quiz and a missed move comes back before results", async 
 
     await expect(page.getByText("Right first time: 1")).toBeVisible();
     await expect(page.getByText("Needed a retry: 1")).toBeVisible();
+    // SIG-1721: this flow runs signed out — the summary invites a free
+    // account, back to the course after sign-up.
+    await expect(
+      page.getByRole("link", {
+        name: "Create a free account to save your progress and get your reviews",
+      }),
+    ).toHaveAttribute("href", `/login?next=${encodeURIComponent(coursePath)}&mode=signup`);
     await expect(page.getByRole("link", { name: "Next line" })).toHaveAttribute("href", `${coursePath}/line-2`);
     await expect(page.getByRole("link", { name: "Back to course" })).toHaveAttribute("href", coursePath);
     const moves = await page.evaluate((courseId) => {
@@ -68,7 +91,9 @@ test("Learn starts the quiz and a missed move comes back before results", async 
     await play("b1", "c3");
     await expect(mode).toHaveText("Quiz 1/1 – White to play");
     await page.getByRole("button", { name: "Hint", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Play the whole line" }).click();
+    // SIG-1699: secondary lesson actions live in the header's "⋯" menu.
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Play the whole line" }).click();
     await expect(mode).toHaveText("Quiz 1/2 – White to play");
     await play("e2", "e4");
     await expect(mode).toHaveText("Quiz 2/2 – White to play");

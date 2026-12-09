@@ -62,9 +62,16 @@ mock.module("@/app/coach-invite/[token]/actions.ts", {
 });
 
 const { default: CoachInvitePage } = await import("./page.tsx");
+const { useStudioStore } = await import("@/src/store/studio-store.ts");
+const { usePreferencesStore } = await import("@/src/store/preferences-store.ts");
 
 before(() => {
   setupDom();
+  // SIG-1709: pin English — these specs assert EN copy; the site default is pt-BR.
+  // SIG-1760: the invite card reads the preferences store (public page), so
+  // pin that one too (the Studio bridge would mirror it either way).
+  useStudioStore.setState({ settings: { ...useStudioStore.getState().settings, locale: "en" } });
+  usePreferencesStore.getState().setLocale("en");
 });
 
 after(async () => {
@@ -85,7 +92,8 @@ test("GET page redirects unauthenticated callers without calling acceptInvite", 
     thrown = error;
   }
 
-  assert.equal(redirectUrl(thrown), "/login?next=%2Fcoach-invite%2Ftok-anon");
+  // SIG-1760: the invite return path reopens on the sign-up tab.
+  assert.equal(redirectUrl(thrown), "/login?next=%2Fcoach-invite%2Ftok-anon&mode=signup");
   assert.equal(acceptInviteCalls, 0);
   assert.equal(actionCalls, 0);
 });

@@ -36,26 +36,35 @@ export function contentState(
   }
 }
 
-/** `attempt` bumps to refetch after an error (the lesson's retry button). */
-export function useCourseContent(course: Course, attempt = 0, enabled = true): ContentState {
+/**
+ * `attempt` bumps to refetch after an error (the lesson's retry button).
+ * `initialContent` (SIG-1714) seeds the first render with the server
+ * result: "ready" for a free course whose gated chapters the ISR page
+ * already loaded (the fetch is then skipped), "locked" for a
+ * premium/paid course (the client still fetches, so a signed-in student
+ * with access unlocks; anon stays locked).
+ */
+export function useCourseContent(course: Course, attempt = 0, enabled = true, initialContent?: ContentState): ContentState {
   const needsFetch = course.contentLoaded === false;
   const courseId = course.id;
   const courseChapters = course.chapters;
+  const seedState = (): ContentState =>
+    initialContent ?? (needsFetch ? { status: "loading", chapters: [] } : { status: "ready", chapters: courseChapters });
   // Keyed by course: switching courses re-initializes to loading/ready
   // without a sync setState inside the fetch effect below.
-  const [state, setState] = useState<ContentState>(() =>
-    needsFetch ? { status: "loading", chapters: [] } : { status: "ready", chapters: courseChapters },
-  );
+  const [state, setState] = useState<ContentState>(seedState);
   const fetchKey = `${courseId}#${attempt}`;
   const [key, setKey] = useState(fetchKey);
   if (key !== fetchKey) {
     setKey(fetchKey);
-    setState(needsFetch ? { status: "loading", chapters: [] } : { status: "ready", chapters: courseChapters });
+    setState(seedState());
   }
+  const seededReady = initialContent?.status === "ready";
 
   useEffect(() => {
     // Seed/local courses always carry full content: nothing to fetch.
-    if (!needsFetch || !enabled) {
+    // A server-seeded "ready" payload is already fresh public content.
+    if (!needsFetch || !enabled || (seededReady && attempt === 0)) {
       return;
     }
     let cancel = false;
@@ -97,7 +106,7 @@ export function useCourseContent(course: Course, attempt = 0, enabled = true): C
     return () => {
       cancel = true;
     };
-  }, [needsFetch, courseId, courseChapters, attempt, enabled]);
+  }, [needsFetch, courseId, courseChapters, attempt, enabled, seededReady]);
 
   return state;
 }

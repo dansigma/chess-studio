@@ -12,6 +12,8 @@ export type ReviewQueueRow = {
   tier: CourseAccessTier;
   priceCents: number | null;
   submittedAt: string;
+  /** SIG-1691: stored fingerprint of the submitted version, sent with approval. */
+  reviewHash: string | null;
 };
 
 export type ReviewQueueState = {

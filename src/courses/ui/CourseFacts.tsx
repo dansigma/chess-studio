@@ -1,3 +1,4 @@
+import { Star } from "lucide-react";
 import { formatDecimal1, formatInteger } from "@/src/i18n/format";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -24,18 +25,39 @@ export function CourseElo({ course, locale }: { course: Course | CatalogCourse; 
   );
 }
 
-export function courseFactRows(stats: CourseStats, locale: SiteLocale) {
-  return [
-    ...LINE_KINDS.map((kind) => [tCourse(locale, `course.variation.${kind}`), formatInteger(locale, stats[kind])] as const),
-    ...(stats.averageDepth === null ? [] : [[tCourse(locale, "course.stats.depth"), formatDecimal1(locale, stats.averageDepth)] as const]),
-    ...(stats.instructionWords === null ? [] : [[tCourse(locale, "course.stats.words"), formatInteger(locale, stats.instructionWords)] as const]),
+export function courseFactRows(
+  stats: CourseStats,
+  locale: SiteLocale,
+  options?: { hideZero?: boolean },
+) {
+  const rows = [
+    ...LINE_KINDS.map(
+      (kind) =>
+        [tCourse(locale, `course.variation.${kind}`), formatInteger(locale, stats[kind]), stats[kind]] as const,
+    ),
+    ...(stats.averageDepth === null
+      ? []
+      : [[tCourse(locale, "course.stats.depth"), formatDecimal1(locale, stats.averageDepth), stats.averageDepth] as const]),
+    ...(stats.instructionWords === null
+      ? []
+      : [[tCourse(locale, "course.stats.words"), formatInteger(locale, stats.instructionWords), stats.instructionWords] as const]),
   ];
+  return rows
+    // Compare at the displayed precision (one decimal), so a depth of 0.04
+    // shown as "0,0" is hidden too.
+    .filter(([, , value]) => !options?.hideZero || Math.round(value * 10) !== 0)
+    .map(([label, value]) => [label, value] as const);
 }
 
 export function RatingSummary({ rating, locale }: { rating: CourseRating; locale: SiteLocale }) {
   return (
     <p className="text-caption text-studio-muted">
-      <span className="mr-1 text-studio-warning-fg" aria-hidden>★</span>
+      <Star
+        size={12}
+        aria-hidden="true"
+        className="mr-1 inline-block shrink-0 align-[-1px] text-studio-warning-fg"
+        fill={rating.average === null ? "none" : "currentColor"}
+      />
       {rating.average === null ? tCourse(locale, "course.rating.empty") : tCourse(locale, "course.rating.label", {
         average: formatDecimal1(locale, rating.average),
         count: formatInteger(locale, rating.count),

@@ -73,7 +73,7 @@ const PT_BR: Record<MistakeStringKey, string> = {
   "mistakes.trainer.caughtUp.body": "Nenhum erro para revisar agora. Volte mais tarde ou analise outra partida.",
   "mistakes.trainer.caughtUp.nextDue": "Próximo exercício em {date}",
   "mistakes.trainer.caughtUp.empty": "Nenhum erro salvo ainda. Analise uma partida para transformar seus erros em exercícios.",
-  "mistakes.trainer.caughtUp.back": "Voltar aos problemas",
+  "mistakes.trainer.caughtUp.back": "Voltar aos exercícios",
   "mistakes.banner.one": "{count} dos erros {side} virou exercício",
   "mistakes.banner.other": "{count} dos erros {side} viraram exercícios",
   "mistakes.banner.side.w": "das Brancas",

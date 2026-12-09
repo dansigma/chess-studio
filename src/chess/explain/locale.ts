@@ -7,6 +7,5 @@ export {
   SITE_LOCALES as EXPLAIN_LOCALES,
   htmlLangFor as explainHtmlLangFor,
   isSiteLocale as isExplainLocale,
-  siteLocaleFromLanguage as explainLocaleFromLanguage,
   type SiteLocale as ExplainLocale,
 } from "@/src/i18n/locale";

@@ -1,19 +1,21 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
+import { Dumbbell, GraduationCap, RotateCcw } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { Button } from "@/src/studio/ui/Button";
+import { Button, buttonClasses } from "@/src/studio/ui/Button";
+import { Segmented } from "@/src/studio/ui/Controls";
 import type { NextStudyLine } from "../next-line";
 import { reviewDueLabel, type ReviewOrder } from "../review-queue";
 import { reviewResultText, type ReviewLineResult } from "./review-session";
 
-const PRIMARY_LINK =
-  "inline-flex h-8 items-center justify-center rounded-lg bg-studio-accent px-3.5 text-body font-medium text-studio-accent-fg hover:bg-studio-accent-strong";
-const SECONDARY_LINK =
-  "inline-flex h-8 items-center justify-center rounded-lg bg-studio-hover-strong px-3.5 text-body font-medium text-studio-fg hover:bg-studio-selected";
+const PRIMARY_LINK = buttonClasses({ variant: "primary" });
+const SECONDARY_LINK = buttonClasses({ variant: "secondary" });
 
 /**
  * SIG-1386: where a review leads. With a line left to learn, Continuar
@@ -52,10 +54,12 @@ function ReviewNextActions({
         {nextLine ? (
           <>
             <Link href={withStudyFilter(`${courseHref}/${nextLine.id}`, filter)} className={PRIMARY_LINK}>
+              <GraduationCap size={14} aria-hidden="true" />
               {tCourse(locale, "course.review.next.continue")}
             </Link>
             {onReviewAgain ? (
               <Button variant="secondary" onClick={onReviewAgain}>
+                <RotateCcw size={14} aria-hidden="true" />
                 {tCourse(locale, "course.review.again")}
               </Button>
             ) : null}
@@ -70,6 +74,7 @@ function ReviewNextActions({
             </Link>
             {onReviewAgain ? (
               <Button variant="secondary" onClick={onReviewAgain}>
+                <RotateCcw size={14} aria-hidden="true" />
                 {tCourse(locale, "course.review.again")}
               </Button>
             ) : null}
@@ -91,28 +96,18 @@ export function ReviewOrderToggle({
   onChange: (order: ReviewOrder) => void;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={tCourse(locale, "course.review.order.label")}
-      className="inline-flex items-center gap-1 text-caption"
-    >
+    <div className="inline-flex items-center gap-1.5 text-caption">
       <span className="text-studio-muted">{tCourse(locale, "course.review.order.label")}</span>
-      {(["learned", "random"] as const).map((value) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={order === value}
-          data-review-order={value}
-          onClick={() => onChange(value)}
-          className={`rounded-md px-2 py-1 font-medium ${
-            order === value
-              ? "bg-studio-selected text-studio-fg"
-              : "text-studio-muted hover:bg-studio-hover hover:text-studio-fg"
-          }`}
-        >
-          {tCourse(locale, `course.review.order.${value}`)}
-        </button>
-      ))}
+      <Segmented
+        compact
+        ariaLabel={tCourse(locale, "course.review.order.label")}
+        value={order}
+        options={(["learned", "random"] as const).map((value) => ({
+          value,
+          label: tCourse(locale, `course.review.order.${value}`),
+        }))}
+        onChange={onChange}
+      />
     </div>
   );
 }
@@ -120,6 +115,10 @@ export function ReviewOrderToggle({
 /**
  * SIG-1375: "Revisão · X de N" plus one segment per line of the session.
  * Segments fill as lines are reviewed; the current one carries the ring.
+ * SIG-1701: the study filter (and review order) live in `controls`, right
+ * of the heading on desktop and on a compact line below it on phones, so
+ * the session no longer spends a separate row above the header — the
+ * board below gets that space back.
  */
 export function ReviewHeader({
   locale,
@@ -131,6 +130,7 @@ export function ReviewHeader({
   position,
   total,
   completed,
+  controls,
 }: {
   locale: SiteLocale;
   courseSlug: string;
@@ -144,33 +144,45 @@ export function ReviewHeader({
   total: number;
   /** Lines whose result is already in. */
   completed: number;
+  /** SIG-1701: filter/order controls merged into the header. */
+  controls?: ReactNode;
 }) {
   return (
-    <header className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-3">
-      <p className="truncate text-caption text-studio-muted">
-        <Link href={withStudyFilter(`/courses/${courseSlug}`, filter)} className="hover:text-studio-fg">
-          {courseTitle}
-        </Link>
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <h1
-          data-review-heading
-          className="text-body font-semibold text-studio-fg"
-        >
-          {tCourse(locale, "course.review.heading", {
-            current: formatInteger(locale, position),
-            total: formatInteger(locale, total),
-          })}
-        </h1>
-        <span className="rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text">
-          {tCourse(locale, "course.lesson.mode.train")}
-        </span>
+    <div data-review-header="" className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-caption text-studio-muted">
+            <Link href={withStudyFilter(`/courses/${courseSlug}`, filter)} className="inline-flex min-h-6 items-center hover:text-studio-fg">
+              {courseTitle}
+            </Link>
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1
+              data-review-heading
+              className="text-body font-semibold text-studio-fg"
+            >
+              {tCourse(locale, "course.review.heading", {
+                current: formatInteger(locale, position),
+                total: formatInteger(locale, total),
+              })}
+            </h1>
+            <span className="inline-flex items-center gap-1 rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text">
+              <Dumbbell size={12} aria-hidden="true" />
+              {tCourse(locale, "course.lesson.mode.train")}
+            </span>
+          </div>
+          {lineTitle && chapterTitle ? (
+            <p className="truncate text-caption text-studio-muted">
+              {chapterTitle} · {lineTitle}
+            </p>
+          ) : null}
+        </div>
+        {controls ? (
+          <div data-review-header-controls="" className="flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:basis-full sm:ml-auto sm:flex-nowrap sm:justify-end">
+            {controls}
+          </div>
+        ) : null}
       </div>
-      {lineTitle && chapterTitle ? (
-        <p className="truncate text-caption text-studio-muted">
-          {chapterTitle} · {lineTitle}
-        </p>
-      ) : null}
       <div
         role="progressbar"
         aria-label={tCourse(locale, "course.review.progressAria")}
@@ -200,7 +212,7 @@ export function ReviewHeader({
           })}
         </ol>
       </div>
-    </header>
+    </div>
   );
 }
 
@@ -230,7 +242,7 @@ export function ReviewSummary({
   now?: Date;
 }) {
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto px-4 py-6">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-4 py-6 outline-none">
       <div className="mx-auto w-full max-w-3xl">
         <h2 className="text-title font-semibold text-studio-fg">
           {tCourse(locale, "course.review.summary.heading")}
@@ -309,7 +321,7 @@ export function ReviewEmptyState({
   hasStudyLines?: boolean;
 }) {
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-10">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto w-full max-w-3xl px-6 py-10 outline-none">
       <h1 className="text-title font-semibold text-studio-fg">
         {tCourse(locale, "course.review.title")}
       </h1>

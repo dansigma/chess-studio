@@ -123,8 +123,14 @@ export type VariationProgress = {
   courseId?: string;
   /** Derived from the pause setting for this course and line. */
   paused?: boolean;
-  /** Present on the view of a line built from course move progress. */
-  studentMoves?: ReadonlyArray<{ key: string; progress: CourseMoveProgress | undefined }>;
+  /**
+   * Present on the view of a line built from course move progress.
+   * SIG-1683: `shared` marks a key another line of the same course also uses
+   * (set by `projectMoveProgress`); progress on shared moves alone does not
+   * count as having started the line. Absent on legacy/manual views, where
+   * every move counts as the line's own.
+   */
+  studentMoves?: ReadonlyArray<{ key: string; progress: CourseMoveProgress | undefined; shared?: boolean }>;
   /** Review ladder rung, 0 (never reviewed) to 7. Absent on legacy rows. */
   reviewLevel?: number;
   /** ISO time the line is next due for review. */

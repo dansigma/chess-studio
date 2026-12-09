@@ -7,9 +7,11 @@ import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { Skeleton } from "@/src/site/ui/Skeleton";
 import { Button } from "@/src/studio/ui/Button";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { chapterIndex } from "../chapter-param";
 import { CourseChrome } from "../CourseChrome";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { LockedLesson } from "../LockedLesson";
 import { nextStudyLine, type NextStudyLine } from "../next-line";
 import { firstDueDate } from "../progress";
@@ -59,7 +61,8 @@ export function ReviewSession({
   lineParam?: string;
   filter?: StudyFilter;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  useHydrateLocalSettingsOnce();
+  const locale = usePreferencesStore((state) => state.locale);
   const [attempt, setAttempt] = useState(0);
   const content = useCourseContent(course, attempt);
   const effectiveCourse = useMemo<Course>(
@@ -104,12 +107,14 @@ export function ReviewSession({
   // The empty state uses the study target from the same snapshot as its queue.
   const [nextLine, setNextLine] = useState<NextStudyLine | null>(null);
   const [notice, setNotice] = useState("");
+  const [focusBoard, setFocusBoard] = useState(false);
   const queueKey = `${course.slug}#${chapterId ?? ""}#${lineId ?? ""}#${filter}`;
   if (ready && contentReady && queuedFor !== queueKey) {
     setQueuedFor(queueKey);
     setSession(startReviewSession(orderDueMoves(dueMoveQueue(scopedCourse, progress, new Date(), scope), order)));
     setNextLine(nextStudyLine(scopedCourse, progress, chapterId));
     setNotice("");
+    setFocusBoard(false);
   }
 
   if (!ready || !contentReady) {
@@ -125,7 +130,7 @@ export function ReviewSession({
       return (
         <div className="min-h-full bg-studio-bg">
           <CourseChrome admin={admin} isAdmin={isAdmin} />
-          <main role="alert" className="mx-auto max-w-5xl px-4 py-10">
+          <main id={MAIN_CONTENT_ID} tabIndex={-1} role="alert" className="mx-auto max-w-5xl px-4 py-10 outline-none">
             <p className="text-body text-studio-fg">
               {tCourse(locale, "course.lesson.loadError")}
             </p>
@@ -145,8 +150,12 @@ export function ReviewSession({
     );
   }
 
-  const filterControl = (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-studio-border px-4 py-2">
+  // SIG-1701: inside the playing/summary header these controls merge into
+  // ReviewHeader (right on desktop, compact line on phones) so the board
+  // gains the old filter row's space. The empty state has no ReviewHeader,
+  // so it keeps the standalone row below.
+  const filterControls = (
+    <>
       <StudyFilterSelect locale={locale} href={reviewHref(course.slug, chapterPosition ?? undefined, lineId)} filter={filter} />
       <ReviewOrderToggle
         locale={locale}
@@ -156,6 +165,11 @@ export function ReviewSession({
           setSession((state) => (state ? reviewSessionReducer(state, { type: "reorder", order: next }) : state));
         }}
       />
+    </>
+  );
+  const filterControl = (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-studio-border px-4 py-2">
+      {filterControls}
     </div>
   );
 
@@ -214,6 +228,7 @@ export function ReviewSession({
         }
       });
     }
+    setFocusBoard(!correct);
     setSession(reviewSessionReducer(session, { type: "answer", correct }));
   }
 
@@ -226,30 +241,41 @@ export function ReviewSession({
     setSession(startReviewSession(orderDueMoves(dueMoveQueue(scopedCourse, saved, new Date(), scope), order)));
     setNextLine(nextStudyLine(scopedCourse, saved, chapterId));
     setNotice("");
+    setFocusBoard(false);
   }
 
-  return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
-      <CourseChrome admin={admin} isAdmin={isAdmin} />
-      {filterControl}
-      <ReviewHeader
-        locale={locale}
-        courseSlug={course.slug}
-        courseTitle={course.title}
-        filter={filter}
-        position={summary ? total : Math.min(session.resolved + 1, total)}
-        total={total}
-        completed={session.resolved}
-      />
-      {notice ? (
-        <p
-          role="alert"
-          className="border-b border-studio-border bg-studio-chrome px-4 py-2 text-center text-caption text-studio-warning-fg"
-        >
-          {notice}
-        </p>
-      ) : null}
-      {summary ? (
+  const noticeBanner = notice ? (
+    <p
+      role="alert"
+      className="border-b border-studio-border bg-studio-chrome px-4 py-2 text-center text-caption text-studio-warning-fg"
+    >
+      {notice}
+    </p>
+  ) : null;
+  const reviewBar = (
+    <ReviewHeader
+      locale={locale}
+      courseSlug={course.slug}
+      courseTitle={course.title}
+      filter={filter}
+      lineTitle={summary ? undefined : current?.move.variationTitle}
+      chapterTitle={summary ? undefined : current?.move.chapterTitle}
+      position={summary ? total : Math.min(session.resolved + 1, total)}
+      total={total}
+      completed={session.resolved}
+      controls={filterControls}
+    />
+  );
+
+  // SIG-1745: the playing phase has no <main> of its own (ReviewMove is a
+  // StudyLayout), so the bar + move sit inside the page's one <main>; the
+  // summary phase keeps ReviewSummary's own <main> instead.
+  if (summary) {
+    return (
+      <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
+        <CourseChrome admin={admin} isAdmin={isAdmin} />
+        {reviewBar}
+        {noticeBanner}
         <ReviewSummary
           locale={locale}
           courseSlug={course.slug}
@@ -263,15 +289,25 @@ export function ReviewSession({
             againDue.length > 0 ? restartSession : undefined
           }
         />
-      ) : (
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
+      <CourseChrome admin={admin} isAdmin={isAdmin} />
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        {reviewBar}
+        {noticeBanner}
         <ReviewMove
           key={`${queueKey}:${session.index}`}
           locale={locale}
           course={effectiveCourse}
           item={current}
+          autoFocusBoard={focusBoard}
           onAnswer={answer}
         />
-      )}
+      </main>
     </div>
   );
 }
@@ -289,9 +325,11 @@ function ReviewSkeleton({
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
       <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
         role="status"
         aria-label={tCourse(locale, "course.lesson.loadingAria")}
-        className="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]"
+        className="mx-auto grid max-w-5xl gap-6 px-4 py-6 outline-none lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]"
       >
         <Skeleton className="aspect-square w-full" />
         <div className="space-y-3">

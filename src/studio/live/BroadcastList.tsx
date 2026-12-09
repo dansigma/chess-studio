@@ -46,14 +46,24 @@ function BroadcastCard({
   const ongoing = round?.ongoing === true;
   const meta = [tour.format, tour.timeControl, tour.location].filter(Boolean).join(" · ");
   const when = !ongoing && round?.startsAt != null ? formatDateTime(locale, round.startsAt) : null;
+  // SIG-1726: covers load directly from image.lichess.org: real image
+  // responses carry `Cross-Origin-Resource-Policy: cross-origin`, which
+  // satisfies Studio's COEP `require-corp`. What actually fails is a
+  // Cloudflare bot-challenge response (403 HTML, CORP same-origin) served
+  // to automated/server-side clients — those hit `onError` below and fall
+  // back to the placeholder instead of broken alt text. (A server-side
+  // proxy cannot fix this: it would receive the same challenge.)
+  const coverUrl = tour.imageUrl;
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const body: ReactNode = (
     <>
-      {tour.imageUrl ? (
+      {coverUrl && failedCoverUrl !== coverUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- remote host without next/image config
         <img
-          src={tour.imageUrl}
+          src={coverUrl}
           alt={tLive(locale, "live.item.imageAlt", { name: tour.name })}
           loading="lazy"
+          onError={() => setFailedCoverUrl(coverUrl)}
           className="aspect-[2/1] w-full rounded-md bg-studio-hover-subtle object-cover"
         />
       ) : (

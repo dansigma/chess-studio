@@ -117,6 +117,8 @@ export interface FakeTableConfig {
   selectRows?: unknown[] | null;
   /** Error returned by `update()` on this table. */
   updateError?: unknown;
+  /** Per-call errors consumed by successive `update()`s (falls back to `updateError` when drained). */
+  updateErrors?: unknown[];
   /** Rows returned by the terminal `select()` of an `update()` chain. */
   updatedRows?: unknown[];
   /** Error returned by `delete()` on this table. */
@@ -132,10 +134,19 @@ export interface SupabaseCallLog {
   update: Array<{ table: string; row: unknown }>;
   deleted: Array<{ table: string }>;
   updateUserById: Array<{ id: string; attrs: unknown }>;
+  deleteUserById: Array<{ id: string }>;
+  order: Array<{ table: string; column: string }>;
 }
 
 interface FakeSelectable {
   eq(col: string, val: unknown): FakeSelectable;
+  /** Pass-through like `eq` (recorded in `calls.order`): tests feed ordered rows. */
+  order(col: string, opts?: unknown): FakeSelectable;
+  limit(count: number): FakeSelectable;
+  /** Filters the configured rows (objects) by membership, like PostgREST. */
+  in(col: string, val: unknown[]): FakeSelectable;
+  /** Slices the configured rows like PostgREST pagination (SIG-1741 export). */
+  range(from: number, to: number): Promise<{ data: unknown; error: unknown }>;
   maybeSingle(): Promise<{ data: unknown; error: unknown }>;
   then<TResult1 = { data: unknown; error: unknown }, TResult2 = never>(
     onfulfilled?: ((value: { data: unknown; error: unknown }) => TResult1 | PromiseLike<TResult1>) | null,
@@ -146,6 +157,7 @@ interface FakeSelectable {
 interface FakeUpdateChain {
   select(...args: unknown[]): Promise<{ data: unknown; error: unknown }>;
   eq(col: string, val: unknown): FakeUpdateChain;
+  is(col: string, val: unknown): FakeUpdateChain;
   then<TResult1 = { data: unknown; error: unknown }, TResult2 = never>(
     onfulfilled?: ((value: { data: unknown; error: unknown }) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
@@ -182,6 +194,7 @@ export interface FakeSupabaseClient {
   auth: {
     admin: {
       updateUserById(id: string, attrs: unknown): Promise<{ data: unknown; error: unknown }>;
+      deleteUser(id: string): Promise<{ data: unknown; error: unknown }>;
     };
     signInWithIdToken(...args: unknown[]): Promise<unknown>;
     signInWithOAuth(...args: unknown[]): Promise<unknown>;
@@ -218,7 +231,8 @@ export interface FakeSupabaseAuthHandlers {
  * inserts, coach-invite rows, game-database rows),
  * `from(t).update(row).eq(..)` (SIG-1113 course review actions),
  * `from(t).delete().eq(..)[.eq(..).select(..)]` (SIG-1113 course removal),
- * `auth.admin.updateUserById(id, attrs)`, plus the auth
+ * `auth.admin.updateUserById(id, attrs)`, `auth.admin.deleteUser(id)`
+ * (SIG-1741), plus the auth
  * methods actions/callback use (`signInWithPassword`, `signUp`,
  * `resetPasswordForEmail`, `signOut`, `exchangeCodeForSession`,
  * `signInWithIdToken`, `signInWithOAuth`, `verifyOtp`). Auth calls are recorded in
@@ -230,9 +244,11 @@ export function createFakeSupabase(
     auth?: FakeSupabaseAuthHandlers;
     /** Error returned by `auth.admin.updateUserById`. */
     updateUserError?: unknown;
+    /** Error returned by `auth.admin.deleteUser` (SIG-1741). */
+    deleteUserError?: unknown;
   } = {},
 ): FakeSupabaseClient {
-  const calls: SupabaseCallLog = { from: [], upsert: [], insert: [], update: [], deleted: [], updateUserById: [] };
+  const calls: SupabaseCallLog = { from: [], upsert: [], insert: [], update: [], deleted: [], updateUserById: [], deleteUserById: [], order: [] };
   const authCalls: FakeSupabaseClient["authCalls"] = [];
   const resolveMaybeSingle = (table: string) => ({
     data: options.tables?.[table]?.maybeSingle ?? null,
@@ -240,15 +256,49 @@ export function createFakeSupabase(
   });
   const selectable = (table: string): FakeSelectable => {
     // Awaiting the chain directly (no terminal call) resolves the raw
-    // select rows — the real client is thenable the same way.
+    // select rows — the real client is thenable the same way. `in` filters
+    // and `range` slices those rows so paginated exports (SIG-1741) see
+    // successive pages; `eq` stays pass-through because existing suites
+    // feed already-filtered rows.
+    let inFilter: { col: string; vals: unknown[] } | null = null;
+    let window: readonly [number, number] | null = null;
+    const resolveRows = () => {
+      const base = options.tables?.[table]?.selectRows ?? null;
+      const error = options.tables?.[table]?.selectError ?? null;
+      if (!Array.isArray(base)) {
+        return { data: base, error };
+      }
+      let rows: unknown[] = base;
+      if (inFilter) {
+        const { col, vals } = inFilter;
+        // Strict like PostgREST: null/non-object rows (and rows whose column
+        // value is not in the list) never match — no fail-open.
+        rows = rows.filter(
+          (row) => row !== null && typeof row === "object" && vals.includes((row as Record<string, unknown>)[col]),
+        );
+      }
+      if (window) {
+        rows = rows.slice(window[0], window[1] + 1);
+      }
+      return { data: rows, error };
+    };
     const chain: FakeSelectable = {
       eq: () => chain,
+      order: (col) => {
+        calls.order.push({ table, column: col });
+        return chain;
+      },
+      limit: () => chain,
+      in: (col, vals) => {
+        inFilter = { col, vals };
+        return chain;
+      },
+      range: async (from, to) => {
+        window = [from, to];
+        return resolveRows();
+      },
       maybeSingle: async () => resolveMaybeSingle(table),
-      then: (onfulfilled, onrejected) =>
-        Promise.resolve({
-          data: options.tables?.[table]?.selectRows ?? null,
-          error: options.tables?.[table]?.selectError ?? null,
-        }).then(onfulfilled, onrejected),
+      then: (onfulfilled, onrejected) => Promise.resolve(resolveRows()).then(onfulfilled, onrejected),
     };
     return chain;
   };
@@ -284,16 +334,23 @@ export function createFakeSupabase(
         },
         update: (row: unknown) => {
           calls.update.push({ table, row });
+          const tableConfig = options.tables?.[table];
+          const queuedErrors = tableConfig?.updateErrors;
+          const error =
+            queuedErrors && queuedErrors.length > 0
+              ? (queuedErrors.shift() ?? null)
+              : (tableConfig?.updateError ?? null);
           const updateChain: FakeUpdateChain = {
             select: async () => ({
               data: options.tables?.[table]?.updatedRows ?? [row],
-              error: options.tables?.[table]?.updateError ?? null,
+              error,
             }),
             eq: () => updateChain,
+            is: () => updateChain,
             then: (onfulfilled, onrejected) =>
               Promise.resolve({
                 data: [row],
-                error: options.tables?.[table]?.updateError ?? null,
+                error,
               }).then(onfulfilled, onrejected),
           };
           return updateChain;
@@ -324,6 +381,10 @@ export function createFakeSupabase(
         updateUserById: async (id: string, attrs: unknown) => {
           calls.updateUserById.push({ id, attrs });
           return { data: { user: null }, error: options.updateUserError ?? null };
+        },
+        deleteUser: async (id: string) => {
+          calls.deleteUserById.push({ id });
+          return { data: { user: null }, error: options.deleteUserError ?? null };
         },
       },
       signInWithIdToken: async (...args: unknown[]) => {

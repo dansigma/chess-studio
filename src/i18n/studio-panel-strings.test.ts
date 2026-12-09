@@ -44,6 +44,25 @@ test("studio panel interpolated strings render whole sentences with vars", () =>
   assert.equal(tPanels("pt-br", "notation.toolbar.skipForward"), "Avançar vários lances");
 });
 
+test("SIG-1752: tablebase verdicts and engine network names localize in both locales", () => {
+  assert.equal(tPanels("en", "tablebase.outcome.win"), "Win");
+  assert.equal(tPanels("pt-br", "tablebase.outcome.win"), "Vitória");
+  assert.equal(tPanels("en", "tablebase.outcome.loss"), "Loss");
+  assert.equal(tPanels("pt-br", "tablebase.outcome.loss"), "Derrota");
+  assert.equal(tPanels("en", "tablebase.outcome.draw"), "Draw");
+  assert.equal(tPanels("pt-br", "tablebase.outcome.draw"), "Empate");
+  assert.equal(tPanels("en", "tablebase.outcome.possibleWin"), "Possible win");
+  assert.equal(tPanels("pt-br", "tablebase.outcome.possibleWin"), "Vitória possível");
+  assert.equal(tPanels("en", "tablebase.outcome.possibleLoss"), "Possible loss");
+  assert.equal(tPanels("pt-br", "tablebase.outcome.possibleLoss"), "Derrota possível");
+  assert.equal(tPanels("en", "tablebase.outcome.unknown"), "Unknown");
+  assert.equal(tPanels("pt-br", "tablebase.outcome.unknown"), "Desconhecido");
+  assert.equal(tPanels("en", "engine.build.detail.lite"), "Small network");
+  assert.equal(tPanels("pt-br", "engine.build.detail.lite"), "Rede pequena");
+  assert.equal(tPanels("en", "engine.build.detail.standard"), "Full network");
+  assert.equal(tPanels("pt-br", "engine.build.detail.standard"), "Rede completa");
+});
+
 test("pt-br panel tab titles use Title Case (SIG-1301)", () => {
   assert.equal(tPanels("pt-br", "panels.evalGraph"), "Gráfico de Avaliação");
   assert.equal(tPanels("pt-br", "panels.review"), "Revisão de Partida");

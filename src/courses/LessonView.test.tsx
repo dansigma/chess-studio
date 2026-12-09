@@ -9,6 +9,10 @@ let recordEnrollmentCalls = 0;
 let saveProgressCalls = 0;
 let moveResult: MoveResult | undefined;
 let savedProgress: Record<string, VariationProgress> = {};
+// SIG-1714: lets a test render the pre-progress (server) branch.
+let progressReady = true;
+// SIG-1721: lets a test render as a guest (no account, no invite signed in).
+let signedInUser = true;
 
 mock.module("next/navigation", {
   namedExports: {
@@ -22,6 +26,17 @@ mock.module("@/src/lib/supabase/client.ts", {
   namedExports: {
     createBrowserSupabase: () => ({
       auth: { getUser: async () => ({ data: { user: null }, error: null }) },
+      // SIG-1700: community loaders (comments, missed moves, leaderboard).
+      rpc: async () => ({ data: [], error: null }),
+      from: () => ({
+        select: () => ({
+          // SIG-1714: a locked-seeded premium lesson still fetches client-side.
+          eq: () => ({
+            maybeSingle: async () => ({ data: null, error: null }),
+          }),
+          maybeSingle: async () => ({ data: null, error: null }),
+        }),
+      }),
     }),
   },
 });
@@ -44,9 +59,9 @@ mock.module("@/src/courses/use-courses.ts", {
       progress: savedProgress,
       admin: true,
       isAdmin: true,
-      ready: true,
-      signedIn: true,
-      userId: "admin-1",
+      ready: progressReady,
+      signedIn: signedInUser,
+      userId: signedInUser ? "admin-1" : null,
       source: "account" as const,
       refreshProgress: () => {},
     }),
@@ -131,6 +146,8 @@ beforeEach(() => {
   saveProgressCalls = 0;
   moveResult = undefined;
   savedProgress = {};
+  progressReady = true;
+  signedInUser = true;
   setTestUrl(`/admin/courses/${COURSE.id}/preview/v1`);
   act(() => {
     useStudioStore.setState({
@@ -170,6 +187,8 @@ test("LessonView in preview mode shows banner, rewrites header/next links, and s
 
   const nextLink = container.querySelector("a[data-lesson-next]");
   assert.equal(nextLink?.getAttribute("href"), `${basePath}/v2`);
+  // SIG-1721: signed-in students get no guest sign-up invite in the summary.
+  assert.equal(screen.queryByText(/Create a free account/), null);
 
   assert.equal(recordEnrollmentCalls, 0);
   assert.equal(saveProgressCalls, 0);
@@ -207,6 +226,10 @@ test("informational lines ignore train mode and browse without recording progres
   const course = { ...COURSE, chapters: [{ ...chapter, variations: [variation] }] };
 
   const { container } = render(<LessonView course={course} variationId={variation.id} />);
+  // SIG-1743 review: the reader is an h-dvh shell — footer from lg up only.
+  const readerFooter = screen.getByRole("contentinfo");
+  assert.ok(readerFooter.className.includes("hidden"));
+  assert.ok(readerFooter.className.includes("lg:flex"));
   assert.equal(container.querySelector("[data-lesson-mode]"), null);
   assert.ok(screen.getAllByText("Introduction.").length > 0);
   fireEvent.keyDown(window, { key: "ArrowRight" });
@@ -217,27 +240,172 @@ test("informational lines ignore train mode and browse without recording progres
   assert.equal(saveProgressCalls, 0);
 });
 
-test("an already-known line opens on the summary and can be rehearsed from the start", () => {
+// SIG-1698: the move bar sits under the board (like the Studio's); the panel header keeps the step counter.
+test("the lesson move bar sits under the board and the step counter stays in the panel header", () => {
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  const { container } = render(<LessonView course={COURSE} variationId="v1" />);
+  // SIG-1743 review: the interactive lesson is an h-dvh shell — footer
+  // from lg up only, so phones keep the full board/panel height.
+  const lessonFooter = screen.getByRole("contentinfo");
+  assert.ok(lessonFooter.className.includes("hidden"));
+  assert.ok(lessonFooter.className.includes("lg:flex"));
+  const row = container.querySelector("[data-board-controls]");
+  const section = container.querySelector("section");
+  assert.ok(row && section);
+  for (const name of ["Start", "Back", "Forward", "End", "Flip board", "Keyboard shortcuts"]) {
+    const button = screen.getByRole("button", { name });
+    assert.ok(row.contains(button), `${name} is under the board`);
+    assert.equal(section.contains(button), false);
+  }
+  assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Start" }).disabled, true);
+  assert.match(section.textContent ?? "", /1 \/ 2/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+  assert.ok(screen.getByRole("dialog"));
+});
+
+// SIG-1699: the lesson header is one line; its secondary actions live in "⋯".
+test("the lesson header keeps add to repertoire, play from here and open in Studio in the \u22ef menu", () => {
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  const { container } = render(<LessonView course={COURSE} variationId="v1" />);
+  const header = container.querySelector("[data-lesson-header]");
+  assert.ok(header);
+  for (const name of ["Add line to my repertoire", "Play from here", "Open in Studio"]) {
+    assert.equal(screen.queryByRole("button", { name }), null, `${name} is not a header button`);
+  }
+  const trigger = screen.getByRole("button", { name: "More actions" });
+  assert.ok(header.contains(trigger));
+  fireEvent.click(trigger);
+  const menu = screen.getByRole("menu");
+  const items = [...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent);
+  for (const name of ["Add line to my repertoire", "Play from here", "Open in Studio", "Keyboard shortcuts"]) {
+    assert.ok(items.includes(name), `${name} is in the menu`);
+  }
+  assert.deepEqual(items.slice(0, 3), ["Add line to my repertoire", "Play from here", "Open in Studio"]);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Add line to my repertoire" }));
+  assert.equal(screen.queryByRole("menu"), null);
+  assert.ok(screen.getByRole("dialog"));
+});
+
+// SIG-1700: the "play the shown move" guidance lives only in the pinned
+// block (Learn waiting has no footer control), so the text appears once.
+test("the guidance prompt appears exactly once while waiting in Learn", () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    status: "published",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. e4 e5 2. Nf3" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  const guidance = screen.getAllByText("Play the shown move on the board.");
+  assert.equal(guidance.length, 1);
+  const pinned = container.querySelector("[data-lesson-pinned]");
+  assert.ok(pinned?.contains(guidance[0]), "the single prompt sits in the pinned block");
+  // No footer wrapper: Learn waiting has no interactive control.
+  const section = container.querySelector("section");
+  assert.ok(section);
+  assert.equal(
+    [...section.children].some((child) => child.className.includes("border-t") && child.contains(guidance[0])),
+    false,
+  );
+});
+
+// SIG-1700: community lives in the second tab; the count comes from the
+// loaded comments; tab state is session-only React state.
+test("the panel tabs switch between the lesson and the discussion", async () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    status: "published",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. e4 e5 2. Nf3" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  const lessonTab = screen.getByRole("radio", { name: "Lesson" });
+  const discussionTab = screen.getByRole("radio", { name: "Discussion (0)" });
+  assert.equal(lessonTab.getAttribute("aria-checked"), "true");
+
+  const community = container.querySelector("[data-line-community]");
+  assert.ok(community, "community is mounted so its count can load");
+  assert.match(community.parentElement?.className ?? "", /hidden/);
+  assert.ok(container.querySelector("[data-lesson-pinned]"), "pinned shows on the lesson tab");
+
+  fireEvent.click(discussionTab);
+  assert.equal(discussionTab.getAttribute("aria-checked"), "true");
+  assert.doesNotMatch(community.parentElement?.className ?? "", /hidden/);
+  assert.equal(container.querySelector("[data-lesson-pinned]"), null, "no pinned block on discussion");
+  const moveList = container.querySelector("[data-lesson-move-list]");
+  assert.ok(moveList);
+  assert.match(moveList.parentElement?.className ?? "", /hidden/, "lesson content hides on discussion");
+
+  fireEvent.click(lessonTab);
+  assert.match(community.parentElement?.className ?? "", /hidden/);
+  assert.ok(container.querySelector("[data-lesson-pinned]"));
+});
+
+// SIG-1757: every move of v2 is already known (through v1), so reopening it
+// starts in Treinar instead of Aprender's summary with "0 new moves".
+test("SIG-1757: a fully known line opens in Train, not Aprender with 0 new moves", () => {
   const course: Course = {
     ...COURSE,
     color: "white",
     chapters: [{ ...COURSE.chapters[0], variations: [
       { id: "v1", title: "Learned line", pgn: "1. e4 e5" },
-      { id: "v2", title: "Known line", pgn: "1. e4 c5" },
+      { id: "v2", title: "Known line", pgn: "1. e4" },
     ] }],
   };
   savedProgress = { v1: { step: 2, learned: true } };
   setTestUrl(`/courses/${course.slug}/v2`);
   const { container } = render(<LessonView course={course} variationId="v2" />);
 
-  assert.ok(screen.getByText("0 new moves in this line"));
-  assert.ok(container.querySelector("[data-lesson-summary]"));
+  assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/1 – White to play");
+  assert.equal(screen.queryByText("0 new moves in this line"), null);
+  assert.equal(container.querySelector("[data-lesson-summary]"), null);
+  assert.equal(container.querySelector("[data-lesson-hint]") !== null, true);
   assert.equal(saveProgressCalls, 0);
 
-  fireEvent.click(screen.getByRole("button", { name: "Play the whole line" }));
-  assert.ok(container.querySelector("[data-lesson-guide]"));
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  clickSquare("e2");
+  clickSquare("e4");
+  assert.ok(container.querySelector("[data-lesson-summary]"));
+  assert.ok(screen.getByText("Right first time: 1"));
+});
+
+// SIG-1757: completing Aprender drops into Treinar, where the moves just
+// learned are the quiz questions — the header must not still call them new.
+test("SIG-1757: the header stops calling moves new once Learn completes into Train", () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. e4" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  assert.ok(screen.getByText("1 new move in this line"));
+
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  clickSquare("e2");
+  clickSquare("e4");
+
+  assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/1 – White to play");
+  assert.equal(screen.queryByText("1 new move in this line"), null);
   assert.equal(screen.queryByText("0 new moves in this line"), null);
-  assert.equal(saveProgressCalls, 0);
 });
 
 test("a Test chapter opens straight in the quiz and shows the author's text only after the answer", () => {
@@ -303,3 +471,299 @@ for (const mode of ["learn", "train"] as const) {
     }
   });
 }
+
+test("SIG-1682: a mistake in Train pauses with arrow, author comment, and Continue (Enter/Space), then re-queues the move", async () => {
+  const chapter = COURSE.chapters[0];
+  const variation = {
+    ...chapter.variations[0],
+    pgn: "1. e4 {Control the center.} e5 2. Nf3 {Develops the knight.}",
+  };
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [variation] }],
+  };
+  // Reduced motion makes opponent auto-play instant, while a mistake must still pause.
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  try {
+    setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element, square);
+      fireEvent.click(element);
+    };
+
+    // Before the mistake: no arrow, no author comment, no Continue button.
+    assert.equal(container.querySelector('[id*="-arrowhead-"]'), null);
+    assert.equal(screen.queryByText("Control the center."), null);
+    assert.equal(screen.queryByRole("button", { name: "Continue" }), null);
+
+    // Wrong move on step 0 (1. d4 instead of 1. e4).
+    clickSquare("d2");
+    clickSquare("d4");
+
+    assert.equal(screen.getByRole("alert").textContent, "d4 is not the correct move. e4 is the correct move. This position will come back.");
+    assert.equal(container.querySelector("[data-lesson-reveal-comment]")?.textContent, "Control the center.");
+    assert.ok(container.querySelector('[id*="-arrowhead-"][id$="-e2-e4"]'));
+    assert.ok(container.querySelector('[data-square="e2"] [data-piece]'));
+
+    // Focus moves to Continue; it does not auto-advance even with reduced motion.
+    const continueButton = screen.getByRole("button", { name: "Continue" });
+    assert.equal(document.activeElement, continueButton);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(screen.getByRole("button", { name: "Continue" }), continueButton);
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/2 – White to play");
+
+    // Pressing Enter inside an input does not trigger Continue.
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    fireEvent.keyDown(input, { key: "Enter", bubbles: true });
+    assert.ok(screen.getByRole("button", { name: "Continue" }));
+    input.remove();
+
+    // Clicking Continue advances to move 2 (1... e5 auto-plays immediately under reduced motion)
+    // and returns focus to the board container.
+    fireEvent.click(continueButton);
+    assert.notEqual(document.activeElement, document.body);
+    assert.equal(screen.queryByRole("alert"), null);
+    assert.equal(screen.queryByText("Control the center."), null);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 2/2 – White to play");
+
+    // Solve move 2 (2. Nf3) correctly -> missed move 1 (1. e4) comes back as retry.
+    clickSquare("g1");
+    clickSquare("f3");
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/2 – White to play");
+    assert.equal(container.querySelector("[data-lesson-summary]"), null);
+
+    // Miss again and continue via Space on body (no button focus).
+    clickSquare("d2");
+    clickSquare("d4");
+    assert.ok(screen.getByRole("button", { name: "Continue" }));
+    document.body.focus();
+    fireEvent.keyDown(window, { key: " " });
+    assert.equal(screen.queryByRole("button", { name: "Continue" }), null);
+
+    // Now play the right move (1. e4) -> summary.
+    clickSquare("e2");
+    clickSquare("e4");
+    assert.ok(container.querySelector("[data-lesson-summary]"));
+    assert.ok(screen.getByText("Right first time: 1"));
+    assert.ok(screen.getByText("Needed a retry: 1"));
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+// SIG-1756: playing a move the author wrote as a sideline quotes that
+// sideline's comment in the feedback, without revealing the correct move
+// (an accepted alternative is still a free retry, not a closed question).
+test("SIG-1756: an alternative sideline move shows the author's sideline comment, then clears on the right move", () => {
+  const chapter = COURSE.chapters[0];
+  const variation = {
+    ...chapter.variations[0],
+    pgn: "1. e4 {Control the center.} (1. d4 {Sideline d4 note.}) e5",
+  };
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [variation] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+
+  assert.equal(screen.queryByText(/Sideline d4 note\./), null);
+  clickSquare("d2");
+  clickSquare("d4");
+
+  assert.equal(screen.getByRole("alert").textContent, "Good move, but this course recommends another one. Try again.");
+  assert.equal(
+    container.querySelector("[data-lesson-wrong-sideline-comment]")?.textContent,
+    "On d4, the author notes: Sideline d4 note.",
+  );
+  assert.equal(container.querySelector("[data-lesson-reveal-comment]"), null);
+
+  clickSquare("e2");
+  clickSquare("e4");
+  assert.equal(screen.queryByRole("alert"), null);
+  assert.equal(container.querySelector("[data-lesson-wrong-sideline-comment]"), null);
+});
+
+// SIG-1758: in pt-BR the quiz feedback names played/correct moves with
+// Portuguese letters (stored SAN unchanged); English keeps standard SAN
+// (covered by the SIG-1682 test above).
+test("SIG-1758: pt-BR quiz feedback uses Portuguese letters for played and correct moves", () => {
+  act(() => {
+    useStudioStore.setState({
+      settings: { ...DEFAULT_SETTINGS, locale: "pt-br", moveSound: false },
+    });
+  });
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. Nf3 e5" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+  render(<LessonView course={course} variationId="v1" />);
+  const clickSquare = (square: string) => {
+    const element = document.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  // Wrong knight move Nc3: feedback must read Cc3 / Cf3, never Nc3 / Nf3.
+  clickSquare("b1");
+  clickSquare("c3");
+  assert.equal(
+    screen.getByRole("alert").textContent,
+    "Cc3 não é o lance correto. Cf3 é o lance correto. Esta posição vai voltar.",
+  );
+});
+
+// SIG-1758: also-accepted alternatives and the wrong-sideline quote localize
+// the SAN they interpolate; the stored alternative SAN stays English.
+test("SIG-1758: pt-BR also-accepted and wrong-sideline feedback localize SAN", () => {
+  act(() => {
+    useStudioStore.setState({
+      settings: { ...DEFAULT_SETTINGS, locale: "pt-br", moveSound: false },
+    });
+  });
+  const chapter = COURSE.chapters[0];
+  const variation = {
+    ...chapter.variations[0],
+    pgn: "1. e4 (1. Nf3 {Knight sideline note.}) e5",
+  };
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [variation] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  assert.ok(screen.getByText("Também aceitos: Cf3"));
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  clickSquare("g1");
+  clickSquare("f3");
+  assert.equal(
+    container.querySelector("[data-lesson-wrong-sideline-comment]")?.textContent,
+    "Sobre Cf3, o autor observa: Knight sideline note.",
+  );
+});
+
+// SIG-1714: with server-seeded content and progress not yet loaded (the
+// server render), a free lesson shows its real text — title as h1,
+// opening prose, numbered moves with comments — instead of a skeleton.
+test("SIG-1714: server-seeded free content renders lesson text before progress loads", () => {
+  progressReady = false;
+  const chapter = COURSE.chapters[0];
+  const fullChapters = [{
+    ...chapter,
+    variations: [{ id: "v1", title: "Line One", pgn: "{Opening idea.} 1. e4 {Control the center.} e5" }],
+  }];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    status: "published",
+    contentLoaded: false,
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(
+    <LessonView course={course} variationId="v1" initialContent={{ status: "ready", chapters: fullChapters }} />,
+  );
+  assert.ok(container.querySelector("[data-lesson-static]"), "static lesson text should render");
+  assert.equal(container.querySelector("h1")?.textContent, "Line One");
+  assert.ok(screen.getByText("Opening idea."));
+  assert.ok(screen.getByText("Control the center."));
+  assert.match(container.textContent ?? "", /1\.\s*e4/);
+  assert.match(container.textContent ?? "", /e5/);
+  assert.equal(container.querySelector("[data-board-controls]"), null, "interactive board waits for progress");
+});
+
+// SIG-1714: a premium course seeded locked renders title + outline only;
+// lesson prose/moves never reach the HTML even if a PGN sits on the row.
+test("SIG-1714: premium locked seed renders title + outline, never lesson prose or moves", () => {
+  progressReady = false;
+  const chapter = COURSE.chapters[0];
+  const secret = "SECRET-PREMIUM-COMMENT";
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    status: "published",
+    accessTier: "premium",
+    contentLoaded: false,
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: `1. e4 {${secret}} e5` }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(
+    <LessonView course={course} variationId="v1" initialContent={{ status: "locked", chapters: [] }} />,
+  );
+  assert.equal(container.querySelector("h1")?.textContent, "Line One");
+  assert.ok(screen.getAllByText("Line One").length >= 2, "title plus outline entry");
+  assert.equal(container.querySelector("[data-lesson-static]"), null);
+  assert.ok(!(container.textContent ?? "").includes(secret), "no premium prose");
+  assert.ok(!(container.textContent ?? "").includes("1. e4"), "no premium moves");
+});
+
+// SIG-1745: the interactive lesson has exactly one <main> (the skip-link
+// target) and exactly one banner (the site header; the lesson bar's
+// <header> sits inside main), with headings that never skip a level.
+test("SIG-1745: interactive lesson landmarks — one main, one banner, ordered headings", () => {
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  const { container } = render(<LessonView course={{ ...COURSE, status: "published" }} variationId="v1" />);
+  const mains = container.querySelectorAll("main");
+  assert.equal(mains.length, 1);
+  assert.equal(mains[0]?.getAttribute("id"), "main-content");
+  assert.equal(mains[0]?.getAttribute("tabindex"), "-1");
+  // Axe's banner rule: a <header> is a banner only outside
+  // article/aside/main/nav/section — so exactly one header (the site
+  // header) may sit outside main. (aria-query counts every <header>.)
+  const headersOutsideMain = [...container.querySelectorAll("header")].filter(
+    (el) => !mains[0]?.contains(el),
+  );
+  assert.equal(headersOutsideMain.length, 1, "only the site header is a banner");
+  assert.ok(container.querySelector("[data-lesson-header]"), "lesson bar renders inside main");
+  assert.ok(mains[0]?.contains(container.querySelector("[data-lesson-header]")));
+  const levels = [...container.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((el) => Number(el.tagName[1]));
+  assert.equal(levels[0], 1);
+  for (let i = 1; i < levels.length; i += 1) {
+    assert.ok(levels[i]! <= levels[i - 1]! + 1, `h${levels[i - 1]} -> h${levels[i]} skips`);
+  }
+});
+
+// SIG-1721: a guest who finishes a line is invited to create a free account,
+// landing back on the course after sign-up. Signed-in students (the mock's
+// default above) see no invite — the preview test's summary is one example.
+test("SIG-1721: a guest's completed line offers sign-up back to the course", () => {
+  signedInUser = false;
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  render(<LessonView course={{ ...COURSE, status: "published" }} variationId="v1" />);
+
+  // Learn the line (Forward), then finish the Train pass it drops into.
+  fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+  assert.equal(screen.queryByText(/Create a free account/), null);
+  fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+
+  const invite = screen.getByRole("link", {
+    name: "Create a free account to save your progress and get your reviews",
+  });
+  assert.equal(
+    invite.getAttribute("href"),
+    `/login?next=${encodeURIComponent(`/courses/${COURSE.slug}`)}&mode=signup`,
+  );
+});

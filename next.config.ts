@@ -7,6 +7,12 @@ const isolation = [
 ];
 
 const nextConfig: NextConfig = {
+  // Always render metadata into <head> (no streaming metadata). vinext's ISR
+  // cache does not vary by User-Agent, so the first variant cached for a page
+  // was served to everyone: when a browser warmed it, Bingbot/facebookexternalhit/
+  // WhatsApp got <title>, canonical and og:image only inside <body>. Blocking
+  // metadata for every UA keeps the cached HTML identical; ISR hides the TTFB cost.
+  htmlLimitedBots: /.*/,
   // SIG-1057: English aliases for the (Portuguese) legal routes.
   async redirects() {
     return [
@@ -44,6 +50,13 @@ const nextConfig: NextConfig = {
         // own Cache-Control (immutable on success, no-store on errors).
         source: "/book/:path*",
         headers: isolation,
+      },
+      {
+        // SIG-1679: the board-recognition model. No Cache-Control here (same
+        // reason as /engine above: a rule-level header would also mark 404s
+        // immutable); public/_headers sets immutable caching on Workers.
+        source: "/models/:path*",
+        headers: [{ key: "Cross-Origin-Resource-Policy", value: "same-origin" }],
       },
       {
         source: "/engine/:path*.wasm",

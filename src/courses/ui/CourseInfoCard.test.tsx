@@ -36,8 +36,8 @@ function makeCourse(patch: Partial<Course> = {}): Course {
   } as Course;
 }
 
-function view(course: Course, progress: Record<string, VariationProgress> = {}, ready = true) {
-  return render(<CourseInfoCard course={course} progress={progress} ready={ready} locale="pt-br" />).container;
+function view(course: Course, progress: Record<string, VariationProgress> = {}, ready = true, showCta = true) {
+  return render(<CourseInfoCard course={course} progress={progress} ready={ready} locale="pt-br" showCta={showCta} />).container;
 }
 
 test("nextLineId returns the first unlearned line, else null", () => {
@@ -61,6 +61,21 @@ test("info card omits Elo and duration when absent; short durations show minutes
   assert.ok(!text.includes("Duração"));
   cleanup();
   assert.ok((view(makeCourse({ durationMinutes: 45 })).textContent ?? "").includes("≈ 45 min"));
+});
+
+test("SIG-1702: the course page hides zero fact rows (was SIG-1684 full table)", () => {
+  const container = view(makeCourse());
+  assert.equal([...container.querySelectorAll("dt")].find((dt) => dt.textContent === "Informativas"), undefined);
+  const trainable = [...container.querySelectorAll("dt")].find((dt) => dt.textContent === "Treináveis");
+  assert.ok(trainable, "non-zero rows still show");
+  assert.equal(trainable.nextElementSibling?.textContent, "3");
+  assert.match(container.querySelector("aside")?.className ?? "", /bg-studio-panel/);
+});
+
+test("SIG-1702: showCta=false hides the primary button (the compact bar owns it)", () => {
+  const container = view(makeCourse(), { a: { step: 5, learned: true } }, true, false);
+  assert.equal(container.querySelector("a"), null);
+  assert.ok((container.textContent ?? "").includes("Treináveis"));
 });
 
 test("main button: Começar curso on the first line without progress", () => {

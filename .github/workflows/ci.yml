@@ -98,6 +98,75 @@ jobs:
       - name: Build vinext bundle
         run: npm run build:vinext
 
+  # SIG-1765: smoke tests against the vinext production runtime (vite
+  # build + vite preview), not just compilation. Starts the same local
+  # Supabase as the migrations job, seeds one published free course
+  # (e2e-vinext/seed.sql), exports its URL/keys BEFORE the build (vinext
+  # inlines NEXT_PUBLIC_* at build time), and runs the small bot-HTML +
+  # render smoke set in e2e-vinext/.
+  vinext-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        timeout-minutes: 10
+        run: npx playwright install chromium --with-deps
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
+        with:
+          version: 2.122.0
+
+      - name: Start local Supabase and apply migrations
+        run: supabase start
+
+      - name: Export local Supabase env for the vinext build and tests
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          : "${API_URL:?supabase status did not report API_URL}"
+          : "${ANON_KEY:?supabase status did not report ANON_KEY}"
+          : "${SERVICE_ROLE_KEY:?supabase status did not report SERVICE_ROLE_KEY}"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$ANON_KEY"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_PUBLISHABLE_KEY=$ANON_KEY"
+            echo "SUPABASE_SECRET_KEY=$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Seed the vinext smoke course
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f e2e-vinext/seed.sql
+
+      - name: Run vinext smoke tests
+        run: npm run test:e2e:vinext
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-vinext-report
+          path: playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
   e2e:
     runs-on: ubuntu-latest
     # A hung step inherits GitHub's 6-hour default. The whole suite normally
@@ -231,10 +300,20 @@ jobs:
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           -v ON_ERROR_STOP=1 -f supabase/tests/public_display_name.sql
 
+      - name: Verify course study events are insert-only for students
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/course_study_events.sql
+
       - name: Verify puzzle seen execute grants
         run: >
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           -v ON_ERROR_STOP=1 -f supabase/tests/puzzle_seen_grants.sql
+
+      - name: Verify puzzle progress is server-owned
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/puzzle_progress_server_owned.sql
 
       - name: Verify online players index and search
         run: >
@@ -245,6 +324,21 @@ jobs:
         run: >
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           -v ON_ERROR_STOP=1 -f supabase/tests/fide_links.sql
+
+      - name: Verify per-user quotas and course keys
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/user_quotas.sql
+
+      - name: Verify account deletion cascades
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/account_delete_cascades.sql
+
+      - name: Verify account export grants
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/account_export_grants.sql
 
       # Write path: the AFTER trigger must sync outline + course_content when
       # courses.chapters is written through the privileged writer (service

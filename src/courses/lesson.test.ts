@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { importPgn } from "../chess/pgn.ts";
-import { classifyStudentMove, lessonFrames, planMarks, lineProgressLabel, moveMatches, progressAfterStep, studentMoveMatches } from "./lesson.ts";
+import { classifyStudentMove, lessonFrames, planMarks, lineProgressLabel, moveMatches, progressAfterStep, sidelineCommentForMove, studentMoveMatches, studentMoveSan } from "./lesson.ts";
 
 // A commented Caro-Kann line (formerly the built-in demo course) is the
 // lesson fixture.
@@ -81,6 +81,53 @@ describe("course lessons", () => {
     assert.equal(classifyStudentMove(lessonFrames(tree, "black")[1], "c7", "c5"), "alternative");
   });
 
+  // SIG-1718: sideline commentary stays readable in the lesson frames —
+  // opponent sidelines (not accepted alternatives) and student sidelines
+  // alike, with their continuations and nested sub-sidelines.
+  it("carries every sideline at each main-line position with its comments", () => {
+    const pgn = "1. e4 {Main e4.} (1. d4 {Alternative d4.} d5 {Alt reply.}) e5 (1... c5 {Sicilian sideline.}) 2. Nf3 (2. Bc4 {Italian sideline.}) Nc6";
+    const frames = lessonFrames(importPgn(pgn).tree, "white");
+    // Student-turn sideline before 1.e4: accepted alternatives keep their
+    // first-move shape, and the full variation rides along as a sideline.
+    assert.deepEqual(frames[0].alternatives, [{ san: "d4", uci: "d2d4" }]);
+    assert.deepEqual(
+      frames[0].sidelines?.map((sequence) => sequence.map(({ san, comment }) => [san, comment])),
+      [[["d4", "Alternative d4."], ["d5", "Alt reply."]]],
+    );
+    // Opponent sideline before 1...e5: never an accepted alternative, but
+    // its commentary is captured for reading.
+    assert.equal(frames[1].alternatives, undefined);
+    assert.deepEqual(
+      frames[1].sidelines?.map((sequence) => sequence.map(({ label, san, comment }) => [label, san, comment])),
+      [[["1…", "c5", "Sicilian sideline."]]],
+    );
+    // The issue example shape: a sideline on Black's move deep in the line.
+    assert.equal(frames[2].sidelines?.[0][0].san, "Bc4");
+    assert.equal(frames[2].sidelines?.[0][0].comment, "Italian sideline.");
+    // No sidelines at the start of a plain main line.
+    const plain = lessonFrames(importPgn("1. e4 e5 2. Nf3").tree, "white");
+    assert.equal(plain.every((frame) => frame.sidelines === undefined), true);
+  });
+
+  it("nests sidelines inside sidelines", () => {
+    const pgn = "1. e4 (1. d4 {Alt d4.} d5 {Alt reply.} (1... Nf6 {Nested Nf6.})) e5";
+    const frames = lessonFrames(importPgn(pgn).tree, "white");
+    const [altD4] = frames[0].sidelines![0];
+    assert.equal(altD4.san, "d4");
+    assert.equal(altD4.comment, "Alt d4.");
+    assert.deepEqual(
+      altD4.variations.map((sequence) => sequence.map(({ san, label, comment }) => [san, label, comment])),
+      [[["Nf6", "1…", "Nested Nf6."]]],
+    );
+    assert.equal(frames[0].sidelines![0][1].san, "d5");
+    assert.equal(frames[0].sidelines![0][1].label, "1…");
+  });
+
+  it("joins a sideline move's before- and after-move comments", () => {
+    const frames = lessonFrames(importPgn("1. e4 ({Lead in.} 1. d4 {Trail.}) e5").tree, "white");
+    assert.equal(frames[0].sidelines![0][0].comment, "Lead in. Trail.");
+  });
+
   it("matches alternative promotions and prefers the course move on shared squares", () => {
     const { tree } = importPgn(`[SetUp "1"]
 [FEN "1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1"]
@@ -105,6 +152,40 @@ describe("course lessons", () => {
       assert.equal(/\[%/.test(frame.comment), false);
     }
     assert.equal(frames[1]?.comment, "Centre");
+  });
+
+  // SIG-1756: a move carrying both a before-comment ([%before]) and an
+  // after-comment keeps both in its frame, so the Train/Review reveal that
+  // reads `guideComment` (frames[step + 1].comment) shows the explanation
+  // instead of only the trailing text.
+  it("joins a main-line move's before- and after-move comments", () => {
+    const frames = lessonFrames(importPgn("1. e4 {[%before Lead in.] Trail.} e5").tree, "white");
+    assert.equal(frames[1]?.comment, "Lead in. Trail.");
+    const beforeOnly = lessonFrames(importPgn("1. e4 {[%cal Ge2e4] [%before Lead in.]} e5").tree, "white");
+    assert.equal(beforeOnly[1]?.comment, "Lead in.");
+  });
+
+  // SIG-1756: the played move is named by SAN in mistake feedback.
+  it("names the played move by SAN, queen-promoting by default", () => {
+    const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    assert.equal(studentMoveSan(start, "e2", "e4"), "e4");
+    assert.equal(studentMoveSan(start, "g1", "f3"), "Nf3");
+    assert.equal(studentMoveSan(start, "e2", "e5"), null);
+    assert.equal(studentMoveSan(start, "e3", "e4"), null);
+    const promo = "1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1";
+    assert.equal(studentMoveSan(promo, "a7", "b8"), "axb8=Q+");
+  });
+
+  // SIG-1756: the author's comment on the played move when it is a sideline.
+  it("finds the sideline comment of a played move by its first-move SAN", () => {
+    const frames = lessonFrames(
+      importPgn("1. e4 {Main e4.} (1. d4 {Alternative d4.}) e5 (1... c5 {Sicilian sideline.})").tree,
+      "white",
+    );
+    assert.equal(sidelineCommentForMove(frames[0], "d4"), "Alternative d4.");
+    assert.equal(sidelineCommentForMove(frames[0], "Nf3"), "");
+    assert.equal(sidelineCommentForMove(frames[1], "c5"), "Sicilian sideline.");
+    assert.equal(sidelineCommentForMove(frames[2], "d4"), "");
   });
 
   it("leaves a line without marks unchanged", () => {

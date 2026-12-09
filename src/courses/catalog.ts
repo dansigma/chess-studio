@@ -185,6 +185,17 @@ export function courseThemeLabel(theme: CourseTheme, locale: SiteLocale): string
   return tCourse(locale, `course.theme.label.${theme}`);
 }
 
+/** "{theme} · {color}" label shared by the catalog card badge and the default cover (SIG-1684). */
+export function courseThemeColorLabel(
+  course: { theme: CourseTheme; color: CourseColor },
+  locale: SiteLocale,
+): string {
+  return tCourse(locale, "course.catalog.cardThemeColor", {
+    theme: courseThemeLabel(course.theme, locale),
+    color: tCourse(locale, course.color === "black" ? "course.catalog.color.black" : "course.catalog.color.white"),
+  });
+}
+
 /** Select list shared by the course server components (one canonical read).
  * SIG-1119: the outline (chapter/variation titles, no PGN) is the public
  * read; lesson content comes from course_content via useCourseContent. */
@@ -210,6 +221,8 @@ export type CourseRow = {
   currency?: string | null;
   author_display_name?: string | null;
   review_note?: string | null;
+  /** SIG-1691: fingerprint of the submitted version (service reads only). */
+  review_hash?: string | null;
   /** SIG-1349: absent/unknown values read fail-open (beginner / pt-br / null). */
   level?: string | null;
   elo_min?: number | null;

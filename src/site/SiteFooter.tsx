@@ -2,22 +2,53 @@
 
 import Link from "next/link";
 import { t } from "@/src/i18n/strings";
-import { useStudioStore } from "@/src/store/studio-store";
+import { LEGAL_COMPANY } from "@/src/lib/legal/config";
+import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 
 /** Min 32 px tall click area; the footer padding shrinks to keep its resting height. */
 const FOOTER_LINK =
   "inline-flex min-h-8 items-center hover:text-studio-fg hover:underline transition-colors duration-150";
 
-/** Legal links (SIG-1057), labelled in the site language. */
-export function SiteFooter() {
-  const locale = useStudioStore((state) => state.settings.locale);
+/**
+ * SIG-1743: the one footer on every public page — Courses, Puzzles, Studio,
+ * Contact, Terms, Privacy, in that order. Studio/Puzzles are heavy routes,
+ * so their footer links prefetch on intent only (SIG-1728). Contact reuses
+ * the legal contact address (contato@xadrez.digital) instead of inventing
+ * one — see LEGAL_COMPANY in src/lib/legal/config.ts.
+ *
+ * `hideBelowLg` is for the full-height app shells (the interactive lesson
+ * reader/player and the puzzle trainer, `flex h-dvh flex-col
+ * overflow-hidden`): there the six links would wrap to ~2 rows on a phone
+ * and take that height from the board/panel (SIG-1720), so the footer only
+ * renders from `lg` up. Scrolling pages keep it at every width.
+ *
+ * SIG-1729: locale comes from the preferences store, not the Studio store,
+ * so the footer stays out of the Studio chunk on public pages.
+ */
+export function SiteFooter({ hideBelowLg = false }: { hideBelowLg?: boolean }) {
+  const locale = usePreferencesStore((state) => state.locale);
   return (
-    <footer className="flex justify-center gap-4 border-t border-studio-border px-4 py-2 text-caption text-studio-faint">
-      <Link href="/privacidade" className={FOOTER_LINK}>
-        {t(locale, "nav.privacy")}
+    <footer
+      className={`${hideBelowLg ? "hidden lg:flex" : "flex"} flex-wrap justify-center gap-x-4 border-t border-studio-border px-4 py-2 text-caption text-studio-faint`}
+    >
+      <Link href="/courses" className={FOOTER_LINK}>
+        {t(locale, "nav.courses")}
       </Link>
+      <HoverPrefetchLink href="/puzzles" className={FOOTER_LINK}>
+        {t(locale, "nav.puzzles")}
+      </HoverPrefetchLink>
+      <HoverPrefetchLink href="/studio" className={FOOTER_LINK}>
+        {t(locale, "nav.studio")}
+      </HoverPrefetchLink>
+      <a href={`mailto:${LEGAL_COMPANY.contact}`} className={FOOTER_LINK}>
+        {t(locale, "nav.contact")}
+      </a>
       <Link href="/termos" className={FOOTER_LINK}>
         {t(locale, "nav.terms")}
+      </Link>
+      <Link href="/privacidade" className={FOOTER_LINK}>
+        {t(locale, "nav.privacy")}
       </Link>
     </footer>
   );

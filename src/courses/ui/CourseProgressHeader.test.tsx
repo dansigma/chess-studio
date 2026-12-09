@@ -19,6 +19,7 @@ const course = {
   id: "c1",
   slug: "caro",
   title: "Caro",
+  theme: "openings",
   color: "black",
   chapters: [
     { id: "ch1", title: "One", variations: [{ id: "a", title: "A", pgn: "" }, { id: "b", title: "B", pgn: "" }] },
@@ -29,9 +30,20 @@ const course = {
 
 const learned = (due: string): VariationProgress => ({ step: 3, learned: true, reviewLevel: 1, reviewDueAt: due });
 
-function view(progress: Record<string, VariationProgress>, ready = true) {
+function view(
+  progress: Record<string, VariationProgress>,
+  ready = true,
+  overrides: { chapterNumber?: number | null; course?: Course } = {},
+) {
   return render(
-    <CourseProgressHeader course={course} progress={progress} ready={ready} locale="pt-br" now={NOW} />,
+    <CourseProgressHeader
+      course={overrides.course ?? course}
+      progress={progress}
+      ready={ready}
+      locale="pt-br"
+      now={NOW}
+      chapterNumber={overrides.chapterNumber}
+    />,
   ).container;
 }
 
@@ -59,9 +71,27 @@ test("summary: none, partial, some due, all learned", () => {
   assert.deepEqual([all.complete, all.percent, all.nextLineId, all.firstLineId], [true, 100, null, "a"]);
 });
 
-test("status is available before studying and hidden while progress loads", () => {
-  assert.match(view({}).textContent ?? "", /Não aprendida4 · 100%/);
+test("SIG-1685: no progress renders no panel at all; hidden while progress loads", () => {
+  const empty = view({});
+  assert.equal(empty.textContent, "");
+  assert.equal(empty.querySelector("section"), null);
+  assert.ok(!empty.textContent?.includes("Estado do aprendizado"));
+  assert.ok(!empty.textContent?.includes("Planejador de estudos"));
   assert.equal(view({ a: learned(FUTURE) }, false).textContent, "");
+});
+
+test("SIG-1685: with progress, status/planner sit inside a closed Study details <details>", () => {
+  const c = view({ a: learned(FUTURE) });
+  const text = c.textContent ?? "";
+  assert.ok(text.includes("Continuar"), text);
+  assert.ok(c.querySelector('[role="progressbar"]'), "progress bar present");
+  const details = c.querySelector("details");
+  assert.ok(details, "status/planner wrapped in a <details>");
+  assert.equal(details.hasAttribute("open"), false, "details starts collapsed");
+  assert.equal(details.querySelector("summary")?.textContent, "Detalhes do estudo");
+  assert.match(details.textContent ?? "", /Estado do aprendizado/);
+  assert.match(details.textContent ?? "", /Planejador de estudos/);
+  assert.ok(!(details.textContent ?? "").includes("Continuar"), "bar/actions stay outside the details");
 });
 
 test("partial progress with due lines: Continuar and Revisar (N)", () => {
@@ -93,6 +123,35 @@ test("complete course: Revisar curso and Curso concluído", () => {
   assert.equal(link?.textContent, "Revisar curso");
   assert.equal(link?.getAttribute("href"), "/courses/caro/revisar");
   assert.ok(!(c.textContent ?? "").includes("Continuar"));
+});
+
+test("SIG-1702: compact bar shows cover fallback, title, breadcrumb and the panel surface, sticky on desktop", () => {
+  const c = view({ a: learned(FUTURE) }, true, { chapterNumber: 2 });
+  const text = c.textContent ?? "";
+  assert.ok(text.includes("Caro"), text);
+  assert.ok(text.includes("Capítulos › Cap. 2"), text);
+  assert.ok(c.querySelector('[data-testid="course-cover-fallback"]'), "fallback cover without a cover image");
+  const bar = c.querySelector("section");
+  assert.ok(bar, "compact bar section");
+  assert.match(bar.className, /bg-studio-panel/);
+  assert.match(bar.className, /sm:sticky/);
+  assert.ok(bar.querySelector("h1")?.textContent === "Caro", "course title is the bar heading");
+});
+
+test("SIG-1702: a real cover replaces the fallback in the compact bar", () => {
+  const covered = { ...course, coverUrl: "https://example.com/cover.jpg" } as unknown as Course;
+  const c = view({ a: learned(FUTURE) }, true, { course: covered });
+  assert.equal(c.querySelector('[data-testid="course-cover-fallback"]'), null);
+  assert.equal(c.querySelector('img[src="https://example.com/cover.jpg"]')?.getAttribute("alt"), "");
+});
+
+test("SIG-1702: a chapterNumber renders the bar before any progress (deep link)", () => {
+  const c = view({}, true, { chapterNumber: 1 });
+  const text = c.textContent ?? "";
+  assert.ok(text.includes("0 de 4 linhas aprendidas"), text);
+  assert.ok(text.includes("Capítulos › Cap. 1"), text);
+  assert.equal(c.querySelector("a")?.textContent, "Continuar");
+  assert.equal(c.querySelector("a")?.getAttribute("href"), "/courses/caro/a");
 });
 
 const HOUR_MS = 3_600_000;

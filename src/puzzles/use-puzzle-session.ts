@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { playErrorSound, playMoveSound, playSuccessSound } from "@/src/chess/move-sound";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import {
@@ -13,10 +13,12 @@ import {
 import { difficultyTarget, inDifficultyBand, DIFFICULTY_BANDS, type Difficulty } from "./difficulty";
 import {
   dailyPuzzle,
+  hintAvailableForMode,
   judgeMove,
   playUci,
   rankedPuzzles,
   sessionTarget,
+  solutionAvailableForMode,
   type CompiledPuzzle,
   type PromotionPiece,
 } from "./engine";
@@ -36,6 +38,10 @@ import type { PuzzleScoring } from "./use-puzzle-scoring";
 
 export const RUSH_SECONDS = 180;
 export const RUSH_STRIKES = 3;
+// SIG-1759: how long the board rests on the position before the opponent's
+// last move before that move animates in (the board itself animates pieces
+// over its own duration once the FEN flips).
+export const LAST_MOVE_ANIMATION_MS = 400;
 
 export type Miss = { fen: string; from: string; to: string; san: string };
 export type Status = "playing" | "solved" | "failed";
@@ -172,7 +178,17 @@ export function buildScrubFrames(
   if (!puzzle) {
     return [];
   }
-  const frames: ScrubFrame[] = [{ fen: puzzle.fen, last: null }, ...played];
+  // SIG-1759: with an opponent-move intro the scrub timeline starts one frame
+  // earlier (initial position, then the solver position with the opponent
+  // move highlighted); solver frames follow unchanged.
+  const frames: ScrubFrame[] =
+    puzzle.initialFen && puzzle.lastMove
+      ? [
+          { fen: puzzle.initialFen, last: null },
+          { fen: puzzle.fen, last: { from: puzzle.lastMove.from, to: puzzle.lastMove.to } },
+          ...played,
+        ]
+      : [{ fen: puzzle.fen, last: null }, ...played];
   if (status === "failed") {
     let currentFen = frames[frames.length - 1]?.fen ?? puzzle.fen;
     for (let index = ply; index < puzzle.uci.length; index += 1) {
@@ -198,18 +214,22 @@ export function nextViewPly({
   ply,
   frameCount,
   delta,
+  baseIndex = 0,
 }: {
   currentViewPly: number | null;
   status: Status;
   ply: number;
   frameCount: number;
   delta: -1 | 1;
+  // SIG-1759: frames preceding the solver position (the opponent-move intro
+  // frame), so the failed-state anchor still lands on the missed ply.
+  baseIndex?: number;
 }): number | null {
   if (status === "playing" || frameCount <= 0) {
     return null;
   }
   const maxIndex = frameCount - 1;
-  const anchor = status === "solved" ? maxIndex : Math.min(ply, maxIndex);
+  const anchor = status === "solved" ? maxIndex : Math.min(ply + baseIndex, maxIndex);
   const current = currentViewPly ?? anchor;
   return Math.max(0, Math.min(maxIndex, current + delta));
 }
@@ -259,7 +279,10 @@ export function usePuzzleSession({
   const [playedFrames, setPlayedFrames] = useState<ScrubFrame[]>([]);
   const [viewPly, setViewPly] = useState<number | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [hintLevel, setHintLevel] = useState(0);
+  const [hintLevel, setHintLevelState] = useState(0);
+  // SIG-1759: true while the board still shows the position before the
+  // opponent's last move; the intro effect flips the FEN and clears it.
+  const [playingLastMove, setPlayingLastMove] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [miss, setMiss] = useState<Miss | null>(null);
   const [wrongTick, setWrongTick] = useState(0);
@@ -309,6 +332,10 @@ export function usePuzzleSession({
   // SIG-1234: any hint on this puzzle removes the speed and first-try bonuses.
   // hintLevel itself resets after every move, so the flag is kept separately.
   const hintedRef = useRef(false);
+  // SIG-1734: the solver UCI moves played on the current puzzle, in order
+  // (the played wrong move included; a give-up leaves the correct prefix).
+  // Sent with the attempt so the server can validate the sequence itself.
+  const playedSolverUciRef = useRef<string[]>([]);
 
   useEffect(() => {
     fenRef.current = fen;
@@ -320,33 +347,49 @@ export function usePuzzleSession({
     }
   }, [hintLevel]);
 
-  function clearAdvance() {
+  const clearAdvance = useCallback(() => {
     if (advanceTimer.current !== null) {
       window.clearTimeout(advanceTimer.current);
       advanceTimer.current = null;
     }
+  }, []);
+
+  // SIG-1759: Streak has no hints (see hintAvailableForMode). The guard lives
+  // here so the panel button, the `h` shortcut and any other caller share it.
+  function setHintLevel(action: Parameters<typeof setHintLevelState>[0]) {
+    if (!hintAvailableForMode(mode)) {
+      return;
+    }
+    setHintLevelState(action);
   }
 
-  function showPuzzle(next: CompiledPuzzle) {
-    clearAdvance();
-    resetResult();
-    shownAtRef.current = Date.now();
-    hintedRef.current = false;
-    setExhausted(false);
-    setPuzzle(next);
-    setFen(next.fen);
-    setPly(0);
-    setStatus("playing");
-    setLast(null);
-    setPlayedFrames([]);
-    setViewPly(null);
-    setSelected(null);
-    setHintLevel(0);
-    setReveal(false);
-    setMiss(null);
-    setWrongTick(0);
-    setCorrectTick(0);
-  }
+  const showPuzzle = useCallback(
+    (next: CompiledPuzzle) => {
+      clearAdvance();
+      resetResult();
+      shownAtRef.current = Date.now();
+      hintedRef.current = false;
+      playedSolverUciRef.current = [];
+      setExhausted(false);
+      setPuzzle(next);
+      // SIG-1759: start one move earlier when the puzzle carries the opponent
+      // move; the intro effect animates it in and hands over the turn.
+      setPlayingLastMove(Boolean(next.initialFen && next.lastMove));
+      setFen(next.initialFen ?? next.fen);
+      setPly(0);
+      setStatus("playing");
+      setLast(null);
+      setPlayedFrames([]);
+      setViewPly(null);
+      setSelected(null);
+      setHintLevelState(0);
+      setReveal(false);
+      setMiss(null);
+      setWrongTick(0);
+      setCorrectTick(0);
+    },
+    [clearAdvance, resetResult],
+  );
 
   function commit(success: boolean, currentPuzzle: CompiledPuzzle) {
     // SIG-1097: record the spaced-repetition outcome. Board ids are mapped
@@ -362,7 +405,9 @@ export function usePuzzleSession({
     // `Date.now() - 0`. Downstream already handles null (motifs skip time
     // fields, XP speed factor is neutral, daily ms adds 0).
     const ms = elapsedMs(shownAtRef.current, Date.now());
-    const xp = applyScore(success, currentPuzzle, score, ms, hintedRef.current);
+    const xp = applyScore(success, currentPuzzle, score, ms, hintedRef.current, [
+      ...playedSolverUciRef.current,
+    ]);
     if (!xp) {
       return;
     }
@@ -470,22 +515,7 @@ export function usePuzzleSession({
             return;
           }
           exclude.current.add(first.id);
-          shownAtRef.current = Date.now();
-          hintedRef.current = false;
-          resetResult();
-          setPuzzle(first);
-          setFen(first.fen);
-          setPly(0);
-          setStatus("playing");
-          setLast(null);
-          setPlayedFrames([]);
-          setViewPly(null);
-          setSelected(null);
-          setHintLevel(0);
-          setReveal(false);
-          setMiss(null);
-          setWrongTick(0);
-          setCorrectTick(0);
+          showPuzzle(first);
           setLoadError(false);
           return;
         }
@@ -534,22 +564,7 @@ export function usePuzzleSession({
           return;
         }
         exclude.current.add(first.id);
-        shownAtRef.current = Date.now();
-        hintedRef.current = false;
-        resetResult();
-        setPuzzle(first);
-        setFen(first.fen);
-        setPly(0);
-        setStatus("playing");
-        setLast(null);
-        setPlayedFrames([]);
-        setViewPly(null);
-        setSelected(null);
-        setHintLevel(0);
-        setReveal(false);
-        setMiss(null);
-        setWrongTick(0);
-        setCorrectTick(0);
+        showPuzzle(first);
         setLoadError(false);
       } catch (error) {
         console.error("Failed to load puzzle progress.", error);
@@ -561,11 +576,31 @@ export function usePuzzleSession({
     return () => {
       cancel = true;
     };
-  }, [mode, theme, difficulty, filter, hydrate, resetResult]);
+  }, [mode, theme, difficulty, filter, hydrate, resetResult, showPuzzle]);
 
   useEffect(() => {
     return () => clearAdvance();
-  }, []);
+  }, [clearAdvance]);
+
+  // SIG-1759: animate the opponent's last move. The board still shows
+  // `initialFen`; flipping to the solver FEN lets react-chessboard animate
+  // the piece, and `last` carries the highlight. Runs once per shown puzzle
+  // (guarded by `playingLastMove`, which showPuzzle arms).
+  useEffect(() => {
+    const lastMove = puzzle?.lastMove;
+    if (!puzzle || !playingLastMove || !puzzle.initialFen || !lastMove) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setFen(puzzle.fen);
+      setLast({ from: lastMove.from, to: lastMove.to });
+      setPlayingLastMove(false);
+      if (sound) {
+        playMoveSound();
+      }
+    }, LAST_MOVE_ANIMATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [puzzle, playingLastMove, sound]);
 
   useEffect(() => {
     if (!puzzle || status !== "playing" || sessionOver || ply % 2 === 0 || ply >= puzzle.uci.length) {
@@ -618,13 +653,14 @@ export function usePuzzleSession({
     if (sessionOver) {
       clearAdvance();
     }
-  }, [sessionOver]);
+  }, [sessionOver, clearAdvance]);
 
   if (mode === "rush" && secondsLeft === 0 && !sessionOver) {
     setSessionOver(true);
   }
 
-  const userTurn = status === "playing" && !sessionOver && !finished && ply % 2 === 0;
+  // SIG-1759: no input while the opponent's move is still animating in.
+  const userTurn = status === "playing" && !sessionOver && !finished && !playingLastMove && ply % 2 === 0;
   const failedInSession = attempts.filter((attempt) => !attempt.success).length;
   const summaryVisible = isSummaryVisible({
     mode,
@@ -672,8 +708,9 @@ export function usePuzzleSession({
       return false;
     }
     setSelected(null);
-    setHintLevel(0);
+    setHintLevelState(0);
     if (judged.kind === "wrong") {
+      playedSolverUciRef.current.push(judged.uci);
       if (sound) {
         playErrorSound();
       }
@@ -688,6 +725,7 @@ export function usePuzzleSession({
       }
       return true;
     }
+    playedSolverUciRef.current.push(judged.uci);
     setCorrectTick((current) => current + 1);
     setFen(judged.fen);
     setLast({ from: judged.from, to: judged.to });
@@ -710,7 +748,9 @@ export function usePuzzleSession({
   }
 
   function giveUp() {
-    if (!puzzle || !userTurn || !expected) {
+    // SIG-1759: Rush has no solution button (see solutionAvailableForMode);
+    // the guard keeps the hook honest even if a caller renders one anyway.
+    if (!puzzle || !userTurn || !expected || !solutionAvailableForMode(mode)) {
       return;
     }
     setSelected(null);
@@ -873,6 +913,8 @@ export function usePuzzleSession({
         ply,
         frameCount: scrubFrames.length,
         delta,
+        // SIG-1759: skip the opponent-move intro frame when anchoring.
+        baseIndex: puzzle?.lastMove ? 1 : 0,
       }),
     );
   }

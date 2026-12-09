@@ -1,11 +1,12 @@
 import { DEFAULT_CATALOG_FIELDS } from "./catalog-fields.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CUSTOM_COURSES_KEY, readRawCache, writeRawCache } from "../lib/local-cache.ts";
+import { COURSE_PROGRESS_KEY, CUSTOM_COURSES_KEY, readRawCache, writeRawCache } from "../lib/local-cache.ts";
 import { prepareCourseMoves } from "./move-progress.ts";
 import {
   hydrateProgress,
   loadProgress,
+  parseContentChapters,
   progressRow,
   readLocalCustomCourses,
   removeLocalCustomDraft,
@@ -78,6 +79,26 @@ function resetStorage(): void {
 function seed(...drafts: Course[]): void {
   writeRawCache(CUSTOM_COURSES_KEY, JSON.stringify(drafts));
 }
+
+// SIG-1717: the public lesson parser strips source PGN headers (FEN/SetUp
+// kept), so an already-published course stops exposing e.g. a third-party
+// [Site ...] without a database rewrite. Author reads use parseChapters
+// and keep the originals (covered by the junk-entries test below).
+describe("parseContentChapters (SIG-1717)", () => {
+  it("strips source headers from the gated lesson content", () => {
+    const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const chapters = parseContentChapters([{
+      id: "c1",
+      title: "Sicilian",
+      variations: [{
+        id: "v1",
+        title: "Alapin",
+        pgn: `[Site "Chessly.com"]\n[Event "Chessly"]\n[FEN "${fen}"]\n[SetUp "1"]\n\n1... c5 {Alapin} *`,
+      }],
+    }]);
+    assert.equal(chapters[0].variations[0].pgn, `[FEN "${fen}"]\n[SetUp "1"]\n\n1... c5 {Alapin} *`);
+  });
+});
 
 describe("removeLocalCustomDraft", () => {
   it("persists the removal and returns true when other drafts remain", () => {
@@ -365,6 +386,33 @@ it("shows the new move schedule right after a save, before the account write end
   resetCourseProgressState();
 });
 
+
+it("SIG-1680: hydrate drops orphan legacy progress and keeps current-course progress", async () => {
+  resetStorage();
+  resetCourseProgressState();
+  const kept = {
+    step: 2,
+    learned: true,
+    courseId: DRAFT_A,
+    reviewLevel: 1,
+    reviewDueAt: "2026-12-01T00:00:00Z",
+    lastReviewedAt: null,
+    updatedAt: "2026-12-01T00:00:00Z",
+  };
+  writeRawCache(
+    COURSE_PROGRESS_KEY,
+    JSON.stringify({
+      // Removed built-in Caro-Kann demo course: no courseId anywhere.
+      "advance-c3": { step: 3, learned: true, reviewDueAt: "2026-12-01T00:00:00Z" },
+      kept,
+    }),
+  );
+  await hydrateProgress(null);
+  assert.deepEqual(loadProgress(), { kept });
+  // Signed out, the browser copy is cleaned right away too.
+  assert.deepEqual(JSON.parse(readRawCache(COURSE_PROGRESS_KEY) ?? "{}"), { kept });
+  resetCourseProgressState();
+});
 
 it("restores a pause and resume from browser progress after reloading", async () => {
   resetStorage();

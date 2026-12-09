@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Crown, Volume2, VolumeX, X } from "lucide-react";
+import { formatSanForLocale } from "@/src/chess/move-notation";
 import { phaseName, tierName } from "@/src/chess/review-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { formatInteger } from "@/src/i18n/format";
@@ -13,6 +14,7 @@ import { Button } from "@/src/studio/ui/Button";
 import { Badge } from "@/src/studio/ui/Controls";
 import type { Difficulty } from "./difficulty";
 import type { MistakeFilter } from "./mistake-puzzle";
+import { hintAvailableForMode, solutionAvailableForMode } from "./engine";
 import { THEME_LABEL_KEYS, type PuzzleMode, type PuzzleTheme } from "./types";
 import { RUSH_STRIKES, clock, type PuzzleSession } from "./use-puzzle-session";
 import type { PuzzleFeedback } from "./use-puzzle-feedback";
@@ -112,7 +114,8 @@ export function PuzzlePanel({
     userTurn,
   } = session;
   const router = useRouter();
-  const { level, modeLabel, continueLabel, bubbleTitle, bubbleBody, solverMoves, solverIndex, runStreak } = feedback;
+  const { level, modeLabel, continueLabel, bubbleTitle, bubbleBody, themeReveal, solverMoves, solverIndex, runStreak } =
+    feedback;
   const filterText = mode === "mistakes" ? formatMistakeFilterLabel(locale, mistakeFilter) : "";
 
   const summary = useMemo(
@@ -152,7 +155,8 @@ export function PuzzlePanel({
             {level.level}
           </span>
           {modeLabel}
-          {theme ? ` · ${tPuzzle(locale, THEME_LABEL_KEYS[theme])}` : ""}
+          {/* SIG-1722: the chosen theme is named only in Themes mode (rated). */}
+          {mode === "rated" && theme ? ` · ${tPuzzle(locale, THEME_LABEL_KEYS[theme])}` : ""}
         </h1>
         <div className="flex items-center gap-2">
           {mode === "rush" ? (
@@ -226,7 +230,13 @@ export function PuzzlePanel({
         {/* SIG-1248: only the result block is live; the score and level stay outside so they are not re-announced. */}
         <div className="rounded-xl bg-studio-hover px-4 py-3" aria-live="polite">
           <p className="text-body font-semibold text-studio-fg">{bubbleTitle}</p>
-          <p className="mt-1 text-body text-studio-muted">{bubbleBody}</p>
+          {bubbleBody ? <p className="mt-1 text-body text-studio-muted">{bubbleBody}</p> : null}
+          {/* SIG-1722: the theme goal is revealed only after the attempt ends. */}
+          {themeReveal ? (
+            <p className="mt-1 text-body text-studio-muted" data-testid="puzzle-theme-reveal">
+              {themeReveal}
+            </p>
+          ) : null}
           {solverMoves > 1 && status === "playing" && !sessionOver ? (
             <p className="mt-1 text-body text-studio-muted">
               {tPuzzle(locale, "puzzle.panel.moveCounter", {
@@ -240,7 +250,7 @@ export function PuzzlePanel({
           ) : null}
           {sessionOver && mode === "rush" && reveal && miss ? (
             <p className="mt-1 text-body text-studio-muted">
-              {tPuzzle(locale, "puzzle.panel.bestMove", { san: miss.san })}
+              {tPuzzle(locale, "puzzle.panel.bestMove", { san: formatSanForLocale(miss.san, locale) })}
             </p>
           ) : null}
           {/* SIG-1236: hidden while playing so the Lichess page cannot spoil the line. */}
@@ -250,15 +260,31 @@ export function PuzzlePanel({
 
       <div className="flex flex-col gap-2 border-t border-studio-border p-3">
         {userTurn ? (
-          <div className="flex gap-2">
-            <Button
-              className="flex-1"
-              onClick={() => setHintLevel((current) => Math.min(2, current + 1))}
-              disabled={hintLevel >= 2}
-            >
-              {tPuzzle(locale, "puzzle.panel.hint")}
-            </Button>
-            <Button onClick={giveUp}>{tPuzzle(locale, "puzzle.panel.solution")}</Button>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex gap-2">
+              <Button
+                className="flex-1"
+                onClick={() => setHintLevel((current) => Math.min(2, current + 1))}
+                disabled={hintLevel >= 2 || !hintAvailableForMode(mode)}
+              >
+                {tPuzzle(locale, "puzzle.panel.hint")}
+              </Button>
+              <Button onClick={giveUp} disabled={!solutionAvailableForMode(mode)}>
+                {tPuzzle(locale, "puzzle.panel.solution")}
+              </Button>
+            </div>
+            {/* SIG-1759: the mode rule is shown, not just enforced — a disabled
+                button alone does not say why. */}
+            {!hintAvailableForMode(mode) ? (
+              <p className="text-caption text-studio-muted" data-testid="hint-unavailable-rule">
+                {tPuzzle(locale, "puzzle.panel.hintUnavailableStreak")}
+              </p>
+            ) : null}
+            {!solutionAvailableForMode(mode) ? (
+              <p className="text-caption text-studio-muted" data-testid="solution-unavailable-rule">
+                {tPuzzle(locale, "puzzle.panel.solutionUnavailableRush")}
+              </p>
+            ) : null}
           </div>
         ) : null}
         {status !== "playing" && continueLabel && !exhausted ? (

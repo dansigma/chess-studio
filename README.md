@@ -94,6 +94,88 @@ If applying migrations to a hosted Supabase project without the CLI, execute all
 - `20261013120000_repertoire_progress.sql` (opening repertoire training progress)
 - `20261021250000_puzzles.sql` (curated Lichess puzzle subset table, read-only for clients)
 
+(Migrations after `20261021250000_puzzles.sql` follow the same rule — every
+file in `supabase/migrations/` in chronological order; the list above is the
+original sequence, not an exhaustive inventory.)
+
+### How production migrations are applied today
+
+Production migrations are applied **by hand** — nothing applies them
+automatically when a change merges to `master`. An operator applies each new
+file in `supabase/migrations/` to the hosted project, in filename order,
+either by running the SQL in the Supabase SQL editor or with
+`supabase db push` against the production project, and confirms the version
+showed up in `supabase_migrations.schema_migrations`. Because this depends on
+someone remembering, repo and production can silently drift apart (on
+2026-11-29 production was 7 migrations behind the repo and nobody noticed
+until a feature broke). The drift check below exists to catch that.
+
+### Production migration drift check (SIG-1766)
+
+`scripts/check-prod-migrations.mjs` (`npm run check:migrations`) compares the
+versions in production `supabase_migrations.schema_migrations` with the
+filename timestamps in `supabase/migrations/`. It reads production with a
+single `SELECT version ... ORDER BY version` inside a read-only transaction
+(`BEGIN TRANSACTION READ ONLY`) through a least-privilege read-only role,
+and never prints the connection string. It exits non-zero, naming the
+offenders, when:
+
+- a repo migration is **missing in production** (in the repo, not applied),
+- a production version is **unknown** (applied, but no matching repo file), or
+- a filename in `supabase/migrations/` is malformed (not `<version>_<name>.sql`,
+  or a duplicated version).
+
+The **Prod migration drift check** workflow
+(`.github/workflows/prod-migration-drift.yml`) runs it daily (06:37 UTC) and
+on manual dispatch (`gh workflow run prod-migration-drift.yml` or Actions →
+Prod migration drift check → Run workflow). A failing scheduled job is the
+alert — GitHub notifies repo watchers on scheduled failures; there is no
+separate notifier. When anything fails, apply the missing migrations to
+production by hand (see above), then re-run the workflow to confirm it is
+green.
+
+**Missing-secret behavior: fail, don't skip.** Until the secret below is
+configured, every run fails with
+`check:migrations misconfigured: PROD_DB_URL_READONLY secret not configured`.
+That is deliberate: an unwired check must be loud, not silently green.
+
+**Ops (manual, one-time) — wire up the read-only secret:**
+
+1. Create a read-only Postgres role in the production project (Supabase SQL
+   editor or `psql` as the `postgres` role). It gets `SELECT` on exactly one
+   table — nothing else:
+   ```sql
+   CREATE ROLE migration_drift_checker LOGIN PASSWORD '<generate-a-strong-password>';
+   GRANT CONNECT ON DATABASE postgres TO migration_drift_checker;
+   GRANT USAGE ON SCHEMA supabase_migrations TO migration_drift_checker;
+   GRANT SELECT ON supabase_migrations.schema_migrations TO migration_drift_checker;
+   ALTER ROLE migration_drift_checker SET default_transaction_read_only = on;
+   ```
+   Generate the password out of band (e.g. `openssl rand -hex 32`) and never
+   commit it. The role cannot read application tables and its transactions
+   are read-only at the server level, on top of the read-only transaction
+   the check opens.
+2. Add a GitHub repo secret **PROD_DB_URL_READONLY** (Settings → Secrets and
+   variables → Actions) holding that role's connection string, direct
+   connection (port 5432) or pooler (port 6543, user
+   `migration_drift_checker.<project-ref>`):
+   ```
+   postgresql://migration_drift_checker:<password>@<host>:5432/postgres?sslmode=require
+   ```
+3. Trigger the workflow manually and confirm it passes while repo and
+   production are in sync.
+
+To revoke access later (rotation or suspected leak), rotate the password
+with `ALTER ROLE migration_drift_checker PASSWORD '<new-password>';` and
+update the secret, or drop the role entirely with
+`DROP ROLE migration_drift_checker;`.
+
+Local run against a local Supabase:
+
+```bash
+PROD_DB_URL_READONLY=postgresql://postgres:postgres@127.0.0.1:54322/postgres npm run check:migrations
+```
+
 ## Puzzle dataset
 
 The trainer's large puzzle pool comes from the [Lichess open database](https://database.lichess.org/#puzzles) (CC0 — no rights reserved; thanks to Lichess and its players for publishing millions of rated puzzles). The raw `lichess_db_puzzle.csv.zst` is never committed; instead a curated subset (~60,000 puzzles, popularity ≥ 85, ≥ 500 plays, balanced by 100-point rating band and theme) is built and loaded into `public.puzzles`:
@@ -164,6 +246,66 @@ npx tsc --noEmit
 npm run test:e2e
 ```
 
+### Vinext smoke tests (SIG-1765)
+
+Production serves the vinext build (`vite build` on Cloudflare Workers), not
+`next start`, so CI runs a small Playwright set against `vite preview`:
+home, courses catalog, a seeded course page, a seeded free lesson, login,
+Studio, and the bot-visible SEO metadata (title, canonical, `lang`, robots)
+in the raw HTML — the class of bug that only exists under vinext ISR.
+CI (the `vinext-smoke` job) starts a local Supabase, seeds it with
+`e2e-vinext/seed.sql`, exports its URL/keys, then runs the suite. The
+course/lesson specs self-skip when no seeded Supabase env is exported.
+
+To run it locally against the same seeded fixture:
+
+```bash
+# 1. Start local Supabase (applies supabase/migrations)
+supabase start
+
+# 2. Export its URL/keys BEFORE the suite runs — vinext inlines
+#    NEXT_PUBLIC_* at build time, so the build inside Playwright's
+#    webServer must see the local values (exported shell vars win
+#    over any placeholder values in .env.local).
+eval "$(supabase status -o env)"
+export NEXT_PUBLIC_SUPABASE_URL="$API_URL" \
+       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+       SUPABASE_URL="$API_URL" SUPABASE_PUBLISHABLE_KEY="$ANON_KEY" \
+       SUPABASE_SECRET_KEY="$SERVICE_ROLE_KEY"
+
+# 3. Seed the deterministic smoke course (slug: vinext-smoke)
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+  -v ON_ERROR_STOP=1 -f e2e-vinext/seed.sql
+
+# 4. Build vinext + serve via vite preview (port 4173) + run the smoke set
+npm run test:e2e:vinext
+```
+
+### Post-deploy check (SIG-1765)
+
+`scripts/post-deploy-check.mjs` fetches key production URLs as a bot (plain
+GET, no JavaScript) and verifies status 200, `<title>`, canonical and
+`lang` in the raw HTML, failing loudly (exit 1, one `FAIL` line per
+problem) otherwise. It also checks the first published course and first
+free lesson listed in `/sitemap.xml` when available. Run it manually:
+
+```bash
+npm run post-deploy:check                            # https://xadrez.digital
+npm run post-deploy:check -- https://xadrez.digital  # explicit base URL
+```
+
+The **Post-deploy check** workflow (`.github/workflows/post-deploy.yml`)
+runs the same script via `workflow_dispatch` (optional base URL input)
+and on a daily schedule.
+
+**Ops (manual) — wire it to deploys:** after the Workers Builds deploy for
+`chess-studio` completes, run `npm run post-deploy:check https://xadrez.digital`
+as the post-deploy step in the Workers Builds settings (Cloudflare
+dashboard → Workers & Pages → `chess-studio` → Settings → Builds), or
+trigger the workflow with `gh workflow run post-deploy.yml`. Until that
+hook is configured, the scheduled workflow is the safety net and manual
+dispatch after each deploy is the expected procedure.
+
 ### Component tests
 
 React component and hook tests run under the same `node --test` runner — no
@@ -233,6 +375,10 @@ The production deployment on Cloudflare Workers uses [`vinext`](https://github.c
   npm run deploy:vinext
   ```
   This command invokes `scripts/vinext-deploy.mjs`. It verifies that full engine WASM files (~95 MB) are not accidentally present in `public/engine/` (which would breach Cloudflare's 25 MiB asset limit), and runs `vinext-cloudflare deploy`.
+
+  After deploying, run the post-deploy check below (see
+  [Post-deploy check](#post-deploy-check-sig-1765)) — wiring it to the
+  Workers Builds deploy itself is a manual Ops step.
 
 #### Cloudflare Worker Bindings (`cloudflare.config.ts`)
 - `ASSETS`: Static asset binding.
