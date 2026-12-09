@@ -15,6 +15,16 @@ test("courses renders Portuguese with the pt-br locale stored", async ({ page, c
   await expect(page.locator("main").getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "true");
 });
 
+/** SIG-1744: with English stored, the catalog tab title follows the locale (server metadata stays pt-BR). */
+test("courses tab title renders English with the en locale stored", async ({ page, context }) => {
+  await context.addInitScript(() => {
+    window.localStorage.setItem("studio-clone-settings", JSON.stringify({ locale: "en" }));
+  });
+  await page.goto("/courses");
+  await expect(page).toHaveTitle("Courses · Xadrez Digital");
+  await expect(page.locator("main").getByRole("heading", { name: "Courses" })).toBeVisible();
+});
+
 /** SIG-1709: without a stored locale the courses catalog renders in pt-BR (the site default). */
 test("courses renders Portuguese by default", async ({ page }) => {
   await page.goto("/courses");

@@ -20,6 +20,9 @@ export const AUTH_STRING_KEYS = [
   "auth.google.startError",
   "auth.divider.or",
   "auth.field.email",
+  // SIG-1744: the email placeholder follows the locale (the pt-BR form was
+  // showing the English address).
+  "auth.field.emailPlaceholder",
   "auth.field.password",
   "auth.field.forgotPassword",
   "auth.submit.reset",
@@ -89,6 +92,7 @@ const EN: Record<AuthStringKey, string> = {
   "auth.google.startError": "Could not start Google sign-in. Try again.",
   "auth.divider.or": "or",
   "auth.field.email": "Email",
+  "auth.field.emailPlaceholder": "you@example.com",
   "auth.field.password": "Password",
   "auth.field.forgotPassword": "Forgot password?",
   "auth.submit.reset": "Send reset link",
@@ -160,6 +164,7 @@ const PT_BR: Record<AuthStringKey, string> = {
   "auth.google.startError": "Não foi possível iniciar o login com o Google. Tente novamente.",
   "auth.divider.or": "ou",
   "auth.field.email": "E-mail",
+  "auth.field.emailPlaceholder": "voce@exemplo.com",
   "auth.field.password": "Senha",
   "auth.field.forgotPassword": "Esqueceu a senha?",
   "auth.submit.reset": "Enviar link de redefinição",

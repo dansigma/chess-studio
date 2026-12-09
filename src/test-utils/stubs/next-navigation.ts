@@ -21,6 +21,13 @@ export function redirectUrl(error: unknown): string | null {
 /** Counts `router.refresh()` calls so tests can assert server data reloads. */
 export const routerStub = { refreshes: 0 };
 
+/** Current pathname for `usePathname`; tests set it before rendering. */
+export const pathnameStub = { current: "/" };
+
+export function usePathname(): string {
+  return pathnameStub.current;
+}
+
 export function useRouter() {
   return {
     push: () => {},
