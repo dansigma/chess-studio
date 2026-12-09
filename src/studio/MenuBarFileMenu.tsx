@@ -189,7 +189,7 @@ export function FileMenuItems({
       <Item label={tStudioChrome(locale, "chrome.file.print")} shortcut="Ctrl+P" onClick={() => void printBoard()} />
       <Divider />
       <Item label={tStudioChrome(locale, "chrome.file.clone")} onClick={run(handleCloneBoard)} />
-      <Item label={tStudioChrome(locale, "chrome.file.closeBoard")} shortcut="Ctrl+Shift+Q" onClick={run(handleCloseBoard)} />
+      <Item label={tStudioChrome(locale, "chrome.file.closeBoard")} shortcut="Alt+Shift+W" onClick={run(handleCloseBoard)} />
     </>
   );
 }

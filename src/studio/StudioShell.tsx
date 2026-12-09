@@ -517,7 +517,7 @@ export function StudioShell() {
           openBoardPanel(active.id, active.title);
         },
         closeBoard: () => {
-          // SIG-1751: Ctrl+Shift+Q closes through the same dock-aware path as
+          // SIG-1751: Alt+Shift+W closes through the same dock-aware path as
           // the board tabs, sidebar and File menu.
           closeBoardAndPanel(useStudioStore.getState().activeBoardId);
         },
