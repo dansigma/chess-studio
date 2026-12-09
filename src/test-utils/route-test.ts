@@ -132,6 +132,7 @@ export interface SupabaseCallLog {
   update: Array<{ table: string; row: unknown }>;
   deleted: Array<{ table: string }>;
   updateUserById: Array<{ id: string; attrs: unknown }>;
+  deleteUserById: Array<{ id: string }>;
 }
 
 interface FakeSelectable {
@@ -139,6 +140,10 @@ interface FakeSelectable {
   /** Pass-through like `eq`: tests feed already-ordered `selectRows`. */
   order(col: string, opts?: unknown): FakeSelectable;
   limit(count: number): FakeSelectable;
+  /** Filters the configured rows (objects) by membership, like PostgREST. */
+  in(col: string, val: unknown[]): FakeSelectable;
+  /** Slices the configured rows like PostgREST pagination (SIG-1741 export). */
+  range(from: number, to: number): Promise<{ data: unknown; error: unknown }>;
   maybeSingle(): Promise<{ data: unknown; error: unknown }>;
   then<TResult1 = { data: unknown; error: unknown }, TResult2 = never>(
     onfulfilled?: ((value: { data: unknown; error: unknown }) => TResult1 | PromiseLike<TResult1>) | null,
@@ -186,6 +191,7 @@ export interface FakeSupabaseClient {
   auth: {
     admin: {
       updateUserById(id: string, attrs: unknown): Promise<{ data: unknown; error: unknown }>;
+      deleteUser(id: string): Promise<{ data: unknown; error: unknown }>;
     };
     signInWithIdToken(...args: unknown[]): Promise<unknown>;
     signInWithOAuth(...args: unknown[]): Promise<unknown>;
@@ -222,7 +228,8 @@ export interface FakeSupabaseAuthHandlers {
  * inserts, coach-invite rows, game-database rows),
  * `from(t).update(row).eq(..)` (SIG-1113 course review actions),
  * `from(t).delete().eq(..)[.eq(..).select(..)]` (SIG-1113 course removal),
- * `auth.admin.updateUserById(id, attrs)`, plus the auth
+ * `auth.admin.updateUserById(id, attrs)`, `auth.admin.deleteUser(id)`
+ * (SIG-1741), plus the auth
  * methods actions/callback use (`signInWithPassword`, `signUp`,
  * `resetPasswordForEmail`, `signOut`, `exchangeCodeForSession`,
  * `signInWithIdToken`, `signInWithOAuth`, `verifyOtp`). Auth calls are recorded in
@@ -234,9 +241,11 @@ export function createFakeSupabase(
     auth?: FakeSupabaseAuthHandlers;
     /** Error returned by `auth.admin.updateUserById`. */
     updateUserError?: unknown;
+    /** Error returned by `auth.admin.deleteUser` (SIG-1741). */
+    deleteUserError?: unknown;
   } = {},
 ): FakeSupabaseClient {
-  const calls: SupabaseCallLog = { from: [], upsert: [], insert: [], update: [], deleted: [], updateUserById: [] };
+  const calls: SupabaseCallLog = { from: [], upsert: [], insert: [], update: [], deleted: [], updateUserById: [], deleteUserById: [] };
   const authCalls: FakeSupabaseClient["authCalls"] = [];
   const resolveMaybeSingle = (table: string) => ({
     data: options.tables?.[table]?.maybeSingle ?? null,
@@ -244,17 +253,44 @@ export function createFakeSupabase(
   });
   const selectable = (table: string): FakeSelectable => {
     // Awaiting the chain directly (no terminal call) resolves the raw
-    // select rows — the real client is thenable the same way.
+    // select rows — the real client is thenable the same way. `in` filters
+    // and `range` slices those rows so paginated exports (SIG-1741) see
+    // successive pages; `eq` stays pass-through because existing suites
+    // feed already-filtered rows.
+    let inFilter: { col: string; vals: unknown[] } | null = null;
+    let window: readonly [number, number] | null = null;
+    const resolveRows = () => {
+      const base = options.tables?.[table]?.selectRows ?? null;
+      const error = options.tables?.[table]?.selectError ?? null;
+      if (!Array.isArray(base)) {
+        return { data: base, error };
+      }
+      let rows: unknown[] = base;
+      if (inFilter) {
+        const { col, vals } = inFilter;
+        rows = rows.filter(
+          (row) => !row || typeof row !== "object" || vals.includes((row as Record<string, unknown>)[col]),
+        );
+      }
+      if (window) {
+        rows = rows.slice(window[0], window[1] + 1);
+      }
+      return { data: rows, error };
+    };
     const chain: FakeSelectable = {
       eq: () => chain,
       order: () => chain,
       limit: () => chain,
+      in: (col, vals) => {
+        inFilter = { col, vals };
+        return chain;
+      },
+      range: async (from, to) => {
+        window = [from, to];
+        return resolveRows();
+      },
       maybeSingle: async () => resolveMaybeSingle(table),
-      then: (onfulfilled, onrejected) =>
-        Promise.resolve({
-          data: options.tables?.[table]?.selectRows ?? null,
-          error: options.tables?.[table]?.selectError ?? null,
-        }).then(onfulfilled, onrejected),
+      then: (onfulfilled, onrejected) => Promise.resolve(resolveRows()).then(onfulfilled, onrejected),
     };
     return chain;
   };
@@ -331,6 +367,10 @@ export function createFakeSupabase(
         updateUserById: async (id: string, attrs: unknown) => {
           calls.updateUserById.push({ id, attrs });
           return { data: { user: null }, error: options.updateUserError ?? null };
+        },
+        deleteUser: async (id: string) => {
+          calls.deleteUserById.push({ id });
+          return { data: { user: null }, error: options.deleteUserError ?? null };
         },
       },
       signInWithIdToken: async (...args: unknown[]) => {

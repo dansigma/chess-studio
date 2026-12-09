@@ -1,0 +1,231 @@
+import { isSameOriginRequest } from "@/src/lib/auth/same-origin";
+import { createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
+import { createServiceSupabase } from "@/src/lib/supabase/admin";
+import { createServerSupabase } from "@/src/lib/supabase/server";
+
+// SIG-1741: LGPD data export ("Baixar meus dados"). POST-only + same-origin
+// so a cross-site page cannot trigger a download with the victim's cookies;
+// rate-limited per user because a full export is the heaviest read the
+// account can make. Reads go through the caller's own session (RLS) except
+// the deny-all audit/allowlist tables at the bottom, which the service
+// client reads filtered strictly to this user (id or own e-mail).
+const limiter = createRouteLimiter({ limit: 5, windowMs: 60 * 60 * 1000, bindingName: "RL_AUTH" });
+
+const PAGE_SIZE = 1000;
+const MAX_EXPORT_BYTES = 32 * 1024 * 1024;
+
+// Every table whose rows are keyed by the account holder. `column` is the
+// ownership column: `user_id` everywhere except profiles (PK `id`),
+// shared_boards (`owner_id`) and course_comment_reports (`reporter_id`).
+// Deliberately excluded (see PR): game_positions / my_game_positions are
+// derived position indexes rebuildable from the exported games' PGN;
+// course_content mirrors courses.chapters (exported via authored courses);
+// payment_events, puzzles and the online/FIDE player tables carry no user
+// key; actor-side audit rows (role_changes.changed_by, invites'
+// invited_by, course_activity.actor_id) describe actions on other users.
+const OWN_TABLES: ReadonlyArray<{ table: string; column: string }> = [
+  { table: "profiles", column: "id" },
+  { table: "public_profiles", column: "user_id" },
+  { table: "user_settings", column: "user_id" },
+  { table: "boards", column: "user_id" },
+  { table: "user_folders", column: "user_id" },
+  { table: "game_databases", column: "user_id" },
+  { table: "my_games", column: "user_id" },
+  { table: "linked_accounts", column: "user_id" },
+  { table: "player_bookmarks", column: "user_id" },
+  { table: "player_reports", column: "user_id" },
+  { table: "puzzle_progress", column: "user_id" },
+  { table: "puzzle_seen", column: "user_id" },
+  { table: "repertoire_progress", column: "user_id" },
+  { table: "mistake_exercises", column: "user_id" },
+  { table: "course_progress", column: "user_id" },
+  { table: "course_move_progress", column: "user_id" },
+  { table: "course_enrollments", column: "user_id" },
+  { table: "course_ratings", column: "user_id" },
+  { table: "course_comments", column: "user_id" },
+  { table: "course_comment_reports", column: "reporter_id" },
+  { table: "course_leaderboard_members", column: "user_id" },
+  { table: "course_study_events", column: "user_id" },
+  { table: "course_beta_feedback", column: "user_id" },
+  { table: "course_members", column: "user_id" },
+  { table: "subscriptions", column: "user_id" },
+  { table: "course_purchases", column: "user_id" },
+  { table: "ask_master_usage", column: "user_id" },
+  { table: "ask_master_conversations", column: "user_id" },
+  { table: "shared_boards", column: "owner_id" },
+];
+
+// Minimal structural view of the query builder: table names above are
+// internal constants and every filter value is the caller's own id/e-mail,
+// so one loose adapter serves both clients without per-table generics.
+interface LooseQuery {
+  select(columns: string): LooseQuery;
+  eq(column: string, value: unknown): LooseQuery;
+  in(column: string, values: readonly unknown[]): LooseQuery;
+  order(column: string): LooseQuery;
+  range(from: number, to: number): Promise<{ data: unknown[] | null; error: unknown }>;
+}
+
+interface LooseClient {
+  from(table: string): LooseQuery;
+}
+
+async function fetchAllRows(
+  client: LooseClient,
+  table: string,
+  applyFilter: (query: LooseQuery) => LooseQuery,
+): Promise<unknown[]> {
+  const rows: unknown[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await applyFilter(client.from(table).select("*")).range(from, from + PAGE_SIZE - 1);
+    if (error) {
+      throw new Error(`export query failed for ${table}`);
+    }
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) {
+      return rows;
+    }
+  }
+}
+
+type AuthUserLike = {
+  id: string;
+  email?: string | null;
+  created_at?: string | null;
+  email_confirmed_at?: string | null;
+  last_sign_in_at?: string | null;
+  user_metadata?: Record<string, unknown> | null;
+  app_metadata?: Record<string, unknown> | null;
+  identities?: ReadonlyArray<{ provider?: unknown }> | null;
+};
+
+function exportAccount(user: AuthUserLike) {
+  const providers = new Set<string>();
+  const appProviders = user.app_metadata?.providers;
+  if (Array.isArray(appProviders)) {
+    for (const provider of appProviders) {
+      if (typeof provider === "string") providers.add(provider);
+    }
+  }
+  if (typeof user.app_metadata?.provider === "string") {
+    providers.add(user.app_metadata.provider);
+  }
+  for (const identity of user.identities ?? []) {
+    if (typeof identity?.provider === "string") providers.add(identity.provider);
+  }
+  return {
+    id: user.id,
+    email: user.email ?? null,
+    created_at: user.created_at ?? null,
+    email_confirmed_at: user.email_confirmed_at ?? null,
+    last_sign_in_at: user.last_sign_in_at ?? null,
+    providers: [...providers],
+    display_name: typeof user.user_metadata?.display_name === "string" ? user.user_metadata.display_name : null,
+    user_metadata: user.user_metadata ?? {},
+  };
+}
+
+function rowIds(rows: readonly unknown[], column: string): string[] {
+  const ids: string[] = [];
+  for (const row of rows) {
+    if (row && typeof row === "object") {
+      const value = (row as Record<string, unknown>)[column];
+      if (typeof value === "string") ids.push(value);
+    }
+  }
+  return ids;
+}
+
+export async function POST(request: Request): Promise<Response> {
+  if (!isSameOriginRequest(request)) {
+    return Response.json({ ok: false, reason: "forbidden" }, { status: 403 });
+  }
+
+  const supabase = await createServerSupabase();
+  if (!supabase) {
+    return Response.json({ ok: false, reason: "unavailable" }, { status: 503 });
+  }
+
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData?.user) {
+    return Response.json({ ok: false, reason: "unauthorized" }, { status: 401 });
+  }
+  const user = authData.user as unknown as AuthUserLike;
+
+  const verdict = await limiter.checkAsync(rateLimitKey("account-export", user.id));
+  if (!verdict.ok) {
+    return Response.json(
+      { ok: false, reason: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(verdict.retryAfterSeconds) } },
+    );
+  }
+
+  const exportedAt = new Date().toISOString();
+  const payload: Record<string, unknown> = {
+    exported_at: exportedAt,
+    account: exportAccount(user),
+  };
+  const notes: string[] = [];
+
+  try {
+    const client = supabase as unknown as LooseClient;
+    for (const { table, column } of OWN_TABLES) {
+      payload[table] = await fetchAllRows(client, table, (query) => query.eq(column, user.id).order(column));
+    }
+    // Games hang off the user's databases (games.database_id), not a user
+    // column; shared databases (user_id null) are not the caller's to export.
+    const databaseIds = rowIds(payload.game_databases as unknown[], "id");
+    payload.games =
+      databaseIds.length === 0
+        ? []
+        : await fetchAllRows(client, "games", (query) => query.in("database_id", databaseIds).order("database_id"));
+  } catch (error) {
+    console.error("[account-export] own-table fetch failed", error);
+    return Response.json({ ok: false, reason: "error" }, { status: 500 });
+  }
+
+  // Deny-all tables a client cannot read under RLS. The service client is
+  // given only equality filters on this user's id / own e-mail, so it can
+  // never return another user's rows. Best-effort: failures degrade to
+  // null + a note instead of failing the whole export.
+  const service = createServiceSupabase() as unknown as LooseClient | null;
+  const email = user.email?.trim().toLowerCase() ?? null;
+  const serviceTables: ReadonlyArray<{ key: string; table: string; column: string; value: string | null }> = [
+    { key: "role_changes", table: "role_changes", column: "user_id", value: user.id },
+    { key: "coach_invites", table: "coach_invites", column: "email", value: email },
+    { key: "course_admins", table: "course_admins", column: "email", value: email },
+    { key: "authored_courses", table: "courses", column: "created_by", value: user.id },
+  ];
+  for (const { key, table, column, value } of serviceTables) {
+    if (!service || !value) {
+      payload[key] = null;
+      notes.push(`${table} could not be included in this export.`);
+      continue;
+    }
+    try {
+      payload[key] = await fetchAllRows(service, table, (query) => query.eq(column, value).order(column));
+    } catch (error) {
+      console.error(`[account-export] service fetch failed for ${table}`, error);
+      payload[key] = null;
+      notes.push(`${table} could not be included in this export.`);
+    }
+  }
+  if (notes.length > 0) {
+    payload.notes = notes;
+  }
+
+  const body = JSON.stringify(payload);
+  if (new TextEncoder().encode(body).length > MAX_EXPORT_BYTES) {
+    return Response.json({ ok: false, reason: "too_large" }, { status: 413 });
+  }
+
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="chess-studio-data-${exportedAt.slice(0, 10)}.json"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
