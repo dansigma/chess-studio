@@ -91,11 +91,13 @@ describe("buildPlayerReport", () => {
       french, french, french,
       queenPawn, queenPawn, queenPawn,
     ], "white", now);
+    // SIG-1755: "best" holds only positive deltas and "worst" only negative
+    // ones, so the zero-delta queenPawn line is in neither list.
     assert.deepEqual(report.bestLines.map((row) => row.line), [
-      ["e4", "c5"], ["d4", "d5"], ["e4", "e6", "d4", "d5"],
+      ["e4", "c5"],
     ]);
     assert.deepEqual(report.worstLines.map((row) => row.line), [
-      ["e4", "e6", "d4", "d5"], ["d4", "d5"], ["e4", "c5"],
+      ["e4", "e6", "d4", "d5"],
     ]);
     assert.deepEqual(report.bestLines[0], {
       line: ["e4", "c5"], opening: "Sicilian Defense", games: 4, scorePct: 75,
@@ -104,15 +106,37 @@ describe("buildPlayerReport", () => {
   });
 
   it("caps both lists at five lines and each line at twenty plies", () => {
-    const games = ["a3", "b3", "c3", "d3", "e3", "f3"].flatMap((san) => {
-      const fixture = game({ moves: `${san} ${"Nf6 Nf3 Ng8 Ng1 ".repeat(6)}` });
+    const wins = ["a3", "b3", "c3", "d3", "e3", "f3"].flatMap((san) => {
+      const fixture = game({ moves: `${san} ${"Nf6 Nf3 Ng8 Ng1 ".repeat(6)}`, playerResult: "win" });
       return [fixture, fixture, fixture];
     });
-    const { bestLines, worstLines } = buildPlayerReport(games, "white", now);
-    for (const lines of [bestLines, worstLines]) {
-      assert.equal(lines.length, 5);
-      assert.ok(lines.every(({ line }) => line.length === 20));
-    }
+    const losses = ["g3", "h3", "a4", "b4", "c4", "d4"].flatMap((san) => {
+      const fixture = game({ moves: `${san} ${"Nf6 Nf3 Ng8 Ng1 ".repeat(6)}`, playerResult: "loss" });
+      return [fixture, fixture, fixture];
+    });
+    const { bestLines, worstLines } = buildPlayerReport([...wins, ...losses], "white", now);
+    assert.equal(bestLines.length, 5);
+    assert.equal(worstLines.length, 5);
+    assert.ok(bestLines.every(({ line, performancePct }) => line.length === 20 && performancePct > 0));
+    assert.ok(worstLines.every(({ line, performancePct }) => line.length === 20 && performancePct < 0));
+  });
+
+  it("keeps the best and worst lists disjoint by sign, with zero-delta lines in neither", () => {
+    const line = (moves: string, playerResult: PlayerGame["playerResult"]) =>
+      [1, 2, 3].map((index) => game({ id: `${moves}-${index}`, moves, playerResult }));
+    const report = buildPlayerReport([
+      ...line("e4 e5", "win"),
+      ...line("d4 d5", "loss"),
+      ...line("c4 e6", "draw"),
+    ], "white", now);
+    assert.deepEqual(report.bestLines.map((row) => row.line), [["e4", "e5"]]);
+    assert.deepEqual(report.worstLines.map((row) => row.line), [["d4", "d5"]]);
+    assert.ok(report.bestLines.every((row) => row.performancePct > 0));
+    assert.ok(report.worstLines.every((row) => row.performancePct < 0));
+    const bestKeys = new Set(report.bestLines.map((row) => row.line.join(" ")));
+    assert.ok(report.worstLines.every((row) => !bestKeys.has(row.line.join(" "))));
+    const listed = [...report.bestLines, ...report.worstLines].map((row) => row.line.join(" "));
+    assert.ok(!listed.some((key) => key.startsWith("c4")));
   });
 
   it("omits future dates from year metadata while retaining the games", () => {

@@ -20,7 +20,7 @@ import { Button, IconButton } from "../../ui/Button";
 import { ColorLabel } from "../../ui/ColorSwatch";
 import { DossierAccountPicker } from "../dossier/DossierAccountPicker";
 import { usePlayerReportsStore } from "../player-reports-store";
-import { gameCount, percent, useReportData, yearRange } from "./report-data";
+import { gameCount, percent, sampleText, useReportData, yearRange } from "./report-data";
 
 const GAME_LIMIT = DOSSIER_GAME_LIMITS[0];
 const SPEEDS = ["bullet", "blitz", "rapid", "classical", "correspondence", PRESENCIAL_TIME_CLASS] as const;
@@ -49,6 +49,20 @@ export function NewPlayerReport({ player, initialColor, locale, onCreated }: {
   const white = useReportData(whiteParams, retry);
   const black = useReportData(blackParams, retry);
   const selected = myColor === "white" ? black : white;
+  // SIG-1755: explain the sample behind the colour cards — how many games
+  // were actually analysed, over which period — instead of leaving the
+  // per-colour counts to look like the player's whole history.
+  const combined = (() => {
+    if (!white.data || !black.data) return null;
+    const summaries = [white.data.summary, black.data.summary];
+    const years = summaries.flatMap((summary) => [summary.firstYear, summary.lastYear])
+      .filter((year): year is number => year !== null);
+    return {
+      games: summaries[0].games + summaries[1].games,
+      firstYear: years.length > 0 ? Math.min(...years) : null,
+      lastYear: years.length > 0 ? Math.max(...years) : null,
+    };
+  })();
 
   function changeAccounts(next: PlayerHit[]) {
     setAccounts(next);
@@ -123,6 +137,11 @@ export function NewPlayerReport({ player, initialColor, locale, onCreated }: {
           );
         })}
       </div>
+      {combined && combined.games > 0 && (
+        // Both previews load the same accounts with the same limit and
+        // databases, so they agree on the sample cap.
+        <p className="text-caption text-studio-muted">{sampleText(locale, combined, white.sampleLimit)}</p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <MyStatsFilterBar hideColor locale={locale} filters={filters} onChange={setFilters}
           timeClasses={SPEEDS} timeClassLabel={(speed) => {
