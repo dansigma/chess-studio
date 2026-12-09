@@ -5,7 +5,6 @@ import { useMemo, useState, type ReactNode } from "react";
 import { formatDateTime } from "@/src/i18n/format";
 import { tLive, type LiveStringKey } from "@/src/i18n/live-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { liveImageProxyUrl } from "@/src/lib/live/image-proxy";
 import type { BroadcastListItem } from "@/src/lib/live/types";
 import { Button } from "@/src/studio/ui/Button";
 import { Badge, Chip, SearchInput } from "@/src/studio/ui/Controls";
@@ -47,14 +46,19 @@ function BroadcastCard({
   const ongoing = round?.ongoing === true;
   const meta = [tour.format, tour.timeControl, tour.location].filter(Boolean).join(" · ");
   const when = !ongoing && round?.startsAt != null ? formatDateTime(locale, round.startsAt) : null;
-  // SIG-1726: covers come from image.lichess.org, which COEP `require-corp`
-  // blocks cross-origin; load them through the same-origin image proxy.
-  const coverUrl = liveImageProxyUrl(tour.imageUrl);
+  // SIG-1726: covers load directly from image.lichess.org: real image
+  // responses carry `Cross-Origin-Resource-Policy: cross-origin`, which
+  // satisfies Studio's COEP `require-corp`. What actually fails is a
+  // Cloudflare bot-challenge response (403 HTML, CORP same-origin) served
+  // to automated/server-side clients — those hit `onError` below and fall
+  // back to the placeholder instead of broken alt text. (A server-side
+  // proxy cannot fix this: it would receive the same challenge.)
+  const coverUrl = tour.imageUrl;
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const body: ReactNode = (
     <>
       {coverUrl && failedCoverUrl !== coverUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- same-origin proxy, but a plain lazy <img> is all a cover needs
+        // eslint-disable-next-line @next/next/no-img-element -- remote host without next/image config
         <img
           src={coverUrl}
           alt={tLive(locale, "live.item.imageAlt", { name: tour.name })}
