@@ -23,6 +23,15 @@ export const PAGE_LOCALE = "pt_BR" as const;
 /** Meta descriptions longer than this are truncated (word-aware, with …). */
 export const MAX_META_DESCRIPTION_LENGTH = 160;
 
+/** A social image with optional dimensions/type (OG `og:image:width` etc.). */
+export type PageMetadataImage = {
+  url: string;
+  width?: number;
+  height?: number;
+  type?: string;
+  alt?: string;
+};
+
 export type PageMetadataInput = {
   /** Short page title; the root layout template appends `· Xadrez Digital`. */
   title: string;
@@ -30,11 +39,11 @@ export type PageMetadataInput = {
   /** Canonical path (query string/hash are stripped). */
   path: string;
   /**
-   * Social image URLs (absolute or site-relative; resolved against
+   * Social images (absolute or site-relative; resolved against
    * `metadataBase`). Omit — or pass an empty list — to inherit the
    * default `app/opengraph-image.png`.
    */
-  images?: readonly string[];
+  images?: readonly (string | PageMetadataImage)[];
 };
 
 /** Clean canonical path for `path`: drops any query string and fragment. */

@@ -63,6 +63,27 @@ describe("coursePageMetadata (SIG-1710)", () => {
     assert.deepEqual(twitter.images, ["https://cdn.example.com/covers/x.png"]);
   });
 
+  // SIG-1730: an uploaded cover becomes the 1200×630 og variant (with
+  // dimensions/type), not the square original.
+  it("published course with uploaded cover: og:image is the 1200x630 variant", async () => {
+    const sha = "b".repeat(64);
+    state.course = makeCourse({
+      coverUrl: `/media/course-covers/11111111-1111-4111-8111-111111111111/${sha}.jpg`,
+    });
+    const metadata = await coursePageMetadata("curso-x");
+    const og = metadata.openGraph as { images?: unknown } | undefined;
+    assert.deepEqual(og?.images, [
+      {
+        url: `/media/course-covers/11111111-1111-4111-8111-111111111111/${sha}-og.jpg`,
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+      },
+    ]);
+    const twitter = metadata.twitter as { images?: unknown } | undefined;
+    assert.deepEqual(twitter?.images, og?.images);
+  });
+
   it("published course without cover: canonical present, images key omitted (default OG image)", async () => {
     state.course = makeCourse();
     const metadata = await coursePageMetadata("curso-x");
@@ -110,6 +131,13 @@ describe("lessonPageMetadata (SIG-1710)", () => {
     const cover = "/media/course-covers/11111111-1111-4111-8111-111111111111/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
     state.course = makeCourse({ coverUrl: cover });
     const metadata = await lessonPageMetadata("curso-x", "var-1");
+    // SIG-1730: an uploaded cover's og:image is the derived 1200×630 variant.
+    const ogImage = {
+      url: "/media/course-covers/11111111-1111-4111-8111-111111111111/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-og.jpg",
+      width: 1200,
+      height: 630,
+      type: "image/jpeg",
+    };
 
     // SIG-1714: the title carries the chapter so lessons stay distinct.
     assert.equal(metadata.title, "Linha A · Capítulo 1 · Curso X");
@@ -123,7 +151,7 @@ describe("lessonPageMetadata (SIG-1710)", () => {
     assert.equal(og.locale, "pt_BR");
     assert.equal(og.type, "website");
     assert.equal(og.description, "Resumo curto do curso.");
-    assert.deepEqual(og.images, [cover]);
+    assert.deepEqual(og.images, [ogImage]);
     const twitter = metadata.twitter as { card?: string; images?: string[] } | undefined;
     assert.ok(twitter);
     assert.equal(twitter.card, "summary_large_image");

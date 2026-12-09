@@ -15,7 +15,8 @@ import { loadCourse } from "./load-course";
 import { courseSummaryText } from "./description";
 import { normalizeQualityCompare } from "./quality";
 import { findVariation } from "./store";
-import { buildPageMetadata } from "@/src/site/page-metadata";
+import { buildPageMetadata, type PageMetadataImage } from "@/src/site/page-metadata";
+import { courseCoverOgImage } from "./media";
 import type { Course } from "./types";
 
 const FALLBACK_DESCRIPTION = "Estude este curso lance a lance com a explicação ao lado do tabuleiro.";
@@ -35,6 +36,21 @@ function courseMetaDescription(course: Course): string {
   return summary;
 }
 
+/**
+ * SIG-1730: social images for a course/lesson. An uploaded cover has a
+ * derived 1200×630 og variant (media.ts) so `summary_large_image`
+ * previews stop cropping the square original; any other cover keeps
+ * the previous behavior (the cover URL itself, resolved against
+ * metadataBase). No cover -> undefined, so the default OG image applies.
+ */
+function courseOgImages(course: Course): readonly (string | PageMetadataImage)[] | undefined {
+  const og = courseCoverOgImage(course.coverUrl);
+  if (og) {
+    return [og];
+  }
+  return course.coverUrl ? [course.coverUrl] : undefined;
+}
+
 export async function coursePageMetadata(slug: string): Promise<Metadata> {
   let course: Course | null = null;
   try {
@@ -51,9 +67,7 @@ export async function coursePageMetadata(slug: string): Promise<Metadata> {
     title: course.title,
     description: courseMetaDescription(course),
     path: `/courses/${encodeURIComponent(course.slug)}`,
-    // The cover (absolute https or site-relative /media/…, resolved
-    // against metadataBase) becomes the social image when present.
-    images: course.coverUrl ? [course.coverUrl] : undefined,
+    images: courseOgImages(course),
   });
 }
 
@@ -102,6 +116,6 @@ export async function lessonPageMetadata(slug: string, variationId: string): Pro
     description: courseMetaDescription(course),
     path: `/courses/${encodeURIComponent(course.slug)}/${encodeURIComponent(variationId)}`,
     // Lessons share the course cover as their social image.
-    images: course.coverUrl ? [course.coverUrl] : undefined,
+    images: courseOgImages(course),
   });
 }
