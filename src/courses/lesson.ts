@@ -114,7 +114,11 @@ export function lessonFrames(tree: GameTree, courseColor: CourseColor): LessonFr
       break;
     }
     fen = node.fen;
-    comment = stripMarkTokens(node.comment || node.commentBefore || "");
+    // SIG-1756: join the before- and after-move comments like sidelines do;
+    // keeping only `comment` dropped a before-move explanation whenever an
+    // after-move text was also present, so the Train/Review reveal
+    // (`guideComment`) never showed that explanation for the move.
+    comment = sidelineComment(node);
     marks = node.marks;
     san = node.san;
     children = node.children;
@@ -160,6 +164,43 @@ export function studentMoveCandidates(fen: string, from: string, to: string): st
 /** Whether the student's attempted move (from → to) resolves to the line's expected move, promotion included. */
 export function studentMoveMatches(frame: LessonFrame, from: string, to: string): boolean {
   return classifyStudentMove(frame, from, to) === "expected";
+}
+
+/**
+ * SIG-1756: SAN of the move the board reports by squares alone (queen
+ * promotion on the last rank), so mistake feedback can name the played move.
+ * Null when no legal move goes from `from` to `to`.
+ */
+export function studentMoveSan(fen: string, from: string, to: string): string | null {
+  const chess = new Chess(fen);
+  const piece = chess.get(from as Square);
+  if (!piece) {
+    return null;
+  }
+  const promotionRank = piece.color === "w" ? "8" : "1";
+  const promotions: Array<string | undefined> =
+    piece.type === "p" && to[1] === promotionRank ? ["q", "r", "b", "n"] : [undefined];
+  for (const promotion of promotions) {
+    const probe = new Chess(fen);
+    try {
+      const move = probe.move({ from, to, promotion });
+      if (move) {
+        return move.san;
+      }
+    } catch {
+      // illegal candidate — skip
+    }
+  }
+  return null;
+}
+
+/**
+ * SIG-1756: the author's comment on a sideline whose first move is `san`, at
+ * the position branching off `frame`. Sideline moves carry SAN only (no UCI),
+ * and SAN is unique per legal move at a position, so it identifies the move.
+ */
+export function sidelineCommentForMove(frame: LessonFrame, san: string): string {
+  return frame.sidelines?.find((sequence) => sequence[0]?.san === san)?.[0]?.comment ?? "";
 }
 
 export function classifyStudentMove(frame: LessonFrame, from: string, to: string): "expected" | "alternative" | "wrong" {
