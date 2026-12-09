@@ -144,8 +144,12 @@ test("signed out: renders section links, Settings button and Sign in trigger in 
   assert.ok(settingsBtn);
 
   const signInBtn = screen.getByRole("button", { name: "Sign in" });
+  // SIG-1721: the header sign-in keeps the current page and query.
+  (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(
+    "http://localhost/puzzles?from=nav",
+  );
   fireEvent.click(signInBtn);
-  assert.deepEqual(ctl.pushed, ["/login"]);
+  assert.deepEqual(ctl.pushed, ["/login?next=%2Fpuzzles%3Ffrom%3Dnav"]);
 
   act(() => {
     useStudioStore.getState().setLocale("pt-br");

@@ -41,6 +41,7 @@ import {
   saveVariationProgress,
 } from "./store";
 import { recordEnrollment } from "./enrollment";
+import { loginHref } from "@/src/lib/auth/redirect-path";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
@@ -1027,6 +1028,7 @@ export function LessonView({
                 mistakes={summary.mistakes}
                 quiz={session.mode === "train" ? quizResults(session, frames) : undefined}
                 comment={summary.comment}
+                guestSignupHref={!signedIn && !isPreview ? loginHref(backHref, "signup") : undefined}
               />
             ) : null}
             {finished && !summary ? (

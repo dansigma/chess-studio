@@ -36,6 +36,44 @@ test("Train shows the original quiz results", () => {
   screen.getByText("Precisaram de nova tentativa: 1");
 });
 
+test("SIG-1721: a guest summary invites sign-up back to the course, in both locales", () => {
+  const { container } = render(
+    <LessonSummaryPanel
+      locale="pt-br"
+      moves={7}
+      mistakes={2}
+      comment="Plano."
+      guestSignupHref="/login?next=%2Fcourses%2Flondon-review&mode=signup"
+    />,
+  );
+  const invite = screen.getByRole("link", {
+    name: "Crie uma conta grátis para salvar seu progresso e receber as revisões",
+  });
+  assert.equal(invite.getAttribute("href"), "/login?next=%2Fcourses%2Flondon-review&mode=signup");
+  assert.ok(container.querySelector("[data-lesson-guest-signup]")?.contains(invite));
+  cleanup();
+
+  render(
+    <LessonSummaryPanel
+      locale="en"
+      moves={0}
+      mistakes={0}
+      comment=""
+      guestSignupHref="/login?next=%2Fcourses&mode=signup"
+    />,
+  );
+  assert.ok(
+    screen.getByRole("link", {
+      name: "Create a free account to save your progress and get your reviews",
+    }),
+  );
+});
+
+test("SIG-1721: no guest invite for signed-in students", () => {
+  render(<LessonSummaryPanel locale="pt-br" moves={1} mistakes={0} comment="" />);
+  assert.equal(screen.queryByText(/Crie uma conta grátis/), null);
+});
+
 test("summary omits an empty plan comment and renders English labels", () => {
   render(<LessonSummaryPanel locale="en" moves={0} mistakes={0} comment="" />);
   screen.getByRole("heading", { name: "Line complete" });

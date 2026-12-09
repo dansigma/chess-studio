@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tAuth, type AuthMessage as AuthFormMessage, type AuthStringKey } from "@/src/i18n/auth-strings";
 import { MIN_PASSWORD_LENGTH, passwordRequirementHint } from "@/src/lib/auth/password";
-import { safeAuthNext } from "@/src/lib/auth/redirect-path";
+import { loginModeFromParam, safeAuthNext } from "@/src/lib/auth/redirect-path";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { Button } from "@/src/studio/ui/Button";
 import { usePreferencesStore } from "@/src/store/preferences-store";
@@ -43,7 +43,8 @@ function LoginForm() {
   const authError = searchParams.get("error") === "auth";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [mode, setMode] = useState<Mode>("signin");
+  // SIG-1721: guest sign-up invites link here with ?mode=signup.
+  const [mode, setMode] = useState<Mode>(() => loginModeFromParam(searchParams.get("mode")));
   const [state, formAction, pending] = useActionState(submitAuth, {} as AuthFormState);
   const [oauthPending, setOauthPending] = useState(false);
   const supabase = createBrowserSupabase();
