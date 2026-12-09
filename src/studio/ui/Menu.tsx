@@ -56,6 +56,7 @@ export function MenuItem({
   disabled,
   disabledReason,
   submenu,
+  expanded,
   highlighted,
   danger,
   leading,
@@ -70,6 +71,8 @@ export function MenuItem({
   disabled?: boolean;
   disabledReason?: string;
   submenu?: boolean;
+  /** SIG-1753: aria-expanded for a submenu/item that toggles an inline list. */
+  expanded?: boolean;
   highlighted?: boolean;
   danger?: boolean;
   leading?: ReactNode;
@@ -89,6 +92,7 @@ export function MenuItem({
       type="button"
       role={checked === undefined ? "menuitem" : radio ? "menuitemradio" : "menuitemcheckbox"}
       aria-checked={checked}
+      aria-expanded={expanded}
       aria-haspopup={submenu || undefined}
       disabled={disabled}
       onClick={onClick}

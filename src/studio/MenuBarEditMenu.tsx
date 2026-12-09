@@ -13,7 +13,15 @@ import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 // subscribes to), avoiding a second boards.find elsewhere.
 // SIG-1109: factored into EditMenuItems so the mobile bottom sheet reuses the
 // same actions; the exported component keeps the desktop menu contract.
-export function EditMenuItems({ run }: { run: (action: () => void) => () => void }) {
+// SIG-1753: `showShortcuts` defaults to the desktop hints; touch surfaces
+// (the mobile sheet) pass false so no "Ctrl+…" / "Del" text renders.
+export function EditMenuItems({
+  run,
+  showShortcuts = true,
+}: {
+  run: (action: () => void) => () => void;
+  showShortcuts?: boolean;
+}) {
   const locale = useStudioStore((state) => state.settings.locale);
   const setNotationEditor = useStudioStore((state) => state.setNotationEditor);
   const setupMode = useStudioStore((state) => state.setupMode);
@@ -37,21 +45,21 @@ export function EditMenuItems({ run }: { run: (action: () => void) => () => void
 
   return (
     <>
-      <Item label={tStudioChrome(locale, "chrome.edit.undo")} shortcut="Ctrl+Z" disabled={!canUndo} onClick={run(undo)} />
-      <Item label={tStudioChrome(locale, "chrome.edit.redo")} shortcut="Ctrl+Y" disabled={!canRedo} onClick={run(redo)} />
+      <Item label={tStudioChrome(locale, "chrome.edit.undo")} shortcut={showShortcuts ? "Ctrl+Z" : undefined} disabled={!canUndo} onClick={run(undo)} />
+      <Item label={tStudioChrome(locale, "chrome.edit.redo")} shortcut={showShortcuts ? "Ctrl+Y" : undefined} disabled={!canRedo} onClick={run(redo)} />
       <Divider />
       <Item label={tStudioChrome(locale, "chrome.edit.setupBoard")} onClick={run(() => useStudioStore.getState().setSetupMode(true))} />
       <Item label={tStudioChrome(locale, "chrome.edit.gameInfo")} onClick={run(() => setNotationEditor("headers"))} />
       <Divider />
-      <Item label={tStudioChrome(locale, "chrome.edit.promote")} shortcut="Ctrl+↑" onClick={run(promoteVariation)} />
-      <Item label={tStudioChrome(locale, "chrome.edit.makeMainline")} shortcut="Ctrl+Shift+↑" onClick={run(makeMainline)} />
-      <Item label={tStudioChrome(locale, "chrome.edit.deleteVariation")} shortcut="Ctrl+Del" onClick={run(deleteVariation)} />
-      <Item label={tStudioChrome(locale, "chrome.edit.deleteAfter")} shortcut="Del" onClick={run(pruneAfter)} />
+      <Item label={tStudioChrome(locale, "chrome.edit.promote")} shortcut={showShortcuts ? "Ctrl+↑" : undefined} onClick={run(promoteVariation)} />
+      <Item label={tStudioChrome(locale, "chrome.edit.makeMainline")} shortcut={showShortcuts ? "Ctrl+Shift+↑" : undefined} onClick={run(makeMainline)} />
+      <Item label={tStudioChrome(locale, "chrome.edit.deleteVariation")} shortcut={showShortcuts ? "Ctrl+Del" : undefined} onClick={run(deleteVariation)} />
+      <Item label={tStudioChrome(locale, "chrome.edit.deleteAfter")} shortcut={showShortcuts ? "Del" : undefined} onClick={run(pruneAfter)} />
       <Divider />
-      <Item label={tStudioChrome(locale, "chrome.edit.textAfter")} shortcut="Ctrl+A" onClick={run(() => setNotationEditor("comment"))} />
+      <Item label={tStudioChrome(locale, "chrome.edit.textAfter")} shortcut={showShortcuts ? "Ctrl+A" : undefined} onClick={run(() => setNotationEditor("comment"))} />
       <Item
         label={tStudioChrome(locale, "chrome.edit.textBefore")}
-        shortcut="Ctrl+Shift+A"
+        shortcut={showShortcuts ? "Ctrl+Shift+A" : undefined}
         disabled={activeAtStart}
         disabledReason={tStudioChrome(locale, "chrome.edit.reason.atStart")}
         onClick={run(() => setNotationEditor("commentBefore"))}
@@ -69,8 +77,8 @@ export function EditMenuItems({ run }: { run: (action: () => void) => () => void
         onClick={run(clearBoardMarks)}
       />
       <Divider />
-      <Item label={tStudioChrome(locale, "chrome.edit.goStart")} shortcut="Home" onClick={run(toStart)} />
-      <Item label={tStudioChrome(locale, "chrome.edit.goEnd")} shortcut="End" onClick={run(toEnd)} />
+      <Item label={tStudioChrome(locale, "chrome.edit.goStart")} shortcut={showShortcuts ? "Home" : undefined} onClick={run(toStart)} />
+      <Item label={tStudioChrome(locale, "chrome.edit.goEnd")} shortcut={showShortcuts ? "End" : undefined} onClick={run(toEnd)} />
     </>
   );
 }
