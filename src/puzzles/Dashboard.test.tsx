@@ -111,12 +111,12 @@ test("loading: skeletons replace the values, hidden from assistive tech, main is
   assert.equal(screen.queryByText("Saved in this browser"), null);
 });
 
-test("signed out: one sign-in prompt linking to /login, no 'saved in browser' line, no streak panel without activity", async () => {
+test("signed out: one sign-in prompt linking back to /puzzles, no 'saved in browser' line, no streak panel without activity", async () => {
   ctl.progress = emptyProgress();
   const { container } = render(<PuzzleDashboard />);
   const prompt = await screen.findByTestId("signin-prompt");
   assert.equal(prompt.textContent, "Sign in to keep your progress.");
-  assert.equal(prompt.querySelector("a")?.getAttribute("href"), "/login");
+  assert.equal(prompt.querySelector("a")?.getAttribute("href"), "/login?next=%2Fpuzzles");
   assert.equal(screen.queryByText("Saved in this browser"), null);
   assert.equal(skeletons(container).length, 0);
   assert.equal(container.querySelector("main")?.getAttribute("aria-busy"), "false");

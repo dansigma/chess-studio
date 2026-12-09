@@ -67,6 +67,14 @@ test("quiz labels are localized", () => {
   assert.equal(tCourse("en", "course.lesson.quiz.white", values), "Quiz 2/3 – White to play");
   assert.equal(tCourse("pt-br", "course.lesson.summary.next"), "Próxima linha");
   assert.equal(tCourse("en", "course.lesson.summary.next"), "Next line");
+  assert.equal(
+    tCourse("pt-br", "course.lesson.summary.guestSignup"),
+    "Crie uma conta grátis para salvar seu progresso e receber as revisões",
+  );
+  assert.equal(
+    tCourse("en", "course.lesson.summary.guestSignup"),
+    "Create a free account to save your progress and get your reviews",
+  );
 });
 
 test("review session labels match the redesign", () => {

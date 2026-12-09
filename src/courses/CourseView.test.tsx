@@ -384,6 +384,25 @@ test("SIG-1712: the study filter is read from the URL on mount, follows the sele
   assert.ok(container.querySelector('a[href="/courses/london-review/v1?linhas=quickstart"]'));
 });
 
+test("SIG-1721: a guest's sign-in link returns to this course page with its URL params", () => {
+  fakeCourseData = {
+    ...fakeCourseData,
+    progress: {},
+    signedIn: false,
+    userId: null,
+    admin: false,
+    isAdmin: false,
+    source: "browser",
+  };
+  setUrlSearch("?linhas=priority");
+  render(<CourseView course={{ ...COURSE, status: "published" }} />);
+  const link = screen.getByRole("link", { name: "Sign in" });
+  assert.equal(
+    link.getAttribute("href"),
+    "/login?next=%2Fcourses%2Flondon-review%3Flinhas%3Dpriority",
+  );
+});
+
 test("SIG-1712: public course content renders without client data ready (server pass included)", () => {
   fakeCourseData = {
     ...fakeCourseData,

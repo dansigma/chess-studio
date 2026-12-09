@@ -11,6 +11,8 @@ let moveResult: MoveResult | undefined;
 let savedProgress: Record<string, VariationProgress> = {};
 // SIG-1714: lets a test render the pre-progress (server) branch.
 let progressReady = true;
+// SIG-1721: lets a test render as a guest (no account, no invite signed in).
+let signedInUser = true;
 
 mock.module("next/navigation", {
   namedExports: {
@@ -58,8 +60,8 @@ mock.module("@/src/courses/use-courses.ts", {
       admin: true,
       isAdmin: true,
       ready: progressReady,
-      signedIn: true,
-      userId: "admin-1",
+      signedIn: signedInUser,
+      userId: signedInUser ? "admin-1" : null,
       source: "account" as const,
       refreshProgress: () => {},
     }),
@@ -145,6 +147,7 @@ beforeEach(() => {
   moveResult = undefined;
   savedProgress = {};
   progressReady = true;
+  signedInUser = true;
   setTestUrl(`/admin/courses/${COURSE.id}/preview/v1`);
   act(() => {
     useStudioStore.setState({
@@ -184,6 +187,8 @@ test("LessonView in preview mode shows banner, rewrites header/next links, and s
 
   const nextLink = container.querySelector("a[data-lesson-next]");
   assert.equal(nextLink?.getAttribute("href"), `${basePath}/v2`);
+  // SIG-1721: signed-in students get no guest sign-up invite in the summary.
+  assert.equal(screen.queryByText(/Create a free account/), null);
 
   assert.equal(recordEnrollmentCalls, 0);
   assert.equal(saveProgressCalls, 0);
@@ -648,4 +653,26 @@ test("SIG-1714: premium locked seed renders title + outline, never lesson prose 
   assert.equal(container.querySelector("[data-lesson-static]"), null);
   assert.ok(!(container.textContent ?? "").includes(secret), "no premium prose");
   assert.ok(!(container.textContent ?? "").includes("1. e4"), "no premium moves");
+});
+
+// SIG-1721: a guest who finishes a line is invited to create a free account,
+// landing back on the course after sign-up. Signed-in students (the mock's
+// default above) see no invite — the preview test's summary is one example.
+test("SIG-1721: a guest's completed line offers sign-up back to the course", () => {
+  signedInUser = false;
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  render(<LessonView course={{ ...COURSE, status: "published" }} variationId="v1" />);
+
+  // Learn the line (Forward), then finish the Train pass it drops into.
+  fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+  assert.equal(screen.queryByText(/Create a free account/), null);
+  fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+
+  const invite = screen.getByRole("link", {
+    name: "Create a free account to save your progress and get your reviews",
+  });
+  assert.equal(
+    invite.getAttribute("href"),
+    `/login?next=${encodeURIComponent(`/courses/${COURSE.slug}`)}&mode=signup`,
+  );
 });

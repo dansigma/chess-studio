@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { loginHref } from "@/src/lib/auth/redirect-path";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { CatalogFilters } from "./ui/CatalogFilters";
 import {
@@ -62,6 +63,10 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
   const loading = Boolean((position && !result) || (query.mine && !ready));
   const positionError = result?.matches === null;
   const visible = filterCatalog(courses, query, { started, matches: result?.matches ?? undefined });
+  // SIG-1721: the sign-in link returns here with the active filters, so the
+  // signed-in catalog reopens exactly as the guest left it.
+  const catalogQuery = serializeCatalogQuery(query);
+  const signInHref = loginHref(`/courses${catalogQuery ? `?${catalogQuery}` : ""}`);
   const updateQuery = (next: CatalogQuery) => {
     setQuery(next);
     const qs = serializeCatalogQuery(next);
@@ -87,7 +92,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
         <CatalogFilters locale={locale} query={query} onChange={updateQuery} />
         {ready && !signedIn ? (
           <p className="mt-3 text-caption text-studio-muted">
-            <Link href="/login" className="text-studio-accent-text">
+            <Link href={signInHref} className="text-studio-accent-text">
               {tCourse(locale, "course.common.signIn")}
             </Link>{" "}
             {tCourse(locale, "course.catalog.signinSuffix")}

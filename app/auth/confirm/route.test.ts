@@ -66,6 +66,17 @@ test("successful confirmation finishes sign-in and redirects to next", async () 
   assert.equal(res.headers.get("location"), "http://x/courses");
 });
 
+test("SIG-1721: a completed sign-up confirmation lands back on the course next", async () => {
+  const fake = serverWithVerification();
+  const res = await confirm("token_hash=abc&type=signup&next=%2Fcourses%2Flondon-review");
+  assert.deepEqual(fake.authCalls, [
+    { method: "verifyOtp", args: [{ type: "signup", token_hash: "abc" }] },
+  ]);
+  assert.deepEqual(signInCalls, [[user.id, user.email, user.email_confirmed_at, user.app_metadata]]);
+  assert.equal(res.status, 307);
+  assert.equal(res.headers.get("location"), "http://x/courses/london-review");
+});
+
 test("recovery redirects to the new-password screen", async () => {
   const fake = serverWithVerification();
   const res = await confirm("token_hash=abc&type=recovery&next=%2Flogin%2Fupdate-password");
