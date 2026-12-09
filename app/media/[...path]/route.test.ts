@@ -57,6 +57,68 @@ test("500 with no-store when the bucket read fails", async () => {
   assert.equal(res.headers.get("Cache-Control"), "no-store");
 });
 
+// SIG-1730: derived variants and the og image serve like originals.
+test("SIG-1730: serves a responsive variant and the og image immutable", async () => {
+  const SHA = "a".repeat(64);
+  const webpKey = `course-covers/${COURSE_ID}/${SHA}-w480.webp`;
+  const avifKey = `course-covers/${COURSE_ID}/${SHA}-w960.avif`;
+  const ogKey = `course-covers/${COURSE_ID}/${SHA}-og.jpg`;
+  setCloudflareEnv({
+    MEDIA: fakeEngineBucket({
+      [webpKey]: { body: "webp-bytes" },
+      [avifKey]: { body: "avif-bytes" },
+      [ogKey]: { body: "og-bytes" },
+    }),
+  });
+  const cases: Array<[string[], string, string]> = [
+    [["course-covers", COURSE_ID, `${SHA}-w480.webp`], "image/webp", "webp-bytes"],
+    [["course-covers", COURSE_ID, `${SHA}-w960.avif`], "image/avif", "avif-bytes"],
+    [["course-covers", COURSE_ID, `${SHA}-og.jpg`], "image/jpeg", "og-bytes"],
+  ];
+  for (const [path, contentType, body] of cases) {
+    const res = await GET(URL_OF(path), params(path));
+    assert.equal(res.status, 200, path.join("/"));
+    assert.equal(await res.text(), body);
+    assert.equal(res.headers.get("Content-Type"), contentType);
+    assert.equal(res.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  }
+});
+
+test("SIG-1730: a missing variant falls back to the original bytes (short cache, never 404)", async () => {
+  const SHA = "c".repeat(64);
+  setCloudflareEnv({
+    MEDIA: fakeEngineBucket({
+      [`course-covers/${COURSE_ID}/${SHA}.png`]: { body: "original-png" },
+    }),
+  });
+  const res = await GET(
+    URL_OF(["course-covers", COURSE_ID, `${SHA}-w480.webp`]),
+    params(["course-covers", COURSE_ID, `${SHA}-w480.webp`]),
+  );
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), "original-png");
+  assert.equal(res.headers.get("Content-Type"), "image/png");
+  assert.equal(res.headers.get("Cache-Control"), "public, max-age=3600");
+
+  const ogRes = await GET(
+    URL_OF(["course-covers", COURSE_ID, `${SHA}-og.jpg`]),
+    params(["course-covers", COURSE_ID, `${SHA}-og.jpg`]),
+  );
+  assert.equal(ogRes.status, 200);
+  assert.equal(ogRes.headers.get("Cache-Control"), "public, max-age=3600");
+});
+
+test("SIG-1730: a variant with no original anywhere is still a no-store 404", async () => {
+  const SHA = "d".repeat(64);
+  setCloudflareEnv({ MEDIA: fakeEngineBucket({}) });
+  const res = await GET(
+    URL_OF(["course-covers", COURSE_ID, `${SHA}-w960.avif`]),
+    params(["course-covers", COURSE_ID, `${SHA}-w960.avif`]),
+  );
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+});
+
 test("serves the cover immutable with nosniff and the extension's content type", async () => {
   setCloudflareEnv({
     MEDIA: fakeEngineBucket({

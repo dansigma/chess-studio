@@ -6,6 +6,7 @@ import { usePreferencesStore } from "@/src/store/preferences-store";
 import { Button } from "@/src/studio/ui/Button";
 import { FieldError, fieldControlProps, fieldErrorDomId } from "../FieldError";
 import { validateMediaLink, type MediaLinkKind } from "../media-link";
+import { generateCoverVariantBlobs } from "../generate-cover-variants";
 import { MAX_COURSE_COVER_BYTES } from "../media";
 import type { CourseField, LocatedError } from "../validate-draft";
 import { VideoEmbed } from "./VideoEmbed";
@@ -100,6 +101,15 @@ export function MediaLinkField({
       const form = new FormData();
       form.set("courseId", courseId);
       form.set("file", file);
+      // SIG-1730: responsive/OG variants, generated here because no
+      // image encoder runs on Cloudflare Workers. Best-effort — a
+      // browser that cannot encode WebP/AVIF just uploads the original.
+      const variants = await generateCoverVariantBlobs(file).catch(() => ({}));
+      for (const [field, blob] of Object.entries(variants)) {
+        if (blob) {
+          form.set(field, blob, field);
+        }
+      }
       const response = await fetch("/api/course-media", { method: "POST", body: form });
       if (!response.ok) {
         let key: CourseAdminErrorKey = "course.admin.error.coverUploadFailed";

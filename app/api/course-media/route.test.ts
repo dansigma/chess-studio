@@ -143,6 +143,45 @@ test("200 writes the content-hash key with the sniffed content type", async () =
   assert.deepEqual([...bucket.puts[0].body], [...PNG_BYTES]);
 });
 
+// SIG-1730: browser-generated variants are stored under keys derived
+// from the original's hash; a mistyped variant is skipped, never fatal.
+test("SIG-1730: stores variants under derived keys and skips a mistyped one", async () => {
+  const bucket = fakeMediaBucket();
+  wire(COACH, "coach", ownerRow);
+  setCloudflareEnv({ MEDIA: bucket, RL_30_MIN: allowRateLimit });
+
+  const webpBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1]);
+  const avifBytes = new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]);
+  const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
+
+  const form = new FormData();
+  form.set("courseId", COURSE_ID);
+  form.set("file", pngFile());
+  form.set("w480webp", new File([webpBytes], "w480.webp", { type: "image/webp" }));
+  form.set("w960webp", new File([jpegBytes], "w960.webp", { type: "image/webp" })); // wrong type: skipped
+  form.set("w480avif", new File([avifBytes], "w480.avif", { type: "image/avif" }));
+  form.set("og", new File([jpegBytes], "og.jpg", { type: "image/jpeg" }));
+  const res = await POST(
+    new Request("http://app.test/api/course-media", {
+      method: "POST",
+      body: form,
+      headers: { "x-forwarded-for": nextTestIp() },
+    }),
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const match = new RegExp(`^/media/course-covers/${COURSE_ID}/([0-9a-f]{64})\\.png$`).exec(body.url);
+  assert.ok(match, body.url);
+  const sha = match[1];
+  const byKey = new Map(bucket.puts.map((put) => [put.key, put]));
+  assert.equal(byKey.get(`course-covers/${COURSE_ID}/${sha}.png`)?.contentType, "image/png");
+  assert.equal(byKey.get(`course-covers/${COURSE_ID}/${sha}-w480.webp`)?.contentType, "image/webp");
+  assert.equal(byKey.get(`course-covers/${COURSE_ID}/${sha}-w480.avif`)?.contentType, "image/avif");
+  assert.equal(byKey.get(`course-covers/${COURSE_ID}/${sha}-og.jpg`)?.contentType, "image/jpeg");
+  assert.equal(byKey.has(`course-covers/${COURSE_ID}/${sha}-w960.webp`), false);
+  assert.equal(bucket.puts.length, 4);
+});
+
 test("413 from the declared Content-Length before the body is parsed", async () => {
   const bucket = fakeMediaBucket();
   wire(COACH, "coach", ownerRow);
@@ -150,7 +189,8 @@ test("413 from the declared Content-Length before the body is parsed", async () 
   const res = await POST(new Request("http://app.test/api/course-media", {
     method: "POST",
     body: "x",
-    headers: { "content-length": String(MAX_COURSE_COVER_BYTES * 2), "x-forwarded-for": nextTestIp() },
+    // SIG-1730: original + variants budget is 2x the cover cap (+ overhead).
+    headers: { "content-length": String(MAX_COURSE_COVER_BYTES * 3), "x-forwarded-for": nextTestIp() },
   }));
   assert.equal(res.status, 413);
   assert.equal(bucket.puts.length, 0);
