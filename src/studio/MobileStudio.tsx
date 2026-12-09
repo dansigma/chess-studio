@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, Copy, Link2, Menu, Radio } from "lucide-react";
 import { BoardPanel } from "./BoardPanel";
 import { MATERIAL_STRIPS_HEIGHT } from "./MaterialBoardLayout";
@@ -52,11 +52,15 @@ export function MobileStudio({
   fileGamesOpen = false,
   onCloseFileGames,
   onShowFileGames,
+  askMasterAction,
 }: {
   onOpenPgn: () => void;
   fileGamesOpen?: boolean;
   onCloseFileGames?: () => void;
   onShowFileGames?: () => void;
+  // SIG-1747: the Ask the Master launcher docked into the mobile top
+  // header instead of floating over the Explorer columns / tab bar.
+  askMasterAction?: ReactNode;
 }) {
   const locale = useStudioStore((state) => state.settings.locale);
   const textSize = useStudioStore((state) => state.settings.textSize);
@@ -171,6 +175,9 @@ export function MobileStudio({
             <span>{tStudioChrome(locale, "chrome.activity.live")}</span>
           </button>
         ) : null}
+        {/* SIG-1747: after the live indicator (the header's only ml-auto
+            element) so the launcher stays at the far right either way. */}
+        {askMasterAction}
       </div>
       {workspaceView === "library" ? (
         <div data-mobile-library="" className="min-h-0 flex-1 overflow-auto p-1.5">

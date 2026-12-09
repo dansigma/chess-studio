@@ -44,6 +44,23 @@ test("with a name: name initials, tooltip, aria-label and two-line header", () =
   assert.ok(email.className.includes("text-studio-muted"));
 });
 
+test("SIG-1747: the Ask the Master action docks in the right cluster before the account chip", () => {
+  seed(null);
+  render(
+    <MenuBar
+      onOpenPgn={() => {}}
+      askMasterAction={<span data-testid="ask-master-slot">Pergunte ao Mestre</span>}
+    />,
+  );
+  const slot = screen.getByTestId("ask-master-slot");
+  const chip = screen.getByRole("button", { name: /^Account:/ });
+  // 4 = DOCUMENT_POSITION_FOLLOWING (happy-dom leaves `Node` undefined).
+  assert.ok(
+    slot.compareDocumentPosition(chip) & 4,
+    "slot precedes the account chip in the menu bar",
+  );
+});
+
 test("without a name: e-mail initials, tooltip and header unchanged", () => {
   seed(null);
   render(<MenuBar onOpenPgn={() => {}} />);

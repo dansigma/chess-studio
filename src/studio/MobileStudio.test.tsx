@@ -16,6 +16,7 @@ const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 const { useDossierStore } = await import("./library/dossier/dossier-store.ts");
 const { useLibraryStore } = await import("./library/library-store.ts");
 const { FileMenuItems } = await import("./MenuBarFileMenu.tsx");
+const { useLiveStore } = await import("./live/live-store.ts");
 
 function setMobileViewport() {
   Object.defineProperty(window, "innerWidth", { value: 390, configurable: true, writable: true });
@@ -110,6 +111,36 @@ test("top bar shows active board title, count badge when > 1, and switches/creat
   const closeButtons = within(reopened).getAllByRole("button", { name: "Close board" });
   fireEvent.click(closeButtons[1]!);
   assert.equal(useStudioStore.getState().boards.length, 1);
+});
+
+test("SIG-1747: the Ask the Master action docks in the top header, above the tab bar", () => {
+  render(<MobileStudio onOpenPgn={() => {}} askMasterAction={<span data-testid="ask-master-slot" />} />);
+  const slot = screen.getByTestId("ask-master-slot");
+  const tabbar = document.querySelector("[data-mobile-tabbar]");
+  assert.ok(tabbar);
+  // 4 = DOCUMENT_POSITION_FOLLOWING (happy-dom leaves `Node` undefined).
+  assert.ok(
+    slot.compareDocumentPosition(tabbar) & 4,
+    "slot sits in the header, before the bottom tab bar",
+  );
+  assert.equal(slot.closest("[data-mobile-panel-area]"), null);
+});
+
+test("SIG-1747: with the live indicator showing, the Ask the Master action still docks at the far right", (t) => {
+  t.after(() => {
+    act(() => useLiveStore.setState({ tableRoundId: null }));
+  });
+  act(() => useLiveStore.setState({ tableRoundId: "round-1" }));
+  render(<MobileStudio onOpenPgn={() => {}} askMasterAction={<span data-testid="ask-master-slot" />} />);
+  const slot = screen.getByTestId("ask-master-slot");
+  const live = screen.getByRole("button", { name: "Live" });
+  // 4 = DOCUMENT_POSITION_FOLLOWING (happy-dom leaves `Node` undefined).
+  // The live indicator carries the header's ml-auto, so the launcher must
+  // follow it to stay pinned at the far right.
+  assert.ok(
+    live.compareDocumentPosition(slot) & 4,
+    "slot follows the live indicator at the far right of the header",
+  );
 });
 
 test("top bar shows <- Board action in Library and Live and returns to studio in one tap", () => {
