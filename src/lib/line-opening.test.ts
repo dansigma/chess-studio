@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Chess } from "chess.js";
 import { START_FEN } from "../chess/tree.ts";
-import { indexCatalogOpenings, resolveLineOpening } from "./line-opening.ts";
+import { indexCatalogOpenings, resolveLineOpening, resolveSanLineOpening } from "./line-opening.ts";
 import { loadCatalog } from "./openings-catalog.ts";
 
 function lineFens(san: string): string[] {
@@ -45,4 +45,17 @@ test("finds a named opening reached by a transposition", async () => {
 test("the starting position has no named opening", async () => {
   const index = indexCatalogOpenings(await loadCatalog());
   assert.equal(resolveLineOpening([START_FEN], index), null);
+});
+
+test("SIG-1723: a SAN line resolves to the opening of its final position", async () => {
+  const index = indexCatalogOpenings(await loadCatalog());
+  // 1.e4 c5 is the Sicilian (B20), not the Najdorf its games went on to play.
+  assert.deepEqual(resolveSanLineOpening(["e4", "c5"], index), { eco: "B20", name: "Sicilian Defense" });
+  // 1.d4 Nf6 is the Indian Defense (A45), not the Przepiorka at move 3.
+  assert.deepEqual(resolveSanLineOpening(["d4", "Nf6"], index), { eco: "A45", name: "Indian Defense" });
+  assert.deepEqual(resolveSanLineOpening(["d4", "Nf6", "Nf3", "g6", "g3"], index), {
+    eco: "A49", name: "Indian Defense: Przepiorka Variation",
+  });
+  assert.equal(resolveSanLineOpening([], index), null);
+  assert.equal(resolveSanLineOpening(["e4", "e9"], index), null);
 });

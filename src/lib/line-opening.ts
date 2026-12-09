@@ -1,3 +1,4 @@
+import { Chess } from "chess.js";
 import { fenKey } from "../chess/tree.ts";
 import type { CatalogEntry } from "./openings-catalog";
 
@@ -34,6 +35,28 @@ export function resolveLineOpening(
   const key = resolveLineOpeningKey(fens, index);
   const opening = key === null ? undefined : index.get(key);
   return opening ? { eco: opening.eco, name: opening.name } : null;
+}
+
+/**
+ * SIG-1723: resolve the catalog opening for a SAN line played from the start
+ * position, by replaying it to FENs and delegating to `resolveLineOpening`.
+ * Null when the line cannot be replayed or no position on it is catalogued.
+ */
+export function resolveSanLineOpening(
+  sanLine: readonly string[],
+  index: ReadonlyMap<string, Opening>,
+): Opening | null {
+  try {
+    const chess = new Chess();
+    const fens = [chess.fen()];
+    for (const san of sanLine) {
+      chess.move(san);
+      fens.push(chess.fen());
+    }
+    return resolveLineOpening(fens, index);
+  } catch {
+    return null;
+  }
 }
 
 export function resolveLineOpeningKey(

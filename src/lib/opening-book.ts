@@ -1,5 +1,4 @@
 import { Chess } from "chess.js";
-import { START_FEN } from "@/src/chess/tree";
 import type {
   ExplorerGameRow,
   ExplorerMoveRow,
@@ -368,14 +367,6 @@ export function lookupBookGames(fen: string): ExplorerGameRow[] {
   return pos ? [...pos.games] : [];
 }
 
-export function lookupBookOpening(fen: string): { eco: string; name: string } | null {
-  const pos = ensureIndex().get(normalizeFen(fen));
-  if (!pos || normalizeFen(fen) === normalizeFen(START_FEN) || !pos.games[0]?.eco) {
-    return null;
-  }
-  return { eco: pos.games[0].eco ?? "", name: pos.games[0].opening ?? "" };
-}
-
 export function lookupOpeningBook(
   source: ExplorerSource,
   fen: string,
@@ -401,10 +392,9 @@ export function lookupOpeningBook(
     white: pos.white,
     draws: pos.draws,
     black: pos.black,
-    opening:
-      normalizeFen(fen) === normalizeFen(START_FEN) || !pos.games[0]?.eco
-        ? null
-        : { eco: pos.games[0].eco ?? "", name: pos.games[0].opening ?? "" },
+    // SIG-1723: never name the position after a stored game's final opening;
+    // the client resolves the catalog opening for the line instead.
+    opening: null,
     moves,
     games: pos.games,
     notice:

@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tReport } from "@/src/i18n/player-report-strings";
+import { indexCatalogOpenings, resolveSanLineOpening } from "@/src/lib/line-opening";
+import { loadCatalog } from "@/src/lib/openings-catalog";
 import { localizeOpeningName } from "@/src/lib/opening-names";
 import type { PlayerReport } from "@/src/lib/player-reports";
 import type { PlayerReport as ReportData, PlayerReportLine } from "@/src/lib/prep/player-report";
@@ -26,11 +28,12 @@ function Delta({ value, locale }: { value: number | null; locale: SiteLocale }) 
   );
 }
 
-function LineCard({ kind, lines, locale, open }: {
+function LineCard({ kind, lines, locale, open, openingIndex }: {
   kind: "best" | "worst";
   lines: PlayerReportLine[];
   locale: SiteLocale;
   open: (path: string[]) => void;
+  openingIndex?: ReturnType<typeof indexCatalogOpenings>;
 }) {
   return (
     <section className="min-w-0 rounded-lg border border-studio-border-subtle p-2.5">
@@ -39,6 +42,10 @@ function LineCard({ kind, lines, locale, open }: {
       <ul className="divide-y divide-studio-border-subtle">
         {lines.map((line) => {
           const notation = line.line.map((san, ply) => ply % 2 === 0 ? `${ply / 2 + 1}.${san}` : san).join(" ");
+          // SIG-1723: name the line by its catalog opening, not the final
+          // opening of the games that reached it.
+          const resolved = openingIndex ? resolveSanLineOpening(line.line, openingIndex) : null;
+          const displayOpening = resolved?.name ?? line.opening;
           return (
             <li key={notation}>
               <button type="button" className="grid w-full grid-cols-[1fr_auto] gap-x-2 py-1.5 text-left hover:bg-studio-hover" onClick={() => open(line.line)}>
@@ -46,7 +53,7 @@ function LineCard({ kind, lines, locale, open }: {
                 <Delta value={line.performancePct} locale={locale} />
                 <span className="col-span-2 text-caption text-studio-muted">
                   {[
-                    line.opening ? localizeOpeningName(line.opening, locale) : null,
+                    displayOpening ? localizeOpeningName(displayOpening, locale, resolved?.eco) : null,
                     gameCount(locale, line.games),
                     percent(locale, line.scorePct),
                     line.lastYear === null ? null : tReport(locale, "lastPlayed", { year: line.lastYear }),
@@ -61,11 +68,12 @@ function LineCard({ kind, lines, locale, open }: {
   );
 }
 
-function ReportStatistics({ data, locale, againstWhite, open }: {
+function ReportStatistics({ data, locale, againstWhite, open, openingIndex }: {
   data: ReportData;
   locale: SiteLocale;
   againstWhite: boolean;
   open: (path: string[]) => void;
+  openingIndex?: ReturnType<typeof indexCatalogOpenings>;
 }) {
   const { summary, firstMoves, bestLines, worstLines } = data;
   const number = (value: number | null) => value === null ? "–" : formatInteger(locale, value);
@@ -136,8 +144,8 @@ function ReportStatistics({ data, locale, againstWhite, open }: {
         )}
       </section>
       <div className="grid gap-2 lg:grid-cols-2">
-        <LineCard kind="best" lines={bestLines} locale={locale} open={open} />
-        <LineCard kind="worst" lines={worstLines} locale={locale} open={open} />
+        <LineCard kind="best" lines={bestLines} locale={locale} open={open} openingIndex={openingIndex} />
+        <LineCard kind="worst" lines={worstLines} locale={locale} open={open} openingIndex={openingIndex} />
       </div>
       <p className="border-l-2 border-studio-accent pl-2 text-caption text-studio-muted">{tReport(locale, "note")}</p>
     </>
@@ -159,6 +167,15 @@ export function PlayerReportScreen({ report, locale, initial }: {
     if (refreshed) store.touch(report.id);
   }, [report.id]);
   const { data, failed, pending } = useReportData(params, revision, initial, onLoaded);
+  // SIG-1723: catalog names for the ranked lines, loaded like the Explorer's.
+  const [openingIndex, setOpeningIndex] = useState<ReturnType<typeof indexCatalogOpenings>>();
+  useEffect(() => {
+    let active = true;
+    void loadCatalog().then((entries) => {
+      if (active) setOpeningIndex(indexCatalogOpenings(entries));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   const open = (path: string[]) => openPreparationLayout({ ...params, path });
 
   return (
@@ -172,7 +189,7 @@ export function PlayerReportScreen({ report, locale, initial }: {
       </div>
       {pending && <p role="status" className="text-studio-muted">{tReport(locale, "loading")}</p>}
       {failed && <p role="alert" className="text-studio-danger">{tReport(locale, "loadError")}</p>}
-      {data && <ReportStatistics data={data} locale={locale} againstWhite={params.opponentColor === "black"} open={open} />}
+      {data && <ReportStatistics data={data} locale={locale} againstWhite={params.opponentColor === "black"} open={open} openingIndex={openingIndex} />}
     </div>
   );
 }
