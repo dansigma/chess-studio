@@ -59,6 +59,14 @@ export type Puzzle = {
   moves: string[];
   rating: number;
   themes: PuzzleTheme[];
+  // SIG-1759: the position before the opponent's last move and that move in
+  // UCI. Optional: rows/catalogs predating the intro (the `public.puzzles`
+  // table, the generated catalog, mistake exercises) serve the solver
+  // position directly and simply skip the animation. When both are present,
+  // `compilePuzzle` proves that playing `lastMove` from `initialFen` lands
+  // exactly on `fen` (board/turn/castling/en-passant identity).
+  initialFen?: string;
+  lastMove?: string;
 };
 
 export type PuzzleModeAttempt = {

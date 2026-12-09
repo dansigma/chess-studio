@@ -13,11 +13,30 @@ import {
 } from "./types";
 import { xpBreakdown, type XpBreakdown } from "./xp";
 
-export type CompiledPuzzle = Puzzle & {
+export type CompiledPuzzle = Omit<Puzzle, "initialFen" | "lastMove"> & {
   uci: string[];
   sans: string[];
   endFen: string;
+  // SIG-1759: normalized intro (null when the source puzzle carries none —
+  // the trainer then starts straight at `fen`, exactly as before).
+  initialFen: string | null;
+  lastMove: { from: string; to: string; san: string; uci: string } | null;
 };
+
+// SIG-1759: hint/solution availability per mode (the rule the trainer UI
+// enforces and shows). Streak records lose their meaning with a hint
+// (Lichess streak has none) and Rush records with a shown solution, so both
+// are simply unavailable there; every other mode keeps both. The server
+// stays consistent without new checks: a Rush "solution" claim is an empty
+// move list, which `validateAttemptMoves` already scores as failed, and a
+// Streak hint claim only ever lowers XP via the existing `hinted` factor.
+export function hintAvailableForMode(mode: PuzzleMode): boolean {
+  return mode !== "streak";
+}
+
+export function solutionAvailableForMode(mode: PuzzleMode): boolean {
+  return mode !== "rush";
+}
 
 const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
@@ -52,10 +71,46 @@ function isSquare(value: string): value is Square {
   return /^[a-h][1-8]$/.test(value);
 }
 
+const LAST_MOVE_UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+
+// SIG-1759: board/turn/castling/en-passant identity of a FEN. Move counters
+// are deliberately excluded: the opponent move increments them, and authored
+// or imported positions legitimately differ there while describing the same
+// position.
+function positionIdentity(fen: string): string {
+  return fen.split(" ").slice(0, 4).join(" ");
+}
+
 export function compilePuzzle(puzzle: Puzzle): CompiledPuzzle {
   const chess = new Chess(puzzle.fen);
   if (chess.isCheck()) {
     throw new Error(`${puzzle.id} starts in check`);
+  }
+  // SIG-1759: optional opponent-move intro. Both fields must arrive together
+  // and the move must land exactly on the solver position — a mismatch is a
+  // data error, never something to animate around.
+  let initialFen: string | null = null;
+  let lastMove: CompiledPuzzle["lastMove"] = null;
+  if (puzzle.initialFen !== undefined || puzzle.lastMove !== undefined) {
+    if (!puzzle.initialFen || !puzzle.lastMove) {
+      throw new Error(`${puzzle.id} needs both initialFen and lastMove`);
+    }
+    if (!LAST_MOVE_UCI_RE.test(puzzle.lastMove)) {
+      throw new Error(`${puzzle.id} has a bad lastMove ${puzzle.lastMove}`);
+    }
+    try {
+      const step = playUci(puzzle.initialFen, puzzle.lastMove);
+      if (positionIdentity(step.fen) !== positionIdentity(puzzle.fen)) {
+        throw new Error(`${puzzle.id} lastMove does not land on fen`);
+      }
+      initialFen = puzzle.initialFen;
+      lastMove = { from: step.from, to: step.to, san: step.san, uci: puzzle.lastMove };
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("does not land")) {
+        throw error;
+      }
+      throw new Error(`${puzzle.id} rejected lastMove ${puzzle.lastMove}`);
+    }
   }
   const uci: string[] = [];
   const sans: string[] = [];
@@ -70,7 +125,7 @@ export function compilePuzzle(puzzle: Puzzle): CompiledPuzzle {
   if (uci.length === 0 || uci.length % 2 === 0) {
     throw new Error(`${puzzle.id} line must end on the solver's move`);
   }
-  return { ...puzzle, moves: sans, uci, sans, endFen: chess.fen() };
+  return { ...puzzle, moves: sans, uci, sans, endFen: chess.fen(), initialFen, lastMove };
 }
 
 export function materialFor(fen: string, color: "w" | "b"): number {
