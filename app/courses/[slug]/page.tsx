@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
+import { sessionCourseAccess } from "@/src/courses/session-course";
 import { CourseView } from "@/src/courses/CourseView";
 import { loadCourse } from "@/src/courses/load-course";
 import { coursePageMetadata } from "@/src/courses/course-metadata";
@@ -50,8 +52,14 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const { slug } = await params;
   const { course, notice } = await loadCourse(slug, true);
   if (!course) {
-    // SIG-1654: archived courses are readable only with the student's
-    // session; resolve them in the browser so this route stays ISR.
+    // SIG-1727: a slug nobody can read is a real 404 (the courses
+    // not-found boundary), not a 200 shell. The session check asks the
+    // same RLS question the browser fallback would: only when it proves
+    // the slug unreadable do we 404 — a readable archived course (or a
+    // failed check) still resolves in the browser per SIG-1654.
+    if ((await sessionCourseAccess(slug)) === "missing") {
+      notFound();
+    }
     return <ArchivedCourseFallback slug={slug} />;
   }
   return (
