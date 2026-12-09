@@ -48,8 +48,10 @@ import {
   type CompiledPuzzle,
 } from "@/src/puzzles/engine";
 import type { PuzzleModeAttempt } from "@/src/puzzles/types";
+import { localDayKey } from "@/src/puzzles/activity";
 import { PUZZLES } from "@/src/puzzles/puzzle-data";
 import { fetchPuzzleRowById } from "@/src/puzzles/puzzle-store";
+import { queryTableFirst } from "@/src/puzzles/served-catalog";
 
 const limiter = createRouteLimiter({ limit: 120, windowMs: 60_000, bindingName: "RL_60_MIN" });
 
@@ -173,13 +175,40 @@ export async function POST(request: NextRequest) {
   }
 
   // SIG-1734 review: `mode` is client-supplied, so a daily claim must name
-  // today's actual daily puzzle (same selection the trainer uses), or any
-  // puzzle could be scored as the daily. Other modes need no puzzle/mode
-  // correspondence: rated/streak/rush give at most a rated attempt's
-  // rating/XP, and mistakes awards no rating/XP at all.
+  // the daily puzzle for the client's day, or any puzzle could be scored
+  // as the daily. The expected id is resolved over the exact pool GET
+  // /api/puzzles serves for the trainer's bare catalog request (shared
+  // loader, so the two cannot drift when the puzzles table is populated),
+  // and the date is matched tolerantly — server today ±1 day plus the
+  // client's own time-zone date — so a puzzle loaded before midnight and
+  // submitted after it still scores. The once-per-day scoring guard in
+  // applyResult bounds this to one daily credit per day regardless.
+  // Other modes need no puzzle/mode correspondence: rated/streak/rush give
+  // at most a rated attempt's rating/XP, and mistakes awards none at all.
   if (mode === "daily") {
-    const expected = dailyPuzzle(PUZZLES, Date.now());
-    if (!expected || expected.id !== puzzle.id) {
+    let servedItems: CompiledPuzzle[];
+    try {
+      servedItems = (await queryTableFirst({})).items;
+    } catch (error) {
+      console.error("[puzzles/attempt] served catalog load failed", { error });
+      return NextResponse.json({ error: "Puzzle attempts are unavailable right now." }, { status: 503 });
+    }
+    const now = Date.now();
+    const candidates = new Set<string>();
+    for (const offsetMs of [-86_400_000, 0, 86_400_000]) {
+      const expected = dailyPuzzle(servedItems, now + offsetMs);
+      if (expected) {
+        candidates.add(expected.id);
+      }
+    }
+    const clientTimeZone = validTimeZone(body.timeZone);
+    if (clientTimeZone) {
+      const expected = dailyPuzzle(servedItems, Date.parse(`${localDayKey(now, clientTimeZone)}T12:00:00Z`));
+      if (expected) {
+        candidates.add(expected.id);
+      }
+    }
+    if (!candidates.has(puzzle.id)) {
       return NextResponse.json({ error: "Puzzle is not today's daily." }, { status: 400 });
     }
   }

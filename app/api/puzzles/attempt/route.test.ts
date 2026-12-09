@@ -11,6 +11,7 @@ import { Chess } from "chess.js";
 import { PUZZLE_CATALOG } from "@/src/puzzles/catalog.ts";
 import { PUZZLES as SERVER_PUZZLES } from "@/src/puzzles/puzzle-data.ts";
 import { compilePuzzle, dailyPuzzle, rate, type CompiledPuzzle } from "@/src/puzzles/engine.ts";
+import { queryPuzzles } from "@/src/puzzles/query.ts";
 import { NextRequest } from "@/src/test-utils/stubs/next-server.ts";
 
 let userSeq = 0;
@@ -28,6 +29,7 @@ const holder: {
   onUpdate: (() => void) | null;
   onInsert: (() => void) | null;
   onSeenInsert: (() => void) | null;
+  servedPool: CompiledPuzzle[] | null;
 } = {
   user: { id: "user-0" },
   serviceAvailable: true,
@@ -39,6 +41,7 @@ const holder: {
   onUpdate: null,
   onInsert: null,
   onSeenInsert: null,
+  servedPool: null,
 };
 
 function storedRow(): { data: unknown; updated_at: string } | null {
@@ -121,6 +124,20 @@ mock.module("@/src/lib/supabase/admin.ts", {
   },
 });
 
+// The attempt route resolves the daily over the pool the shared served-
+// catalog loader returns for GET /api/puzzles. Default: the real built-in
+// catalog path; a test can swap in a table-served pool instead.
+mock.module("@/src/puzzles/served-catalog.ts", {
+  namedExports: {
+    queryTableFirst: async (opts: unknown) => {
+      if (holder.servedPool) {
+        return { items: holder.servedPool, total: holder.servedPool.length };
+      }
+      return queryPuzzles(SERVER_PUZZLES, opts as never);
+    },
+  },
+});
+
 mock.module("@/src/puzzles/puzzle-store.ts", {
   namedExports: {
     fetchPuzzleRowById: async (id: string) => {
@@ -167,6 +184,7 @@ function reset(): void {
   holder.onUpdate = null;
   holder.onInsert = null;
   holder.onSeenInsert = null;
+  holder.servedPool = null;
 }
 
 async function postAttempt(body: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
@@ -450,6 +468,49 @@ test("a daily claim on a non-daily puzzle is rejected", async () => {
   const { status } = await postAttempt(attemptBody({ mode: "daily" }));
   assert.equal(status, 400);
   assert.equal((holder.stored!.data as { solved?: number }).solved, 0, "nothing was scored");
+});
+
+test("an honest daily from the table-served catalog still scores", async () => {
+  const tablePool = ["table-daily-a", "table-daily-b", "table-daily-c"].map((id) =>
+    compilePuzzle({
+      id,
+      fen: "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1",
+      moves: ["Qf8#"],
+      rating: 800,
+      themes: ["mate", "mateIn1"],
+    }),
+  );
+  const expected = dailyPuzzle(tablePool, Date.now());
+  const builtinDaily = dailyPuzzle(SERVER_PUZZLES, Date.now());
+  assert.ok(expected && builtinDaily);
+  assert.notEqual(expected!.id, builtinDaily!.id, "the scenario needs the pools to disagree");
+
+  reset();
+  holder.servedPool = tablePool;
+  holder.rowById = {
+    [expected!.id]: {
+      id: expected!.id,
+      fen: "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1",
+      moves: ["Qf8#"],
+      rating: 800,
+      themes: ["mate", "mateIn1"],
+    },
+  };
+  const honest = await postAttempt(
+    attemptBody({ mode: "daily", puzzleId: expected!.id, moves: solverMoves(expected!) }),
+  );
+  assert.equal(honest.status, 200);
+  assert.equal(honest.json.replay, false);
+  assert.equal((honest.json.progress as { solved: number }).solved, 1);
+
+  // While the table pool is the served catalog, the built-in daily is not
+  // today's daily anymore.
+  reset();
+  holder.servedPool = tablePool;
+  const builtin = await postAttempt(
+    attemptBody({ mode: "daily", puzzleId: builtinDaily!.id, moves: solverMoves(builtinDaily!) }),
+  );
+  assert.equal(builtin.status, 400);
 });
 
 test("a forged rush sessionScore moves rushBest by at most one per attempt", async () => {
