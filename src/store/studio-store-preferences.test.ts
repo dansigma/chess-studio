@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
-import { DEFAULT_PREFERENCES, SETTINGS_KEY, usePreferencesStore } from "./preferences-store.ts";
+import {
+  DEFAULT_PREFERENCES,
+  SETTINGS_KEY,
+  applyRemotePreferences,
+  applyRemoteSettings,
+  usePreferencesStore,
+} from "./preferences-store.ts";
 import { hydrateLocalSettingsOnce, useStudioStore } from "./studio-store.ts";
 import { DEFAULT_SETTINGS } from "./slices/settings.ts";
 
@@ -45,6 +51,33 @@ test("preferences user mirrors into the Studio store (and back on sign-out)", as
   assert.equal(useStudioStore.getState().user?.id, "u9");
   await useStudioStore.getState().setUser(null);
   assert.equal(usePreferencesStore.getState().user, null);
+});
+
+test("applyRemoteSettings hydrates the already-loaded Studio store (registry case)", () => {
+  const applied = applyRemoteSettings({
+    boardTheme: "green",
+    pieceSet: "staunty",
+    showCoordinates: false,
+    engineDepth: 20,
+    multiPv: 3,
+    locale: "en",
+  });
+  assert.equal(applied, true);
+  const settings = useStudioStore.getState().settings;
+  assert.equal(settings.boardTheme, "green");
+  assert.equal(settings.pieceSet, "staunty");
+  assert.equal(settings.showCoordinates, false);
+  assert.equal(settings.engineDepth, 20);
+  assert.equal(settings.multiPv, 3);
+  assert.equal(settings.locale, "en");
+  // The bridge mirrors the hydrated locale back into preferences.
+  assert.equal(usePreferencesStore.getState().locale, "en");
+});
+
+test("applyRemotePreferences colour scheme reaches preferences and the loaded Studio store", () => {
+  applyRemotePreferences({ colorScheme: "light" });
+  assert.equal(usePreferencesStore.getState().colorScheme, "light");
+  assert.equal(useStudioStore.getState().settings.colorScheme, "light");
 });
 
 test("hydrateLocalSettingsOnce loads the persisted record once, preferences winning for locale/colour", () => {

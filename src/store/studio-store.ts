@@ -39,7 +39,11 @@ import type {
   StudioSettings,
   StudioState,
 } from "./slices/types";
-import { DEFAULT_PREFERENCES, usePreferencesStore } from "./preferences-store";
+import {
+  DEFAULT_PREFERENCES,
+  registerRemoteSettingsApplier,
+  usePreferencesStore,
+} from "./preferences-store";
 
 export type { BoardTheme } from "@/src/chess/board-themes";
 export type { PieceSet } from "@/src/chess/piece-sets";
@@ -414,6 +418,15 @@ if (
 if (initialPrefs.user && !initialStudio.user) {
   useStudioStore.setState({ user: initialPrefs.user });
 }
+
+// SIG-1729 (review): remote settings rows reach this in-memory store too,
+// not just the persisted record — otherwise a later persist from this store
+// would write stale values back over the merged remote ones. Registered
+// here (only module that may import this store) and invoked by SiteHeader
+// through the preferences-store registry when the store is already loaded.
+registerRemoteSettingsApplier((remote) => {
+  useStudioStore.getState().hydrateSettings(remote);
+});
 
 let localSettingsHydrated = false;
 

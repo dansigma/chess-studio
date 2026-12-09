@@ -20,6 +20,7 @@ const ctl = {
   reviewCount: 0,
   supabaseAvailable: false,
   authUser: null as AuthUserStub | null,
+  remoteRow: null as Record<string, unknown> | null,
 };
 
 mock.module("next/navigation", {
@@ -61,7 +62,7 @@ mock.module("@/src/lib/supabase/client", {
         from: () => ({
           select: () => ({
             eq: () => ({
-              maybeSingle: async () => ({ data: null, error: null }),
+              maybeSingle: async () => ({ data: ctl.remoteRow, error: null }),
             }),
             order: async () => ({ data: [], error: null }),
           }),
@@ -92,6 +93,7 @@ mock.module("@/app/admin/courses/actions", {
 
 const { SiteHeader } = await import("./SiteHeader.tsx");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
+const { usePreferencesStore } = await import("@/src/store/preferences-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 
 before(() => setupDom());
@@ -111,6 +113,7 @@ beforeEach(() => {
   ctl.reviewCount = 0;
   ctl.supabaseAvailable = false;
   ctl.authUser = null;
+  ctl.remoteRow = null;
   act(() => {
     useStudioStore.setState({
       user: null,
@@ -287,6 +290,42 @@ test("hydrates signed-in user from browser supabase session on pages outside Stu
   const chip = await screen.findByRole("button", { name: "Account: Ana Lima (ana@example.com)" });
   assert.equal(chip.textContent, "AL");
   assert.equal(useStudioStore.getState().user?.id, "u2");
+});
+
+test("signed-in: remote settings row reaches the already-loaded Studio store, preferences and storage", async () => {
+  ctl.supabaseAvailable = true;
+  ctl.authUser = {
+    id: "u3",
+    email: "bia@example.com",
+    user_metadata: { display_name: "Bia" },
+  };
+  ctl.role = "student";
+  ctl.remoteRow = {
+    show_coordinates: false,
+    board_theme: "green",
+    piece_theme: "staunty",
+    engine_depth: 20,
+    multi_pv: 3,
+    locale: "pt-br",
+  };
+
+  render(<SiteHeader admin={false} isAdmin={false} />);
+  // The Studio store is loaded in this suite, so the remote row must land in
+  // its in-memory settings (not just localStorage), or a later Studio-side
+  // persist would write the stale values back over the merged record.
+  await waitFor(() => {
+    assert.equal(useStudioStore.getState().settings.boardTheme, "green");
+  });
+  const settings = useStudioStore.getState().settings;
+  assert.equal(settings.pieceSet, "staunty");
+  assert.equal(settings.showCoordinates, false);
+  assert.equal(settings.engineDepth, 20);
+  assert.equal(settings.multiPv, 3);
+  assert.equal(settings.locale, "pt-br");
+  assert.equal(usePreferencesStore.getState().locale, "pt-br");
+  const stored = JSON.parse(window.localStorage.getItem("studio-clone-settings") ?? "{}") as Record<string, unknown>;
+  assert.equal(stored.boardTheme, "green");
+  assert.equal(stored.locale, "pt-br");
 });
 
 test("uses SSR admin hints directly when provided without running client role lookup", () => {

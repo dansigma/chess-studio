@@ -4,8 +4,11 @@ import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import {
   DEFAULT_PREFERENCES,
   SETTINGS_KEY,
+  applyRemotePreferences,
+  applyRemoteSettings,
   mergeStoredSettings,
   readStoredPreferences,
+  registerRemoteSettingsApplier,
   usePreferencesStore,
 } from "./preferences-store.ts";
 
@@ -16,6 +19,7 @@ after(async () => {
 
 beforeEach(() => {
   window.localStorage.clear();
+  registerRemoteSettingsApplier(null);
   usePreferencesStore.setState({ ...DEFAULT_PREFERENCES, user: null, hydrated: false });
 });
 
@@ -83,4 +87,32 @@ test("mergeStoredSettings creates the record and survives a corrupt existing one
   window.localStorage.setItem(SETTINGS_KEY, "{corrupt");
   mergeStoredSettings({ locale: "pt-br" });
   assert.deepEqual(JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? "{}"), { locale: "pt-br" });
+});
+
+test("applyRemoteSettings reports false when no Studio store is loaded (merge-only path)", () => {
+  assert.equal(applyRemoteSettings({ boardTheme: "green", locale: "en" }), false);
+});
+
+test("applyRemoteSettings dispatches to the registered applier and reports true", () => {
+  const seen: unknown[] = [];
+  registerRemoteSettingsApplier((remote) => {
+    seen.push(remote);
+  });
+  try {
+    const remote = { boardTheme: "green" as const, locale: "en" as const };
+    assert.equal(applyRemoteSettings(remote), true);
+    assert.deepEqual(seen, [remote]);
+  } finally {
+    registerRemoteSettingsApplier(null);
+  }
+  assert.equal(applyRemoteSettings({ boardTheme: "green" }), false);
+});
+
+test("applyRemotePreferences applies locale and colour scheme, ignoring invalid values", () => {
+  applyRemotePreferences({ locale: "en", colorScheme: "light" });
+  assert.equal(usePreferencesStore.getState().locale, "en");
+  assert.equal(usePreferencesStore.getState().colorScheme, "light");
+  applyRemotePreferences({ locale: "klingon" as never, colorScheme: "sepia" as never });
+  assert.equal(usePreferencesStore.getState().locale, "en");
+  assert.equal(usePreferencesStore.getState().colorScheme, "light");
 });

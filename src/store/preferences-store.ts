@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { DEFAULT_SITE_LOCALE, isSiteLocale, type SiteLocale } from "@/src/i18n/locale";
 import { isColorScheme, type ColorScheme } from "@/src/studio/color-scheme";
-import type { UserInfo } from "@/src/store/slices/types";
+import type { StudioSettings, UserInfo } from "@/src/store/slices/types";
 
 // SIG-1729: the small settings store for public pages. The root layout (and
 // the site/course/login chrome) must not pull the full Studio store — boards,
@@ -138,3 +138,43 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     set({ ...readStoredPreferences(), hydrated: true });
   },
 }));
+
+// SIG-1729 (review): registry for applying a remote settings row to the
+// in-memory Studio store when it is already loaded on the page (lesson
+// pages, puzzle trainer, line editor — they hydrate local settings before
+// the header's remote fetch resolves). `studio-store.ts` registers the
+// applier on module load; public chrome must never import the Studio store
+// just for this, hence the callback registry instead of a static import.
+// When no applier is registered the caller falls back to merging the row
+// into the persisted record, which the Studio store reads on load.
+export type RemoteSettingsApplier = (remote: Partial<StudioSettings>) => void;
+
+let remoteSettingsApplier: RemoteSettingsApplier | null = null;
+
+export function registerRemoteSettingsApplier(applier: RemoteSettingsApplier | null): void {
+  remoteSettingsApplier = applier;
+}
+
+/** Returns true when a loaded Studio store received the remote row. */
+export function applyRemoteSettings(remote: Partial<StudioSettings>): boolean {
+  if (!remoteSettingsApplier) {
+    return false;
+  }
+  remoteSettingsApplier(remote);
+  return true;
+}
+
+/**
+ * Apply the preference fields of a remote settings row (locale, colour
+ * scheme) to this store. Colour scheme has no remote column today, so it is
+ * normally absent; handling it here keeps the header correct if the row
+ * gains one, and the bridge mirrors both fields into a loaded Studio store.
+ */
+export function applyRemotePreferences(remote: Partial<StudioSettings>): void {
+  if (isSiteLocale(remote.locale)) {
+    usePreferencesStore.getState().setLocale(remote.locale);
+  }
+  if (isColorScheme(remote.colorScheme)) {
+    usePreferencesStore.getState().setColorScheme(remote.colorScheme);
+  }
+}

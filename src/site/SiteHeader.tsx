@@ -14,7 +14,12 @@ import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { toUserInfo } from "@/src/lib/auth/user-info";
 import { canAuthorCourses, isAdmin as isAdminRole, type Role } from "@/src/lib/auth/roles";
-import { mergeStoredSettings, usePreferencesStore } from "@/src/store/preferences-store";
+import {
+  applyRemotePreferences,
+  applyRemoteSettings,
+  mergeStoredSettings,
+  usePreferencesStore,
+} from "@/src/store/preferences-store";
 
 // SIG-1729: the Settings dialog (and with it the whole Studio store) loads
 // only when the visitor first opens Settings from the header — a plain
@@ -44,7 +49,6 @@ export function SiteHeader({
   const locale = usePreferencesStore((state) => state.locale);
   const user = usePreferencesStore((state) => state.user);
   const setUser = usePreferencesStore((state) => state.setUser);
-  const setLocale = usePreferencesStore((state) => state.setLocale);
   const [reviewCount, setReviewCount] = useState(reviewCountProp ?? 0);
   const [resolvedRole, setResolvedRole] = useState<Role | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -75,19 +79,20 @@ export function SiteHeader({
       }
       setUser(current ? toUserInfo(current) : null);
       if (current && typeof supabase.from === "function") {
-        // SIG-1729: remote settings load lazily (signed-in visits only) and
-        // merge into the persisted record + preferences, instead of
-        // hydrating the Studio store in memory. The Studio store reads the
-        // same record back via hydrateLocalSettings when it loads, and the
-        // preferences bridge updates it live if it is already loaded.
+        // SIG-1729: remote settings load lazily (signed-in visits only).
+        // They merge into the persisted record (read back via
+        // hydrateLocalSettings when the Studio store later loads) and into
+        // preferences (locale/colour scheme), and — when the Studio store
+        // is already loaded on this page — into its in-memory settings via
+        // the preferences-store registry, so a later persist from Studio
+        // cannot write stale values back over the remote ones.
         try {
           const { loadRemoteSettingsForUser } = await import("@/src/lib/studio-persistence");
           const remote = await loadRemoteSettingsForUser(current.id).catch(() => null);
           if (!cancel && remote) {
             mergeStoredSettings(remote as unknown as Record<string, unknown>);
-            if (remote.locale) {
-              setLocale(remote.locale);
-            }
+            applyRemotePreferences(remote);
+            applyRemoteSettings(remote);
           }
         } catch {
           // Remote settings are best-effort on public chrome.
@@ -105,7 +110,7 @@ export function SiteHeader({
       cancel = true;
       authSub?.data?.subscription?.unsubscribe();
     };
-  }, [setLocale, setUser]);
+  }, [setUser]);
 
   useEffect(() => {
     if (adminProp !== undefined && isAdminProp !== undefined) {
