@@ -51,6 +51,7 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.landing.viewAllCourses",
   "site.title.home",
   "site.title.courses",
+  "site.title.puzzles",
   "site.title.login",
   "site.title.terms",
   "site.title.privacy",
@@ -106,6 +107,7 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.viewAllCourses": "View all courses",
   "site.title.home": "{name} – chess analysis with engine",
   "site.title.courses": "Courses",
+  "site.title.puzzles": "Puzzles",
   "site.title.login": "Sign in",
   "site.title.terms": "Terms of Use",
   "site.title.privacy": "Privacy Policy",
@@ -138,10 +140,10 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.heroTitle": "Analise partidas, estude aberturas e treine xadrez",
   // Brand spelling "Studio" (see the dedicated i18n test for the rule).
   "site.landing.heroBody":
-    "O Xadrez Digital é um Studio de análise com engine e explorador de aberturas, com cursos completos e puzzles de tática — tudo no navegador, sem instalar nada.",
+    "O Xadrez Digital é um Studio de análise com engine e explorador de aberturas, com cursos completos e exercícios de tática — tudo no navegador, sem instalar nada.",
   "site.landing.openStudio": "Abrir o Studio",
   "site.landing.viewCourses": "Ver cursos",
-  "site.landing.trainPuzzles": "Treinar puzzles",
+  "site.landing.trainPuzzles": "Treinar exercícios",
   "site.landing.featuresLabel": "Recursos",
   "site.landing.featureStudioTitle": "Studio de análise com engine",
   "site.landing.featureStudioText":
@@ -152,13 +154,14 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.featureCoursesTitle": "Cursos completos",
   "site.landing.featureCoursesText":
     "Estude por temas, com explicação ao lado do tabuleiro e revisão espaçada.",
-  "site.landing.featurePuzzlesTitle": "Puzzles de tática",
+  "site.landing.featurePuzzlesTitle": "Exercícios de tática",
   "site.landing.featurePuzzlesText":
-    "Treine cálculo com problemas diários, sequências e modos cronometrados.",
+    "Treine cálculo com exercícios diários, sequências e modos cronometrados.",
   "site.landing.publishedCourses": "Cursos publicados",
   "site.landing.viewAllCourses": "Ver todos os cursos",
   "site.title.home": "{name} – análise de xadrez com engine",
   "site.title.courses": "Cursos",
+  "site.title.puzzles": "Exercícios",
   "site.title.login": "Entrar",
   "site.title.terms": "Termos de Uso",
   "site.title.privacy": "Política de Privacidade",

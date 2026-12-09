@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     template: `%s · ${SITE_NAME}`,
   },
   description:
-    "Análise de xadrez com tabuleiro, engine, notação, explorador de aberturas, cursos e puzzles.",
+    "Análise de xadrez com tabuleiro, engine, notação, explorador de aberturas, cursos e exercícios.",
   openGraph: {
     siteName: SITE_NAME,
     locale: PAGE_LOCALE,

@@ -55,7 +55,7 @@ test("renders the pt-BR hero with the Studio CTA and courses/puzzles links", () 
     assert.match(heading.textContent ?? "", /Analise partidas/);
     assert.equal(screen.getByRole("link", { name: "Abrir o Studio" }).getAttribute("href"), "/studio");
     assert.equal(screen.getByRole("link", { name: "Ver cursos" }).getAttribute("href"), "/courses");
-    assert.equal(screen.getByRole("link", { name: "Treinar puzzles" }).getAttribute("href"), "/puzzles");
+    assert.equal(screen.getByRole("link", { name: "Treinar exercícios" }).getAttribute("href"), "/puzzles");
     assert.equal(screen.getByRole("link", { name: "Privacidade" }).getAttribute("href"), "/privacidade");
     assert.equal(screen.getByRole("link", { name: "Termos" }).getAttribute("href"), "/termos");
     // SIG-1743: the shared footer replaces the landing-only legal pair.

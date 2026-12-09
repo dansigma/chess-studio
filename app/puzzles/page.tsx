@@ -3,8 +3,8 @@ import { PuzzleDashboard } from "@/src/puzzles/Dashboard";
 import { buildPageMetadata } from "@/src/site/page-metadata";
 
 export const metadata: Metadata = buildPageMetadata({
-  title: "Puzzles",
-  description: "Tática ranqueada, problema do dia, sequências e rush de 3 minutos.",
+  title: "Exercícios",
+  description: "Tática ranqueada, exercício do dia, sequências e rush de 3 minutos.",
   path: "/puzzles",
 });
 

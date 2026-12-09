@@ -10,10 +10,12 @@
 // Only exact static paths are mapped; everything else keeps the
 // server-rendered title (`null` below) by default. Dynamic titles (a
 // course, a lesson, a shared board) are content, not chrome — and
-// Studio/Puzzles titles ("Studio", "Puzzles") are already correct in
-// both locales — so no prefix list is needed to protect them, and a
-// new or missed route can never be mistitled by inference. The branded
-// 404 is the one exception, handled where it is actually rendered:
+// the Studio title ("Studio") is already correct in both locales —
+// so no prefix list is needed to protect it, and a new or missed
+// route can never be mistitled by inference. Puzzles titles are no
+// longer locale-identical (SIG-1731: "Exercícios" in pt-BR), so
+// /puzzles and /puzzles/play are mapped below. The branded 404 is
+// the one exception, handled where it is actually rendered:
 // `SiteNotFound` localizes its own tab title (SIG-1744 OCR round).
 import type { SiteLocale } from "./locale";
 import { tSiteChrome, type SiteChromeStringKey } from "./site-chrome-strings";
@@ -21,6 +23,8 @@ import { SITE_NAME } from "@/src/site/sections";
 
 const STATIC_TITLES: Record<string, SiteChromeStringKey> = {
   "/courses": "site.title.courses",
+  "/puzzles": "site.title.puzzles",
+  "/puzzles/play": "site.title.puzzles",
   "/login": "site.title.login",
   // The login layout's server title covers update-password with "Entrar"
   // too, so the client title mirrors it ("Sign in") on both routes.

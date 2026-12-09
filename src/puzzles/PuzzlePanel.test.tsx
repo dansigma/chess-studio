@@ -277,7 +277,7 @@ test("mistakes mode renders X of Y queue progress and active phase/tier filter p
       theme={null}
       mistakeFilter={{ phase: "opening", label: "mistake" }}
       session={makeSession({ status: "playing", userTurn: true, mistakesTotal: 4, mistakesIndex: 0 })}
-      feedback={makeFeedback({ modeLabel: "Meus erros", continueLabel: "Próximo problema" })}
+      feedback={makeFeedback({ modeLabel: "Meus erros", continueLabel: "Próximo exercício" })}
       locale="pt-br"
     />,
   );

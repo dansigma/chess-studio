@@ -181,7 +181,7 @@ const PT_BR: Record<AuthStringKey, string> = {
   "auth.error.confirmLink": "O link de confirmação é inválido ou expirou. Tente novamente.",
   "auth.layout.tagline": "Seu estudo de xadrez, em um só lugar.",
   "auth.layout.featureCourses": "Cursos gratuitos com explicação ao lado do tabuleiro",
-  "auth.layout.featurePuzzles": "Puzzles de tática para treinar o cálculo",
+  "auth.layout.featurePuzzles": "Exercícios de tática para treinar o cálculo",
   "auth.layout.featureAnalysis": "Studio de análise com engine, direto no navegador",
   "auth.layout.guestNote": "A análise como visitante funciona sem conta.",
   "auth.update.title": "Escolha uma nova senha",

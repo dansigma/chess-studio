@@ -66,7 +66,7 @@ test("the PGN opens in the Studio at the start FEN with the line as main line", 
 
 test("titles are localized and mistakes get their own title", () => {
   assert.equal(buildPuzzleStudioImport(WHITE, "rated", "en")?.title, "Puzzle 00sHx");
-  assert.equal(buildPuzzleStudioImport(WHITE, "rated", "pt-br")?.title, "Problema 00sHx");
+  assert.equal(buildPuzzleStudioImport(WHITE, "rated", "pt-br")?.title, "Exercício 00sHx");
   assert.equal(buildPuzzleStudioImport(BLACK, "mistakes", "en")?.title, "My mistake");
   assert.equal(buildPuzzleStudioImport(BLACK, "mistakes", "pt-br")?.title, "Meu erro");
 });
@@ -125,10 +125,10 @@ test("openPuzzleInStudio falls back to the shared position without storage", () 
 });
 
 test("SIG-1247: Lichess ids carry the training URL as Site, other puzzles carry no Site", () => {
-  const lichess = buildPuzzlePgn(WHITE, "Problema 00sHx");
+  const lichess = buildPuzzlePgn(WHITE, "Exercício 00sHx");
   assert.ok(lichess);
   assert.match(lichess, /\[Site "https:\/\/lichess\.org\/training\/00sHx"\]/);
-  const local = buildPuzzlePgn({ ...WHITE, id: "queen-corridor" }, "Problema queen-corridor");
+  const local = buildPuzzlePgn({ ...WHITE, id: "queen-corridor" }, "Exercício queen-corridor");
   assert.ok(local);
   assert.doesNotMatch(local, /\[Site /);
 });

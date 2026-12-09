@@ -34,5 +34,5 @@ test("xpBreakdownText renders pt-BR with decimal commas and every label", () => 
 test("xpBreakdownText explains a missed puzzle", () => {
   const missed = { base: 0, factors: [], total: 0 };
   assert.equal(xpBreakdownText("en", missed), "+0 XP · No XP for a missed puzzle");
-  assert.equal(xpBreakdownText("pt-br", missed), "+0 XP · Sem XP por um problema errado");
+  assert.equal(xpBreakdownText("pt-br", missed), "+0 XP · Sem XP por um exercício errado");
 });

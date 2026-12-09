@@ -53,7 +53,7 @@ test("modeLabelFor names each mode", () => {
 });
 
 test("modeLabelFor renders Portuguese labels", () => {
-  assert.equal(modeLabelFor("daily", "pt-br"), "Problema do dia");
+  assert.equal(modeLabelFor("daily", "pt-br"), "Exercício do dia");
   assert.equal(modeLabelFor("streak", "pt-br"), "Sequência");
   assert.equal(modeLabelFor("rush", "pt-br"), "Rush");
   assert.equal(modeLabelFor("rated", "pt-br"), "Com rating");
@@ -68,15 +68,15 @@ test("continueLabelFor only offers a next puzzle when the session keeps going", 
   assert.equal(continueLabelFor("mistakes", true, "en"), null);
   assert.equal(continueLabelFor("daily", false, "en"), null);
   assert.equal(continueLabelFor("rush", false, "en"), null);
-  assert.equal(continueLabelFor("rated", false, "pt-br"), "Próximo problema");
+  assert.equal(continueLabelFor("rated", false, "pt-br"), "Próximo exercício");
 });
 
 test("solvedCountLabel pluralises the rush tally", () => {
   assert.equal(solvedCountLabel(0, "en"), "0 puzzles solved");
   assert.equal(solvedCountLabel(1, "en"), "1 puzzle solved");
   assert.equal(solvedCountLabel(7, "en"), "7 puzzles solved");
-  assert.equal(solvedCountLabel(1, "pt-br"), "1 problema resolvido");
-  assert.equal(solvedCountLabel(5, "pt-br"), "5 problemas resolvidos");
+  assert.equal(solvedCountLabel(1, "pt-br"), "1 exercício resolvido");
+  assert.equal(solvedCountLabel(5, "pt-br"), "5 exercícios resolvidos");
 });
 
 test("bubbleCopy titles the rush session states", () => {

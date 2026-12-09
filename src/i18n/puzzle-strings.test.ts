@@ -53,5 +53,11 @@ test("puzzle outcome strings render whole sentences with vars", () => {
     "0 seguidos · recorde 4",
   );
   assert.equal(tPuzzle("en", "puzzle.feedback.solvedCount.other", { count: 5 }), "5 puzzles solved");
-  assert.equal(tPuzzle("pt-br", "puzzle.feedback.solvedCount.one", { count: 1 }), "1 problema resolvido");
+  assert.equal(tPuzzle("pt-br", "puzzle.feedback.solvedCount.one", { count: 1 }), "1 exercício resolvido");
+});
+
+test("SIG-1731: pt-BR puzzle strings never call the feature puzzle/problema", () => {
+  for (const [key, value] of Object.entries(TABLES["pt-br"])) {
+    assert.doesNotMatch(value, /puzzle|problema/i, `pt-br:${key} must not contain puzzle/problema`);
+  }
 });

@@ -18,6 +18,10 @@ test("home is absolute (no template suffix) in both locales", () => {
 test("static public pages get the root-template suffix in both locales", () => {
   assert.equal(localizedDocumentTitle("pt-br", "/courses"), "Cursos · Xadrez Digital");
   assert.equal(localizedDocumentTitle("en", "/courses"), "Courses · Xadrez Digital");
+  assert.equal(localizedDocumentTitle("pt-br", "/puzzles"), "Exercícios · Xadrez Digital");
+  assert.equal(localizedDocumentTitle("en", "/puzzles"), "Puzzles · Xadrez Digital");
+  assert.equal(localizedDocumentTitle("pt-br", "/puzzles/play"), "Exercícios · Xadrez Digital");
+  assert.equal(localizedDocumentTitle("en", "/puzzles/play"), "Puzzles · Xadrez Digital");
   assert.equal(localizedDocumentTitle("pt-br", "/login"), "Entrar · Xadrez Digital");
   assert.equal(localizedDocumentTitle("en", "/login"), "Sign in · Xadrez Digital");
   assert.equal(
@@ -43,8 +47,6 @@ test("a trailing slash still resolves the static title", () => {
 test("dynamic and locale-identical titles keep the server title", () => {
   for (const path of [
     "/studio",
-    "/puzzles",
-    "/puzzles/play",
     "/courses/london-system",
     "/courses/london-system/v1",
     "/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
