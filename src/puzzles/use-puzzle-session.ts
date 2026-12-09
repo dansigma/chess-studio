@@ -309,6 +309,10 @@ export function usePuzzleSession({
   // SIG-1234: any hint on this puzzle removes the speed and first-try bonuses.
   // hintLevel itself resets after every move, so the flag is kept separately.
   const hintedRef = useRef(false);
+  // SIG-1734: the solver UCI moves played on the current puzzle, in order
+  // (the played wrong move included; a give-up leaves the correct prefix).
+  // Sent with the attempt so the server can validate the sequence itself.
+  const playedSolverUciRef = useRef<string[]>([]);
 
   useEffect(() => {
     fenRef.current = fen;
@@ -332,6 +336,7 @@ export function usePuzzleSession({
     resetResult();
     shownAtRef.current = Date.now();
     hintedRef.current = false;
+    playedSolverUciRef.current = [];
     setExhausted(false);
     setPuzzle(next);
     setFen(next.fen);
@@ -362,7 +367,9 @@ export function usePuzzleSession({
     // `Date.now() - 0`. Downstream already handles null (motifs skip time
     // fields, XP speed factor is neutral, daily ms adds 0).
     const ms = elapsedMs(shownAtRef.current, Date.now());
-    const xp = applyScore(success, currentPuzzle, score, ms, hintedRef.current);
+    const xp = applyScore(success, currentPuzzle, score, ms, hintedRef.current, [
+      ...playedSolverUciRef.current,
+    ]);
     if (!xp) {
       return;
     }
@@ -472,6 +479,7 @@ export function usePuzzleSession({
           exclude.current.add(first.id);
           shownAtRef.current = Date.now();
           hintedRef.current = false;
+          playedSolverUciRef.current = [];
           resetResult();
           setPuzzle(first);
           setFen(first.fen);
@@ -536,6 +544,7 @@ export function usePuzzleSession({
         exclude.current.add(first.id);
         shownAtRef.current = Date.now();
         hintedRef.current = false;
+        playedSolverUciRef.current = [];
         resetResult();
         setPuzzle(first);
         setFen(first.fen);
@@ -674,6 +683,7 @@ export function usePuzzleSession({
     setSelected(null);
     setHintLevel(0);
     if (judged.kind === "wrong") {
+      playedSolverUciRef.current.push(judged.uci);
       if (sound) {
         playErrorSound();
       }
@@ -688,6 +698,7 @@ export function usePuzzleSession({
       }
       return true;
     }
+    playedSolverUciRef.current.push(judged.uci);
     setCorrectTick((current) => current + 1);
     setFen(judged.fen);
     setLast({ from: judged.from, to: judged.to });

@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { applyResult, attemptXp, type CompiledPuzzle } from "./engine";
-import { saveProgress } from "./progress";
+import { progressSource, saveProgress, submitPuzzleAttempt } from "./progress";
 import type { PuzzleMode, PuzzleModeAttempt, PuzzleProgress } from "./types";
 import type { XpBreakdown } from "./xp";
 
@@ -10,6 +10,17 @@ import type { XpBreakdown } from "./xp";
 // attempt scored XP on paper but progress did not change (mistakes practice,
 // a repeated daily), so the UI can say so instead of implying a gain.
 export type XpResult = { breakdown: XpBreakdown; awarded: boolean };
+
+// SIG-1734: the browser time zone for the server's local-day counters. The
+// route validates it and buckets activity on the same local date this
+// client would (the runtime zone here is already the browser's).
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
 
 export function applyPuzzleResult(
   current: PuzzleProgress,
@@ -38,8 +49,16 @@ export function usePuzzleScoring(mode: PuzzleMode, unrated = false) {
   const [sessionStart, setSessionStart] = useState<PuzzleProgress | null>(null);
   const progressRef = useRef<PuzzleProgress | null>(null);
   const recorded = useRef(false);
+  // SIG-1734: signed-in attempts are also scored by the server, in commit
+  // order (the chain keeps the server's read-modify-write sequential on this
+  // device). `attemptSeq` identifies the newest submission: a response is
+  // adopted only while it is still the newest, so an older response landing
+  // after a newer local commit cannot roll progress back.
+  const attemptSeq = useRef(0);
+  const serverChain = useRef<Promise<void>>(Promise.resolve());
 
   const hydrate = useCallback((loaded: PuzzleProgress) => {
+    attemptSeq.current += 1;
     progressRef.current = loaded;
     setProgress(loaded);
     setSessionXp(0);
@@ -66,6 +85,7 @@ export function usePuzzleScoring(mode: PuzzleMode, unrated = false) {
       sessionScore: number,
       ms: number | null = null,
       hinted = false,
+      playedUci: readonly string[] = [],
     ): XpResult | null => {
       const current = progressRef.current;
       if (!current || recorded.current) {
@@ -95,6 +115,39 @@ export function usePuzzleScoring(mode: PuzzleMode, unrated = false) {
       // counter, which is persisted like any other mode.
       if (next !== current) {
         void saveProgress(next);
+      }
+      // SIG-1734: signed-in attempts are scored again by the server (which
+      // validates the played moves and owns rating/XP). The optimistic local
+      // result above stays on screen; the server progress replaces it when
+      // it lands and is still the newest submission. Any failure keeps the
+      // local state untouched.
+      if (next !== current && progressSource() === "account") {
+        const seq = ++attemptSeq.current;
+        const prevRating = current.rating;
+        const prevXp = current.xp;
+        const payload = {
+          puzzleId: currentPuzzle.id,
+          mode,
+          moves: [...playedUci],
+          ms,
+          hinted,
+          unrated,
+          sessionScore,
+          timeZone: browserTimeZone(),
+        };
+        serverChain.current = serverChain.current.then(async () => {
+          const serverProgress = await submitPuzzleAttempt(payload);
+          if (!serverProgress || attemptSeq.current !== seq) {
+            return;
+          }
+          const serverGained = serverProgress.xp - prevXp;
+          progressRef.current = serverProgress;
+          setProgress(serverProgress);
+          setDelta(serverProgress.rating - prevRating);
+          setGained(serverGained);
+          setSessionXp((total) => total - xpGained + serverGained);
+          void saveProgress(serverProgress);
+        });
       }
       return xp;
     },

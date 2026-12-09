@@ -8,7 +8,7 @@ import {
 } from "../lib/local-cache";
 import { mergeDays } from "./activity";
 import { emptyProgress, normalizeProgress } from "./engine";
-import type { MotifStat, PuzzleHistoryEntry, PuzzleProgress } from "./types";
+import type { MotifStat, PuzzleHistoryEntry, PuzzleMode, PuzzleProgress } from "./types";
 
 let puzzleAccountUserId: string | null = null;
 let puzzleOnAccount = false;
@@ -170,33 +170,23 @@ export async function hydratePuzzleProgress(userId: string | null): Promise<Puzz
     if (error) {
       return local;
     }
+    // SIG-1734: signed-in progress is server-owned. The account row is the
+    // source of truth — local data never merges into or uploads over it
+    // (that merge is what let anyone write their own rating/XP). The first
+    // server-scored attempt creates the row; until then the account starts
+    // from empty progress. Guests (handled above) stay local-only.
     if (!data) {
-      const merged = normalizeProgress(local);
-      writeLocalProgress(merged);
-      const { error: uploadError } = await supabase.from("puzzle_progress").upsert({
-        user_id: userId,
-        data: JSON.parse(JSON.stringify(merged)),
-        updated_at: new Date().toISOString(),
-      });
-      puzzleOnAccount = !uploadError;
+      const fresh = emptyProgress();
+      writeLocalProgress(fresh);
+      puzzleOnAccount = true;
       writePuzzleProgressOwner(userId);
-      return merged;
+      return fresh;
     }
     const remote = normalizeProgress(data.data);
-    const merged = mergePuzzleProgress(local, remote, data.updated_at, null);
-    writeLocalProgress(merged);
-    if (JSON.stringify(merged) !== JSON.stringify(remote)) {
-      const { error: uploadError } = await supabase.from("puzzle_progress").upsert({
-        user_id: userId,
-        data: JSON.parse(JSON.stringify(merged)),
-        updated_at: new Date().toISOString(),
-      });
-      puzzleOnAccount = !uploadError;
-    } else {
-      puzzleOnAccount = true;
-    }
+    writeLocalProgress(remote);
+    puzzleOnAccount = true;
     writePuzzleProgressOwner(userId);
-    return merged;
+    return remote;
   } catch {
     return local;
   }
@@ -205,24 +195,52 @@ export async function hydratePuzzleProgress(userId: string | null): Promise<Puzz
 export async function saveProgress(progress: PuzzleProgress): Promise<void> {
   writeLocalProgress(progress);
   writePuzzleProgressOwner(puzzleAccountUserId);
-  const userId = puzzleAccountUserId;
-  if (!userId) {
-    return;
-  }
-  const supabase = createBrowserSupabase();
-  if (!supabase) {
-    return;
+  // SIG-1734: no direct account write. Signed-in progress reaches the server
+  // only through submitPuzzleAttempt (the attempt route validates the move
+  // sequence and computes rating/XP itself); this local write is the cache
+  // and the guest/offline copy.
+}
+
+// SIG-1734: one scored attempt as the server route accepts it. `moves` are
+// the solver's played UCI moves in order (a correct prefix on give-up, the
+// played wrong move included on a miss). Rating, XP and the success flag are
+// never sent — the server derives all three.
+export type ServerPuzzleAttempt = {
+  puzzleId: string;
+  mode: PuzzleMode;
+  moves: string[];
+  ms: number | null;
+  hinted: boolean;
+  unrated: boolean;
+  sessionScore: number;
+  timeZone?: string;
+};
+
+export async function submitPuzzleAttempt(
+  attempt: ServerPuzzleAttempt,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PuzzleProgress | null> {
+  if (!puzzleAccountUserId) {
+    return null;
   }
   try {
-    const { error } = await supabase.from("puzzle_progress").upsert({
-      user_id: userId,
-      data: JSON.parse(JSON.stringify(progress)),
-      updated_at: new Date().toISOString(),
+    const response = await fetchImpl("/api/puzzles/attempt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(attempt),
     });
-    if (!error) {
-      puzzleOnAccount = true;
+    if (!response.ok) {
+      return null;
     }
+    const payload: unknown = await response.json();
+    if (!payload || typeof payload !== "object" || !("progress" in payload)) {
+      return null;
+    }
+    const progress = normalizeProgress((payload as { progress: unknown }).progress);
+    puzzleOnAccount = true;
+    return progress;
   } catch {
-    // Local write already succeeded; the account copy retries next time.
+    // The caller keeps its local state; the next attempt re-syncs.
+    return null;
   }
 }
