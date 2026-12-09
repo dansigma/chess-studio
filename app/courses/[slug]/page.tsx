@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
+import { courseSlugLookup } from "@/src/courses/course-existence";
 import { CourseView } from "@/src/courses/CourseView";
 import { loadCourse } from "@/src/courses/load-course";
 import { coursePageMetadata } from "@/src/courses/course-metadata";
@@ -49,9 +51,28 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { course, notice } = await loadCourse(slug, true);
+  if (!course && notice) {
+    // Fresh project (missing courses schema): keep the explanatory
+    // notice like the catalog does instead of 404ing every slug.
+    return (
+      <>
+        <p className="border-b border-studio-border bg-studio-chrome px-6 py-2 text-center text-caption text-studio-warning-fg">
+          {notice}
+        </p>
+        <ArchivedCourseFallback slug={slug} />
+      </>
+    );
+  }
   if (!course) {
-    // SIG-1654: archived courses are readable only with the student's
-    // session; resolve them in the browser so this route stays ISR.
+    // SIG-1727: a slug that does not exist is a real 404 (the courses
+    // not-found boundary), not a 200 shell. The existence check is
+    // visitor-independent (service role, `id` only — see
+    // course-existence.ts) so the ISR cache stays visitor-neutral: an
+    // existing archived/beta course still resolves in the browser per
+    // SIG-1654, and a failed lookup falls back to that resolution.
+    if ((await courseSlugLookup(slug)) === "missing") {
+      notFound();
+    }
     return <ArchivedCourseFallback slug={slug} />;
   }
   return (

@@ -1,5 +1,5 @@
 // SIG-1729: site chrome string catalog (header nav actions, due-review
-// badge, account menu). Split out of `course-strings` (`course.chrome.*`)
+// badge, account menu, root 404). Split out of `course-strings` (`course.chrome.*`)
 // and `studio-chrome-strings` (`chrome.account.*`) so public pages carry
 // only these strings instead of both full dictionaries — the landing page
 // needs the header but no course catalog copy, and vice versa. Strict
@@ -26,6 +26,9 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.account.waitingToSync.one",
   "site.account.waitingToSync.other",
   "site.account.allSynced",
+  "site.notFound.title",
+  "site.notFound.body",
+  "site.notFound.home",
 ] as const;
 export type SiteChromeStringKey = (typeof SITE_CHROME_STRING_KEYS)[number];
 
@@ -51,6 +54,9 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.account.waitingToSync.one": "{count} board waiting to sync",
   "site.account.waitingToSync.other": "{count} boards waiting to sync",
   "site.account.allSynced": "All boards synced",
+  "site.notFound.title": "Page not found",
+  "site.notFound.body": "The page you're looking for doesn't exist or was moved.",
+  "site.notFound.home": "Home",
 };
 
 const PT_BR: Record<SiteChromeStringKey, string> = {
@@ -73,6 +79,9 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.account.waitingToSync.one": "{count} tabuleiro aguardando sincronização",
   "site.account.waitingToSync.other": "{count} tabuleiros aguardando sincronização",
   "site.account.allSynced": "Todos os tabuleiros sincronizados",
+  "site.notFound.title": "Página não encontrada",
+  "site.notFound.body": "A página que você procura não existe ou foi movida.",
+  "site.notFound.home": "Início",
 };
 
 export const TABLES = { en: EN, "pt-br": PT_BR } as const;

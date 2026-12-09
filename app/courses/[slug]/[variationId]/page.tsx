@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
+import { courseSlugLookup } from "@/src/courses/course-existence";
 import { LessonRouteView } from "@/src/courses/LessonRouteView";
 import { COURSE_SELECT_FIELDS, isPublishedCourse, toCourse } from "@/src/courses/catalog";
 import { loadCourse } from "@/src/courses/load-course";
@@ -68,8 +69,24 @@ export default async function LessonPage({
   const { slug, variationId } = await params;
   const { course, notice } = await loadCourse(slug);
   const found = course ? findVariation(course, variationId) : null;
+  if (!course && notice) {
+    // Fresh project (missing courses schema): keep the explanatory
+    // notice like the catalog does instead of 404ing every slug.
+    return (
+      <>
+        <p className="border-b border-studio-border bg-studio-chrome px-6 py-2 text-center text-caption text-studio-warning-fg">
+          {notice}
+        </p>
+        <ArchivedCourseFallback slug={slug} variationId={variationId} />
+      </>
+    );
+  }
   if (!course) {
     // SIG-1654: archived courses resolve in the browser (see course page).
+    // SIG-1727: a nonexistent slug 404s here too instead of a 200 shell.
+    if ((await courseSlugLookup(slug)) === "missing") {
+      notFound();
+    }
     return <ArchivedCourseFallback slug={slug} variationId={variationId} />;
   }
   if (!found) {
