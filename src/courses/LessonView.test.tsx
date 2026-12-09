@@ -11,6 +11,8 @@ let moveResult: MoveResult | undefined;
 let savedProgress: Record<string, VariationProgress> = {};
 // SIG-1714: lets a test render the pre-progress (server) branch.
 let progressReady = true;
+// SIG-1721: lets a test render as a guest (no account, no invite signed in).
+let signedInUser = true;
 
 mock.module("next/navigation", {
   namedExports: {
@@ -58,8 +60,8 @@ mock.module("@/src/courses/use-courses.ts", {
       admin: true,
       isAdmin: true,
       ready: progressReady,
-      signedIn: true,
-      userId: "admin-1",
+      signedIn: signedInUser,
+      userId: signedInUser ? "admin-1" : null,
       source: "account" as const,
       refreshProgress: () => {},
     }),
@@ -145,6 +147,7 @@ beforeEach(() => {
   moveResult = undefined;
   savedProgress = {};
   progressReady = true;
+  signedInUser = true;
   setTestUrl(`/admin/courses/${COURSE.id}/preview/v1`);
   act(() => {
     useStudioStore.setState({
@@ -184,6 +187,8 @@ test("LessonView in preview mode shows banner, rewrites header/next links, and s
 
   const nextLink = container.querySelector("a[data-lesson-next]");
   assert.equal(nextLink?.getAttribute("href"), `${basePath}/v2`);
+  // SIG-1721: signed-in students get no guest sign-up invite in the summary.
+  assert.equal(screen.queryByText(/Create a free account/), null);
 
   assert.equal(recordEnrollmentCalls, 0);
   assert.equal(saveProgressCalls, 0);
@@ -345,28 +350,62 @@ test("the panel tabs switch between the lesson and the discussion", async () => 
   assert.ok(container.querySelector("[data-lesson-pinned]"));
 });
 
-test("an already-known line opens on the summary and can be rehearsed from the start", () => {
+// SIG-1757: every move of v2 is already known (through v1), so reopening it
+// starts in Treinar instead of Aprender's summary with "0 new moves".
+test("SIG-1757: a fully known line opens in Train, not Aprender with 0 new moves", () => {
   const course: Course = {
     ...COURSE,
     color: "white",
     chapters: [{ ...COURSE.chapters[0], variations: [
       { id: "v1", title: "Learned line", pgn: "1. e4 e5" },
-      { id: "v2", title: "Known line", pgn: "1. e4 c5" },
+      { id: "v2", title: "Known line", pgn: "1. e4" },
     ] }],
   };
   savedProgress = { v1: { step: 2, learned: true } };
   setTestUrl(`/courses/${course.slug}/v2`);
   const { container } = render(<LessonView course={course} variationId="v2" />);
 
-  assert.ok(screen.getByText("0 new moves in this line"));
-  assert.ok(container.querySelector("[data-lesson-summary]"));
+  assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/1 – White to play");
+  assert.equal(screen.queryByText("0 new moves in this line"), null);
+  assert.equal(container.querySelector("[data-lesson-summary]"), null);
+  assert.equal(container.querySelector("[data-lesson-hint]") !== null, true);
   assert.equal(saveProgressCalls, 0);
 
-  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Play the whole line" }));
-  assert.ok(container.querySelector("[data-lesson-guide]"));
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  clickSquare("e2");
+  clickSquare("e4");
+  assert.ok(container.querySelector("[data-lesson-summary]"));
+  assert.ok(screen.getByText("Right first time: 1"));
+});
+
+// SIG-1757: completing Aprender drops into Treinar, where the moves just
+// learned are the quiz questions — the header must not still call them new.
+test("SIG-1757: the header stops calling moves new once Learn completes into Train", () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. e4" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  assert.ok(screen.getByText("1 new move in this line"));
+
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  clickSquare("e2");
+  clickSquare("e4");
+
+  assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/1 – White to play");
+  assert.equal(screen.queryByText("1 new move in this line"), null);
   assert.equal(screen.queryByText("0 new moves in this line"), null);
-  assert.equal(saveProgressCalls, 0);
 });
 
 test("a Test chapter opens straight in the quiz and shows the author's text only after the answer", () => {
@@ -614,4 +653,26 @@ test("SIG-1714: premium locked seed renders title + outline, never lesson prose 
   assert.equal(container.querySelector("[data-lesson-static]"), null);
   assert.ok(!(container.textContent ?? "").includes(secret), "no premium prose");
   assert.ok(!(container.textContent ?? "").includes("1. e4"), "no premium moves");
+});
+
+// SIG-1721: a guest who finishes a line is invited to create a free account,
+// landing back on the course after sign-up. Signed-in students (the mock's
+// default above) see no invite — the preview test's summary is one example.
+test("SIG-1721: a guest's completed line offers sign-up back to the course", () => {
+  signedInUser = false;
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  render(<LessonView course={{ ...COURSE, status: "published" }} variationId="v1" />);
+
+  // Learn the line (Forward), then finish the Train pass it drops into.
+  fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+  assert.equal(screen.queryByText(/Create a free account/), null);
+  fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+
+  const invite = screen.getByRole("link", {
+    name: "Create a free account to save your progress and get your reviews",
+  });
+  assert.equal(
+    invite.getAttribute("href"),
+    `/login?next=${encodeURIComponent(`/courses/${COURSE.slug}`)}&mode=signup`,
+  );
 });

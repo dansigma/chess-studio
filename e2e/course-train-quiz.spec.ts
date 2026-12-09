@@ -52,6 +52,8 @@ test("Learn starts the quiz and a missed move comes back before results", async 
     await play("g1", "f3");
 
     await expect(mode).toHaveText("Quiz 1/2 – White to play");
+    // SIG-1757: Learn just completed, so its moves are no longer new in Train.
+    await expect(page.getByText("2 new moves in this line")).toHaveCount(0);
     await expect(page).toHaveURL(/\?modo=treinar$/);
     await expect(page.getByRole("link", { name: "Not now" })).toHaveAttribute("href", coursePath);
     await play("d2", "d4");
@@ -67,6 +69,13 @@ test("Learn starts the quiz and a missed move comes back before results", async 
 
     await expect(page.getByText("Right first time: 1")).toBeVisible();
     await expect(page.getByText("Needed a retry: 1")).toBeVisible();
+    // SIG-1721: this flow runs signed out — the summary invites a free
+    // account, back to the course after sign-up.
+    await expect(
+      page.getByRole("link", {
+        name: "Create a free account to save your progress and get your reviews",
+      }),
+    ).toHaveAttribute("href", `/login?next=${encodeURIComponent(coursePath)}&mode=signup`);
     await expect(page.getByRole("link", { name: "Next line" })).toHaveAttribute("href", `${coursePath}/line-2`);
     await expect(page.getByRole("link", { name: "Back to course" })).toHaveAttribute("href", coursePath);
     const moves = await page.evaluate((courseId) => {

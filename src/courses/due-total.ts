@@ -1,4 +1,5 @@
 import type { CourseMoves } from "./move-store.ts";
+import { sharedMoveKeys } from "./move-progress.ts";
 import { dropOrphanLegacyProgress } from "./progress.ts";
 import type { VariationProgress } from "./types.ts";
 
@@ -7,9 +8,10 @@ import type { VariationProgress } from "./types.ts";
  * the student's saved progress alone (no course content needed), so the site
  * header can show it on any page. It follows the same rules as the
  * per-course counts: a move shared by several lines of one course counts
- * once, paused lines count nothing, and a learned line that has not been
- * moved to per-move schedules yet (its course was never opened since)
- * counts its legacy schedule as one, attributed to its `courseId`.
+ * once, paused lines count nothing, SIG-1757 shared moves count only through
+ * a learned line (every move of the line has a record), and a learned line
+ * that has not been moved to per-move schedules yet (its course was never
+ * opened since) counts its legacy schedule as one, attributed to its `courseId`.
  * `moves` is keyed by course id (see `move-store.ts`).
  */
 export function dueMovesByCourse(
@@ -27,13 +29,17 @@ export function dueMovesByCourse(
   const byCourse = new Map<string, number>();
   for (const [courseId, data] of Object.entries(moves)) {
     const keys = new Set<string>();
+    const shared = sharedMoveKeys(data.lines);
     for (const [lineId, lineKeys] of Object.entries(data.lines)) {
       migrated.add(lineId);
       if (data.linePauses?.[lineId]?.paused) {
         continue;
       }
+      // SIG-1757: as in `projectMoveProgress`, a line is learned when every
+      // move has a record; shared moves count only through such a line.
+      const learned = lineKeys.every((key) => Boolean(data.moves[key]));
       for (const key of lineKeys) {
-        if (isDue(data.moves[key]?.reviewDueAt)) {
+        if ((!shared.has(key) || learned) && isDue(data.moves[key]?.reviewDueAt)) {
           keys.add(key);
         }
       }

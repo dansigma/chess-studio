@@ -33,6 +33,7 @@ import { hasCourseProgress } from "./progress-summary";
 import { courseVariationIds, resetCourseLines, setCourseLinePaused, setCourseLinesPaused } from "./store";
 import { lineNotation } from "./line-list";
 import { checkCourseAccess, recordEnrollment } from "./enrollment";
+import { loginHref } from "@/src/lib/auth/redirect-path";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import type { Course, CourseVariation, VariationProgress } from "./types";
 import { useCourseContent } from "./use-course-content";
@@ -305,6 +306,14 @@ function CourseBody({
       ) : null}
     </div>
   ) : null;
+  // SIG-1721: the sign-in link returns to this course page, keeping the
+  // URL params (study filter, open chapter, tab) the guest was looking at.
+  const noticeParams = new URLSearchParams();
+  if (filter !== "all") noticeParams.set(STUDY_FILTER_PARAM, filter);
+  if (chapterParam) noticeParams.set(CHAPTER_PARAM, chapterParam);
+  if (tabParam) noticeParams.set(COURSE_TAB_PARAM, tabParam);
+  const noticeQuery = noticeParams.toString();
+  const signInHref = loginHref(`${courseHref}${noticeQuery ? `?${noticeQuery}` : ""}`);
   const savedNotice = variationIds.length > 0 && !isPreview ? (<div className="mt-5">
     {source === "account" ? (
       <p className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.course.savedAccount")}</p>
@@ -312,7 +321,7 @@ function CourseBody({
       <p className="mt-2 text-caption text-studio-warning-fg">{tCourse(locale, "course.catalog.browserOnly")}</p>
     ) : (
       <p className="mt-2 text-caption text-studio-muted">
-        <Link href="/login" className="text-studio-accent-text">
+        <Link href={signInHref} className="text-studio-accent-text">
           {tCourse(locale, "course.common.signIn")}
         </Link>{" "}
         {tCourse(locale, "course.catalog.signinSuffix")}

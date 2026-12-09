@@ -77,6 +77,11 @@ export type PuzzleModeAttempt = {
   // SIG-1256: a difficulty-band session never changes the rating. XP and the
   // rest stay as in rated mode.
   unrated?: boolean;
+  // SIG-1734: IANA time zone for the local-day activity bucket. The client
+  // leaves this unset (the runtime zone is the browser's); the server
+  // attempt route passes the validated client zone so the day counters it
+  // writes land on the same local date the client would have used.
+  timeZone?: string;
 };
 
 // SIG-1103: per-motif solve stats. `recent` holds the last 10 results as

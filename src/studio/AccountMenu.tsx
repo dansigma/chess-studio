@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { loginHref } from "@/src/lib/auth/redirect-path";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { accountInitials } from "@/src/lib/account-initials";
 import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
@@ -130,7 +131,15 @@ export function AccountMenu({
         size="sm"
         variant="ghost"
         className="shrink-0 whitespace-nowrap border border-studio-border"
-        onClick={() => router.push("/login")}
+        onClick={() => {
+          // SIG-1721: read at click time so catalog/lesson query strings
+          // (written via history.replaceState, not navigation) are kept.
+          const current =
+            typeof window === "undefined"
+              ? null
+              : `${window.location.pathname}${window.location.search}`;
+          router.push(loginHref(current));
+        }}
       >
         {tSiteChrome(locale, "site.account.signIn")}
       </Button>

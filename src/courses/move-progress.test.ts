@@ -4,7 +4,7 @@ import { importPgn } from "../chess/pgn.ts";
 import { continueRail } from "./continue-rail.ts";
 import { toCatalogCourse } from "./catalog.ts";
 import { lessonFrames } from "./lesson.ts";
-import { courseMoveKeys, lineAnswers, mergeCourseMoves, newMoveCount, newMoveSteps, prepareCourseMoves, projectMoveProgress, scheduleCourseMove } from "./move-progress.ts";
+import { courseMoveKeys, lineAnswers, mergeCourseMoves, newMoveCount, newMoveSteps, prepareCourseMoves, projectMoveProgress, scheduleCourseMove, type CourseMoveData } from "./move-progress.ts";
 import { dueMoves, firstDueDate } from "./progress.ts";
 import { chapterSummary, courseProgressSummary } from "./progress-summary.ts";
 import { dueQueue } from "./review-queue.ts";
@@ -110,13 +110,19 @@ test("legacy schedules keep their rung and due date and deduplicate moves across
   assert.equal(courseProgressSummary(course, projected, now).due, 0);
 
   const due = new Date(legacyDue);
-  assert.equal(studyStatus(projected.b, due), "review");
+  // SIG-1757: line b was never learned, so the shared trunk move that came
+  // due through line a does not make b (or its chapter) a review.
+  assert.equal(studyStatus(projected.b, due), "inProgress");
   assert.equal(dueMoves(["a"], projected, due).size, 2);
+  assert.equal(dueMoves(["b"], projected, due).size, 0);
+  assert.equal(firstDueDate(projected.b), null);
   assert.equal(courseProgressSummary(course, projected, due).due, 2);
   assert.equal(chapterSummary(course.chapters[0], projected, due).due, 2);
-  assert.equal(chapterSummary(course.chapters[1], projected, due).due, 1);
+  assert.equal(chapterSummary(course.chapters[1], projected, due).due, 0);
+  assert.equal(chapterSummary(course.chapters[1], projected, due).status, "new");
   assert.equal(continueRail([toCatalogCourse(course)], projected, due)[0].dueCount, 2);
-  assert.deepEqual(dueQueue(course, projected, due, "two").map((line) => line.variation.id), ["b"]);
+  assert.deepEqual(dueQueue(course, projected, due, "two"), []);
+  assert.deepEqual(dueQueue(course, projected, due).map((line) => line.variation.id), ["a"]);
 
   const reviewed = scheduleCourseMove(migrated.moves[shared], "review", 1, due);
   const saved = { ...migrated, moves: { ...migrated.moves, [shared]: reviewed } };
@@ -169,15 +175,17 @@ test("pausing removes only that line's reviews and resuming survives a stale dev
   const paused = mergeCourseMoves(data, pause);
   const view = projectMoveProgress(progress, prepareCourseMoves(course, progress, paused));
   assert.equal(view.a.paused, true);
-  assert.deepEqual(dueQueue(course, view, now).map((line) => line.variation.id), ["b"]);
-  assert.equal(courseProgressSummary(course, view, now).due, 1);
+  // SIG-1757: pausing the learned line also removes its shared trunk move —
+  // line b never learned it, so it no longer resurfaces through b.
+  assert.deepEqual(dueQueue(course, view, now), []);
+  assert.equal(courseProgressSummary(course, view, now).due, 0);
   assert.equal(chapterSummary(course.chapters[0], view, now).due, 0);
-  assert.equal(courseProgressSummary(course, view, new Date(now.getTime() - 1)).in4h, 1);
+  assert.equal(courseProgressSummary(course, view, new Date(now.getTime() - 1)).in4h, 0);
 
   const resume = { lines: {}, moves: {}, linePauses: { a: { paused: false, changedAt: new Date(now.getTime() + 1).toISOString() } } };
   const resumed = mergeCourseMoves(mergeCourseMoves(paused, resume), pause);
   const resumedView = projectMoveProgress(progress, resumed);
-  assert.deepEqual(dueQueue(course, resumedView, now).map((line) => line.variation.id), ["a", "b"]);
+  assert.deepEqual(dueQueue(course, resumedView, now).map((line) => line.variation.id), ["a"]);
   assert.equal(courseProgressSummary(course, resumedView, now).due, 2);
 });
 
@@ -199,6 +207,59 @@ test("a learned trunk leaves the first new move after the split", () => {
 
   const first = lessonFrames(importPgn(course.chapters[0].variations[0].pgn).tree, "white");
   assert.equal(newMoveSteps(first, progress.a?.studentMoves).values().next().value, undefined);
+});
+
+// SIG-1757 report scenario: only line 2 of chapter 1 was learned, yet its
+// shared opening moves put reviews on line 1 and on chapters 2 and 3.
+test("SIG-1757: learning only line 2 creates no reviews in lines or chapters never opened", () => {
+  const report: Course = {
+    ...course,
+    chapters: [
+      { id: "one", title: "One", variations: [
+        { id: "l1", title: "Line 1", pgn: "1. e4 c5 2. c3 *" },
+        { id: "l2", title: "Line 2", pgn: "1. e4 c5 2. Nf3 *" },
+      ] },
+      { id: "two", title: "Two", variations: [{ id: "l3", title: "Line 3", pgn: "1. e4 e5 2. Nf3 *" }] },
+      { id: "three", title: "Three", variations: [{ id: "l4", title: "Line 4", pgn: "1. e4 d6 2. c3 *" }] },
+    ],
+  };
+  const legacyDue = "2026-12-15T10:00:00Z";
+  const progress = { l2: { step: 3, learned: true, reviewLevel: 5, reviewDueAt: legacyDue, lastReviewedAt: now.toISOString() } };
+  const projected = projectMoveProgress(progress, prepareCourseMoves(report, progress));
+  const due = new Date(legacyDue);
+
+  assert.equal(projected.l2.learned, true);
+  assert.equal(dueMoves(["l2"], projected, due).size, 2);
+  for (const id of ["l1", "l3", "l4"]) {
+    assert.equal(projected[id].learned, false, id);
+    assert.equal(dueMoves([id], projected, due).size, 0, id);
+    assert.equal(firstDueDate(projected[id]), null, id);
+  }
+  assert.deepEqual(chapterSummary(report.chapters[0], projected, due), { learned: 1, total: 2, due: 2, status: "review" });
+  assert.deepEqual(chapterSummary(report.chapters[1], projected, due), { learned: 0, total: 1, due: 0, status: "new" });
+  assert.deepEqual(chapterSummary(report.chapters[2], projected, due), { learned: 0, total: 1, due: 0, status: "new" });
+  assert.deepEqual(dueQueue(report, projected, due).map((line) => line.variation.id), ["l2"]);
+  assert.deepEqual(dueQueue(report, projected, due, "two"), []);
+  const summary = courseProgressSummary(report, projected, due);
+  assert.equal(summary.due, 2);
+  assert.equal(summary.firstDueLineId, "l2");
+});
+
+// SIG-1757: the gate is on shared moves, not on the whole line — a started
+// line still reviews the moves exclusive to it (their schedule can only come
+// from this line), while shared trunk moves wait until the line is learned.
+test("SIG-1757: a started line counts its own due moves but not shared ones until learned", () => {
+  const move = (reviewDueAt: string) => ({ reviewLevel: 1, reviewDueAt, lastReviewedAt: now.toISOString(), mistakeCount: 0 });
+  const data: CourseMoveData = {
+    lines: { a: ["t1", "a1", "a2"], b: ["t1", "b1"] },
+    moves: { t1: move("2026-11-01T10:00:00.000Z"), a1: move(now.toISOString()) },
+  };
+  const projected: Record<string, VariationProgress> = projectMoveProgress({}, data);
+  assert.equal(projected.a.learned, false);
+  assert.equal(dueMoves(["a"], projected, now).size, 1);
+  assert.equal(firstDueDate(projected.a), now.toISOString());
+  assert.equal(dueMoves(["b"], projected, now).size, 0);
+  assert.equal(dueMoves(["a", "b"], projected, now).size, 1);
 });
 
 test("compaction drops orphan keys and keeps level and review date of kept moves (SIG-1692)", () => {

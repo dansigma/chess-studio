@@ -10,22 +10,31 @@ export function MenuSurface({
   children,
   onClose,
   label,
+  id,
+  // Defaults to "menu"; form popovers sharing this surface pass "dialog" so
+  // form controls are not announced as descendants of a menu (SIG-1750).
+  role = "menu",
 }: {
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
   onClose?: () => void;
   label?: string;
+  id?: string;
+  role?: "menu" | "dialog";
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const handleKeyDown = useMenuKeyDown(rootRef, onClose);
+  // SIG-1750: menu keyboard navigation (arrows/Home/End/Escape hijack) only
+  // applies to actual menus; a dialog surface must leave keys to its controls.
+  const handleKeyDown = useMenuKeyDown(rootRef, onClose, role === "menu");
   return (
     <div
       ref={rootRef}
-      role="menu"
+      id={id}
+      role={role}
       aria-label={label}
       style={style}
-      onKeyDown={handleKeyDown}
+      onKeyDown={role === "menu" ? handleKeyDown : undefined}
       className={`min-w-64 rounded-[9px] border border-studio-border-strong bg-studio-elevated p-1 shadow-2xl ${className}`}
     >
       {children}

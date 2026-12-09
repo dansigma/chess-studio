@@ -45,6 +45,7 @@ import { loadPuzzleById, loadPuzzleCatalog } from "./puzzle-client";
 import { ProgressHeatmap, StreakMetrics } from "./ProgressHeatmap";
 import { localDayKey } from "./activity";
 import { hydratePuzzleProgress, progressSource } from "./progress";
+import { loginHref } from "@/src/lib/auth/redirect-path";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { openPuzzleInStudio, type StudioPuzzle } from "./studio-handoff";
 import { THEME_CARDS, THEME_LABEL_KEYS, type PuzzleHistoryEntry, type PuzzleMode, type PuzzleProgress } from "./types";
@@ -276,7 +277,7 @@ export function PuzzleDashboard() {
             {status === "ready" && signedIn === false ? (
               <p className="mt-1.5 text-caption text-studio-muted" data-testid="signin-prompt">
                 <Link
-                  href="/login"
+                  href={loginHref("/puzzles")}
                   className="text-studio-accent-text underline-offset-2 transition-colors duration-150 hover:text-studio-fg hover:underline max-sm:-mb-[25px] max-sm:-mt-1 max-sm:inline-block max-sm:pb-[25px] max-sm:pt-1"
                 >
                   {tPuzzle(locale, "puzzle.dashboard.signIn.link")}
