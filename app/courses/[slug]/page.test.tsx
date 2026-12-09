@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import type { Course } from "@/src/courses/types.ts";
-import type { SessionCourseAccess } from "@/src/courses/session-course.ts";
+import type { CourseSlugLookup } from "@/src/courses/course-existence.ts";
 
-// SIG-1727: a slug the public read misses 404s for real when the visitor's
-// session cannot read it either; a readable (archived/beta/…) course still
-// resolves through the browser fallback, and a published course never
-// consults the session check. Assertions run on the returned element tree
-// (the real CourseView/ArchivedCourseFallback components, by identity).
+// SIG-1727: a slug the public read misses 404s for real when it does not
+// exist; an existing (archived/beta/…) course still resolves through the
+// browser fallback, and a published course never consults the existence
+// lookup. Assertions run on the returned element tree (the real
+// CourseView/ArchivedCourseFallback components, by identity).
 const NOT_FOUND_SENTINEL = "NEXT_NOT_FOUND";
 
 const loadCourseState: {
   result: { course: Course | null; notice: string | null } | Error;
 } = { result: { course: null, notice: null } };
-const sessionState: { result: SessionCourseAccess; calls: number } = { result: "missing", calls: 0 };
+const lookupState: { result: CourseSlugLookup; calls: number } = { result: "missing", calls: 0 };
 
 mock.module("next/navigation", {
   namedExports: {
@@ -37,11 +37,11 @@ mock.module("@/src/courses/load-course.ts", {
   },
 });
 
-mock.module("@/src/courses/session-course.ts", {
+mock.module("@/src/courses/course-existence.ts", {
   namedExports: {
-    sessionCourseAccess: async () => {
-      sessionState.calls += 1;
-      return sessionState.result;
+    courseSlugLookup: async () => {
+      lookupState.calls += 1;
+      return lookupState.result;
     },
   },
 });
@@ -70,8 +70,8 @@ const COURSE: Course = {
 
 const params = { params: Promise.resolve({ slug: "london" }) };
 
-test("published course renders the course view without the session check", async () => {
-  sessionState.calls = 0;
+test("published course renders the course view without the existence lookup", async () => {
+  lookupState.calls = 0;
   loadCourseState.result = { course: COURSE, notice: null };
   const element = await CoursePage(params);
   // No notice: the fragment's rendered child is the CourseView element
@@ -80,28 +80,28 @@ test("published course renders the course view without the session check", async
   const child = children.find((c) => c !== null);
   assert.equal(child?.type, CourseView);
   assert.equal(child?.props.course, COURSE);
-  assert.equal(sessionState.calls, 0);
+  assert.equal(lookupState.calls, 0);
 });
 
-test("unknown slug (session reads nothing) throws notFound", async () => {
+test("nonexistent slug throws notFound", async () => {
   loadCourseState.result = { course: null, notice: null };
-  sessionState.result = "missing";
-  sessionState.calls = 0;
+  lookupState.result = "missing";
+  lookupState.calls = 0;
   await assert.rejects(() => CoursePage(params), new RegExp(NOT_FOUND_SENTINEL));
-  assert.equal(sessionState.calls, 1);
+  assert.equal(lookupState.calls, 1);
 });
 
-test("archived course readable with the session renders the browser fallback", async () => {
+test("existing archived course renders the browser fallback", async () => {
   loadCourseState.result = { course: null, notice: null };
-  sessionState.result = "readable";
+  lookupState.result = "exists";
   const element = await CoursePage(params);
   assert.equal(element.type, ArchivedCourseFallback);
   assert.deepEqual(element.props, { slug: "london" });
 });
 
-test("a failed session check still renders the browser fallback", async () => {
+test("a failed existence lookup still renders the browser fallback", async () => {
   loadCourseState.result = { course: null, notice: null };
-  sessionState.result = "unavailable";
+  lookupState.result = "unavailable";
   const element = await CoursePage(params);
   assert.equal(element.type, ArchivedCourseFallback);
 });

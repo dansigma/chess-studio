@@ -3,7 +3,8 @@ import { expect, test } from "@playwright/test";
 /** SIG-1727: branded 404s — real HTTP 404 + noindex, pt-BR default copy,
  * shared header/footer chrome, and way-back links. The course routes keep
  * the courses not-found UI but answer 404 (not a 200 shell) when the slug
- * is unreadable to the visitor. */
+ * does not exist (visitor-independent existence check; an existing
+ * archived course still renders the browser fallback). */
 test("unknown URLs answer the branded pt-BR 404 in the current (dark) theme", async ({ request }) => {
   for (const path of ["/nao-existe-xyz", "/en"]) {
     const res = await request.get(path);

@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import type { Course } from "@/src/courses/types.ts";
-import type { SessionCourseAccess } from "@/src/courses/session-course.ts";
+import type { CourseSlugLookup } from "@/src/courses/course-existence.ts";
 
 // SIG-1727: the lesson route shares the archived fallback (and its soft
-// 404) with the course route, so it gets the same session check: an
-// unreadable slug throws notFound, a readable one still resolves in the
-// browser. Assertions run on the returned element tree.
+// 404) with the course route, so it gets the same existence check: a
+// nonexistent slug throws notFound, an existing one still resolves in
+// the browser. Assertions run on the returned element tree.
 const NOT_FOUND_SENTINEL = "NEXT_NOT_FOUND";
 
 const loadCourseState: {
   result: { course: Course | null; notice: string | null } | Error;
 } = { result: { course: null, notice: null } };
-const sessionState: { result: SessionCourseAccess } = { result: "missing" };
+const lookupState: { result: CourseSlugLookup } = { result: "missing" };
 
 mock.module("next/navigation", {
   namedExports: {
@@ -36,9 +36,9 @@ mock.module("@/src/courses/load-course.ts", {
   },
 });
 
-mock.module("@/src/courses/session-course.ts", {
+mock.module("@/src/courses/course-existence.ts", {
   namedExports: {
-    sessionCourseAccess: async () => sessionState.result,
+    courseSlugLookup: async () => lookupState.result,
   },
 });
 
@@ -47,15 +47,15 @@ const { ArchivedCourseFallback } = await import("@/src/courses/ArchivedCourseFal
 
 const params = { params: Promise.resolve({ slug: "london", variationId: "v1" }) };
 
-test("unknown slug (session reads nothing) throws notFound", async () => {
+test("nonexistent slug throws notFound", async () => {
   loadCourseState.result = { course: null, notice: null };
-  sessionState.result = "missing";
+  lookupState.result = "missing";
   await assert.rejects(() => LessonPage(params), new RegExp(NOT_FOUND_SENTINEL));
 });
 
-test("archived course readable with the session renders the browser fallback", async () => {
+test("existing archived course renders the browser fallback", async () => {
   loadCourseState.result = { course: null, notice: null };
-  sessionState.result = "readable";
+  lookupState.result = "exists";
   const element = await LessonPage(params);
   assert.equal(element.type, ArchivedCourseFallback);
   assert.deepEqual(element.props, { slug: "london", variationId: "v1" });

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArchivedCourseFallback } from "@/src/courses/ArchivedCourseFallback";
-import { sessionCourseAccess } from "@/src/courses/session-course";
+import { courseSlugLookup } from "@/src/courses/course-existence";
 import { LessonRouteView } from "@/src/courses/LessonRouteView";
 import { COURSE_SELECT_FIELDS, isPublishedCourse, toCourse } from "@/src/courses/catalog";
 import { loadCourse } from "@/src/courses/load-course";
@@ -71,8 +71,8 @@ export default async function LessonPage({
   const found = course ? findVariation(course, variationId) : null;
   if (!course) {
     // SIG-1654: archived courses resolve in the browser (see course page).
-    // SIG-1727: an unreadable slug 404s here too instead of a 200 shell.
-    if ((await sessionCourseAccess(slug)) === "missing") {
+    // SIG-1727: a nonexistent slug 404s here too instead of a 200 shell.
+    if ((await courseSlugLookup(slug)) === "missing") {
       notFound();
     }
     return <ArchivedCourseFallback slug={slug} variationId={variationId} />;
