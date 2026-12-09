@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { tAuth, type AuthStringKey } from "@/src/i18n/auth-strings";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { BrandLockup } from "@/src/studio/ui/BrandLockup";
 
 const FEATURE_KEYS: AuthStringKey[] = [
@@ -12,7 +12,7 @@ const FEATURE_KEYS: AuthStringKey[] = [
 ];
 
 export function AuthLayout({ children }: { children: ReactNode }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   return (
     <div className="flex min-h-screen bg-studio-bg text-studio-fg">
       <aside className="relative hidden w-[42%] max-w-xl flex-col justify-between overflow-hidden border-r border-studio-border bg-studio-chrome p-10 lg:flex">

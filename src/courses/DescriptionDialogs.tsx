@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { tCourseAdmin } from "@/src/i18n/course-admin-strings";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { Button } from "@/src/studio/ui/Button";
 import { Dialog } from "@/src/studio/ui/Dialog";
 import type { ChessDiagramAttrs } from "./ChessDiagramNode";
@@ -21,7 +21,7 @@ export function DiagramDialog({
   onInsert: (attrs: ChessDiagramAttrs) => void;
   onClose: () => void;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [fen, setFen] = useState(START_FEN);
   const [orientation, setOrientation] = useState<DiagramOrientation>("white");
   const [caption, setCaption] = useState("");
@@ -130,7 +130,7 @@ export function LinkDialog({
   onRemove: () => void;
   onClose: () => void;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [href, setHref] = useState(initialHref || "https://");
   const clean = safeLinkHref(href);
   const showError = href.trim().length > "https://".length && !clean;

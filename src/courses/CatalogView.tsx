@@ -14,7 +14,7 @@ import {
 import { tCourse } from "@/src/i18n/course-strings";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { CourseChrome } from "./CourseChrome";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import type { CatalogCourse } from "./types";
 import { BetaRail } from "./ui/BetaRail";
 import { ContinueRail } from "./ui/ContinueRail";
@@ -25,7 +25,7 @@ import { hasStartedLine } from "./progress";
 import { useCourseData } from "./use-courses";
 
 export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const { progress, moveProgress, admin, isAdmin, ready, signedIn, source } = useCourseData();
   // SIG-1356: the filters live in the address. They are read on mount (not
   // with useSearchParams) so the static page still prerenders the full grid

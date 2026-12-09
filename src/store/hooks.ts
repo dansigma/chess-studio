@@ -1,14 +1,27 @@
 "use client";
 
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
 import { getFenAt, getLastMove } from "@/src/chess/tree";
 import {
+  hydrateLocalSettingsOnce,
   selectActiveBoard,
   selectActiveBoardId,
   selectActivePathKey,
   useStudioStore,
   type BoardSession,
 } from "@/src/store/studio-store";
+
+/**
+ * SIG-1729: components that read Studio settings but mount outside /studio
+ * (lesson and puzzle boards, the course line editor) hydrate the persisted
+ * settings once on mount — the root layout no longer does it for every route.
+ * Layout effect so the saved theme/locale apply before first paint.
+ */
+export function useHydrateLocalSettingsOnce(): void {
+  useLayoutEffect(() => {
+    hydrateLocalSettingsOnce();
+  }, []);
+}
 
 // SIG-857: all board lookups funnel through selectActiveBoard so components
 // subscribe to the resolved board instead of repeating the find inline.

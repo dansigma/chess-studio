@@ -154,12 +154,13 @@ test("signed out: renders section links, Settings button and Sign in trigger in 
   assert.ok(screen.getByRole("button", { name: "Entrar" }));
 });
 
-test("Settings button opens SettingsDialog on demand and updates store immediately", () => {
+test("Settings button opens SettingsDialog on demand and updates store immediately", async () => {
   render(<SiteHeader admin={false} isAdmin={false} />);
   assert.equal(screen.queryByRole("dialog"), null);
 
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-  const dialog = screen.getByRole("dialog");
+  // SIG-1729: the dialog chunk loads lazily on first open.
+  const dialog = await screen.findByRole("dialog");
   assert.ok(screen.getByRole("heading", { name: "Settings" }));
 
   fireEvent.change(selectInDialogRow(dialog, "Color scheme"), { target: { value: "light" } });
@@ -204,7 +205,7 @@ test("signed in: shows initials avatar, opens account menu without Studio-only i
   assert.equal(screen.queryByText(/All boards synced|waiting to sync/), null);
 
   fireEvent.click(screen.getByRole("menuitem", { name: "Settings…" }));
-  assert.ok(screen.getByRole("dialog"));
+  assert.ok(await screen.findByRole("dialog"));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   assert.equal(screen.queryByRole("dialog"), null);
 
@@ -218,7 +219,7 @@ test("signed in: shows initials avatar, opens account menu without Studio-only i
   assert.equal(useStudioStore.getState().user, null);
 });
 
-test("signed-in header hides the Settings gear; signing out (and a user without e-mail) brings it back without remounting", () => {
+test("signed-in header hides the Settings gear; signing out (and a user without e-mail) brings it back without remounting", async () => {
   act(() => {
     useStudioStore.setState({
       user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
@@ -236,7 +237,7 @@ test("signed-in header hides the Settings gear; signing out (and a user without 
   const gear = screen.getByRole("button", { name: "Settings" });
   assert.ok(screen.getByRole("button", { name: "Sign in" }));
   fireEvent.click(gear);
-  assert.ok(screen.getByRole("dialog"));
+  assert.ok(await screen.findByRole("dialog"));
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   assert.equal(screen.queryByRole("dialog"), null);
 

@@ -27,6 +27,8 @@ import { formatDuration, formatInteger } from "@/src/i18n/format";
 import { tPuzzle, type PuzzleStringKey } from "@/src/i18n/puzzle-strings";
 import { tMistakes } from "@/src/i18n/mistakes-strings";
 import { useStudioStore } from "@/src/store/studio-store";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { Button } from "@/src/studio/ui/Button";
 import { Badge, Chip } from "@/src/studio/ui/Controls";
 import { Panel } from "@/src/studio/ui/Panel";
@@ -60,8 +62,9 @@ const RECENT_LIMIT = 10;
 const RECENT_LIMIT_MOBILE = 5;
 
 export function PuzzleDashboard() {
+  useHydrateLocalSettingsOnce();
   const router = useRouter();
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [progress, setProgress] = useState<PuzzleProgress | null>(null);
   const [puzzles, setPuzzles] = useState<CompiledPuzzle[]>([]);
   const [exercises, setExercises] = useState<MistakeExercisesMap>({});

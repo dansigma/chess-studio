@@ -5,7 +5,7 @@ import Link from "next/link";
 import { importPgn } from "@/src/chess/pgn";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { CourseChrome } from "./CourseChrome";
 import { DRILL_MOVE_PARAM } from "./difficult-moves";
 import { lineStudentColor } from "./student-side";
@@ -32,7 +32,7 @@ export function LessonRouteView(props: Props) {
 }
 
 function MoveDrill({ course, variationId, moveKey, initialContent }: Props & { moveKey: string }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const content = useCourseContent(course, 0, true, initialContent);
   const line = content.chapters.flatMap((chapter) => chapter.variations).find(({ id }) => id === variationId);
   const frames = line?.pgn ? lessonFrames(importPgn(line.pgn).tree, course.color) : [];

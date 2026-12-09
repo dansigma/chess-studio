@@ -9,6 +9,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { emptyBoard } from "@/src/store/slices/board-helpers";
 import { editBoard, pruneBoardHistories } from "@/src/store/slices/board-history";
 import { useStudioStore } from "@/src/store/studio-store";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { BoardPanel } from "@/src/studio/BoardPanel";
 import { ExplorerPanel } from "@/src/studio/ExplorerPanel";
 import { NotationPanel } from "@/src/studio/NotationPanel";
@@ -28,6 +29,7 @@ type Props = {
 };
 
 export function CourseLineEditor({ line, chapters, color, locale, onPgn, onOpenStudio }: Props) {
+  useHydrateLocalSettingsOnce();
   const boardId = `course-line-${useId()}`;
   const board = useStudioStore((state) => state.boards.find((item) => item.id === boardId));
   const active = useStudioStore((state) => state.activeBoardId === boardId);

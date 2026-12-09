@@ -16,6 +16,7 @@ import { LibraryView } from "./library/LibraryView";
 import { LiveView } from "./live/LiveView";
 import { useLiveStore } from "./live/live-store";
 import { useWorkspaceViewUrl } from "./use-workspace-view-url";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { ResizeHandle } from "./ui/ResizeHandle";
 import { openBoardPanel, openStudioPanel } from "./dock-api";
 import { toUserInfo } from "@/src/lib/auth/user-info";
@@ -78,6 +79,7 @@ export function StudioShell() {
   const workspaceView = useStudioStore((state) => state.workspaceView);
   const activeBoardId = useStudioStore((state) => state.activeBoardId);
   useWorkspaceViewUrl();
+  useHydrateLocalSettingsOnce();
   useReferenceSourcePersistence();
   // SIG-1406: tear down the live broadcast stream only when leaving the /studio
   // route, not when switching workspaceView between "live" and "studio".

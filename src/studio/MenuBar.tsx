@@ -50,6 +50,7 @@ export function MenuBar({
   const openSettings = useStudioStore((state) => state.openSettings);
   const closeSettings = useStudioStore((state) => state.closeSettings);
   const locale = useStudioStore((state) => state.settings.locale);
+  const user = useStudioStore((state) => state.user);
 
   function close() {
     setOpen(null);
@@ -178,6 +179,8 @@ export function MenuBar({
 
       <div className="relative z-20 ml-auto flex items-center gap-2">
         <AccountMenu
+          user={user}
+          locale={locale}
           open={open === "account"}
           onToggle={() => toggleMenu("account")}
           onClose={close}

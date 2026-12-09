@@ -7,6 +7,8 @@ import { SiteHeader as CourseChrome } from "@/src/site/SiteHeader";
 import { tMistakes } from "@/src/i18n/mistakes-strings";
 import { tPuzzle } from "@/src/i18n/puzzle-strings";
 import { useStudioStore } from "@/src/store/studio-store";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { PuzzleBoard } from "./PuzzleBoard";
 import { MistakesFilterPill, PuzzlePanel, formatMistakeFilterLabel } from "./PuzzlePanel";
 import { parseDifficulty, type Difficulty } from "./difficulty";
@@ -24,6 +26,7 @@ import { usePuzzleScoring } from "./use-puzzle-scoring";
 import { usePuzzleSession } from "./use-puzzle-session";
 
 export function PuzzleTrainer() {
+  useHydrateLocalSettingsOnce();
   const params = useSearchParams();
   const modeParam = params.get("mode") ?? "";
   const themeParam = params.get("theme") ?? "";
@@ -41,7 +44,7 @@ export function PuzzleTrainer() {
     [mode, labelParam, phaseParam],
   );
 
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const boardTheme = useStudioStore((state) => state.settings.boardTheme);
   const pieceSet = useStudioStore((state) => state.settings.pieceSet);
   const showCoordinates = useStudioStore((state) => state.settings.showCoordinates);

@@ -1,16 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import { positionProblem } from "@/src/chess/setup-fen";
+import { useEffect, useState, type ComponentType } from "react";
 import { START_FEN } from "@/src/chess/tree";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { useStudioStore } from "@/src/store/studio-store";
-import { PositionEditor } from "@/src/studio/PositionEditor";
 import { Button } from "@/src/studio/ui/Button";
 import { ChessboardIcon } from "@/src/studio/ui/ChessboardIcon";
-import { Dialog } from "@/src/studio/ui/Dialog";
-import { catalogPositionKey } from "../catalog-position";
+
+type CatalogPositionDialogProps = {
+  locale: SiteLocale;
+  title: string;
+  fen: string;
+  onChange: (fen: string) => void;
+  onClose: () => void;
+  onApply: (key: string | null) => void;
+};
 
 export function CatalogPositionFilter({ locale, position, onChange }: {
   locale: SiteLocale;
@@ -18,6 +22,26 @@ export function CatalogPositionFilter({ locale, position, onChange }: {
   onChange: (position: string | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // SIG-1729: the position dialog chunk (PositionEditor + Studio store)
+  // loads only when the visitor opens the filter, keeping it out of the
+  // catalog's first-visit JS.
+  const [PositionDialog, setPositionDialog] = useState<ComponentType<CatalogPositionDialogProps> | null>(null);
+  useEffect(() => {
+    if (draft === null || PositionDialog) {
+      return;
+    }
+    let cancel = false;
+    void import("./CatalogPositionDialog")
+      .then((mod) => {
+        if (!cancel) {
+          setPositionDialog(() => mod.CatalogPositionDialog);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancel = true;
+    };
+  }, [draft, PositionDialog]);
   const title = tCourse(locale, "course.catalog.position");
   return (
     <div role="group" aria-label={title} className="flex flex-wrap gap-2">
@@ -30,7 +54,7 @@ export function CatalogPositionFilter({ locale, position, onChange }: {
           {tCourse(locale, "course.catalog.position.clear")}
         </Button>
       )}
-      {draft !== null && (
+      {draft !== null && PositionDialog && (
         <PositionDialog
           locale={locale}
           title={title}
@@ -41,52 +65,5 @@ export function CatalogPositionFilter({ locale, position, onChange }: {
         />
       )}
     </div>
-  );
-}
-
-function PositionDialog({ locale, title, fen, onChange, onClose, onApply }: {
-  locale: SiteLocale;
-  title: string;
-  fen: string;
-  onChange: (fen: string) => void;
-  onClose: () => void;
-  onApply: (key: string) => void;
-}) {
-  const boardTheme = useStudioStore((state) => state.settings.boardTheme);
-  const pieceSet = useStudioStore((state) => state.settings.pieceSet);
-  const showCoordinates = useStudioStore((state) => state.settings.showCoordinates);
-  const key = positionProblem(fen) ? null : catalogPositionKey(fen);
-
-  return (
-    <Dialog
-      title={title}
-      onClose={onClose}
-      width="w-[30rem]"
-      footer={
-        <Button size="sm" variant="primary" disabled={!key} onClick={() => { if (key) onApply(key); }}>
-          {tCourse(locale, "course.catalog.position.apply")}
-        </Button>
-      }
-    >
-      <PositionEditor
-        advanced
-        trackLegalMoves
-        locale={locale}
-        boardId="catalog-position"
-        orientation="white"
-        boardTheme={boardTheme}
-        pieceSet={pieceSet}
-        showCoordinates={showCoordinates}
-        value={fen}
-        onChange={onChange}
-        error={key ? null : tCourse(locale, "course.catalog.position.invalid")}
-        toolbarEnd={
-          <Button size="sm" onClick={() => onChange(START_FEN)}>
-            {tCourse(locale, "course.catalog.position.reset")}
-          </Button>
-        }
-        className="flex h-[27rem] max-h-[66vh] min-h-0 flex-col overflow-y-auto rounded-lg border border-studio-border"
-      />
-    </Dialog>
   );
 }

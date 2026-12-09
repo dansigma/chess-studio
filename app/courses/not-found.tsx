@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { CourseChrome } from "@/src/courses/CourseChrome";
 import { tCourse } from "@/src/i18n/course-strings";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 
 export default function CoursesNotFound() {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   return (
     <div className="min-h-full bg-studio-bg">
       <CourseChrome />

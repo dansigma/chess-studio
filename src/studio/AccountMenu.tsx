@@ -3,15 +3,33 @@
 import { useRouter } from "next/navigation";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { accountInitials } from "@/src/lib/account-initials";
-import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
-import { clearSessionFilesBeforeSignOut, useStudioStore } from "@/src/store/studio-store";
+import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
+import type { SiteLocale } from "@/src/i18n/locale";
+import { usePreferencesStore } from "@/src/store/preferences-store";
+import type { UserInfo } from "@/src/store/slices/types";
 import { Button } from "./ui/Button";
 import { MenuDivider as Divider, MenuItem as Item, MenuSurface } from "./ui/Menu";
 
-/** Clears the local Library before ending the browser and server sessions. */
+/**
+ * Clears the local Library before ending the browser and server sessions.
+ * SIG-1729: the Studio store is imported dynamically here so public pages
+ * (SiteHeader) do not load it until the user actually signs out; on Studio
+ * surfaces the chunk is already loaded and this resolves immediately. The
+ * preferences user is cleared either way so decoupled chrome reacts at once.
+ */
 export async function signOutEverywhere(): Promise<void> {
+  let clearSessionFiles: (() => Promise<void>) | undefined;
+  let resetStudioUser: ((user: UserInfo | null) => unknown) | undefined;
   try {
-    await clearSessionFilesBeforeSignOut();
+    const studio = await import("@/src/store/studio-store");
+    clearSessionFiles = studio.clearSessionFilesBeforeSignOut;
+    resetStudioUser = (user) => studio.useStudioStore.getState().setUser(user);
+  } catch {
+    // No Studio chunk (public page, load failure): the browser/server
+    // sign-out below and the preferences reset still run.
+  }
+  try {
+    await clearSessionFiles?.();
   } catch {
     // A storage failure must not block the sign-out below.
   }
@@ -19,7 +37,11 @@ export async function signOutEverywhere(): Promise<void> {
     await createBrowserSupabase()?.auth.signOut();
   } finally {
     // The reset clears the Library again; finish it before the redirect.
-    await useStudioStore.getState().setUser(null);
+    try {
+      await resetStudioUser?.(null);
+    } finally {
+      usePreferencesStore.getState().setUser(null);
+    }
     const { signOut } = await import("@/app/login/actions");
     await signOut();
   }
@@ -29,9 +51,15 @@ export async function signOutEverywhere(): Promise<void> {
  * Name / e-mail lines for the signed-in user. The board sync line shows only
  * when `dirtyCount` is supplied (Studio surfaces).
  */
-export function AccountIdentity({ dirtyCount }: { dirtyCount?: number }) {
-  const user = useStudioStore((state) => state.user);
-  const locale = useStudioStore((state) => state.settings.locale);
+export function AccountIdentity({
+  user,
+  locale,
+  dirtyCount,
+}: {
+  user: UserInfo | null;
+  locale: SiteLocale;
+  dirtyCount?: number;
+}) {
   if (!user?.email) {
     return null;
   }
@@ -49,12 +77,12 @@ export function AccountIdentity({ dirtyCount }: { dirtyCount?: number }) {
         <div className="mt-0.5 flex items-center gap-1.5 text-caption text-studio-faint">
           <span className={`h-1.5 w-1.5 rounded-full ${dirtyCount ? "bg-studio-warning-fg" : "bg-studio-success"}`} />
           {dirtyCount
-            ? tStudioChrome(
+            ? tSiteChrome(
                 locale,
-                dirtyCount === 1 ? "chrome.account.waitingToSync.one" : "chrome.account.waitingToSync.other",
+                dirtyCount === 1 ? "site.account.waitingToSync.one" : "site.account.waitingToSync.other",
                 { count: dirtyCount },
               )
-            : tStudioChrome(locale, "chrome.account.allSynced")}
+            : tSiteChrome(locale, "site.account.allSynced")}
         </div>
       ) : null}
     </>
@@ -65,8 +93,13 @@ export function AccountIdentity({ dirtyCount }: { dirtyCount?: number }) {
  * Shared account avatar / sign-in trigger and menu surface used by both the
  * Studio MenuBar and the site-wide SiteHeader. Studio-only board sync status
  * and the "My boards" shortcut appear only when `onOpenBoards` is supplied.
+ * SIG-1729: `user`/`locale` are props (Studio callers pass the Studio store
+ * values, SiteHeader passes the preferences store) so this module no longer
+ * imports the Studio store.
  */
 export function AccountMenu({
+  user,
+  locale,
   open,
   onToggle,
   onClose,
@@ -75,6 +108,8 @@ export function AccountMenu({
   boardCount,
   onOpenBoards,
 }: {
+  user: UserInfo | null;
+  locale: SiteLocale;
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
@@ -84,8 +119,6 @@ export function AccountMenu({
   onOpenBoards?: () => void;
 }) {
   const router = useRouter();
-  const user = useStudioStore((state) => state.user);
-  const locale = useStudioStore((state) => state.settings.locale);
   const showStudioItems = Boolean(onOpenBoards);
 
   if (!user?.email) {
@@ -96,7 +129,7 @@ export function AccountMenu({
         className="shrink-0 whitespace-nowrap border border-studio-border"
         onClick={() => router.push("/login")}
       >
-        {tStudioChrome(locale, "chrome.account.signIn")}
+        {tSiteChrome(locale, "site.account.signIn")}
       </Button>
     );
   }
@@ -112,8 +145,8 @@ export function AccountMenu({
         // SIG-1216: with a display name the tooltip is "Name · email".
         aria-label={
           user.displayName
-            ? tStudioChrome(locale, "chrome.account.labelNamed", { name: user.displayName, email: user.email })
-            : tStudioChrome(locale, "chrome.account.label", { email: user.email })
+            ? tSiteChrome(locale, "site.account.labelNamed", { name: user.displayName, email: user.email })
+            : tSiteChrome(locale, "site.account.label", { email: user.email })
         }
         title={user.displayName ? `${user.displayName} · ${user.email}` : user.email}
         onClick={onToggle}
@@ -128,9 +161,9 @@ export function AccountMenu({
           {showStudioItems && dirtyCount ? (
             <span
               className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-studio-warning-fg ring-2 ring-studio-bg"
-              title={tStudioChrome(
+              title={tSiteChrome(
                 locale,
-                dirtyCount === 1 ? "chrome.account.waitingToSync.one" : "chrome.account.waitingToSync.other",
+                dirtyCount === 1 ? "site.account.waitingToSync.one" : "site.account.waitingToSync.other",
                 { count: dirtyCount },
               )}
             />
@@ -143,12 +176,12 @@ export function AccountMenu({
           onClose={onClose}
         >
           <div className="px-2 pb-1.5 pt-2">
-            <AccountIdentity dirtyCount={showStudioItems ? dirtyCount : undefined} />
+            <AccountIdentity user={user} locale={locale} dirtyCount={showStudioItems ? dirtyCount : undefined} />
           </div>
           <Divider />
           {onOpenBoards ? (
             <Item
-              label={tStudioChrome(locale, "chrome.account.myBoards")}
+              label={tSiteChrome(locale, "site.account.myBoards")}
               shortcut={boardCount !== undefined ? String(boardCount) : undefined}
               onClick={() => {
                 onOpenBoards();
@@ -157,7 +190,7 @@ export function AccountMenu({
             />
           ) : null}
           <Item
-            label={tStudioChrome(locale, "chrome.account.settings")}
+            label={tSiteChrome(locale, "site.account.settings")}
             onClick={() => {
               onOpenSettings();
               onClose();
@@ -165,7 +198,7 @@ export function AccountMenu({
           />
           <Divider />
           <Item
-            label={tStudioChrome(locale, "chrome.account.signOut")}
+            label={tSiteChrome(locale, "site.account.signOut")}
             danger
             onClick={() => {
               onClose();

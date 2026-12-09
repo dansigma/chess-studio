@@ -3,7 +3,7 @@
 import { Button } from "@/src/studio/ui/Button";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { findPublishedConflict } from "./catalog";
 import type { Course } from "./types";
 
@@ -21,7 +21,7 @@ export function LocalDraftsSection({
   onImport: (course: Course) => void;
   onDiscard: () => void;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   if (localDrafts.length === 0) {
     return null;
   }
