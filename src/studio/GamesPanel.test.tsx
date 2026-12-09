@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { GamesPanel } from "./GamesPanel";
+import { GamesPanel, gamesTableLayout } from "./GamesPanel";
 import { useStudioStore } from "@/src/store/studio-store";
 
 before(() => {
@@ -21,6 +21,46 @@ afterEach(() => {
 
 after(() => {
   teardownDom();
+});
+
+test("SIG-1746: games columns hide progressively below their width thresholds", () => {
+  const pick = (layout: ReturnType<typeof gamesTableLayout>) => ({
+    event: layout.showEventColumn,
+    date: layout.showDateColumn,
+    eco: layout.showEcoColumn,
+    gridCols: layout.gridCols,
+  });
+  assert.deepEqual(pick(gamesTableLayout(440, true)), {
+    event: true,
+    date: true,
+    eco: true,
+    gridCols: "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_56px_36px]",
+  });
+  // No event in the rows: the event column never shows, even when wide.
+  assert.deepEqual(pick(gamesTableLayout(1024, false)), {
+    event: false,
+    date: true,
+    eco: true,
+    gridCols: "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_56px_36px]",
+  });
+  assert.deepEqual(pick(gamesTableLayout(439, true)), {
+    event: false,
+    date: true,
+    eco: true,
+    gridCols: "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_56px_36px]",
+  });
+  assert.deepEqual(pick(gamesTableLayout(359, true)), {
+    event: false,
+    date: false,
+    eco: true,
+    gridCols: "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_36px]",
+  });
+  assert.deepEqual(pick(gamesTableLayout(319, true)), {
+    event: false,
+    date: false,
+    eco: false,
+    gridCols: "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)]",
+  });
 });
 
 test("empty state offers Import games and opens the My Games sidebar", async () => {

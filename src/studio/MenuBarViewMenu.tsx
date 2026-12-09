@@ -6,7 +6,7 @@ import { BOARD_THEME_IDS, BOARD_THEMES } from "@/src/chess/board-themes";
 import { PIECE_SET_IDS, PIECE_SETS } from "@/src/chess/piece-sets";
 import { MOVE_NOTATION_IDS } from "@/src/chess/move-notation";
 import { COLOR_SCHEME_IDS } from "@/src/studio/color-scheme";
-import { OPEN_PANEL_ITEMS, openBoardPanel, openExplorerPanel, openPlayerPanel, openStudioPanel } from "./dock-api";
+import { OPEN_PANEL_ITEMS, openBoardPanel, openExplorerTab, openPlayerPanel, openStudioPanel } from "./dock-api";
 import { supportsPlentyChess } from "@/src/engine/plentychess";
 import { useLiveStore } from "./live/live-store";
 import { MenuDivider as Divider, MenuItem as Item, MenuSurface } from "./ui/Menu";
@@ -143,7 +143,7 @@ export function ViewMenuItems({
           <>
             <Item
               label={tStudioChrome(locale, "chrome.view.explorer")}
-              onClick={run(() => openExplorerPanel())}
+              onClick={run(() => openExplorerTab())}
             />
             <Item label={tStudioChrome(locale, "chrome.view.player")} onClick={run(() => openPlayerPanel())} />
             {visiblePanelItems.map((item) => (
@@ -160,10 +160,11 @@ export function ViewMenuItems({
                 openBoardPanel(active.id, active.title);
               })}
             />
-            {/* SIG-908: a second explorer opens side by side with its own source
-                (seeded from the sidebar-driven global source); the bare panel stays
-                for the default single-explorer flow. */}
-            <Item label={tStudioChrome(locale, "chrome.view.explorer")} onClick={run(() => openExplorerPanel())} />
+            {/* SIG-1746: the menu Explorer reveals the explorer tab (opening it
+                as a tab when none exists) instead of splitting a new column;
+                SIG-908's side-by-side second explorer stays on the in-panel
+                duplicate button. */}
+            <Item label={tStudioChrome(locale, "chrome.view.explorer")} onClick={run(() => openExplorerTab())} />
             <Item label={tStudioChrome(locale, "chrome.view.player")} onClick={run(() => openPlayerPanel())} />
             {visiblePanelItems.map((item) => (
               <Item key={item.id} label={tStudioChrome(locale, `chrome.view.panel.${item.id}` as StudioChromeStringKey)} onClick={run(() => openStudioPanel(item.id))} />

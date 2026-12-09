@@ -54,7 +54,12 @@ function isAllowedPanelId(id: string): boolean {
   return STUDIO_PANELS.has(id) || isBoardPanelId(id) || isExplorerPanelId(id) || isPlayerPanelId(id) || isPlayerGamesPanelId(id) || id === "player-explorer";
 }
 
-export const DOCK_LAYOUT_VERSION = "board-tabs-1";
+export const DOCK_LAYOUT_VERSION = "board-tabs-2";
+// SIG-1746: layouts saved before the Explorer tab joined the default layout
+// carry this version. sanitizeDockLayout accepts it and re-stamps to the
+// current version, so existing users' saved layouts keep loading
+// (migration) instead of being dropped like unknown versions.
+export const PREVIOUS_DOCK_LAYOUT_VERSION = "board-tabs-1";
 export const DOCK_LAYOUT_STORAGE_KEY = "studio-clone-dock-layout";
 
 export type SanitizedDock = {
@@ -276,7 +281,13 @@ export function sanitizeDockLayout(
   raw: unknown,
   knownBoardIds?: ReadonlySet<string>,
 ): DockLayoutSnapshot | null {
-  if (!isRecord(raw) || raw.version !== DOCK_LAYOUT_VERSION || !isRecord(raw.dock)) {
+  // SIG-1746: accept the previous version and migrate it (the return below
+  // always stamps DOCK_LAYOUT_VERSION); any other version is rejected.
+  if (
+    !isRecord(raw) ||
+    (raw.version !== DOCK_LAYOUT_VERSION && raw.version !== PREVIOUS_DOCK_LAYOUT_VERSION) ||
+    !isRecord(raw.dock)
+  ) {
     return null;
   }
   const dock = raw.dock;
@@ -510,6 +521,33 @@ export function markPanelsEnsured(): void {
   }
   try {
     window.localStorage.setItem(PANELS_ENSURED_KEY, "1");
+  } catch {
+    // Without storage the ensure pass simply repeats.
+  }
+}
+
+// SIG-1746: same one-time pattern for the Explorer tab. Restored pre-1746
+// layouts gain the Explorer once; a fresh seed, an applied preset or a saved
+// layout marks this so the panel the user left out (e.g. Minimal) stays out.
+const EXPLORER_TAB_ENSURED_KEY = "studio-clone-dock-explorer-tab-ensured";
+
+export function explorerTabEnsured(): boolean {
+  if (typeof window === "undefined") {
+    return true;
+  }
+  try {
+    return window.localStorage.getItem(EXPLORER_TAB_ENSURED_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+export function markExplorerTabEnsured(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(EXPLORER_TAB_ENSURED_KEY, "1");
   } catch {
     // Without storage the ensure pass simply repeats.
   }

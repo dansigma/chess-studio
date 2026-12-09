@@ -41,3 +41,13 @@ export const EXPLORER_COMPACT_MAX_HEIGHT = 300;
 export const ENGINE_SPARKLINE_MIN_HEIGHT = 150;
 /** SIG-1219: below this width the report card shows compact classification chips instead of the full table. */
 export const REPORT_TABLE_MIN_WIDTH = 300;
+/** SIG-1746: below this width the explorer uses its narrow move-row grid (shorter bar, no share %). */
+export const EXPLORER_NARROW_MIN_WIDTH = 400;
+/**
+ * SIG-1746: Games-table columns hide progressively below these widths (widest
+ * first: event, then date, then ECO) so player names never crush or overlap
+ * the headers in a narrow panel.
+ */
+export const GAMES_EVENT_MIN_WIDTH = 440;
+export const GAMES_DATE_MIN_WIDTH = 360;
+export const GAMES_ECO_MIN_WIDTH = 320;

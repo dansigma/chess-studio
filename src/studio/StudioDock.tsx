@@ -62,6 +62,7 @@ import {
   explorerTitleForSource,
   firstBoardPanel,
   openBoardPanel,
+  ensureExplorerTab,
   ensurePlayerPanels,
   ensurePairedPlayerGames,
   reconcileBoardPanels,
@@ -82,6 +83,8 @@ import {
   isExplorerPanelId,
   isPlayerPanelId,
   isPlayerGamesPanelId,
+  explorerTabEnsured,
+  markExplorerTabEnsured,
   markPanelsEnsured,
   panelsEnsured,
   readStoredDockLayout,
@@ -306,16 +309,20 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
 
   // SIG-1316: panels that predate the current default (Repertoire, Review,
   // Insights, My Stats) are added to a restored layout once; afterwards a
-  // panel the user or a preset left out stays out.
+  // panel the user or a preset left out stays out. SIG-1746: the Explorer tab
+  // follows the same one-time pattern under its own flag.
   function ensureMissingPanels(api: DockviewApi): void {
-    if (panelsEnsured()) {
-      return;
+    if (!panelsEnsured()) {
+      ensureRepertoirePanel(api);
+      ensureReviewPanel(api);
+      ensureInsightsPanel(api);
+      ensureMyStatsPanel(api);
+      markPanelsEnsured();
     }
-    ensureRepertoirePanel(api);
-    ensureReviewPanel(api);
-    ensureInsightsPanel(api);
-    ensureMyStatsPanel(api);
-    markPanelsEnsured();
+    if (!explorerTabEnsured()) {
+      ensureExplorerTab(api);
+      markExplorerTabEnsured();
+    }
   }
 
   // A saved layout may carry static titles from another locale.
@@ -546,6 +553,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         } else {
           seedFor(api);
           markPanelsEnsured();
+          markExplorerTabEnsured();
         }
         placePlayers(api);
         reconcileBoardPanels();
@@ -576,6 +584,9 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         reconcilePlentyChessPanel(api);
         syncStaticTitles(api);
         markPanelsEnsured();
+        // SIG-1746: an applied preset/saved layout is authoritative — a
+        // panel it left out (e.g. Explorer in Minimal) stays out.
+        markExplorerTabEnsured();
         return;
       }
       let seeded = false;
@@ -589,6 +600,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
       // Repertoire/Review/Insights/My Stats as inactive tabs.
       if (seeded) {
         markPanelsEnsured();
+        markExplorerTabEnsured();
       } else {
         ensureMissingPanels(api);
       }

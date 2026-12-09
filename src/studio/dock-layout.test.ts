@@ -356,6 +356,34 @@ test("the my stats panel survives sanitize", () => {
   assert.equal(snapshot.dock.activeGroup, "g");
 });
 
+test("SIG-1746: a board-tabs-1 layout migrates to the current version and still loads", () => {
+  const snapshot = sanitizeDockLayout({
+    version: "board-tabs-1",
+    dock: {
+      grid: {
+        root: {
+          type: "branch",
+          data: [
+            { type: "leaf", data: { id: "g-board", views: ["board:b1"], activeView: "board:b1" } },
+            { type: "leaf", data: { id: "g-note", views: ["notation"], activeView: "notation" } },
+          ],
+        },
+        width: 100,
+        height: 100,
+        orientation: "HORIZONTAL",
+      },
+      panels: { "board:b1": board, notation },
+      activeGroup: "g-note",
+    },
+  });
+
+  assert.ok(snapshot);
+  assert.equal(snapshot.version, DOCK_LAYOUT_VERSION);
+  assert.notEqual(DOCK_LAYOUT_VERSION, "board-tabs-1");
+  assert.deepEqual(Object.keys(snapshot.dock.panels).sort(), ["board:b1", "notation"]);
+  assert.equal(snapshot.dock.activeGroup, "g-note");
+});
+
 test("a mismatched component or a stale version is rejected", () => {
   assert.equal(
     sanitizeDockLayout({
