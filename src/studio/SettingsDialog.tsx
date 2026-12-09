@@ -15,6 +15,7 @@ import { Button } from "./ui/Button";
 import { clearReviewCache } from "./review/review-cache";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import { AccountSection } from "./AccountSection";
+import { AccountDataSection } from "./AccountDataSection";
 import { LinkedAccountsSection } from "./LinkedAccountsSection";
 
 function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
@@ -167,6 +168,7 @@ export function SettingsDialog({
     >
       <div className="grid gap-3">
         <AccountSection />
+        <AccountDataSection />
         <Section title={tStudioChrome(locale, "chrome.settings.appearance")}>
           <SelectRow
             label={tStudioChrome(locale, "chrome.settings.colorScheme")}

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -1400,6 +1400,30 @@ describe("SIG-1733 per-user quotas migration", () => {
 
   it("grants no execute to clients beyond the trigger revokes", () => {
     assert.doesNotMatch(sql, /grant execute on function [^;]* to (public|anon|authenticated|service_role)/);
+  });
+});
+
+describe("SIG-1741 auth.users FK delete actions (all migrations)", () => {
+  // Cross-cutting complement to supabase/tests/account_delete_cascades.sql:
+  // the SQL test classifies against the live catalog (30 cascade + 5
+  // allowlisted SET NULL); this scan keeps the migration text honest so a
+  // new `references auth.users` without an explicit action fails fast.
+  const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations");
+  const refs: string[] = [];
+  for (const file of readdirSync(migrationsDir).filter((name) => name.endsWith(".sql")).sort()) {
+    const sql = readFileSync(join(migrationsDir, file), "utf8");
+    for (const match of sql.matchAll(/references\s+auth\.users\s*\(\s*id\s*\)[^\n]*/gi)) {
+      refs.push(`${file}: ${match[0].trim()}`);
+    }
+  }
+
+  it("every FK to auth.users declares cascade or set null on delete", () => {
+    const bad = refs.filter((ref) => !/on delete (cascade|set null)/i.test(ref));
+    assert.deepEqual(bad, []);
+  });
+
+  it("inventories exactly the classified FKs (keep in sync with account_delete_cascades.sql)", () => {
+    assert.equal(refs.length, 35);
   });
 });
 
