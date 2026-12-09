@@ -34,6 +34,17 @@ export type PinnedCommentModel = {
   label: string | null;
   comment: string;
   /**
+   * SIG-1720: while Learn waits on the guide, the comment of the move just
+   * played (by either side) that produced the viewed position. Below `lg`
+   * the move list is hidden, so the pinned block carries it above the guide;
+   * on `lg` the list already shows it muted, so it stays null there in
+   * effect (the component renders this only below `lg`). Null whenever
+   * there is no guide, no move played yet, or the played move has no
+   * comment — and never with sidelines, which stay held back while the
+   * guide is open (SIG-1718).
+   */
+  lastPlayed: { label: string; comment: string } | null;
+  /**
    * SIG-1718: sidelines branching at the viewed position (before the viewed
    * move, or before the first move at the start). Empty while a question is
    * open (Learn guide / hidden comments), like the main comment.
@@ -111,6 +122,11 @@ function moveLabel(before: LessonFrame | undefined, next: LessonFrame | undefine
  * explanation of the move to play instead — the same label + comment the
  * pinned block shows once that move is played, so nothing repeats in the
  * list. At the start the opening text wins over the guide.
+ *
+ * SIG-1720: in the guide case the viewed entry is the move just played, so
+ * its label + comment ride along as `lastPlayed` for the pinned block to
+ * show above the guide below `lg` (where the list that carries it on
+ * desktop is hidden).
  */
 export function pinnedCommentModel(
   frames: LessonFrame[],
@@ -150,22 +166,32 @@ export function pinnedCommentModel(
     // The opening wins at the start; without one, the first move's guide
     // explanation (Learn waiting) is the thing to pin instead.
     if (showOpening && model.opening) {
-      return { label: null, comment: model.opening, sidelines };
+      return { label: null, comment: model.opening, sidelines, lastPlayed: null };
     }
     if (guide !== undefined) {
       return {
         label: moveLabel(frames[0], frames[1]),
         comment: stripMarkTokens(guide),
         sidelines,
+        // No move played yet, so there is no last-played comment to pin.
+        lastPlayed: null,
       };
     }
-    return { label: null, comment: "", sidelines };
+    return { label: null, comment: "", sidelines, lastPlayed: null };
   }
   if (guide !== undefined) {
+    // SIG-1720: the viewed entry is the last move played; pin its comment
+    // above the guide. Only reached entries exist, and the entry comment
+    // is already mark-token stripped. Sidelines stay held back above.
+    const played = model.entries.find((candidate) => candidate.step === view);
     return {
       label: moveLabel(frames[view], frames[view + 1]),
       comment: stripMarkTokens(guide),
       sidelines,
+      lastPlayed:
+        played?.comment
+          ? { label: `${played.label} ${played.san}`, comment: played.comment }
+          : null,
     };
   }
   const entry = model.entries.find((candidate) => candidate.step === view);
@@ -173,5 +199,6 @@ export function pinnedCommentModel(
     label: entry ? `${entry.label} ${entry.san}` : null,
     comment: showComments ? (entry?.comment ?? "") : "",
     sidelines,
+    lastPlayed: null,
   };
 }

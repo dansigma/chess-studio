@@ -1,5 +1,6 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { authCookieOptions } from "./cookie-options";
 import type { Database } from "./database.types";
 import { getSupabasePublicKey, getSupabaseUrl, isSupabaseConfigured } from "./env";
 
@@ -17,6 +18,10 @@ export function createBrowserSupabase(): SupabaseClient<Database> | null {
   if (!url || !key) {
     return null;
   }
-  browserClient = createBrowserClient<Database>(url, key);
+  // SIG-1740: Secure on https, off on http://localhost dev (decided by protocol).
+  const protocol = typeof window !== "undefined" ? window.location.protocol : undefined;
+  browserClient = createBrowserClient<Database>(url, key, {
+    cookieOptions: authCookieOptions({ protocol }),
+  });
   return browserClient;
 }

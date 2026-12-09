@@ -55,7 +55,7 @@ test("Learn starts the quiz and a missed move comes back before results", async 
     await expect(page).toHaveURL(/\?modo=treinar$/);
     await expect(page.getByRole("link", { name: "Not now" })).toHaveAttribute("href", coursePath);
     await play("d2", "d4");
-    await expect(page.getByText("e4 is the correct move. This position will come back.")).toBeVisible();
+    await expect(page.getByText("d4 is not the correct move. e4 is the correct move. This position will come back.")).toBeVisible();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(mode).toHaveText("Quiz 2/2 – White to play");
     await page.getByRole("button", { name: "Hint", exact: true }).waitFor();

@@ -121,6 +121,34 @@ test("the pinned block renders outside the scrolling body, under the header", ()
   assert.equal(pinned.compareDocumentPosition(firstInScroll) & 4, 4);
 });
 
+// SIG-1720: the pinned wrapper caps and clips (flex column) instead of
+// scrolling, so the pinned root scrolls only its comments area and a
+// guidance line outside that area is never clipped behind the strip.
+test("the pinned wrapper is a capped flex column that clips instead of scrolling", () => {
+  const { container } = render(
+    <StudyLayout
+      locale="en"
+      board={<div data-testid="board" />}
+      controls={<div data-testid="controls" />}
+      pinned={<p data-testid="pinned">Pinned comment</p>}
+      videoUrl={undefined}
+      videoTitle="Chapter"
+    >
+      <p data-testid="body">Body</p>
+    </StudyLayout>,
+  );
+  const pinned = container.querySelector("[data-testid=pinned]");
+  assert.ok(pinned);
+  const wrapper = pinned.parentElement;
+  assert.ok(wrapper);
+  assert.match(wrapper.className, /(^|\s)flex(\s|$)/);
+  assert.match(wrapper.className, /(^|\s)flex-col(\s|$)/);
+  assert.match(wrapper.className, /(^|\s)overflow-hidden(\s|$)/);
+  assert.match(wrapper.className, /(^|\s)max-h-\[22dvh\](\s|$)/);
+  assert.match(wrapper.className, /(^|\s)lg:max-h-\[40dvh\](\s|$)/);
+  assert.equal(wrapper.className.includes("overflow-y-auto"), false);
+});
+
 test("without a footer no footer wrapper is rendered", () => {
   const { container } = renderLayout();
   const { section } = panel(container);

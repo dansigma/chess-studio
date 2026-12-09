@@ -465,7 +465,7 @@ test("SIG-1682: a mistake in Train pauses with arrow, author comment, and Contin
     clickSquare("d2");
     clickSquare("d4");
 
-    assert.equal(screen.getByRole("alert").textContent, "e4 is the correct move. This position will come back.");
+    assert.equal(screen.getByRole("alert").textContent, "d4 is not the correct move. e4 is the correct move. This position will come back.");
     assert.equal(container.querySelector("[data-lesson-reveal-comment]")?.textContent, "Control the center.");
     assert.ok(container.querySelector('[id*="-arrowhead-"][id$="-e2-e4"]'));
     assert.ok(container.querySelector('[data-square="e2"] [data-piece]'));
@@ -520,6 +520,45 @@ test("SIG-1682: a mistake in Train pauses with arrow, author comment, and Contin
   } finally {
     window.matchMedia = originalMatchMedia;
   }
+});
+
+// SIG-1756: playing a move the author wrote as a sideline quotes that
+// sideline's comment in the feedback, without revealing the correct move
+// (an accepted alternative is still a free retry, not a closed question).
+test("SIG-1756: an alternative sideline move shows the author's sideline comment, then clears on the right move", () => {
+  const chapter = COURSE.chapters[0];
+  const variation = {
+    ...chapter.variations[0],
+    pgn: "1. e4 {Control the center.} (1. d4 {Sideline d4 note.}) e5",
+  };
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [variation] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+
+  assert.equal(screen.queryByText(/Sideline d4 note\./), null);
+  clickSquare("d2");
+  clickSquare("d4");
+
+  assert.equal(screen.getByRole("alert").textContent, "Good move, but this course recommends another one. Try again.");
+  assert.equal(
+    container.querySelector("[data-lesson-wrong-sideline-comment]")?.textContent,
+    "On d4, the author notes: Sideline d4 note.",
+  );
+  assert.equal(container.querySelector("[data-lesson-reveal-comment]"), null);
+
+  clickSquare("e2");
+  clickSquare("e4");
+  assert.equal(screen.queryByRole("alert"), null);
+  assert.equal(container.querySelector("[data-lesson-wrong-sideline-comment]"), null);
 });
 
 // SIG-1714: with server-seeded content and progress not yet loaded (the

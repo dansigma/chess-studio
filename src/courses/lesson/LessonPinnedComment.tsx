@@ -4,6 +4,11 @@
 // so it never leaves view. Past comments stay quieter in the list below.
 // SIG-1718: the viewed position's sidelines pin here too, so the reading is
 // available on phone widths where the move list itself is hidden.
+// SIG-1720: while Learn waits, the last played move's comment pins above
+// the guide below `lg` (the desktop list already carries it), and the
+// guidance line sits outside the scrolling comments so it is always fully
+// visible — StudyLayout caps the pinned block, and the root here is a
+// `min-h-0` flex column whose comments area scrolls instead.
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame } from "../lesson.ts";
@@ -52,32 +57,43 @@ export function LessonPinnedComment({
     showSidelines,
     finished,
   });
-  if (!model.comment && !guidance && !model.sidelines.length) {
+  if (!model.comment && !guidance && !model.sidelines.length && !model.lastPlayed) {
     return null;
   }
   return (
     <div
       data-lesson-pinned=""
       data-lesson-guide={guide !== undefined ? "" : undefined}
-      className="shrink-0 border-b border-studio-border bg-studio-elevated px-4 py-3"
+      className="flex min-h-0 flex-1 flex-col border-b border-studio-border bg-studio-elevated px-4 py-3"
     >
-      {model.label ? (
-        <p className="text-caption text-studio-muted">{model.label}</p>
-      ) : null}
-      {model.comment ? (
-        <p className="mt-1 max-w-[58ch] text-[14px] leading-[1.6] text-studio-fg [[data-text-size=large]_&]:text-[15px]">
-          {model.comment}
-        </p>
-      ) : null}
+      {/* SIG-1720: only the comments scroll; the guidance below never does. */}
+      <div data-lesson-pinned-scroll="" className="min-h-0 overflow-y-auto">
+        {model.lastPlayed ? (
+          <div data-lesson-last-played="" className="mb-3 lg:hidden">
+            <p className="text-caption text-studio-muted">{model.lastPlayed.label}</p>
+            <p className="mt-1 max-w-[58ch] text-body leading-relaxed text-studio-muted">
+              {model.lastPlayed.comment}
+            </p>
+          </div>
+        ) : null}
+        {model.label ? (
+          <p className="text-caption text-studio-muted">{model.label}</p>
+        ) : null}
+        {model.comment ? (
+          <p className="mt-1 max-w-[58ch] text-[14px] leading-[1.6] text-studio-fg [[data-text-size=large]_&]:text-[15px]">
+            {model.comment}
+          </p>
+        ) : null}
+        {model.sidelines.length ? (
+          <LessonSidelines
+            sidelines={model.sidelines}
+            heading={locale ? tCourse(locale, "course.lesson.sidelines") : undefined}
+            className="mt-3 max-w-[58ch] text-body leading-relaxed text-studio-muted"
+          />
+        ) : null}
+      </div>
       {guidance ? (
-        <p className="mt-2 text-body font-semibold text-studio-accent-text">{guidance}</p>
-      ) : null}
-      {model.sidelines.length ? (
-        <LessonSidelines
-          sidelines={model.sidelines}
-          heading={locale ? tCourse(locale, "course.lesson.sidelines") : undefined}
-          className="mt-3 max-w-[58ch] text-body leading-relaxed text-studio-muted"
-        />
+        <p className="mt-2 shrink-0 text-body font-semibold text-studio-accent-text">{guidance}</p>
       ) : null}
     </div>
   );

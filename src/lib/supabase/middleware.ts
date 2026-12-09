@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { canAuthorCourses, getRole } from "@/src/lib/auth/roles";
+import { authCookieOptions } from "@/src/lib/supabase/cookie-options";
 import type { Database } from "@/src/lib/supabase/database.types";
 import { getSupabasePublicKey, getSupabaseUrl, isSupabaseConfigured } from "@/src/lib/supabase/env";
 import { adminDenyDestination, isAdminGatePath } from "@/src/lib/supabase/admin-gate";
@@ -53,6 +54,13 @@ export async function updateSession(request: NextRequest) {
   }
 
   const supabase = createServerClient<Database>(url, key, {
+    // SIG-1740: session refreshes written by the proxy carry Secure on https
+    // (and off on http://localhost dev); `redirectWithSession` copies the
+    // resulting cookie attributes onto redirect responses unchanged.
+    cookieOptions: authCookieOptions({
+      protocol: request.nextUrl.protocol,
+      isProd: process.env.NODE_ENV === "production",
+    }),
     cookies: {
       getAll() {
         return request.cookies.getAll();

@@ -29,6 +29,8 @@ import {
   planMarks,
   progressAfterStep,
   classifyStudentMove,
+  sidelineCommentForMove,
+  studentMoveSan,
 } from "./lesson.ts";
 import {
   PROGRESS_BROWSER_ONLY,
@@ -111,6 +113,10 @@ export function LessonView({
   // (Treinar). Browsing back only moves the view and never saves progress.
   const [session, setSession] = useState<LessonSession>(INITIAL_LESSON_SESSION);
   const [notice, setNotice] = useState("");
+  // SIG-1756: the rejected move at the open question (wrong or accepted
+  // alternative) and the author's sideline comment on it, if any. Cleared
+  // wherever `notice` is cleared (advance, browse, restart, reopen).
+  const [playedMove, setPlayedMove] = useState<{ san: string; sidelineComment: string } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -199,6 +205,7 @@ export function LessonView({
     setFlipped(false);
     setShowShortcuts(false);
     setNotice("");
+    setPlayedMove(null);
     setSelected(null);
     setPanelTab("lesson");
     setDiscussionCount(null);
@@ -251,6 +258,7 @@ export function LessonView({
       playMoveSound();
     }
     setNotice("");
+    setPlayedMove(null);
     setSelected(null);
     if (isPreview || (!completed && (session.mode === "train" || fastForward))) {
       return;
@@ -307,6 +315,7 @@ export function LessonView({
       lessonSessionReducer(state, { type: "view", step: nextStep, lastStep }),
     );
     setNotice("");
+    setPlayedMove(null);
     setSelected(null);
   }
 
@@ -325,18 +334,31 @@ export function LessonView({
       return false;
     }
     const result = classifyStudentMove(frame, from, to);
+    // SIG-1756: remember the rejected move so the feedback can name it and,
+    // when the author wrote it as a sideline, quote that sideline's comment.
+    // A sideline move at a student turn classifies as an accepted
+    // alternative, so this covers that soft-fail path as well as a plain
+    // wrong move; the correct move/comment stay hidden until a mistake
+    // actually reveals them (Train), exactly as before.
+    const playedSan = studentMoveSan(frame.fen, from, to) ?? `${from}-${to}`;
+    const rejectedMove = {
+      san: playedSan,
+      sidelineComment: sidelineCommentForMove(frame, playedSan),
+    };
     if (result === "alternative") {
+      setPlayedMove(rejectedMove);
       setNotice(tCourse(locale, "course.lesson.alternativeMove"));
       setSelected(null);
       return false;
     }
     if (result === "wrong") {
+      setPlayedMove(rejectedMove);
       setSession((state) =>
         lessonSessionReducer(state, { type: "wrong" }),
       );
       setNotice(
         session.mode === "train"
-          ? tCourse(locale, "course.lesson.quiz.answer", { move: frame.move.san })
+          ? tCourse(locale, "course.lesson.quiz.answer", { played: playedSan, move: frame.move.san })
           : tCourse(locale, "course.lesson.notInLine"),
       );
       setSelected(null);
@@ -358,6 +380,7 @@ export function LessonView({
       lessonSessionReducer(state, { type: "start", mode, lastStep, wholeLine }),
     );
     setNotice("");
+    setPlayedMove(null);
     setSelected(null);
     syncModeUrl(mode);
   }
@@ -979,6 +1002,14 @@ export function LessonView({
             {revealComment ? (
               <p data-lesson-reveal-comment className="text-studio-comment">
                 {revealComment}
+              </p>
+            ) : null}
+            {playedMove?.sidelineComment ? (
+              <p data-lesson-wrong-sideline-comment className="text-studio-comment">
+                {tCourse(locale, "course.lesson.quiz.wrongSideline", {
+                  move: playedMove.san,
+                  comment: playedMove.sidelineComment,
+                })}
               </p>
             ) : null}
             {summary ? (
