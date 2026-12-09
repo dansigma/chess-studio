@@ -9,6 +9,7 @@ import { tCourse } from "@/src/i18n/course-strings";
 import { formatCourseDuration, formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { buttonClasses } from "@/src/studio/ui/Button";
+import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 
 // SIG-1713: the pt-BR landing page at `/`. Server-rendered static content
 // (no client hooks, no session read) so `/` stays indexable and ISR-cached;
@@ -119,31 +120,37 @@ export function LandingPage({ courses }: { courses: readonly CatalogCourse[] }) 
             cursos completos e puzzles de tática — tudo no navegador, sem instalar nada.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <Link href="/studio" className={buttonClasses({ variant: "primary" })}>
+            {/* SIG-1728: heavy routes prefetch on intent only, not on load. */}
+            <HoverPrefetchLink href="/studio" className={buttonClasses({ variant: "primary" })}>
               Abrir o Studio
-            </Link>
+            </HoverPrefetchLink>
             <Link href="/courses" className={buttonClasses({ variant: "secondary" })}>
               Ver cursos
             </Link>
-            <Link href="/puzzles" className={buttonClasses({ variant: "secondary" })}>
+            <HoverPrefetchLink href="/puzzles" className={buttonClasses({ variant: "secondary" })}>
               Treinar puzzles
-            </Link>
+            </HoverPrefetchLink>
           </div>
         </section>
 
         <section aria-label="Recursos" className="border-t border-studio-border">
           <div className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
-            {FEATURES.map(({ icon: Icon, title, text, href }) => (
-              <Link
-                key={title}
-                href={href}
-                className="block rounded-xl border border-studio-border bg-studio-chrome p-5 hover:border-studio-border-strong"
-              >
-                <Icon size={20} aria-hidden className="text-studio-accent-text" />
-                <h2 className="mt-3 text-body font-semibold">{title}</h2>
-                <p className="mt-1.5 text-body leading-relaxed text-studio-muted">{text}</p>
-              </Link>
-            ))}
+            {FEATURES.map(({ icon: Icon, title, text, href }) => {
+              // SIG-1728: Studio/Puzzles feature cards prefetch on intent only.
+              const FeatureLink =
+                href === "/studio" || href === "/puzzles" ? HoverPrefetchLink : Link;
+              return (
+                <FeatureLink
+                  key={title}
+                  href={href}
+                  className="block rounded-xl border border-studio-border bg-studio-chrome p-5 hover:border-studio-border-strong"
+                >
+                  <Icon size={20} aria-hidden className="text-studio-accent-text" />
+                  <h2 className="mt-3 text-body font-semibold">{title}</h2>
+                  <p className="mt-1.5 text-body leading-relaxed text-studio-muted">{text}</p>
+                </FeatureLink>
+              );
+            })}
           </div>
         </section>
 
