@@ -10,6 +10,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { Button, IconButton } from "@/src/studio/ui/Button";
 import { ColorLabel } from "@/src/studio/ui/ColorSwatch";
 import { Kbd } from "@/src/studio/ui/Controls";
+import { useCoarsePointer } from "@/src/studio/use-is-mobile";
 import { classifyStudentMove, studentMoveSan } from "../lesson.ts";
 import { colorToSide, lineStudentColor } from "../student-side";
 import type { Course } from "../types";
@@ -61,6 +62,10 @@ export function ReviewMove({
   // SIG-1646: hovering or focusing "Play from here" pauses the move to the next item.
   const [held, setHeld] = useState(false);
   const moveSound = useStudioStore((state) => state.settings.moveSound);
+  // SIG-1753: keyboard hints are noise on touch devices — hide the F-to-flip
+  // hint (and the flip button's shortcut title) on coarse pointers; the F
+  // key itself still works for anyone with a keyboard attached.
+  const coarsePointer = useCoarsePointer();
   const studentColor = lineStudentColor(course.color, frames[0].fen);
   const studentSide = colorToSide(studentColor);
   const waiting = phase === "waiting";
@@ -241,7 +246,7 @@ export function ReviewMove({
       }
       controls={
         <>
-          <IconButton label={tCourse(locale, "course.lesson.flip")} shortcut="F" onClick={() => setFlipped((value) => !value)}>
+          <IconButton label={tCourse(locale, "course.lesson.flip")} shortcut={coarsePointer ? undefined : "F"} onClick={() => setFlipped((value) => !value)}>
             <ArrowUpDown size={14} aria-hidden="true" />
           </IconButton>
           {answered ? (
@@ -288,10 +293,12 @@ export function ReviewMove({
             <p className="mt-1 truncate text-caption text-studio-muted">
               {item.move.chapterTitle} · {item.move.variationTitle}
             </p>
-            <p className="mt-1.5 flex items-center gap-1.5 text-caption text-studio-muted">
-              <Kbd>F</Kbd>
-              {tCourse(locale, "course.review.waiting.flipHint")}
-            </p>
+            {coarsePointer ? null : (
+              <p className="mt-1.5 flex items-center gap-1.5 text-caption text-studio-muted">
+                <Kbd>F</Kbd>
+                {tCourse(locale, "course.review.waiting.flipHint")}
+              </p>
+            )}
           </div>
         ) : null}
         {notice ? (
