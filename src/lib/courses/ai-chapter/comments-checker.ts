@@ -1053,9 +1053,9 @@ function extractGameCitations(comment: string): GameCitation[] {
     const splits: GameCitation["splits"] = [];
     let text = "";
     // With an ASCII separator, an internal surname hyphen looks identical, so try each dash.
-    for (const dash of before.matchAll(/\s?([–-])\s?/g)) {
-      // Spaces around the separator are tolerated only for the en dash ("Carlsen – Caruana").
-      if (dash[1] === "-" && dash[0].length > 1) continue;
+    // Accept the en dash, em dash and ASCII hyphen, spaced or not: an LLM may "normalise"
+    // the punctuation, and a citation the extractor skips is never checked against the games.
+    for (const dash of before.matchAll(/\s?([–—-])\s?/g)) {
       const black = before.slice(dash.index + dash[0].length);
       const white = trailingName(before.slice(0, dash.index));
       if (!white || !/^\S/.test(black) || !isPlayerName(black)) continue;
@@ -1090,7 +1090,7 @@ function checkModelGames(comment: string, node: ChapterPackNode): CommentIssue[]
   if (citations.length > 1) {
     issues.push({ kind: "game", message: "cite at most one model game in this comment" });
   }
-  if (/\{\{\s*game:/i.test(comment)) {
+  if (/\{\{\s*game\b/i.test(comment)) {
     issues.push({ kind: "game", message: "use a plain-text model game citation in White–Black, year format" });
   }
   for (const citation of citations) {

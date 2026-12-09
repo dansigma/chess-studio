@@ -641,6 +641,8 @@ test("model-game citations accept Base XD names and reject games absent from the
     "Na partida Carlsen–Vachier-Lagrave, 2019, as brancas dobraram as torres.",
     "Compare Magnus Carlsen–Vachier-Lagrave, 2019.",
     "Carlsen – Vachier-Lagrave, 2019",
+    "Carlsen—Vachier-Lagrave, 2019",
+    "Carlsen - Vachier-Lagrave, 2019",
     "Magnus Carlsen–Maxime Vachier-Lagrave, 2019",
     "Carlsen, Magnus–Vachier-Lagrave, Maxime, 2019",
   ]) {
@@ -652,6 +654,9 @@ test("model-game citations accept Base XD names and reject games absent from the
     "Vachier-Lagrave–Carlsen, 2019",
     "Unknown–Player, 2019",
     "Unknown – Player, 2019",
+    "Unknown—Player, 2019",
+    "Fischer - Spassky, 1972",
+    "{{ game 1 }}",
     "{{game:1}}",
     "Carlsen–Vachier-Lagrave, 2019; Carlsen–Vachier-Lagrave, 2019",
   ]) {

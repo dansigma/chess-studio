@@ -42,7 +42,7 @@ export function selectModelGameNodes(root: ChapterTreeNode): ChapterTreeNode[] {
 
 /** "Carlsen, Magnus" cites as "Carlsen"; a name without a comma is cited whole. */
 function citedName(name: string) {
-  return name.split(",")[0].trim();
+  return name.split(",")[0].trim() || name.trim();
 }
 
 export function pickModelGame(
