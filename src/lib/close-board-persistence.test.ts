@@ -208,4 +208,31 @@ describe("SIG-1751 close undo persistence", () => {
       "a session-only board has no remote color to lose",
     );
   });
+
+  it("a failing local write resolves false with a warning, never an unhandled rejection", async () => {
+    const warnings: unknown[][] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+    // A circular header value makes the snapshot serialization throw inside
+    // saveGuestBoards — the local write failure the caller must survive.
+    const circularHeaders: Record<string, unknown> = { White: "Alice" };
+    circularHeaders.Self = circularHeaders;
+    const broken = {
+      ...seedBoard("a"),
+      headers: circularHeaders as BoardSession["headers"],
+    };
+    try {
+      const result = await persistBoardRestore(
+        { user: null, boards: [broken], activeBoardId: "a" },
+        seedBoard("b"),
+      );
+      assert.equal(result, false, "treated as not restored so the caller re-dirties the board");
+    } finally {
+      console.warn = originalWarn;
+    }
+    assert.equal(warnings.length, 1, "the failure is logged, not swallowed");
+    assert.match(String(warnings[0][0]), /SIG-1751/);
+  });
 });

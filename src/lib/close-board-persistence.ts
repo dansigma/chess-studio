@@ -31,6 +31,8 @@ export function persistBoardClose(
 // mark (trivially true for guests and session-only boards); false when the
 // reopen had to drop the mark or failed, so the caller can re-dirty the
 // restored board and the next autosave re-upserts it with its local color.
+// Never rejects: the caller chains `.then()` with no `.catch`, so any
+// failure — local write included — is warned about and resolves false.
 export async function persistBoardRestore(
   state: { user: { id: string } | null; boards: BoardSession[]; activeBoardId: string },
   restored: BoardSession,
@@ -40,17 +42,18 @@ export async function persistBoardRestore(
     repertoireColor: BoardSession["repertoireColor"],
   ) => Promise<boolean> = markBoardReopenedRecord,
 ): Promise<boolean> {
-  if (!state.user) {
-    saveGuestBoards(state.boards, state.activeBoardId);
-    return true;
-  }
-  saveSessionBoards(state.user.id, state.boards, state.activeBoardId);
-  if (!restored.remoteId) {
-    return true;
-  }
   try {
+    if (!state.user) {
+      saveGuestBoards(state.boards, state.activeBoardId);
+      return true;
+    }
+    saveSessionBoards(state.user.id, state.boards, state.activeBoardId);
+    if (!restored.remoteId) {
+      return true;
+    }
     return await reopen(restored.remoteId, state.user.id, restored.repertoireColor);
-  } catch {
+  } catch (error) {
+    console.warn("SIG-1751: failed to persist the restored board", error);
     return false;
   }
 }
