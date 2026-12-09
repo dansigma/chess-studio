@@ -222,7 +222,10 @@ test("polled round: first PGN is fetched, +1 ply is appended locally, a bigger j
   clearAutoOpened();
   fireEvent.click(rowOf("a"));
   fireEvent.click(rowOf("b"));
-  await waitFor(() => assert.match(board("a").textContent!, /e4/u));
+  // SIG-1745: board textContent now also carries sr-only piece names
+  // ("white pawn on e4"), so /e4/ matches at mount — wait for the
+  // debounced shared fetch itself instead of the board text.
+  await waitFor(() => assert.equal(pgnCalls.length, 1));
   assert.equal(pgnCalls.length, 1, "two boards of one round share one request");
 
   act(() => useLiveStore.getState().ingestSnapshot(snapshot([game("a", 2)])));
