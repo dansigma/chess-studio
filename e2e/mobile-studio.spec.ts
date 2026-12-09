@@ -478,3 +478,55 @@ test("mobile studio: menu sheet site links reach Courses and Puzzles", async ({ 
   await expect(page).toHaveURL(/\/puzzles/);
   await expect(sheet).toHaveCount(0);
 });
+
+/**
+ * SIG-1753: on phones the menu sheet is shorter — the useful actions
+ * (share, copy FEN, flip, new board, import) come first, no keyboard
+ * shortcut hints render, and board themes / piece sets start collapsed
+ * behind their group rows instead of listing every option inline.
+ */
+test("mobile studio: menu sheet priority actions first, no shortcuts, themes collapsed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/studio");
+
+  const studio = page.locator("[data-mobile-studio]");
+  await expect(studio).toBeVisible();
+  await studio.getByRole("button", { name: "Open menu", exact: true }).click();
+  const sheet = page.locator("[data-mobile-menu-sheet]");
+  await expect(sheet).toBeVisible();
+
+  // The first five menu rows are the priority actions, in order.
+  const labels = (await sheet.getByRole("menuitem").allTextContents()).map((text) => text.trim());
+  expect(labels.slice(0, 5)).toEqual([
+    "Share board…",
+    "Copy FEN",
+    "Flip board",
+    "New empty board",
+    "Open PGN…",
+  ]);
+
+  // No keyboard shortcut hints on the touch sheet.
+  for (const hint of ["Ctrl+N", "Ctrl+O", "Ctrl+S", "Ctrl+P", "Ctrl+F", "Alt+Shift+W"]) {
+    await expect(sheet.getByText(hint, { exact: true })).toHaveCount(0);
+  }
+
+  // Board themes start collapsed: no theme is listed until the group row
+  // is tapped, then choosing Grey applies it and closes the sheet. (Theme
+  // and piece-set options are checkable rows: role menuitemcheckbox.)
+  await expect(sheet.getByRole("menuitemcheckbox", { name: "Grey", exact: true })).toHaveCount(0);
+  await expect(sheet.getByRole("menuitemcheckbox", { name: "Merida", exact: true })).toHaveCount(0);
+  await sheet.getByRole("menuitem", { name: "Board theme", exact: true }).click();
+  await expect(sheet.getByRole("menuitemcheckbox", { name: "Grey", exact: true })).toBeVisible();
+  await sheet.getByRole("menuitemcheckbox", { name: "Grey", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Piece sets likewise: reopen, expand, choose — sheet closes.
+  await studio.getByRole("button", { name: "Open menu", exact: true }).click();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("menuitem", { name: "Piece set", exact: true }).click();
+  await expect(sheet.getByRole("menuitemcheckbox", { name: "Merida", exact: true })).toBeVisible();
+  await sheet.getByRole("menuitemcheckbox", { name: "Merida", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+});

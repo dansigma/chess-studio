@@ -230,7 +230,12 @@ export function buildPlayerReport(
     },
     firstMoves: [...firstMoves.entries()].map(([san, row]) => firstMoveRow(san, row))
       .sort((a, b) => b.games - a.games || a.san.localeCompare(b.san)),
-    bestLines: [...candidates].sort((a, b) => b.performancePct - a.performancePct).slice(0, MAX_LINES),
-    worstLines: candidates.sort((a, b) => a.performancePct - b.performancePct).slice(0, MAX_LINES),
+    // SIG-1755: the ranked lists are disjoint by sign — a line with a
+    // negative delta never appears under "best" (and vice versa), and a
+    // zero-delta line appears in neither.
+    bestLines: candidates.filter((line) => line.performancePct > 0)
+      .sort((a, b) => b.performancePct - a.performancePct).slice(0, MAX_LINES),
+    worstLines: candidates.filter((line) => line.performancePct < 0)
+      .sort((a, b) => a.performancePct - b.performancePct).slice(0, MAX_LINES),
   };
 }

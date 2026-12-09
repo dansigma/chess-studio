@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LEGAL_DRAFT_BANNER, LEGAL_DRAFT_BANNER_TEXT, type LegalText } from "@/src/lib/legal/config";
 import { creditRows } from "@/src/lib/legal/credits";
 import { CreditSegments } from "@/src/site/CreditSegments";
+import { LegalLocaleScroll } from "@/src/site/LegalLocaleScroll";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { SiteHeader } from "@/src/site/SiteHeader";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
@@ -10,6 +11,8 @@ import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
  * Static server component. Both language versions are rendered on the same page (PT-BR first,
  * English below, each with an anchor), because the site language lives in the browser
  * (localStorage) and is not available when the page is statically rendered.
+ * SIG-1744: `LegalLocaleScroll` (client) scrolls the visitor's version
+ * into view after hydration — with English selected, the English text.
  */
 export function LegalDocument({ pt, en }: { pt: LegalText; en: LegalText }) {
   return (
@@ -17,6 +20,7 @@ export function LegalDocument({ pt, en }: { pt: LegalText; en: LegalText }) {
       {/* SIG-1743: legal pages wear the same site header/footer as every
           public page instead of their former text-only header. */}
       <SiteHeader />
+      <LegalLocaleScroll />
       {LEGAL_DRAFT_BANNER ? (
         <p
           role="note"

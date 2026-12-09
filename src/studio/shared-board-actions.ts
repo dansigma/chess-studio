@@ -1,7 +1,53 @@
+import { fenToCopy } from "@/src/chess/copy-board";
+import { isLegalSetupFen } from "@/src/chess/setup-fen";
+import { shareBoardUrl } from "@/src/chess/share-board";
+import { getFenAt } from "@/src/chess/tree";
 import { tAuth } from "@/src/i18n/auth-strings";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import { useStudioStore } from "@/src/store/studio-store";
 import { boardTitle } from "./dock-api";
+
+// SIG-1753: the File menu and the mobile sheet's priority section share the
+// copy-FEN / share-board actions (moved verbatim from MenuBarFileMenu) so
+// the mobile order cannot drift from the desktop behavior. Neither closes a
+// menu — callers own that (the desktop menu closes after the copy; the
+// mobile sheet closes before the share dialog opens).
+export async function copyActiveFen(): Promise<void> {
+  const { active, setStatus, settings: { locale } } = useStudioStore.getState();
+  try {
+    const session = active();
+    const fen = fenToCopy(getFenAt(session.tree, session.path));
+    await navigator.clipboard.writeText(fen);
+    setStatus(tStudioChrome(locale, "chrome.status.fenCopied"));
+  } catch {
+    setStatus(tStudioChrome(locale, "chrome.status.fenFailed"));
+  }
+}
+
+export async function shareActiveBoard(onShare: (url: string, copied: boolean) => void): Promise<void> {
+  const { active, setStatus, settings: { locale } } = useStudioStore.getState();
+  let url: string;
+  try {
+    const session = active();
+    const fen = fenToCopy(getFenAt(session.tree, session.path));
+    if (!isLegalSetupFen(fen)) {
+      setStatus(tStudioChrome(locale, "chrome.status.cannotShare"));
+      return;
+    }
+    url = shareBoardUrl(window.location.origin, fen);
+  } catch {
+    setStatus(tStudioChrome(locale, "chrome.status.cannotShare"));
+    return;
+  }
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(url);
+    copied = true;
+  } catch {
+    copied = false;
+  }
+  onShare(url, copied);
+}
 
 export function showSharedBoardSignInHint() {
   const { setStatus, settings: { locale } } = useStudioStore.getState();

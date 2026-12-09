@@ -1,81 +1,111 @@
+"use client";
+
 import Link from "next/link";
 import { BookOpen, Compass, Cpu, Puzzle, type LucideIcon } from "lucide-react";
-import { courseSummaryText } from "@/src/courses/description";
-import type { CatalogCourse } from "@/src/courses/types";
-import { courseImageUrl } from "@/src/courses/media";
+import type { CatalogCourse, CourseTheme } from "@/src/courses/types";
 import { CourseCoverImg } from "@/src/courses/ui/CourseCoverImg";
-import { CourseCoverFallback } from "@/src/courses/ui/CourseCoverFallback";
-import { courseLinesLabel } from "@/src/courses/ui/CourseFacts";
-import { tCourse } from "@/src/i18n/course-strings";
-import { formatCourseDuration, formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { tSiteChrome, type SiteChromeStringKey } from "@/src/i18n/site-chrome-strings";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { buttonClasses } from "@/src/studio/ui/Button";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
+import type { LandingCourseCardData } from "@/src/site/landing-course-labels";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 
-// SIG-1713: the pt-BR landing page at `/`. Server-rendered static content
-// (no client hooks, no session read) so `/` stays indexable and ISR-cached;
-// the site header is mounted by `app/page.tsx`. The copy is hard-coded
-// pt-BR like the rest of the server-rendered public pages — the visitor's
-// saved locale only applies inside the app chrome.
-const LOCALE: SiteLocale = "pt-br";
-
-const FEATURES: Array<{ icon: LucideIcon; title: string; text: string; href: string }> = [
+// SIG-1713: the landing page at `/`, mounted by `app/page.tsx` under the
+// site header and ISR-cached. SIG-1744: copy follows the saved locale
+// from the preferences store (EN after hydration); the server render
+// still uses the store's pt-BR default, so the indexable HTML crawlers
+// fetch stays pt-BR (see page-metadata.ts). Landing strings live in the
+// small site-chrome table, and course-card strings arrive precomputed
+// for both locales from the server (landing-course-labels.ts), so
+// neither the course dictionary nor the summary sanitizer ships in the
+// `/` client bundle (SIG-1729).
+const FEATURES: Array<{
+  icon: LucideIcon;
+  titleKey: SiteChromeStringKey;
+  textKey: SiteChromeStringKey;
+  href: string;
+}> = [
   {
     icon: Cpu,
-    title: "Studio de análise com engine",
-    text: "Analise partidas e posições lance a lance, com a melhor continuação na tela.",
+    titleKey: "site.landing.featureStudioTitle",
+    textKey: "site.landing.featureStudioText",
     href: "/studio",
   },
   {
     icon: Compass,
-    title: "Explorador de aberturas",
-    text: "Navegue pelo livro de aberturas e veja quais lances os mestres jogam em cada posição.",
+    titleKey: "site.landing.featureExplorerTitle",
+    textKey: "site.landing.featureExplorerText",
     href: "/studio",
   },
   {
     icon: BookOpen,
-    title: "Cursos completos",
-    text: "Estude por temas, com explicação ao lado do tabuleiro e revisão espaçada.",
+    titleKey: "site.landing.featureCoursesTitle",
+    textKey: "site.landing.featureCoursesText",
     href: "/courses",
   },
   {
     icon: Puzzle,
-    title: "Puzzles de tática",
-    text: "Treine cálculo com problemas diários, sequências e modos cronometrados.",
+    titleKey: "site.landing.featurePuzzlesTitle",
+    textKey: "site.landing.featurePuzzlesText",
     href: "/puzzles",
   },
 ];
 
-/** One published course on the landing: a lean server card (cover, title,
+// Same per-theme backgrounds as CourseCoverFallback, inlined so importing
+// that component does not drag the course catalog (and its dictionary)
+// into the landing client bundle; the label text arrives precomputed.
+const THEME_BACKGROUNDS: Record<CourseTheme, string> = {
+  openings: "bg-studio-accent-soft text-studio-accent-text",
+  strategy: "bg-studio-hover-strong text-studio-fg",
+  tactics: "bg-studio-warning-bg text-studio-warning-fg",
+  endgames: "bg-studio-selected text-studio-fg",
+};
+
+/** One published course on the landing: a lean card (cover, title,
  * summary, fit) linking to the course page. The catalog `CourseCard`
- * carries progress/skeleton states that only make sense logged-in. */
-function LandingCourseCard({ course }: { course: CatalogCourse }) {
+ * carries progress/skeleton states that only make sense logged-in.
+ * Card strings/summary/cover are precomputed server-side for both
+ * locales (landing-course-labels.ts); this client card only picks the
+ * active locale's labels. */
+function LandingCourseCard({
+  course,
+  locale,
+  data,
+}: {
+  course: CatalogCourse;
+  locale: SiteLocale;
+  data: LandingCourseCardData;
+}) {
   const href = `/courses/${encodeURIComponent(course.slug)}`;
-  // Same normalisation as the catalog card (uploaded path or https only).
-  const cover = courseImageUrl(course.coverUrl);
-  const chapters = course.chapterIndex?.length ?? course.chapterCount;
-  const lines = course.stats ? course.stats.trainable + course.stats.informational : course.moveCount;
+  const labels = data.labels[locale];
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome hover:border-studio-border-strong">
       <div className="aspect-video bg-studio-hover">
-        {cover ? (
+        {data.cover ? (
           // SIG-1730: landing cards sit below the fold — responsive
           // variants, lazy-loaded, never preloaded.
           <CourseCoverImg
-            coverUrl={cover}
+            coverUrl={data.cover}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 320px"
             className="h-full w-full object-cover"
           />
         ) : (
-          <CourseCoverFallback theme={course.theme} color={course.color} locale={LOCALE} />
+          <div
+            aria-hidden
+            data-testid="course-cover-fallback"
+            className={`flex h-full w-full items-center justify-center px-4 ${THEME_BACKGROUNDS[course.theme]}`}
+          >
+            <span className="line-clamp-2 text-center font-semibold text-title">{labels.coverLabel}</span>
+          </div>
         )}
       </div>
       <div className="flex flex-1 flex-col p-5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex h-[18px] shrink-0 items-center rounded-[5px] bg-studio-accent-soft px-1.5 text-caption font-semibold text-studio-accent-text">
-            {tCourse(LOCALE, `course.catalog.level.${course.level}`)}
+            {labels.level}
           </span>
         </div>
         <h3 className="mt-2 text-lg font-semibold text-studio-fg">
@@ -83,28 +113,19 @@ function LandingCourseCard({ course }: { course: CatalogCourse }) {
             {course.title}
           </Link>
         </h3>
-        {course.authorName ? (
-          <p className="mt-1 text-caption text-studio-muted">
-            {tCourse(LOCALE, "course.catalog.by", { author: course.authorName })}
-          </p>
-        ) : null}
-        <p className="mt-2 line-clamp-2 text-body text-studio-muted">{courseSummaryText(course.summary)}</p>
+        {labels.by ? <p className="mt-1 text-caption text-studio-muted">{labels.by}</p> : null}
+        <p className="mt-2 line-clamp-2 text-body text-studio-muted">{data.summaryText}</p>
         <div className="mt-4 text-caption text-studio-faint">
-          {tCourse(LOCALE, "course.catalog.counts", {
-            chapters: chapters === 1
-              ? tCourse(LOCALE, "course.catalog.chapters.one")
-              : tCourse(LOCALE, "course.catalog.chapters.other", { count: formatInteger(LOCALE, chapters) }),
-            lines: courseLinesLabel(LOCALE, lines),
-          })}
-          {course.durationMinutes ? ` · ${formatCourseDuration(LOCALE, course.durationMinutes)}` : null}
+          {labels.counts}
+          {labels.duration ? ` · ${labels.duration}` : null}
         </div>
         <div className="mt-auto pt-4">
           <Link
             href={href}
-            aria-label={tCourse(LOCALE, "course.catalog.startAria", { title: course.title })}
+            aria-label={labels.startAria}
             className={buttonClasses({ variant: "primary", block: true })}
           >
-            {tCourse(LOCALE, "course.catalog.start")}
+            {labels.start}
           </Link>
         </div>
       </div>
@@ -112,47 +133,61 @@ function LandingCourseCard({ course }: { course: CatalogCourse }) {
   );
 }
 
-export function LandingPage({ courses }: { courses: readonly CatalogCourse[] }) {
+export function LandingPage({
+  courses,
+  cardData,
+}: {
+  courses: readonly CatalogCourse[];
+  /** Server-precomputed card data per course id (landing-course-labels.ts). */
+  cardData: Record<string, LandingCourseCardData>;
+}) {
+  const locale = usePreferencesStore((state) => state.locale);
   return (
     <div className="min-h-screen bg-studio-bg text-studio-fg">
       <main id={MAIN_CONTENT_ID} tabIndex={-1} className="outline-none">
         <section className="mx-auto max-w-5xl px-4 pt-12 pb-10 sm:px-6 sm:pt-16">
           <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">
-            Analise partidas, estude aberturas e treine xadrez
+            {tSiteChrome(locale, "site.landing.heroTitle")}
           </h1>
           <p className="mt-4 max-w-2xl text-body leading-relaxed text-studio-muted">
-            O Xadrez Digital é um estúdio de análise com engine e explorador de aberturas, com
-            cursos completos e puzzles de tática — tudo no navegador, sem instalar nada.
+            {tSiteChrome(locale, "site.landing.heroBody")}
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {/* SIG-1728: heavy routes prefetch on intent only, not on load. */}
             <HoverPrefetchLink href="/studio" className={buttonClasses({ variant: "primary" })}>
-              Abrir o Studio
+              {tSiteChrome(locale, "site.landing.openStudio")}
             </HoverPrefetchLink>
             <Link href="/courses" className={buttonClasses({ variant: "secondary" })}>
-              Ver cursos
+              {tSiteChrome(locale, "site.landing.viewCourses")}
             </Link>
             <HoverPrefetchLink href="/puzzles" className={buttonClasses({ variant: "secondary" })}>
-              Treinar puzzles
+              {tSiteChrome(locale, "site.landing.trainPuzzles")}
             </HoverPrefetchLink>
           </div>
         </section>
 
-        <section aria-label="Recursos" className="border-t border-studio-border">
+        <section
+          aria-label={tSiteChrome(locale, "site.landing.featuresLabel")}
+          className="border-t border-studio-border"
+        >
           <div className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
-            {FEATURES.map(({ icon: Icon, title, text, href }) => {
+            {FEATURES.map(({ icon: Icon, titleKey, textKey, href }) => {
               // SIG-1728: Studio/Puzzles feature cards prefetch on intent only.
               const FeatureLink =
                 href === "/studio" || href === "/puzzles" ? HoverPrefetchLink : Link;
               return (
                 <FeatureLink
-                  key={title}
+                  key={titleKey}
                   href={href}
                   className="block rounded-xl border border-studio-border bg-studio-chrome p-5 hover:border-studio-border-strong"
                 >
                   <Icon size={20} aria-hidden className="text-studio-accent-text" />
-                  <h2 className="mt-3 text-body font-semibold">{title}</h2>
-                  <p className="mt-1.5 text-body leading-relaxed text-studio-muted">{text}</p>
+                  <h2 className="mt-3 text-body font-semibold">
+                    {tSiteChrome(locale, titleKey)}
+                  </h2>
+                  <p className="mt-1.5 text-body leading-relaxed text-studio-muted">
+                    {tSiteChrome(locale, textKey)}
+                  </p>
                 </FeatureLink>
               );
             })}
@@ -164,15 +199,20 @@ export function LandingPage({ courses }: { courses: readonly CatalogCourse[] }) 
             <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <h2 id="landing-courses-heading" className="text-2xl font-semibold tracking-tight">
-                  Cursos publicados
+                  {tSiteChrome(locale, "site.landing.publishedCourses")}
                 </h2>
                 <Link href="/courses" className="inline-flex min-h-6 items-center text-body text-studio-accent-text hover:underline">
-                  Ver todos os cursos
+                  {tSiteChrome(locale, "site.landing.viewAllCourses")}
                 </Link>
               </div>
               <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {courses.map((course) => (
-                  <LandingCourseCard key={course.id} course={course} />
+                  <LandingCourseCard
+                    key={course.id}
+                    course={course}
+                    locale={locale}
+                    data={cardData[course.id]}
+                  />
                 ))}
               </div>
             </div>

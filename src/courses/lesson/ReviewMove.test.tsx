@@ -70,6 +70,30 @@ function setup(course: Course, index: number) {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const realMatchMedia = window.matchMedia;
+
+/** Touch device: coarse primary pointer (SIG-1753). */
+function stubCoarseMatchMedia(): void {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: query.includes("pointer: coarse"),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+function restoreMatchMedia(): void {
+  Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: realMatchMedia });
+}
+
 test("the opponent's last move is played, then a right move answers true with no text", async () => {
   const { answers, click, container } = setup(courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"), 1);
   // Nothing but the board: no hint button, no prompt, no arrows.
@@ -102,6 +126,25 @@ test("SIG-1701: waiting shows the sua vez card (side to move, instruction, line 
   click("e7");
   click("e5");
   await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
+});
+
+test("SIG-1753: on a coarse (touch) pointer the waiting card hides the F-to-flip keyboard hint", async () => {
+  stubCoarseMatchMedia();
+  try {
+    const { container } = setup(courseWith("1. e4 e5 2. Nf3 Nc6 *", "black"), 0);
+    await wait(650);
+    const card = container.querySelector("[data-review-waiting]");
+    assert.ok(card, "waiting card still renders on touch");
+    assert.match(card?.textContent ?? "", /Your turn/);
+    assert.doesNotMatch(card?.textContent ?? "", /to flip the board/);
+    assert.equal([...card!.querySelectorAll("kbd")].some((kbd) => kbd.textContent === "F"), false, "no F key hinted");
+    // The flip button itself stays (it is the touch way to flip), but its
+    // title no longer advertises the keyboard shortcut.
+    const flipButton = screen.getByRole("button", { name: "Flip board" });
+    assert.equal(flipButton.getAttribute("title"), "Flip board");
+  } finally {
+    restoreMatchMedia();
+  }
 });
 
 test("a wrong move pauses with the arrow and author comment until Continue, without auto-advancing", async () => {

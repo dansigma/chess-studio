@@ -41,6 +41,11 @@ test("SIG-1739: signup confirmation is neutral in both locales (no account-exist
   );
 });
 
+test("SIG-1744: email placeholder follows the locale", () => {
+  assert.equal(tAuth("pt-br", "auth.field.emailPlaceholder"), "voce@exemplo.com");
+  assert.equal(tAuth("en", "auth.field.emailPlaceholder"), "you@example.com");
+});
+
 test("auth outcome strings render whole sentences with vars", () => {  assert.equal(
     tAuth("en", "auth.error.passwordTooShort", { min: 10 }),
     "Password must be at least 10 characters.",

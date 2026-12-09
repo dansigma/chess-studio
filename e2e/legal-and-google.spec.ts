@@ -13,6 +13,11 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
+/** Top offset (viewport px) of the English legal version, once scrolled into view. */
+async function englishVersionTop(page: import("@playwright/test").Page): Promise<number> {
+  return page.evaluate(() => document.getElementById("en")?.getBoundingClientRect().top ?? -1);
+}
+
 /** SIG-1057: legal pages, their English-path redirects, and the login consent line / Google button. */
 test("/privacidade and /termos render", async ({ page }) => {
   await page.goto("/privacidade");
@@ -22,9 +27,16 @@ test("/privacidade and /termos render", async ({ page }) => {
   await expect(page.getByText(/contato@xadrez\.digital/).first()).toBeVisible();
   await expect(page.getByText(/\[(RAZÃO SOCIAL|CNPJ|DATA|COMARCA)\]/)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /Privacy Policy/ })).toBeVisible();
+  // SIG-1744: with English selected (SEEDED above), the English version is
+  // scrolled into view on load (its top sits at the viewport top, below
+  // the scroll margin) instead of leaving the reader at the pt-BR text.
+  await expect.poll(() => englishVersionTop(page)).toBeGreaterThanOrEqual(0);
+  await expect.poll(() => englishVersionTop(page)).toBeLessThan(200);
 
   await page.goto("/termos");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Termos de Uso");
+  await expect(page.getByRole("heading", { name: /Terms of Use \(English version\)/ })).toBeVisible();
+  await expect.poll(() => englishVersionTop(page)).toBeLessThan(200);
 });
 
 // SIG-1743: legal pages wear the same site header/footer as every public
@@ -61,7 +73,10 @@ test("login shows the legal consent line and, when Supabase is configured, the G
   await page.goto("/login");
   // SIG-1743: /login has its own title, the site header/footer, and a side
   // panel listing the landing benefits (free courses, puzzles, analysis).
-  await expect(page).toHaveTitle("Entrar · Xadrez Digital");
+  // SIG-1744: the seeded English locale localizes the tab title too
+  // (server metadata stays pt-BR; see src/i18n/page-titles.ts).
+  await expect(page).toHaveTitle("Sign in · Xadrez Digital");
+  await expect(page.locator("#email")).toHaveAttribute("placeholder", "you@example.com");
   await expect(page.getByRole("banner").getByRole("link", { name: "Courses" })).toBeVisible();
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Contact" })).toHaveAttribute(
     "href",

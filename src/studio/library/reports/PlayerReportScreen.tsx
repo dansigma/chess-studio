@@ -12,7 +12,7 @@ import type { PlayerReport as ReportData, PlayerReportLine } from "@/src/lib/pre
 import { openPreparationLayout } from "../../open-preparation-layout";
 import { Button } from "../../ui/Button";
 import { usePlayerReportsStore } from "../player-reports-store";
-import { gameCount, percent, reportParams, useReportData, yearRange } from "./report-data";
+import { gameCount, percent, reportParams, sampleText, useReportData, yearRange } from "./report-data";
 import { ReportTitle } from "./ReportTitle";
 
 const CELL = "whitespace-nowrap border-b border-studio-border-subtle px-2 py-1.5";
@@ -68,12 +68,13 @@ function LineCard({ kind, lines, locale, open, openingIndex }: {
   );
 }
 
-function ReportStatistics({ data, locale, againstWhite, open, openingIndex }: {
+function ReportStatistics({ data, locale, againstWhite, open, openingIndex, sampleLimit }: {
   data: ReportData;
   locale: SiteLocale;
   againstWhite: boolean;
   open: (path: string[]) => void;
   openingIndex?: ReturnType<typeof indexCatalogOpenings>;
+  sampleLimit: number | null;
 }) {
   const { summary, firstMoves, bestLines, worstLines } = data;
   const number = (value: number | null) => value === null ? "–" : formatInteger(locale, value);
@@ -97,6 +98,9 @@ function ReportStatistics({ data, locale, againstWhite, open, openingIndex }: {
           </div>
         ))}
       </dl>
+      {summary.games > 0 && (
+        <p className="text-caption text-studio-muted">{sampleText(locale, summary, sampleLimit)}</p>
+      )}
       <section>
         <h3 className="mb-1 text-dense font-medium text-studio-muted">{tReport(locale, againstWhite ? "blackMoves" : "whiteMoves")}</h3>
         {firstMoves.length === 0 ? <p className="text-studio-muted">{tReport(locale, "noMoves")}</p> : (
@@ -166,7 +170,7 @@ export function PlayerReportScreen({ report, locale, initial }: {
     store.rememberGameCount(report.id, data.summary.games);
     if (refreshed) store.touch(report.id);
   }, [report.id]);
-  const { data, failed, pending } = useReportData(params, revision, initial, onLoaded);
+  const { data, failed, pending, sampleLimit } = useReportData(params, revision, initial, onLoaded);
   // SIG-1723: catalog names for the ranked lines, loaded like the Explorer's.
   const [openingIndex, setOpeningIndex] = useState<ReturnType<typeof indexCatalogOpenings>>();
   useEffect(() => {
@@ -189,7 +193,7 @@ export function PlayerReportScreen({ report, locale, initial }: {
       </div>
       {pending && <p role="status" className="text-studio-muted">{tReport(locale, "loading")}</p>}
       {failed && <p role="alert" className="text-studio-danger">{tReport(locale, "loadError")}</p>}
-      {data && <ReportStatistics data={data} locale={locale} againstWhite={params.opponentColor === "black"} open={open} openingIndex={openingIndex} />}
+      {data && <ReportStatistics data={data} locale={locale} againstWhite={params.opponentColor === "black"} open={open} openingIndex={openingIndex} sampleLimit={sampleLimit} />}
     </div>
   );
 }

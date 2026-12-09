@@ -30,6 +30,30 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.notFound.title",
   "site.notFound.body",
   "site.notFound.home",
+  // SIG-1744: landing copy (was hard-coded pt-BR in LandingPage) and the
+  // client-side page titles (see src/i18n/page-titles.ts). Kept in this
+  // small table — not course-strings — so the `/` bundle stays lean.
+  "site.landing.heroTitle",
+  "site.landing.heroBody",
+  "site.landing.openStudio",
+  "site.landing.viewCourses",
+  "site.landing.trainPuzzles",
+  "site.landing.featuresLabel",
+  "site.landing.featureStudioTitle",
+  "site.landing.featureStudioText",
+  "site.landing.featureExplorerTitle",
+  "site.landing.featureExplorerText",
+  "site.landing.featureCoursesTitle",
+  "site.landing.featureCoursesText",
+  "site.landing.featurePuzzlesTitle",
+  "site.landing.featurePuzzlesText",
+  "site.landing.publishedCourses",
+  "site.landing.viewAllCourses",
+  "site.title.home",
+  "site.title.courses",
+  "site.title.login",
+  "site.title.terms",
+  "site.title.privacy",
 ] as const;
 export type SiteChromeStringKey = (typeof SITE_CHROME_STRING_KEYS)[number];
 
@@ -59,6 +83,32 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.notFound.title": "Page not found",
   "site.notFound.body": "The page you're looking for doesn't exist or was moved.",
   "site.notFound.home": "Home",
+  "site.landing.heroTitle": "Analyze games, study openings and train your chess",
+  "site.landing.heroBody":
+    "Xadrez Digital is an analysis studio with an engine and opening explorer, with complete courses and tactics puzzles — all in the browser, nothing to install.",
+  "site.landing.openStudio": "Open the Studio",
+  "site.landing.viewCourses": "View courses",
+  "site.landing.trainPuzzles": "Train puzzles",
+  "site.landing.featuresLabel": "Features",
+  "site.landing.featureStudioTitle": "Analysis studio with engine",
+  "site.landing.featureStudioText":
+    "Analyze games and positions move by move, with the best continuation on screen.",
+  "site.landing.featureExplorerTitle": "Opening explorer",
+  "site.landing.featureExplorerText":
+    "Browse the opening book and see which moves masters play in each position.",
+  "site.landing.featureCoursesTitle": "Complete courses",
+  "site.landing.featureCoursesText":
+    "Study by topic, with explanations next to the board and spaced repetition.",
+  "site.landing.featurePuzzlesTitle": "Tactics puzzles",
+  "site.landing.featurePuzzlesText":
+    "Train your calculation with daily problems, sequences and timed modes.",
+  "site.landing.publishedCourses": "Published courses",
+  "site.landing.viewAllCourses": "View all courses",
+  "site.title.home": "{name} – chess analysis with engine",
+  "site.title.courses": "Courses",
+  "site.title.login": "Sign in",
+  "site.title.terms": "Terms of Use",
+  "site.title.privacy": "Privacy Policy",
 };
 
 const PT_BR: Record<SiteChromeStringKey, string> = {
@@ -85,6 +135,33 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.notFound.title": "Página não encontrada",
   "site.notFound.body": "A página que você procura não existe ou foi movida.",
   "site.notFound.home": "Início",
+  "site.landing.heroTitle": "Analise partidas, estude aberturas e treine xadrez",
+  // Brand spelling "Studio" (see the dedicated i18n test for the rule).
+  "site.landing.heroBody":
+    "O Xadrez Digital é um Studio de análise com engine e explorador de aberturas, com cursos completos e puzzles de tática — tudo no navegador, sem instalar nada.",
+  "site.landing.openStudio": "Abrir o Studio",
+  "site.landing.viewCourses": "Ver cursos",
+  "site.landing.trainPuzzles": "Treinar puzzles",
+  "site.landing.featuresLabel": "Recursos",
+  "site.landing.featureStudioTitle": "Studio de análise com engine",
+  "site.landing.featureStudioText":
+    "Analise partidas e posições lance a lance, com a melhor continuação na tela.",
+  "site.landing.featureExplorerTitle": "Explorador de aberturas",
+  "site.landing.featureExplorerText":
+    "Navegue pelo livro de aberturas e veja quais lances os mestres jogam em cada posição.",
+  "site.landing.featureCoursesTitle": "Cursos completos",
+  "site.landing.featureCoursesText":
+    "Estude por temas, com explicação ao lado do tabuleiro e revisão espaçada.",
+  "site.landing.featurePuzzlesTitle": "Puzzles de tática",
+  "site.landing.featurePuzzlesText":
+    "Treine cálculo com problemas diários, sequências e modos cronometrados.",
+  "site.landing.publishedCourses": "Cursos publicados",
+  "site.landing.viewAllCourses": "Ver todos os cursos",
+  "site.title.home": "{name} – análise de xadrez com engine",
+  "site.title.courses": "Cursos",
+  "site.title.login": "Entrar",
+  "site.title.terms": "Termos de Uso",
+  "site.title.privacy": "Política de Privacidade",
 };
 
 export const TABLES = { en: EN, "pt-br": PT_BR } as const;

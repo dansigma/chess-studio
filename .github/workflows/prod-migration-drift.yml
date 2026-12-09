@@ -1,0 +1,47 @@
+name: Prod migration drift check
+
+# SIG-1766: scheduled read-only check that production migrations match the
+# repo (scripts/check-prod-migrations.mjs). Production migrations are applied
+# by hand, so this catches drift (a repo migration never applied, or a
+# production version with no repo file) instead of discovering it via a
+# broken feature. A failing job is the alert: GitHub notifies repo watchers
+# when a scheduled workflow fails. There is no separate notifier.
+#
+# The connection comes from the PROD_DB_URL_READONLY repo secret (a
+# least-privilege read-only Postgres role; one-time Ops setup in README.md).
+# When the secret is missing the job FAILS (it does not skip) with a clear
+# "secret not configured" message from the check script, so an unwired
+# check cannot pass silently.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prod-migration-drift-check
+  cancel-in-progress: false
+
+jobs:
+  drift-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compare production migrations with the repo
+        env:
+          PROD_DB_URL_READONLY: ${{ secrets.PROD_DB_URL_READONLY }}
+        run: npm run check:migrations
