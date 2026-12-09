@@ -17,9 +17,18 @@ function meaningful(value: string | undefined): string | null {
   return text;
 }
 
+/**
+ * SIG-1719: line titles from PGN headers. `Chapter` stays first (our own
+ * course export writes the line title there, see export-pgn.ts), then the
+ * Lichess study export's `ChapterName` — the per-game chapter name, which is
+ * this app's line. The study-level `StudyName` (also spelled `Study` by some
+ * tools) names the whole file, so it is only a fallback, after the players
+ * and before `Event`.
+ */
 export function variationTitleFromHeaders(headers: Record<string, string>, index: number): string {
   const named =
     meaningful(headers.Chapter) ??
+    meaningful(headers.ChapterName) ??
     meaningful(headers.Variation) ??
     meaningful(headers.Line) ??
     meaningful(headers.Opening);
@@ -36,6 +45,10 @@ export function variationTitleFromHeaders(headers: Record<string, string>, index
   }
   if (white) {
     return white.slice(0, 120);
+  }
+  const study = meaningful(headers.StudyName) ?? meaningful(headers.Study);
+  if (study) {
+    return study.slice(0, 120);
   }
   const event = meaningful(headers.Event);
   if (event) {
@@ -199,7 +212,15 @@ export function variationsFromChapterPgn(
   }
 
   const headerValues = (key: string) => headersByGame.flatMap((headers) => meaningful(headers[key]) ?? []);
+  // SIG-1719: the suggested chapter title comes from the most specific
+  // header every game shares. `ChapterName` shared by all games (a single
+  // exported Lichess chapter) beats the study-level `StudyName`/`Study`,
+  // which is what an exported whole study shares when its chapters differ;
+  // `Chapter`/`Event` keep their existing places for our own exports.
   const suggested = sharedHeader(headerValues("Chapter"), headersByGame.length)
+    || sharedHeader(headerValues("ChapterName"), headersByGame.length)
+    || sharedHeader(headerValues("StudyName"), headersByGame.length)
+    || sharedHeader(headerValues("Study"), headersByGame.length)
     || sharedHeader(headerValues("Event"), headersByGame.length);
   return { lines, warnings, duplicates, suggested, truncated };
 }

@@ -178,6 +178,39 @@ test("checklist warns about untrained sideline commentary without blocking", () 
   );
 });
 
+// SIG-1719: sibling lines with the same title (case/whitespace-insensitive)
+// read identically in lists and lesson <title>s. Warn per line, never block;
+// the same title in another chapter stays distinct via the chapter title,
+// and empty titles are ignored.
+test("checklist flags duplicate line titles within a chapter without blocking", () => {
+  const line = (id: string, title: string, pgn: string) => ({ id, title, pgn });
+  const chapters: CourseChapter[] = [
+    {
+      id: "a",
+      title: "Chapter A",
+      variations: [
+        line("1", "1.e4 c5 2.c3", '[ECO "B12"]\n\n1. e4 {Alapin.} c5 2. c3 *'),
+        line("2", "1.e4  C5   2.C3", '[ECO "B12"]\n\n1. e4 {Other Alapin.} c5 2. Nf3 *'),
+        line("3", "Other line", '[ECO "B20"]\n\n1. e4 {Other.} e5 *'),
+        line("4", "", '[ECO "A00"]\n\n1. c4 {Empty title.} e5 *'),
+        line("5", "  ", '[ECO "A00"]\n\n1. Nf3 {Also empty.} d5 *'),
+      ],
+    },
+    {
+      id: "b",
+      title: "Chapter B",
+      variations: [
+        line("6", "1.e4 c5 2.c3", '[ECO "B12"]\n\n1. d4 {Cross-chapter.} d5 *'),
+      ],
+    },
+  ];
+  assert.deepEqual(
+    qualityChecklist(chapters, "white").map(({ lineId, warnings }) => [lineId, warnings]),
+    [["1", ["duplicateLineTitle"]], ["2", ["duplicateLineTitle"]]],
+  );
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+});
+
 test("course-level warnings flag duplicate chapter titles and description equal to the title", () => {
   const chapter = (id: string, title: string): CourseChapter => ({ id, title, variations: [] });
   assert.deepEqual(

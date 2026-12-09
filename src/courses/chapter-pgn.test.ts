@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { exportPgn, importPgn } from "@/src/chess/pgn";
 import { flattenMainLine } from "@/src/chess/tree";
-import { MAX_IMPORT_LINES, variationsFromChapterPgn, type ChapterPgnOptions } from "./chapter-pgn.ts";
+import { MAX_IMPORT_LINES, variationTitleFromHeaders, variationsFromChapterPgn, type ChapterPgnOptions } from "./chapter-pgn.ts";
 
 const OPTIONS: ChapterPgnOptions = {
   color: "white",
@@ -125,5 +125,58 @@ describe("chapter PGN upload", () => {
     for (const line of lines) {
       assert.equal(importPgn(line.toPgn()).tree.startComment, "Opening note");
     }
+  });
+
+  // SIG-1719: Lichess study exports name the study (`StudyName`) and each
+  // chapter (`ChapterName`); some tools spell the study tag `Study`. The
+  // per-game `ChapterName` names the line, the shared study tag suggests
+  // the chapter title when the chapter names differ per game.
+  it("names lines from ChapterName and the chapter from the shared StudyName", () => {
+    const pgn = `[Event "A Siciliana Alapin"]
+[StudyName "Alapin Cap.1"]
+[ChapterName "Estudo 1: Linhas com 4...d5"]
+
+1. e4 c5 2. c3 d5 *
+
+[Event "A Siciliana Alapin"]
+[StudyName "Alapin Cap.1"]
+[ChapterName "Estudo 2: Linhas com 4...Nf6"]
+
+1. e4 c5 2. c3 Nf6 *`;
+    const { lines, suggested } = variationsFromChapterPgn(pgn, { ...OPTIONS, split: false, titleFormat: "headers", allowDuplicates: true });
+    assert.deepEqual(lines.map((line) => line.title), [
+      "Estudo 1: Linhas com 4...d5",
+      "Estudo 2: Linhas com 4...Nf6",
+    ]);
+    assert.equal(suggested, "Alapin Cap.1");
+  });
+
+  it("names the chapter from a shared ChapterName and accepts the literal Study tag", () => {
+    const single = variationsFromChapterPgn(
+      '[StudyName "A Siciliana Alapin"]\n[ChapterName "Alapin Cap.1"]\n\n1. e4 c5 2. c3 *',
+      { ...OPTIONS, split: false, titleFormat: "headers" },
+    );
+    assert.equal(single.lines[0].title, "Alapin Cap.1");
+    assert.equal(single.suggested, "Alapin Cap.1");
+
+    const literal = variationsFromChapterPgn(
+      '[Study "Alapin Cap.2"]\n[White "?"]\n[Black "?"]\n\n1. e4 c5 2. c3 *',
+      { ...OPTIONS, split: false, titleFormat: "headers" },
+    );
+    assert.equal(literal.lines[0].title, "Alapin Cap.2");
+    assert.equal(literal.suggested, "Alapin Cap.2");
+  });
+
+  it("keeps Chapter first for line titles and treats generic study names as absent", () => {
+    assert.equal(
+      variationTitleFromHeaders({ Chapter: "Our line", ChapterName: "Lichess chapter", StudyName: "Study" }, 0),
+      "Our line",
+    );
+    assert.equal(
+      variationTitleFromHeaders({ ChapterName: "Lichess chapter", StudyName: "Study", Event: "Event" }, 0),
+      "Lichess chapter",
+    );
+    assert.equal(variationTitleFromHeaders({ StudyName: "?", Event: "My event" }, 0), "My event");
+    assert.equal(variationTitleFromHeaders({ Study: "Some study" }, 3), "Some study");
   });
 });

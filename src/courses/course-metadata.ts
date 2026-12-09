@@ -19,6 +19,25 @@ import type { Course } from "./types";
 
 const FALLBACK_DESCRIPTION = "Estude este curso lance a lance com a explicação ao lado do tabuleiro.";
 
+function normalizeMetaCompare(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * SIG-1719: a summary that merely repeats the course title (flagged by
+ * `courseQualityWarnings` in the admin checklist) would make every meta
+ * description just echo the <title>; use the generated fallback instead.
+ * The comparison mirrors quality.ts: plain summary text, case- and
+ * whitespace-insensitive.
+ */
+function courseMetaDescription(course: Course): string {
+  const summary = courseSummaryText(course.summary);
+  if (!summary || normalizeMetaCompare(summary) === normalizeMetaCompare(course.title)) {
+    return FALLBACK_DESCRIPTION;
+  }
+  return summary;
+}
+
 export async function coursePageMetadata(slug: string): Promise<Metadata> {
   let course: Course | null = null;
   try {
@@ -33,7 +52,7 @@ export async function coursePageMetadata(slug: string): Promise<Metadata> {
   }
   return buildPageMetadata({
     title: course.title,
-    description: courseSummaryText(course.summary) || FALLBACK_DESCRIPTION,
+    description: courseMetaDescription(course),
     path: `/courses/${encodeURIComponent(course.slug)}`,
     // The cover (absolute https or site-relative /media/…, resolved
     // against metadataBase) becomes the social image when present.
@@ -83,7 +102,7 @@ export async function lessonPageMetadata(slug: string, variationId: string): Pro
   }
   return buildPageMetadata({
     title,
-    description: courseSummaryText(course.summary) || FALLBACK_DESCRIPTION,
+    description: courseMetaDescription(course),
     path: `/courses/${encodeURIComponent(course.slug)}/${encodeURIComponent(variationId)}`,
     // Lessons share the course cover as their social image.
     images: course.coverUrl ? [course.coverUrl] : undefined,
