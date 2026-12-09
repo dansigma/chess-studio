@@ -98,7 +98,12 @@ test("reset rate-limits after 10 attempts from one IP", async () => {
 });
 
 test("signup calls signUp with emailRedirectTo containing the safe next", async () => {
-  const fake = serverWithAuth({ signUp: async () => ({ error: null }) });
+  const fake = serverWithAuth({
+    signUp: async () => ({
+      data: { user: { id: "new-user", email: "new@example.com", identities: [{ provider: "email" }] } },
+      error: null,
+    }),
+  });
   withRequest();
   const state = await submitAuth(
     {},
@@ -114,6 +119,49 @@ test("signup calls signUp with emailRedirectTo containing the safe next", async 
     creds.options.emailRedirectTo,
     "http://app.test/auth/confirm?next=%2Fcourses",
   );
+});
+
+test("SIG-1739: signup returns the identical result for a new user and an existing email (empty identities)", async () => {
+  const expected = { message: { key: "auth.message.signupConfirm" } };
+
+  serverWithAuth({
+    signUp: async () => ({
+      data: { user: { id: "new-user", email: "new@example.com", identities: [{ provider: "email" }] } },
+      error: null,
+    }),
+  });
+  withRequest();
+  const newUserState = await submitAuth(
+    {},
+    form({ mode: "signup", email: "new@example.com", password: "secret1234", next: "/courses" }),
+  );
+  assert.deepEqual(newUserState, expected);
+
+  // Existing email with confirmations on: Supabase returns a user with
+  // empty `identities` and sends no confirmation email. The client-visible
+  // result must not differ, or sign-up enumerates registered emails.
+  serverWithAuth({
+    signUp: async () => ({
+      data: { user: { id: "existing-user", email: "taken@example.com", identities: [] } },
+      error: null,
+    }),
+  });
+  withRequest();
+  const existingUserState = await submitAuth(
+    {},
+    form({ mode: "signup", email: "taken@example.com", password: "secret1234", next: "/courses" }),
+  );
+  assert.deepEqual(existingUserState, expected);
+  assert.deepEqual(existingUserState, newUserState);
+
+  // A null user (no session until confirmation) takes the same path.
+  serverWithAuth({ signUp: async () => ({ data: { user: null }, error: null }) });
+  withRequest();
+  const nullUserState = await submitAuth(
+    {},
+    form({ mode: "signup", email: "pending@example.com", password: "secret1234", next: "/courses" }),
+  );
+  assert.deepEqual(nullUserState, expected);
 });
 
 test("signup upstream error maps to a generic message", async () => {

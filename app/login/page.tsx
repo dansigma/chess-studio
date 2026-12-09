@@ -13,6 +13,7 @@ import { usePreferencesStore } from "@/src/store/preferences-store";
 import { submitAuth, type AuthFormState } from "./actions";
 import { GoogleIcon } from "./GoogleIcon";
 import { AuthField, AuthLayout, AuthMessage, authInputClass } from "./AuthLayout";
+import { SignupConfirmHint } from "./SignupConfirmHint";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -63,7 +64,14 @@ function LoginForm() {
 
   const heading = HEADING_KEYS[mode];
   const errorText = authText(locale, state.error);
-  const messageText = authText(locale, state.message);
+  // SIG-1739: the sign-up confirmation (with its sign-in/reset/Google
+  // hints) only belongs to the sign-up tab; once the visitor follows a
+  // hint into another mode, the confirmation no longer applies.
+  const isSignupConfirm = mode === "signup" && state.message?.key === "auth.message.signupConfirm";
+  const messageText =
+    state.message?.key === "auth.message.signupConfirm" && mode !== "signup"
+      ? null
+      : authText(locale, state.message);
 
   return (
     <AuthLayout>
@@ -170,6 +178,13 @@ function LoginForm() {
         ) : null}
         {errorText ? <AuthMessage tone="error">{errorText}</AuthMessage> : null}
         {messageText ? <AuthMessage tone="success">{messageText}</AuthMessage> : null}
+        {isSignupConfirm ? (
+          <SignupConfirmHint
+            locale={locale}
+            onSignIn={() => switchMode("signin")}
+            onResetPassword={() => switchMode("reset")}
+          />
+        ) : null}
         <Button type="submit" variant="primary" block disabled={pending || !supabase} className="h-9">
           {pending ? tAuth(locale, "auth.submit.pending") : tAuth(locale, SUBMIT_KEYS[mode])}
         </Button>

@@ -85,6 +85,13 @@ export async function submitAuth(_state: AuthFormState, formData: FormData): Pro
       options: { emailRedirectTo: `${siteUrlResult.url}/auth/confirm?next=${encodeURIComponent(next)}` },
     });
     if (error) return { error: { key: "auth.error.signupFailed" } };
+    // SIG-1739: with email confirmations on, Supabase answers an already
+    // registered email with a user whose `identities` is empty and sends
+    // no confirmation email. Deliberately ignore `data`/`identities`:
+    // the neutral confirmation below is the only outcome, identical in
+    // shape for new and existing accounts, so sign-up cannot be used to
+    // enumerate registered emails. The page adds sign-in / reset / Google
+    // hints that apply either way.
     return { message: { key: "auth.message.signupConfirm" } };
   }
 
