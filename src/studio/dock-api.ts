@@ -1,7 +1,9 @@
 import type { DockviewApi } from "dockview-react";
+import type { DockviewMessages } from "dockview-core";
 import { persistDockLayout, selectActiveBoard, useStudioStore } from "@/src/store/studio-store";
 import type { SiteLocale } from "@/src/i18n/locale.ts";
 import { tPanels, type StudioPanelStringKey } from "@/src/i18n/studio-panel-strings.ts";
+import { tStudioChrome } from "@/src/i18n/studio-chrome-strings.ts";
 import {
   currentDockLayoutEpoch,
   DOCK_LAYOUT_VERSION,
@@ -42,9 +44,44 @@ const BOARD_TITLE: Record<SiteLocale, string> = {
 /**
  * Localized per-board title. The stored default title "Board" (and an empty
  * one) is a sentinel localized at display time; any other title is shown as is.
+ * SIG-1752: a board created from the clipboard carries the source name as its
+ * stored title; both stored forms ("Clipboard" created in English and
+ * "Área de transferência" created in pt-BR) are sentinels too, resolved to
+ * the current locale here — tabs, the sidebar and the suggested `.pgn`
+ * filename all display through this helper, and stored titles are never
+ * rewritten.
  */
 export function boardTitle(locale: SiteLocale, title: string): string {
-  return !title || title === "Board" ? BOARD_TITLE[locale] : title;
+  if (!title || title === "Board") {
+    return BOARD_TITLE[locale];
+  }
+  if (
+    title === tStudioChrome("en", "chrome.file.clipboardSource") ||
+    title === tStudioChrome("pt-br", "chrome.file.clipboardSource")
+  ) {
+    return tStudioChrome(locale, "chrome.file.clipboardSource");
+  }
+  return title;
+}
+
+/**
+ * SIG-1752: dockview's own assistive-technology strings (live-region
+ * announcements such as "Engine opened", and the core tab close button),
+ * localized per locale. The keyboard-docking `move*` narration is not
+ * overridden: keyboard navigation stays off, so those strings never speak.
+ */
+export function dockviewMessages(locale: SiteLocale): Partial<DockviewMessages> {
+  return {
+    panelOpened: (title) => tStudioChrome(locale, "chrome.dock.panelOpened", { title }),
+    panelClosed: (title) => tStudioChrome(locale, "chrome.dock.panelClosed", { title }),
+    groupMaximized: (title) => tStudioChrome(locale, "chrome.dock.groupMaximized", { title }),
+    groupRestored: (title) => tStudioChrome(locale, "chrome.dock.groupRestored", { title }),
+    groupFloated: (title) => tStudioChrome(locale, "chrome.dock.groupFloated", { title }),
+    groupDocked: (title) => tStudioChrome(locale, "chrome.dock.groupDocked", { title }),
+    groupPoppedOut: (title) => tStudioChrome(locale, "chrome.dock.groupPoppedOut", { title }),
+    closeTab: (title) => tStudioChrome(locale, "chrome.dock.closeTab", { title }),
+    closeTabPlain: () => tStudioChrome(locale, "chrome.dock.closeTabPlain"),
+  };
 }
 
 /**

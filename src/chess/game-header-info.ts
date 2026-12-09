@@ -26,7 +26,10 @@ export type GameHeaderInfo = {
 
 const FIDE_TITLES = new Set(["GM", "IM", "FM", "CM", "WGM", "WIM", "WFM", "WCM", "NM"]);
 const ABSENT = new Set(["", "?", "-", "????.??.??", "????", "n/a", "unknown"]);
-const GENERIC_EVENT = /^(live chess|(rated|casual) .* game)$/i;
+// SIG-1752: the optional middle word must be optional as a whole —
+// "Casual game" (the Studio export default) has no word between "Casual"
+// and "game", and must be hidden like "Rated Blitz game".
+const GENERIC_EVENT = /^(live chess|(rated|casual)( .*)? game)$/i;
 
 function real(value: string | undefined): string | null {
   const text = value?.trim();
@@ -208,9 +211,18 @@ export function gameHeaderInfo(headers: Record<string, string>, locale: SiteLoca
     (rawSite !== null && (isUrl(rawSite) || /^(chess\.com|lichess(\.org)?|internet|online)$/i.test(rawSite)));
   const event = rawEvent && !GENERIC_EVENT.test(rawEvent) && !isUrl(rawEvent) ? rawEvent : null;
   const round = real(headers.Round);
+  // SIG-1752: the Studio export defaults ("Casual game" · "Studio",
+  // `exportPgn` in pgn.ts) are one pair: hiding the generic event must not
+  // leave the default site "Studio" standing alone in the header. A real
+  // site next to a generic event still shows.
+  const studioDefaultPair =
+    rawEvent?.toLowerCase() === "casual game" && rawSite?.toLowerCase() === "studio";
   // No country names in the header: drop a trailing IOC/FIDE code ("Biel SUI"
   // → "Biel"), and skip the city when the event already names it ("Biel GM").
-  const city = rawSite && !isUrl(rawSite) ? rawSite.replace(/[\s,]+[A-Z]{3}$/, "").trim() : null;
+  const city =
+    !studioDefaultPair && rawSite && !isUrl(rawSite)
+      ? rawSite.replace(/[\s,]+[A-Z]{3}$/, "").trim()
+      : null;
   const site =
     !online && city && !(event ?? "").toLowerCase().includes(city.toLowerCase()) ? city : null;
   const ecoRaw = real(headers.ECO)?.toUpperCase();

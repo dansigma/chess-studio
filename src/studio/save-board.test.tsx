@@ -12,7 +12,7 @@ mock.module("@/src/lib/supabase/client", { namedExports: { createBrowserSupabase
 
 const { SaveAsDialog } = await import("./SaveAsDialog.tsx");
 const { FileMenuItems } = await import("./MenuBarFileMenu.tsx");
-const { saveActiveBoard, saveActiveBoardAs } = await import("./save-board.ts");
+const { saveActiveBoard, saveActiveBoardAs, suggestedActivePgnFilename } = await import("./save-board.ts");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 
@@ -121,6 +121,23 @@ test("SaveAsDialog falls back to suggested name when input is empty or whitespac
   assert.equal(downloads.length, 1);
   assert.equal(downloads[0].name, "Board.pgn");
   assert.equal(useStudioStore.getState().statusMessage, "Saved Board.pgn");
+});
+
+test("SIG-1752: clipboard board export filename localizes at export time without rewriting the stored title", () => {
+  const setStoredTitleAndLocale = (title: string, locale: "en" | "pt-br") => {
+    act(() => {
+      seedBoard(title);
+      useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS, locale } });
+    });
+  };
+  setStoredTitleAndLocale("Clipboard", "pt-br");
+  assert.equal(suggestedActivePgnFilename(), "Área de transferência.pgn");
+  assert.equal(useStudioStore.getState().active().title, "Clipboard");
+  setStoredTitleAndLocale("Área de transferência", "en");
+  assert.equal(suggestedActivePgnFilename(), "Clipboard.pgn");
+  assert.equal(useStudioStore.getState().active().title, "Área de transferência");
+  setStoredTitleAndLocale("Área de transferência", "pt-br");
+  assert.equal(suggestedActivePgnFilename(), "Área de transferência.pgn");
 });
 
 test("SaveAsDialog Cancel and Escape download nothing and set no status message", async () => {

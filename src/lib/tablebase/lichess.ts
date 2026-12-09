@@ -1,20 +1,51 @@
 // SIG-1284: the browser queries the public Lichess tablebase directly (CORS `*`, no token).
 import { fenKey } from "@/src/chess/tree";
+import { tPanels, type StudioPanelStringKey } from "@/src/i18n/studio-panel-strings.ts";
+import type { SiteLocale } from "@/src/i18n/locale.ts";
 import { createLruCache } from "../lru";
 import { isTablebasePosition } from "./pieces";
 
+// SIG-1752: outcome copy is stored as studio-panel string keys and resolved
+// per locale at display time (see `tablebaseOutcome`), so a pt-BR interface
+// never shows the English "Win · DTZ 7" / "Draw" / "Loss" verdicts.
 export const TABLEBASE_OUTCOMES = {
-  win: { label: "Win", moveLabel: "Loss" },
-  loss: { label: "Loss", moveLabel: "Win" },
-  draw: { label: "Draw", moveLabel: "Draw" },
-  "cursed-win": { label: "Draw", moveLabel: "Draw", title: "A win without the 50-move rule." },
-  "blessed-loss": { label: "Draw", moveLabel: "Draw", title: "A loss without the 50-move rule." },
-  "maybe-win": { label: "Possible win", moveLabel: "Possible loss" },
-  "maybe-loss": { label: "Possible loss", moveLabel: "Possible win" },
-  unknown: { label: "Unknown", moveLabel: "Unknown" },
-} as const satisfies Record<string, { label: string; moveLabel: string; title?: string }>;
+  win: { label: "tablebase.outcome.win", moveLabel: "tablebase.outcome.loss" },
+  loss: { label: "tablebase.outcome.loss", moveLabel: "tablebase.outcome.win" },
+  draw: { label: "tablebase.outcome.draw", moveLabel: "tablebase.outcome.draw" },
+  "cursed-win": {
+    label: "tablebase.outcome.draw",
+    moveLabel: "tablebase.outcome.draw",
+    title: "tablebase.title.cursedWin",
+  },
+  "blessed-loss": {
+    label: "tablebase.outcome.draw",
+    moveLabel: "tablebase.outcome.draw",
+    title: "tablebase.title.blessedLoss",
+  },
+  "maybe-win": { label: "tablebase.outcome.possibleWin", moveLabel: "tablebase.outcome.possibleLoss" },
+  "maybe-loss": { label: "tablebase.outcome.possibleLoss", moveLabel: "tablebase.outcome.possibleWin" },
+  unknown: { label: "tablebase.outcome.unknown", moveLabel: "tablebase.outcome.unknown" },
+} as const satisfies Record<
+  string,
+  { label: StudioPanelStringKey; moveLabel: StudioPanelStringKey; title?: StudioPanelStringKey }
+>;
 
-type Category = keyof typeof TABLEBASE_OUTCOMES;
+export type TablebaseCategory = keyof typeof TABLEBASE_OUTCOMES;
+type Category = TablebaseCategory;
+
+/** Localized tablebase verdict for display (position label, move label, optional title). */
+export function tablebaseOutcome(
+  locale: SiteLocale,
+  category: TablebaseCategory,
+): { label: string; moveLabel: string; title?: string } {
+  const outcome = TABLEBASE_OUTCOMES[category];
+  return {
+    label: tPanels(locale, outcome.label),
+    moveLabel: tPanels(locale, outcome.moveLabel),
+    ...("title" in outcome && outcome.title ? { title: tPanels(locale, outcome.title) } : {}),
+  };
+}
+
 type Evaluation = { category: Category; dtz: number | null; dtm: number | null };
 type Move = Evaluation & { uci: string; san: string };
 type Available = Evaluation & { available: true; bestMove: Move | null; moves: Move[] };

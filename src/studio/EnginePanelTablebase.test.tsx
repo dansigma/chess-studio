@@ -25,7 +25,7 @@ const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 const { importPgn } = await import("@/src/chess/pgn.ts");
 const { tPanels } = await import("@/src/i18n/studio-panel-strings.ts");
 
-function seedBoard(fen: string): void {
+function seedBoard(fen: string, locale: "en" | "pt-br" = "en"): void {
   const { title, tree, path, headers } = importPgn(`[SetUp "1"]\n[FEN "${fen}"]\n\n*`);
   useStudioStore.setState({
     boards: [{
@@ -33,7 +33,7 @@ function seedBoard(fen: string): void {
       repertoireColor: null, dirty: false, preview: false,
     }],
     activeBoardId: "tablebase",
-    settings: { ...DEFAULT_SETTINGS, locale: "en", multiPv: 4, engineSparkline: false },
+    settings: { ...DEFAULT_SETTINGS, locale, multiPv: 4, engineSparkline: false },
     workspaceView: "studio",
     setupMode: false,
   });
@@ -97,4 +97,36 @@ test("shows a seven-piece result and hides it on request failure", async (t) => 
   await act(async () => t.mock.timers.tick(250));
   assert.equal(fetch.mock.callCount(), 2);
   assert.equal(view.queryByText("Lichess tablebase"), null);
+});
+
+test("SIG-1752: pt-br shows Vitória/Derrota/Empate verdicts and the 50-move title", async (t) => {
+  // Black to move: a distinct fenKey from the white-to-move test above, so
+  // the tablebase LRU cache cannot serve that test's blessed-loss result.
+  const fen = "4k3/ppp5/8/8/8/8/PP6/4K3 b - - 0 1";
+  seedBoard(fen, "pt-br");
+  const moves = [
+    { uci: "a2a3", san: "a3", category: "loss", dtz: null, dtm: null },
+    { uci: "b2b3", san: "b3", category: "win", dtz: null, dtm: null },
+    { uci: "c2c3", san: "c3", category: "cursed-win", dtz: null, dtm: null },
+  ];
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ category: "cursed-win", dtz: -5, dtm: 20, moves }),
+  );
+  const view = render(<EnginePanel />);
+  fireEvent.click(view.getByRole("button", { name: tPanels("pt-br", "engine.start") }));
+  const emit = listener;
+  assert.ok(emit, "engine subscribed");
+  act(() => emit({
+    fen, depth: 20, running: true, ready: true, failed: false, nps: 1000, nodes: 1000, threaded: false,
+    lines: [["a2a3", "a3"], ["b2b3", "b3"], ["c2c3", "c3"], ["a2a4", "a4"]].map(([uci, san], index) => ({
+      multipv: index + 1, depth: 20, scoreCp: 30, mate: null, bound: null, pvUci: [uci], pvSan: [san],
+    })),
+  }));
+  const outcome = await view.findByText("Empate · DTZ -5 · DTM 20", {}, { timeout: 3000 });
+  assert.match(outcome.title, /regra dos 50 lances/);
+  // Move verdicts are the opponent-relative labels (a "loss" move verdict
+  // reads "Vitória"), matching the en test above.
+  assert.ok(view.getByRole("button", { name: /a3 · Vitória/ }));
+  assert.ok(view.getByRole("button", { name: /b3 · Derrota/ }));
+  assert.ok(view.getByRole("button", { name: /c3 · Empate/ }));
 });
