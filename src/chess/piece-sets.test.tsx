@@ -64,6 +64,26 @@ test("pieces are cached per set + locale", () => {
   assert.notEqual(piecesForSet("classic", "en"), piecesForSet("cburnett", "en"));
 });
 
+// SIG-1745 review round 2: the sr-only name applies only on board
+// squares. Non-board uses (captured-piece strips render without a
+// square prop; spare-tray pieces pass their piece code as square) must
+// render the piece untouched — their own labels carry the meaning and
+// stray sr-only text would leak into their text content.
+test("no sr-only name without a real board square", () => {
+  try {
+    const Pawn = piecesForSet("classic", "en").wP;
+    const noSquare = render(<Pawn svgStyle={{ width: "100%" }} />);
+    assert.equal(noSquare.container.querySelector(".sr-only"), null);
+    assert.ok(noSquare.container.querySelector("svg"));
+    cleanup();
+    const spare = render(<Pawn square="wP" svgStyle={{ width: "100%" }} />);
+    assert.equal(spare.container.querySelector(".sr-only"), null);
+    assert.ok(spare.container.querySelector("svg"));
+  } finally {
+    cleanup();
+  }
+});
+
 // SIG-1745 review: the default locale is the site default (pt-BR), not en.
 test("default locale is DEFAULT_SITE_LOCALE (pt-br)", () => {
   assert.equal(pieceAccessibleName("wP", undefined, "e2"), "peão branco em e2");

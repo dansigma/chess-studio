@@ -50,9 +50,12 @@ export function isPieceSet(value: unknown): value is PieceSet {
 // `aria-command-name` / `button-name` on lessons, puzzles and the Studio).
 // The piece renderers are the one place every board passes through (the
 // `pieces` option of StudyBoard, PuzzleBoard, BoardPanel, …), so each
-// renderer emits a visually-hidden "white pawn on e2" text that becomes
-// the button's name-from-content. Spare pieces (tray/promotion, no real
-// square) are named by colour + piece only.
+// on-board renderer emits a visually-hidden "white pawn on e2" text that
+// becomes the button's name-from-content. Non-board uses (captured-piece
+// strips, spare trays, promotion pickers — no real square prop) render
+// the piece untouched: those surfaces carry their own accessible names
+// (e.g. the captures strip's role="img" label) and must not gain stray
+// sr-only text (it would leak into their text content).
 const PIECE_NAMES: Record<SiteLocale, Record<string, string>> = {
   en: {
     K: "king",
@@ -139,7 +142,12 @@ function withAccessibleName(
 ): PieceRenderObject[typeof code] {
   // Forward the complete props (fill, svgStyle, square, …) untouched so
   // no react-chessboard piece customization is dropped by the wrapper.
+  // The sr-only name is added only for real board squares (see above).
   return function AccessiblePiece(props: PieceRenderProps = {}) {
+    const onBoardSquare = props.square !== undefined && /^[a-h][1-8]$/.test(props.square);
+    if (!onBoardSquare) {
+      return <>{render(props)}</>;
+    }
     return (
       <>
         <span className="sr-only">{pieceAccessibleName(code, locale, props.square)}</span>
