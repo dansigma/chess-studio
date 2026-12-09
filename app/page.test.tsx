@@ -119,7 +119,7 @@ test("renders the landing with published-course cards and no redirect (drafts fi
     assert.ok(screen.getByRole("heading", { level: 1 }));
     assert.equal(screen.getByRole("link", { name: "Abrir o Studio" }).getAttribute("href"), "/studio");
     assert.equal(screen.getByRole("link", { name: "Ver cursos" }).getAttribute("href"), "/courses");
-    assert.equal(screen.getByRole("link", { name: "Treinar puzzles" }).getAttribute("href"), "/puzzles");
+    assert.equal(screen.getByRole("link", { name: "Treinar exercícios" }).getAttribute("href"), "/puzzles");
     assert.equal(screen.getByRole("link", { name: "Aberturas Básicas" }).getAttribute("href"), "/courses/aberturas-basicas");
     assert.equal(screen.queryByRole("link", { name: "Rascunho Secreto" }), null);
     assert.equal(screen.getByRole("link", { name: "Privacidade" }).getAttribute("href"), "/privacidade");

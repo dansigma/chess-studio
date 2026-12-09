@@ -7,6 +7,12 @@ test("auth string tables are aligned across locales", () => {
   assertStringTablesAligned(TABLES.en, TABLES["pt-br"]);
 });
 
+test("SIG-1731: pt-BR auth strings never call the puzzles feature puzzle/problema", () => {
+  for (const [key, value] of Object.entries(TABLES["pt-br"])) {
+    assert.doesNotMatch(value, /puzzle|problema/i, `pt-br:${key} must not contain puzzle/problema`);
+  }
+});
+
 test("every auth string key renders non-empty in both locales", () => {
   const keys = new Set<string>(AUTH_STRING_KEYS);
   assert.equal(keys.size, AUTH_STRING_KEYS.length, "auth string keys must be unique");

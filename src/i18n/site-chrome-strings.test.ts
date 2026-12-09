@@ -16,6 +16,12 @@ test("every site chrome string key renders non-empty in both locales", () => {
   }
 });
 
+test("SIG-1731: pt-BR site chrome strings never call the feature puzzle/problema", () => {
+  for (const [key, value] of Object.entries(TABLES["pt-br"])) {
+    assert.doesNotMatch(value, /puzzle|problema/i, `pt-br:${key} must not contain puzzle/problema`);
+  }
+});
+
 test("site header settings label renders in both locales", () => {
   assert.equal(tSiteChrome("en", "site.header.settings"), "Settings");
   assert.equal(tSiteChrome("pt-br", "site.header.settings"), "Configurações");
@@ -47,6 +53,8 @@ test("SIG-1744: page-title strings mirror the server metadata in both locales", 
   );
   assert.equal(tSiteChrome("pt-br", "site.title.courses"), "Cursos");
   assert.equal(tSiteChrome("en", "site.title.courses"), "Courses");
+  assert.equal(tSiteChrome("pt-br", "site.title.puzzles"), "Exercícios");
+  assert.equal(tSiteChrome("en", "site.title.puzzles"), "Puzzles");
   assert.equal(tSiteChrome("pt-br", "site.title.login"), "Entrar");
   assert.equal(tSiteChrome("en", "site.title.login"), "Sign in");
   assert.equal(tSiteChrome("pt-br", "site.title.terms"), "Termos de Uso");

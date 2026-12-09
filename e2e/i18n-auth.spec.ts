@@ -18,7 +18,7 @@ test("login renders Portuguese with the pt-br locale stored", async ({ page }) =
     "mailto:contato@xadrez.digital",
   );
   await expect(page.getByText("Cursos gratuitos com explicação ao lado do tabuleiro")).toBeVisible();
-  await expect(page.getByText("Puzzles de tática para treinar o cálculo")).toBeVisible();
+  await expect(page.getByText("Exercícios de tática para treinar o cálculo")).toBeVisible();
   await expect(page.getByText("Repertórios, anotações e tabuleiros sincronizados na sua conta")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Bem-vindo de volta" })).toBeVisible();
   await expect(page.getByText("Bem-vindo de volta")).toHaveCount(1);

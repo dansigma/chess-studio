@@ -380,9 +380,9 @@ test("puzzles dashboard renders Portuguese with the pt-br locale stored", async 
     window.localStorage.setItem("studio-clone-settings", JSON.stringify({ locale: "pt-br" }));
   });
   await page.goto("/puzzles");
-  await expect(page.getByRole("heading", { name: "Problemas", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Exercícios", level: 1 })).toBeVisible();
   await expect(page.getByText("Resolver agora")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Problema do dia" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Exercício do dia" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sequência" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Começar sequência" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Começar rush" })).toBeVisible();

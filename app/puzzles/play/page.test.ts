@@ -20,9 +20,9 @@ test("puzzles/play metadata is noindex, follow", () => {
 });
 
 test("puzzles/play metadata keeps its title and description", () => {
-  assert.equal(metadata.title, "Puzzles");
+  assert.equal(metadata.title, "Exercícios");
   assert.equal(
     metadata.description,
-    "Tática ranqueada, problema do dia, sequências e rush de 3 minutos.",
+    "Tática ranqueada, exercício do dia, sequências e rush de 3 minutos.",
   );
 });

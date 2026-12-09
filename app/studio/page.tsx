@@ -5,7 +5,7 @@ import { buildPageMetadata } from "@/src/site/page-metadata";
 export const metadata: Metadata = buildPageMetadata({
   title: "Studio",
   description:
-    "Análise de xadrez com tabuleiro, engine, notação, explorador de aberturas, cursos e puzzles.",
+    "Análise de xadrez com tabuleiro, engine, notação, explorador de aberturas, cursos e exercícios.",
   path: "/studio",
 });
 

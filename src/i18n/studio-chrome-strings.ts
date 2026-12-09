@@ -801,7 +801,7 @@ const PT_BR: Record<StudioChromeStringKey, string> = {
   "chrome.settings.showMaterialBalance": "Mostrar saldo de material",
   "chrome.settings.autoQueen": "Promover sempre para dama (Alt para outras peças)",
   "chrome.settings.moveSound": "Som de lance",
-  "chrome.settings.puzzleSound": "Som nos puzzles",
+  "chrome.settings.puzzleSound": "Som nos exercícios",
   "chrome.settings.gamePreview": "Modo de prévia de partidas",
   "chrome.settings.engine": "Engine",
   "chrome.settings.engineReviewNote":
@@ -844,7 +844,7 @@ const PT_BR: Record<StudioChromeStringKey, string> = {
   "chrome.settings.data.title": "Seus dados",
   "chrome.settings.data.download": "Baixar meus dados",
   "chrome.settings.data.downloadHint":
-    "Baixa um arquivo JSON com seus tabuleiros, partidas, progresso de cursos e puzzles, comentários, relatórios e configurações.",
+    "Baixa um arquivo JSON com seus tabuleiros, partidas, progresso de cursos e exercícios, comentários, relatórios e configurações.",
   "chrome.settings.data.downloading": "Preparando…",
   "chrome.settings.data.downloadError": "Não foi possível preparar seus dados. Tente novamente mais tarde.",
   "chrome.settings.data.delete": "Excluir minha conta",
@@ -889,7 +889,7 @@ const PT_BR: Record<StudioChromeStringKey, string> = {
   "chrome.dialog.close": "Fechar",
   "chrome.dialog.toClose": "para fechar",
   "chrome.shell.courseLineFailed": "Não foi possível abrir essa linha de curso.",
-  "chrome.shell.puzzleLineFailed": "Não foi possível abrir esse puzzle no Studio.",
+  "chrome.shell.puzzleLineFailed": "Não foi possível abrir esse exercício no Studio.",
   "chrome.shell.playFromCourse": "Posição do curso aberta com o seu lado embaixo. Jogue o seu lance; o painel do motor mostra as melhores respostas.",
   "chrome.shell.liveGameFailed": "Não foi possível carregar essa partida da transmissão do Lichess.",
   "chrome.shell.saveFailed": "Não foi possível salvar o tabuleiro.",
