@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PlayerGame, PlayerGamesResponse, PlayerHit } from "@/src/lib/player-types";
-import { loadXdPlayerGames, XD_LINES_GAMES } from "@/src/lib/xd-database/players";
+import { invalidateXdPlayerGames, loadXdPlayerGames, XD_LINES_GAMES } from "@/src/lib/xd-database/players";
 
 const NO_GAMES: PlayerGame[] = [];
 
@@ -28,6 +28,13 @@ export function useXdDossierGames(player: PlayerHit | null, reloadToken: number,
     const selected = player;
     const controller = new AbortController();
     const previous = session.current;
+    // SIG-1754: pages are shared across panels for the session, so an
+    // explicit reload (retry/refresh after a successful load) drops this
+    // player's cached pages first. After a failure the failed page was
+    // already evicted, so the pages that loaded are kept and reused.
+    if (previous?.player === player && previous.reloadToken !== reloadToken && !previous.error) {
+      invalidateXdPlayerGames(player.username);
+    }
     let current: Download = previous?.player === player && previous.reloadToken === reloadToken
       ? { ...previous, loading: true, error: null, limit }
       : { player, reloadToken, limit, offset: 0, result: null, loading: true, error: null };

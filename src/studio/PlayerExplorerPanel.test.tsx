@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { DEFAULT_SETTINGS } from "@/src/store/slices/settings";
 import { useStudioStore } from "@/src/store/studio-store";
 import type { PlayerHit } from "@/src/lib/player-types";
+import { resetXdPlayerGamesCacheForTests } from "@/src/lib/xd-database/players";
 import { setupDom, teardownDom } from "../test-utils/dom";
 import { ComparisonPlayerPanel } from "./PlayerExplorerPanel";
 import type { PlayerPanelParams } from "./player-panel-params";
@@ -56,6 +57,7 @@ test("SIG-1455: a locked comparison panel keeps its position while the board mov
 });
 
 test("a Base Xadrez Digital panel loads additional pages of lines and shows the full total", async (t) => {
+  resetXdPlayerGamesCacheForTests();
   useStudioStore.setState({ settings: { ...DEFAULT_SETTINGS, locale: "pt-br" } });
   const urls: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string) => {
