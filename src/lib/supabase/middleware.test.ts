@@ -105,19 +105,39 @@ test("sig-1038 /courses/adminx is not a gate path", async () => {
   assert.equal(response.status, 200);
 });
 
+async function cookieOptionsWithNodeEnv(nodeEnv: string, request: unknown): Promise<unknown> {
+  const env = process.env as Record<string, string | undefined>;
+  const original = env.NODE_ENV;
+  env.NODE_ENV = nodeEnv;
+  try {
+    createCalls.length = 0;
+    await updateSession(request);
+    assert.equal(createCalls.length, 1);
+    return (createCalls[0][2] as { cookieOptions?: unknown }).cookieOptions;
+  } finally {
+    if (original === undefined) {
+      delete env.NODE_ENV;
+    } else {
+      env.NODE_ENV = original;
+    }
+  }
+}
+
 test("SIG-1740 session cookie is not Secure on http://localhost dev", async () => {
-  createCalls.length = 0;
-  await updateSession(makeRequest("/courses/admin"));
-  assert.equal(createCalls.length, 1);
-  const options = (createCalls[0][2] as { cookieOptions?: unknown }).cookieOptions;
+  const options = await cookieOptionsWithNodeEnv("development", makeRequest("/courses/admin"));
   assert.deepEqual(options, { secure: false, httpOnly: false, sameSite: "lax", path: "/" });
 });
 
-test("SIG-1740 session cookie is Secure on https", async () => {
-  createCalls.length = 0;
-  await updateSession(new FakeNextRequest("/courses/admin", "https://xadrez.digital"));
-  assert.equal(createCalls.length, 1);
-  const options = (createCalls[0][2] as { cookieOptions?: unknown }).cookieOptions;
+test("SIG-1740 session cookie is Secure on https outside production", async () => {
+  const options = await cookieOptionsWithNodeEnv(
+    "development",
+    new FakeNextRequest("/courses/admin", "https://xadrez.digital"),
+  );
+  assert.deepEqual(options, { secure: true, httpOnly: false, sameSite: "lax", path: "/" });
+});
+
+test("SIG-1740 session cookie is Secure in production even on http", async () => {
+  const options = await cookieOptionsWithNodeEnv("production", makeRequest("/courses/admin"));
   assert.deepEqual(options, { secure: true, httpOnly: false, sameSite: "lax", path: "/" });
 });
 

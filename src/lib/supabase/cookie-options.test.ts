@@ -12,9 +12,13 @@ describe("SIG-1740 secure auth cookie", () => {
     assert.equal(shouldUseSecureAuthCookie({ protocol: "https:", isProd: true }), true);
   });
 
-  it("is not Secure on http (keeps http://localhost dev working)", () => {
+  it("is always Secure in production, even when the reported protocol is http", () => {
+    assert.equal(shouldUseSecureAuthCookie({ protocol: "http:", isProd: true }), true);
+    assert.equal(shouldUseSecureAuthCookie({ protocol: null, isProd: true }), true);
+  });
+
+  it("is not Secure on http outside production (keeps http://localhost dev working)", () => {
     assert.equal(shouldUseSecureAuthCookie({ protocol: "http:", isProd: false }), false);
-    assert.equal(shouldUseSecureAuthCookie({ protocol: "http:", isProd: true }), false);
   });
 
   it("falls back to production when no protocol is known (server client)", () => {
@@ -29,7 +33,9 @@ describe("SIG-1740 secure auth cookie", () => {
     try {
       env.NODE_ENV = "production";
       assert.equal(shouldUseSecureAuthCookie(), true);
+      assert.equal(shouldUseSecureAuthCookie({ protocol: "http:" }), true);
       env.NODE_ENV = "development";
+      assert.equal(shouldUseSecureAuthCookie({ protocol: "https:" }), true);
       assert.equal(shouldUseSecureAuthCookie(), false);
     } finally {
       if (original === undefined) {
@@ -53,14 +59,20 @@ describe("SIG-1740 secure auth cookie", () => {
       sameSite: "lax",
       path: "/",
     });
-    assert.deepEqual(authCookieOptions({ protocol: "https:" }), {
+    assert.deepEqual(authCookieOptions({ protocol: "https:", isProd: false }), {
       secure: true,
       httpOnly: false,
       sameSite: "lax",
       path: "/",
     });
-    assert.deepEqual(authCookieOptions({ protocol: "http:" }), {
+    assert.deepEqual(authCookieOptions({ protocol: "http:", isProd: false }), {
       secure: false,
+      httpOnly: false,
+      sameSite: "lax",
+      path: "/",
+    });
+    assert.deepEqual(authCookieOptions({ protocol: "http:", isProd: true }), {
+      secure: true,
       httpOnly: false,
       sameSite: "lax",
       path: "/",
