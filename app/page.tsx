@@ -82,7 +82,9 @@ export default async function Home() {
   const courses = await loadPublishedCourses();
   return (
     <>
-      <SiteHeader />
+      {/* SIG-1743: the landing shows the full "Xadrez Digital" wordmark on
+          mobile too, not just the icon. */}
+      <SiteHeader showFullBrand />
       <LandingPage courses={courses} />
     </>
   );

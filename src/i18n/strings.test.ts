@@ -8,6 +8,7 @@ describe("site strings (SIG-962)", () => {
     assert.equal(t("en", "nav.puzzles"), "Puzzles");
     assert.equal(t("en", "nav.studio"), "Studio");
     assert.equal(t("en", "nav.privacy"), "Privacy");
+    assert.equal(t("en", "nav.contact"), "Contact");
   });
 
   it("returns Portuguese labels for pt-br", () => {
@@ -16,5 +17,6 @@ describe("site strings (SIG-962)", () => {
     assert.equal(t("pt-br", "nav.studio"), "Studio");
     assert.equal(t("pt-br", "nav.privacy"), "Privacidade");
     assert.equal(t("pt-br", "nav.terms"), "Termos");
+    assert.equal(t("pt-br", "nav.contact"), "Contato");
   });
 });

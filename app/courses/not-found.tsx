@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { CourseChrome } from "@/src/courses/CourseChrome";
 import { tCourse } from "@/src/i18n/course-strings";
+import { SiteFooter } from "@/src/site/SiteFooter";
 import { useStudioStore } from "@/src/store/studio-store";
 
 export default function CoursesNotFound() {
@@ -17,6 +18,9 @@ export default function CoursesNotFound() {
           {tCourse(locale, "course.notFound.back")}
         </Link>
       </main>
+      {/* SIG-1743: the existing courses 404 wears the shared footer too
+          (the branded global 404 is SIG-1727). */}
+      <SiteFooter />
     </div>
   );
 }

@@ -125,6 +125,15 @@ beforeEach(() => {
   });
 });
 
+// SIG-1743 review: the trainer is an h-dvh shell, so its site footer only
+// renders from lg up — on phones the board keeps the full height.
+test("site footer is hidden below lg in the trainer shell", () => {
+  render(<PuzzleTrainer />);
+  const footer = screen.getByRole("contentinfo");
+  assert.ok(footer.className.includes("hidden"));
+  assert.ok(footer.className.includes("lg:flex"));
+});
+
 test("underpromotion tactic: dropping pawn opens chooser and knight promotion solves puzzle", async () => {
   ctl.catalog = [UNDERPROMO_PUZZLE];
   render(<PuzzleTrainer />);
