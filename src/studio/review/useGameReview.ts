@@ -158,6 +158,13 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
   );
 
   const [core, setCore] = useState<ReviewRow[] | null>(() => getCachedReview(cacheKey));
+  // SIG-1749: the cacheKey each published source belongs to. The eval-cache
+  // publish effect pairs rows with `points` by index, so it must only ever
+  // run for rows produced for the CURRENT line/preset — never combine a
+  // previous line's rows with the new line's FENs if an update lands between
+  // the points change and the core reset below.
+  const [coreKey, setCoreKey] = useState(cacheKey);
+  const [partialKey, setPartialKey] = useState<string | null>(null);
   const [freshRun, setFreshRun] = useState(false);
   // SIG-1206: new exercises captured by the last fresh run, with the side they
   // belong to (userSide at capture time). Cleared with the line.
@@ -174,8 +181,10 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     setCapture(null);
     setProgress(IDLE_PROGRESS);
     setCore(getCachedReview(cacheKey));
+    setCoreKey(cacheKey);
     // A line/preset/engine change discards the partial (SIG-966: edit game discards partial).
     setPartial(null);
+    setPartialKey(null);
   }
 
   // SIG-965: async persistent lookup per line-key. The hot layer is checked
@@ -196,6 +205,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
         }
         const hot = getCachedReview(cacheKey);
         if (hot) {
+          setCoreKey(cacheKey);
           setCore((prev) => prev ?? hot);
           return;
         }
@@ -212,6 +222,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
           return;
         }
         setCachedReview(cacheKey, rows);
+        setCoreKey(cacheKey);
         setCore((prev) => prev ?? rows);
       } catch {
         // Silent: persistence is best-effort.
@@ -289,6 +300,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
         }
         // Never cache or persist partials (SIG-966: memory-only).
         setPartial(outcome.partial);
+        setPartialKey(line.cacheKey);
         setRunning(false);
         if (outcome.status === "failed") {
           setFailed(true);
@@ -317,6 +329,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
         );
       }
       setCore(outcome.rows);
+      setCoreKey(line.cacheKey);
       setFreshRun(true);
       // SIG-1096: fresh runs only — cached/IndexedDB restores never reach here.
       const captured = captureMistakes({
@@ -327,6 +340,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
       setCapture({ added: captured?.added ?? 0, side: line.userSide });
       // A finished run supersedes any partial it resumed from.
       setPartial(null);
+      setPartialKey(null);
       setRunning(false);
     });
 
@@ -343,6 +357,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     bookPliesSeenRef.current = false;
     setBookPlies(0);
     setPartial(null);
+    setPartialKey(null);
     setCancelled(false);
     setFailed(false);
     setBookUnavailable(false);
@@ -430,8 +445,11 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
   // immediately instead of the graph re-walking the line from scratch and
   // sitting near-empty. Book positions have no score (null pawns) and are
   // skipped; putEvalCache keeps any deeper live eval already cached.
+  // Only rows tagged with the CURRENT cacheKey publish, paired with the
+  // current points — a previous line's rows must never be written under the
+  // new line's FENs while a switch settles.
   useEffect(() => {
-    const source = core ?? previewRows;
+    const source = core && coreKey === cacheKey ? core : previewRows && partialKey === cacheKey ? previewRows : null;
     if (!source) {
       return;
     }
@@ -451,7 +469,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
         }
       }
     }
-  }, [core, previewRows, points, preset]);
+  }, [core, coreKey, previewRows, partialKey, points, preset, cacheKey]);
 
   const cached = rows != null && !freshRun && !running;
 

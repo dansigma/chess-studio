@@ -279,6 +279,53 @@ test("SIG-1749: a finished review publishes its evals to the shared cache the Ev
   }
 });
 
+test("SIG-1749: switching lines never publishes the previous line's evals under the new line's FENs", async () => {
+  const a = nextGame();
+  const b = nextGame();
+  const first = { tree: a.tree, points: a.points, setupMode: false, userSide: "w" as const };
+  const { result, rerender } = renderHook((props: typeof first) => useGameReview(props), { initialProps: first });
+  try {
+    act(() => {
+      result.current.start();
+    });
+    await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
+    assert.ok(result.current.rows, "expected rows for line A");
+    assert.ok(useStudioStore.getState().evalByFen[fenKey(a.points[3].fen)], "line A evals are published");
+
+    // Clear the shared cache, then switch to line B (never reviewed): the
+    // switch alone must publish nothing for B — a stale A source paired with
+    // B's points would write A's pawns under B's FENs.
+    useStudioStore.setState({ evalByFen: {} });
+    act(() => {
+      rerender({ tree: b.tree, points: b.points, setupMode: false, userSide: "w" });
+    });
+    assert.equal(result.current.rows, null);
+    for (const point of b.points) {
+      assert.equal(
+        useStudioStore.getState().evalByFen[fenKey(point.fen)],
+        undefined,
+        `no eval may be published for B's ${point.fen} by switching lines`,
+      );
+    }
+
+    // Reviewing B publishes B's evals only; A's (non-start) FENs stay absent.
+    act(() => {
+      result.current.start();
+    });
+    await waitFor(() => assert.equal(result.current.running, false), { timeout: 15_000 });
+    assert.ok(result.current.rows, "expected rows for line B");
+    const cache = useStudioStore.getState().evalByFen;
+    for (const point of b.points) {
+      assert.equal(cache[fenKey(point.fen)]?.depth, 12, `expected a published eval for B's ${point.fen}`);
+    }
+    for (const point of a.points.slice(1)) {
+      assert.equal(cache[fenKey(point.fen)], undefined, `line A's ${point.fen} must not carry a B publish`);
+    }
+  } finally {
+    cleanup();
+  }
+});
+
 test("cancel stops the run and keeps a resumable partial", async () => {
   behavior.delayMs = 60;
   const { result } = renderReview();
