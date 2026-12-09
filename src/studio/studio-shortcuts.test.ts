@@ -45,6 +45,7 @@ function makeDeps() {
     save: 0,
     saveAs: 0,
     newBoard: 0,
+    closeBoard: 0,
     print: 0,
     toggleLibrary: 0,
     pasteMoves: 0,
@@ -61,6 +62,9 @@ function makeDeps() {
     },
     newBoard: () => {
       calls.newBoard += 1;
+    },
+    closeBoard: () => {
+      calls.closeBoard += 1;
     },
     print: () => {
       calls.print += 1;
@@ -316,6 +320,43 @@ test("E and M ignore editable targets and dialogs (SIG-1459)", () => {
   document.body.appendChild(dialog);
   handleStudioShellKey(makeKeyEvent("e"), deps);
   assert.equal(useStudioStore.getState().engineToggleRequest, before);
+});
+
+test("SIG-1751: Ctrl+Shift+Q closes the board in studio view; Ctrl+Q never does", () => {
+  const { calls, deps } = makeDeps();
+
+  const closeEv = makeKeyEvent("Q", { ctrlKey: true, shiftKey: true });
+  handleStudioShellKey(closeEv, deps);
+  assert.equal(closeEv.defaultPrevented, true);
+  assert.equal(calls.closeBoard, 1);
+
+  // Ctrl+Q is the browser-quit chord: it must fall through untouched.
+  const quitEv = makeKeyEvent("q", { ctrlKey: true });
+  handleStudioShellKey(quitEv, deps);
+  assert.equal(quitEv.defaultPrevented, false);
+  assert.equal(calls.closeBoard, 1);
+
+  // Studio-only, like Ctrl+P: library/live views keep the chord free.
+  for (const view of ["library", "live"] as const) {
+    seedBoard(view);
+    const ev = makeKeyEvent("Q", { ctrlKey: true, shiftKey: true });
+    handleStudioShellKey(ev, deps);
+    assert.equal(ev.defaultPrevented, false, `${view} view must not prevent Ctrl+Shift+Q`);
+  }
+  assert.equal(calls.closeBoard, 1);
+});
+
+test("SIG-1751: a modal dialog blocks Ctrl+Shift+Q like every other shortcut", () => {
+  const modal = document.createElement("div");
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  document.body.appendChild(modal);
+
+  const { calls, deps } = makeDeps();
+  const ev = makeKeyEvent("Q", { ctrlKey: true, shiftKey: true });
+  handleStudioShellKey(ev, deps);
+  assert.equal(ev.defaultPrevented, false);
+  assert.equal(calls.closeBoard, 0);
 });
 
 test("Ctrl+V pastes moves in studio view but keeps native paste in inputs", () => {

@@ -49,6 +49,7 @@ export const SHORTCUT_ENTRIES: readonly ShortcutEntry[] = [
   { group: "board", action: "chrome.file.saveAs", chords: [["Ctrl", "Shift", "S"]] },
   { group: "board", action: "chrome.file.openPgn", chords: [["Ctrl", "O"]] },
   { group: "board", action: "chrome.file.newBoard", chords: [["Ctrl", "N"]] },
+  { group: "board", action: "chrome.file.closeBoard", chords: [["Ctrl", "Shift", "Q"]] },
   { group: "board", action: "chrome.file.print", chords: [["Ctrl", "P"]] },
   { group: "board", action: "chrome.view.library", chords: [["Ctrl", "Shift", "L"]] },
   { group: "board", action: "chrome.shortcuts.action.boardMenu", gesture: "chrome.shortcuts.gesture.boardMenu" },

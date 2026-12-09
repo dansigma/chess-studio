@@ -93,6 +93,7 @@ const EXPECTED_BINDINGS: ReadonlyArray<{ action: StudioChromeStringKey; chord: s
   { action: "chrome.file.saveAs", chord: "Ctrl+Shift+S" },
   { action: "chrome.file.openPgn", chord: "Ctrl+O" },
   { action: "chrome.file.newBoard", chord: "Ctrl+N" },
+  { action: "chrome.file.closeBoard", chord: "Ctrl+Shift+Q" },
   { action: "chrome.file.print", chord: "Ctrl+P" },
   { action: "chrome.view.library", chord: "Ctrl+Shift+L" },
 ];

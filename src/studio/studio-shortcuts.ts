@@ -21,6 +21,8 @@ export interface StudioShellShortcutDeps {
   save: () => void;
   saveAs: () => void;
   newBoard: () => void;
+  /** SIG-1751: Ctrl+Shift+Q closes the active board (never Ctrl+Q — browsers quit on it). */
+  closeBoard: () => void;
   print: () => void;
   toggleLibrary: () => void;
   flip: () => void;
@@ -92,6 +94,14 @@ export function handleStudioShellKey(
   if (ctrl && key === "p") {
     event.preventDefault();
     deps.print();
+    return;
+  }
+  // SIG-1751: close the active board. Ctrl+Q is reserved for quitting the
+  // browser (Firefox on Linux closes the window), so the chord is
+  // Ctrl+Shift+Q, following the Ctrl+Shift+S/L/A pattern above.
+  if (ctrl && event.shiftKey && !event.altKey && key === "q") {
+    event.preventDefault();
+    deps.closeBoard();
     return;
   }
 

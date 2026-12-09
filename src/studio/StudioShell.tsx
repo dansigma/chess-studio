@@ -18,7 +18,7 @@ import { useLiveStore } from "./live/live-store";
 import { useWorkspaceViewUrl } from "./use-workspace-view-url";
 import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { ResizeHandle } from "./ui/ResizeHandle";
-import { openBoardPanel, openStudioPanel } from "./dock-api";
+import { closeBoardAndPanel, openBoardPanel, openStudioPanel } from "./dock-api";
 import { toUserInfo } from "@/src/lib/auth/user-info";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { clearGuestBoards, loadGuestBoards, saveGuestBoards } from "@/src/lib/guest-boards";
@@ -515,6 +515,11 @@ export function StudioShell() {
           useStudioStore.getState().newBoard();
           const active = useStudioStore.getState().active();
           openBoardPanel(active.id, active.title);
+        },
+        closeBoard: () => {
+          // SIG-1751: Ctrl+Shift+Q closes through the same dock-aware path as
+          // the board tabs, sidebar and File menu.
+          closeBoardAndPanel(useStudioStore.getState().activeBoardId);
         },
         print: () => {
           void printActiveBoard();
