@@ -9,6 +9,7 @@ import { isAskMasterIntent } from "@/src/lib/ask-master/intent";
 import { buildMessages, type PromptInput } from "@/src/lib/ask-master/prompt";
 import { askMasterProviderConfig, streamChat } from "@/src/lib/ask-master/provider";
 import { askMasterLimits, consumeQuestion, recordModelRequest, refundQuestion } from "@/src/lib/ask-master/quota";
+import { deferBackgroundWork } from "@/src/lib/players/online-index";
 import { createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 import { readCapped } from "@/src/lib/read-capped";
 import { createServiceSupabase } from "@/src/lib/supabase/admin";
@@ -116,6 +117,23 @@ export async function POST(request: Request): Promise<Response> {
       console.error("ask-master: question save failed", error instanceof Error ? error.message : error);
     }
   }
+  // SIG-1725: background completion is only safe when this request actually
+  // has a Worker execution context to register the generation with. Without
+  // one (Node dev, tests) a detached generation could die unregistered — no
+  // save and no refund — so decide up front and otherwise stay on the
+  // connected-client path (abort on disconnect, refund via onFailure). The
+  // probe registers an already-resolved promise to learn whether waitUntil
+  // is usable before committing to the background mode.
+  const executionCtx = persisted ? getRequestExecutionContext() : null;
+  let canBackground = false;
+  if (executionCtx) {
+    try {
+      executionCtx.waitUntil(Promise.resolve());
+      canBackground = true;
+    } catch {
+      canBackground = false;
+    }
+  }
   // SIG-1675: course voice excerpts for "explain" only, read server-side with
   // the service-role client (the table stays admin-only) and failing soft.
   let styleExamples: ReturnType<typeof selectStyleExamplesForPosition> = [];
@@ -191,22 +209,15 @@ export async function POST(request: Request): Promise<Response> {
     async verify(draft, signal, { elapsedMs }) {
       return stripUnknownGames(await verifyClaims(draft, signal, elapsedMs), input.context);
     },
-    // SIG-1725: when the question was persisted, generation must finish even
-    // if the client disconnects — the answer is appended to history and the
-    // quota reservation stands. Without persistence there is nowhere to
-    // deliver a late answer, so a disconnect still aborts upstream and the
-    // reservation is refunded via onFailure (as on any other failure).
-    signal: persisted ? new AbortController().signal : request.signal,
-    continueAfterCancel: persisted,
-    background: (task) => {
-      const ctx = getRequestExecutionContext();
-      if (!ctx) return;
-      try {
-        ctx.waitUntil(task);
-      } catch {
-        // No usable context: the task still runs beside the response.
-      }
-    },
+    // SIG-1725: only when the question was persisted AND background
+    // registration is available (canBackground, decided above) may generation
+    // finish after a disconnect — then the answer is appended to history and
+    // the quota reservation stands. Otherwise a disconnect aborts upstream
+    // and refunds via onFailure; a connected client still receives the
+    // answer and onComplete below still appends it to history.
+    signal: canBackground ? new AbortController().signal : request.signal,
+    continueAfterCancel: canBackground,
+    background: canBackground ? (task) => { void deferBackgroundWork(() => task); } : undefined,
     onComplete: persisted && fen && positionKey ? (answer) => saveConversationAnswer(supabase, {
       id: conversationId, userId, positionKey, fen, gameTitle, question, answer, model: config.model, source,
     }) : undefined,

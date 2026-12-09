@@ -348,10 +348,12 @@ test("skips saving without a valid FEN, on stream error, truncation, or cancella
   assert.deepEqual(savedNames, ["save_ask_master_question"]);
   assert.equal(quotaRpc.mock.calls.filter(({ arguments: [name] }) => name === "refund_ask_master_question").length, 1);
 
-  // A stream without a finish signal is still shown, but not saved or charged.
+  // A stream without a finish signal fails in verify mode: the provisional
+  // partial must not be presented as the final answer, and it is neither
+  // saved nor charged.
   t.mock.method(console, "error", () => {});
   stream = delta("Partial");
-  assert.equal(await (await post(body)).text(), streamed("Partial", "Partial"));
+  await assert.rejects((await post(body)).text(), /Upstream stream failed/);
   assert.deepEqual(savedNames, ["save_ask_master_question", "save_ask_master_question"]);
   assert.equal(quotaRpc.mock.calls.filter(({ arguments: [name] }) => name === "refund_ask_master_question").length, 2);
 
@@ -408,6 +410,40 @@ test("finishes generation and saves the answer after the client disconnects, wit
     p_model: config.ASK_MASTER_MODEL,
   }]);
   assert.equal(quotaRpc.mock.calls.some(({ arguments: [name] }) => name === "refund_ask_master_question"), false);
+});
+
+test("without an execution context a disconnect aborts generation, skips the answer save, and refunds", async (t) => {
+  const savedNames: string[] = [];
+  const rpc = mock.fn(async (name: string) => {
+    savedNames.push(name);
+    return { data: true, error: null };
+  });
+  state.server = { auth: { getUser: auth }, rpc };
+  const encoder = new TextEncoder();
+  let upstream!: ReadableStreamDefaultController<Uint8Array>;
+  let aborted = false;
+  mockFetch(t, (_url, init) => {
+    init?.signal?.addEventListener("abort", () => {
+      aborted = true;
+      upstream.error(new Error("aborted"));
+    });
+    return new Response(new ReadableStream<Uint8Array>({
+      start(controller) { upstream = controller; },
+    }));
+  });
+  // Deliberately no runWithExecutionContext: without a Worker context the
+  // route must not detach generation from the client signal (SIG-1725 review).
+  const response = await post(JSON.stringify({ ...input, fen }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(savedNames, ["save_ask_master_question"]);
+  upstream.enqueue(encoder.encode(delta("Answer")));
+  await response.body!.cancel();
+  for (let i = 0; i < 50 && !quotaRpc.mock.calls.some(({ arguments: [name] }) => name === "refund_ask_master_question"); i++) {
+    await new Promise(setImmediate);
+  }
+  assert.equal(aborted, true);
+  assert.deepEqual(savedNames, ["save_ask_master_question"]);
+  assert.equal(quotaRpc.mock.calls.filter(({ arguments: [name] }) => name === "refund_ask_master_question").length, 1);
 });
 
 test("logs a failed answer save and still returns the complete answer, without refunding", async (t) => {

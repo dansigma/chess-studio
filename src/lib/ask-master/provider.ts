@@ -285,9 +285,17 @@ export async function streamChat(
           }
           handleDelta(next.value);
         }
-        // Some proxies close the stream without [DONE] or finish_reason. The
-        // answer is still shown, but only a properly finished one is saved.
-        if (!finished) console.error("ask-master: provider stream ended without a finish signal");
+        // Some proxies close the stream without [DONE] or finish_reason. In
+        // verify mode the provisional draft has already streamed, so closing
+        // normally would present the truncated draft as the final answer:
+        // fail the stream instead (the client discards the partial text and
+        // shows its error state, and onFailure refunds). Without verify the
+        // previous leniency stands — a partial answer is shown but, as
+        // before, only a properly finished one is saved/completed.
+        if (!finished) {
+          console.error("ask-master: provider stream ended without a finish signal");
+          if (verify) throw new Error("Upstream stream ended without a finish signal");
+        }
         upstreamSignal.throwIfAborted();
 
         let answer = draft;

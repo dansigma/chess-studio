@@ -301,7 +301,8 @@ test("a client cancel without continueAfterCancel aborts upstream and reports fa
   assert.deepEqual(failures, ["failed"]);
 });
 
-test("an unfinished stream shows the partial answer but neither completes nor charges it", async () => {
+test("an unfinished verify stream fails instead of presenting the truncated draft as the answer", async (t) => {
+  t.mock.method(console, "error", () => {});
   const completed: string[] = [];
   const failures: string[] = [];
   const response = await streamChat(config, {
@@ -310,7 +311,7 @@ test("an unfinished stream shows the partial answer but neither completes nor ch
     onComplete: async (text) => { completed.push(text); },
     onFailure: () => { failures.push("failed"); },
   }, async () => new Response(sse("Partial")));
-  assert.equal(await response.text(), "\0status:analyzing\nPartial\0status:checking\n");
+  await assert.rejects(response.text(), /Upstream stream failed/);
   assert.deepEqual(completed, []);
   assert.deepEqual(failures, ["failed"]);
 });

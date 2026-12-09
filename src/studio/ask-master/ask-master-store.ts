@@ -144,6 +144,11 @@ export function createAskMasterStore() {
         }
         if (!answer.trim()) status = "unavailable";
       } catch {
+        // A stream that fails mid-answer (including an unfinished upstream
+        // stream in verify mode) leaves only provisional partial text on
+        // screen; discard it and show the error state instead of presenting
+        // the truncated draft as the answer (SIG-1725).
+        set({ messages: submitted });
         status = "unavailable";
       } finally {
         if (answerRequest === request) {

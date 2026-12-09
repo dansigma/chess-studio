@@ -157,6 +157,33 @@ test("replaces the provisionally streamed draft with the verified answer", async
   assert.doesNotMatch(screen.getByRole("log").textContent ?? "", /status:|replace/);
 });
 
+test("discards the provisional draft and shows the error state when the stream fails", async (t) => {
+  const chess = new Chess();
+  const move = chess.move("d4");
+  const fen = chess.fen();
+  const board = initial.active();
+  useStudioStore.setState({
+    boards: [{ ...board, path: [1], tree: { ...board.tree, children: [
+      { id: "active", san: move.san, uci: "d2d4", fen, from: move.from, to: move.to, children: [] },
+    ] } }],
+  });
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  mockApi(t, () => new Response(new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } })));
+  open();
+  await screen.findByText("3 perguntas restantes hoje");
+  ask();
+  await screen.findByText("Escrevendo…");
+
+  const encoder = new TextEncoder();
+  await act(async () => stream.enqueue(encoder.encode("\0status:analyzing\nRascunho parcial.")));
+  assert.ok(screen.getByText("Rascunho parcial."));
+  await act(async () => {
+    stream.error(new Error("stream failed"));
+  });
+  await screen.findByText("O Mestre está indisponível agora. Tente novamente mais tarde.");
+  assert.equal(screen.queryByText(/Rascunho parcial/), null);
+});
+
 for (const [body, message] of [
   [{ error: "rate_limit" }, "Muitas perguntas seguidas. Aguarde um minuto."],
   [{ error: "quota", reason: "site_limit" }, "O Mestre atingiu o limite de hoje. Volte amanhã."],
