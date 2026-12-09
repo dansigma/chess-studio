@@ -13,12 +13,12 @@ import { undoCloseBoardAndPanel } from "./dock-api";
 export const CUT_UNDO_MS = 5000;
 
 /**
- * SIG-1751: how long the close-board undo stays offered, same window as the
- * cut undo. Closing a board with moves or comments offers this toast instead
- * of a blocking confirmation; the close persists right away (SIG-1199) and
- * undoing reopens the board (see `undoCloseBoard` in the boards slice).
+ * SIG-1751: the close-board undo shares the cut undo's window. Closing a
+ * board with moves or comments offers this toast instead of a blocking
+ * confirmation; the close persists right away (SIG-1199) and undoing reopens
+ * the board (see `undoCloseBoard` in the boards slice).
  */
-export const CLOSE_UNDO_MS = 5000;
+export const CLOSE_UNDO_MS = CUT_UNDO_MS;
 
 /**
  * SIG-1384: non-blocking "Desfazer" toast for the last cut. It dismisses itself
@@ -76,14 +76,9 @@ export function CutUndoToast() {
     "pointer-events-auto flex items-center gap-2 rounded-full border border-studio-border-strong bg-studio-elevated px-3 py-1.5 text-dense text-studio-muted shadow-2xl";
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-      className="pointer-events-none fixed bottom-12 left-1/2 z-[1050] flex -translate-x-1/2 flex-col items-center gap-2"
-    >
+    <div className="pointer-events-none fixed bottom-12 left-1/2 z-[1050] flex -translate-x-1/2 flex-col items-center gap-2">
       {pending ? (
-        <span className={toastClassName}>
+        <span role="status" aria-live="polite" aria-atomic="true" className={toastClassName}>
           <span className="truncate">{tStudioChrome(locale, "chrome.toast.cut")}</span>
           <button
             type="button"
@@ -95,7 +90,7 @@ export function CutUndoToast() {
         </span>
       ) : null}
       {pendingClose ? (
-        <span className={toastClassName}>
+        <span role="status" aria-live="polite" aria-atomic="true" className={toastClassName}>
           <span className="truncate">{tStudioChrome(locale, "chrome.toast.boardClosed")}</span>
           <button
             type="button"

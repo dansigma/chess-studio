@@ -27,21 +27,30 @@ export function persistBoardClose(
 // persistBoardClose: guests rewrite their snapshot with the board back in
 // it; accounts rewrite the per-user snapshot and reopen the remote row
 // (clearing the closed stamp — the row and its PGN were never deleted).
-export function persistBoardRestore(
+// Resolves true when the remote row is fully reopened with its repertoire
+// mark (trivially true for guests and session-only boards); false when the
+// reopen had to drop the mark or failed, so the caller can re-dirty the
+// restored board and the next autosave re-upserts it with its local color.
+export async function persistBoardRestore(
   state: { user: { id: string } | null; boards: BoardSession[]; activeBoardId: string },
   restored: BoardSession,
   reopen: (
     remoteId: string | null,
     userId: string | null,
     repertoireColor: BoardSession["repertoireColor"],
-  ) => Promise<void> = markBoardReopenedRecord,
-): void {
+  ) => Promise<boolean> = markBoardReopenedRecord,
+): Promise<boolean> {
   if (!state.user) {
     saveGuestBoards(state.boards, state.activeBoardId);
-    return;
+    return true;
   }
   saveSessionBoards(state.user.id, state.boards, state.activeBoardId);
-  if (restored.remoteId) {
-    void reopen(restored.remoteId, state.user.id, restored.repertoireColor).catch(() => undefined);
+  if (!restored.remoteId) {
+    return true;
+  }
+  try {
+    return await reopen(restored.remoteId, state.user.id, restored.repertoireColor);
+  } catch {
+    return false;
   }
 }

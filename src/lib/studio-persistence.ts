@@ -99,17 +99,19 @@ export async function markBoardClosedRecord(
 // SIG-1751: undoing a board close reopens its row. Closing never deletes the
 // row or its PGN (see above), so clearing `closed_at` fully restores the
 // remote board; the repertoire mark released by the close is put back too.
-// If another board took the mark inside the undo window the unique index
-// rejects the color — retry without it rather than leaving the row closed
-// (the local board keeps its mark and the next save re-upserts it).
+// Resolves true when the row is reopened with the mark as requested (or there
+// was nothing to do). If another board took the mark inside the undo window
+// the unique index rejects the color — retry without it rather than leaving
+// the row closed, and resolve false so the caller can re-dirty the local
+// board and let the next autosave re-upsert the color once the mark frees up.
 export async function markBoardReopenedRecord(
   remoteId: string | null,
   userId: string | null,
   repertoireColor: BoardSession["repertoireColor"],
-): Promise<void> {
+): Promise<boolean> {
   const supabase = createBrowserSupabase();
   if (!supabase || !userId || !remoteId) {
-    return;
+    return true;
   }
   const { error } = await supabase
     .from("boards")
@@ -125,7 +127,9 @@ export async function markBoardReopenedRecord(
     if (retry.error) {
       throw retry.error;
     }
+    return false;
   }
+  return true;
 }
 
 // SIG-1228: last user_settings row known to be on the server per user (written

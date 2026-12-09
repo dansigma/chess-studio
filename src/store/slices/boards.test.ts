@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { exportPgn, importPgn } from "../../chess/pgn.ts";
 import { createEmptyTree, getNodeAt, playMove } from "../../chess/tree.ts";
 import { useStudioStore } from "../studio-store.ts";
+import { withBoardMarkedDirty } from "./boards.ts";
 import { emptyBoard } from "./board-helpers.ts";
 import type { BoardSession } from "./types.ts";
 
@@ -537,5 +538,21 @@ describe("SIG-1751 close-board undo", () => {
     useStudioStore.getState().closeBoard("b3");
     assert.equal(useStudioStore.getState().pendingCloseUndo, null, "an empty close clears the offer");
     assert.equal(useStudioStore.getState().boards.length, 1, "only the reseeded board remains");
+  });
+
+  it("withBoardMarkedDirty re-dirties only the restored board (reopen fallback)", () => {
+    const restored = { ...emptyBoard("Restored", "b1"), dirty: false };
+    const other = { ...emptyBoard("Other", "b2"), dirty: false };
+    const boards = [restored, other];
+
+    const marked = withBoardMarkedDirty(boards, "b1");
+    assert.equal(marked[0].dirty, true, "the restored board is re-dirtied for the next autosave");
+    assert.equal(marked[0].id, "b1");
+    assert.equal(marked[1], other, "other boards keep their identity");
+    assert.equal(restored.dirty, false, "the input board is not mutated");
+
+    const alreadyDirty = [{ ...restored, dirty: true }, other];
+    assert.equal(withBoardMarkedDirty(alreadyDirty, "b1")[0], alreadyDirty[0], "already dirty stays put");
+    assert.deepEqual(withBoardMarkedDirty(boards, "missing"), boards, "unknown id is a no-op");
   });
 });

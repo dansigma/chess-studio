@@ -57,6 +57,13 @@ function boardHasMovesOrComments(board: BoardSession): boolean {
   return board.tree.children.length > 0 || Boolean(board.tree.startComment?.trim());
 }
 
+// SIG-1751: copy-on-write dirty flag for one board (see undoCloseBoard).
+export function withBoardMarkedDirty(boards: BoardSession[], boardId: string): BoardSession[] {
+  return boards.map((board) =>
+    board.id === boardId && !board.dirty ? { ...board, dirty: true } : board,
+  );
+}
+
 function playBoardMove(board: BoardSession, from: string, to: string, promotion?: string) {
   const chess = new Chess(getFenAt(board.tree, board.path));
   const move = chess.move({ from, to, promotion });
@@ -463,8 +470,23 @@ export const createBoardsSlice: StateCreator<StudioState, [], [], BoardsSlice> =
     });
     // SIG-1751: mirroring persistBoardClose — rewrite the local snapshot with
     // the board back in it and reopen its remote row, so a reload right after
-    // the undo cannot lose the restore either.
-    persistBoardRestore(get(), pending.board);
+    // the undo cannot lose the restore either. When the reopen had to drop
+    // the repertoire color remotely (another board took the mark inside the
+    // undo window) or failed, re-dirty the restored board so the next
+    // autosave re-upserts it with its local color. A board edited or closed
+    // again since the undo stays as-is.
+    void persistBoardRestore(get(), pending.board).then((colorRestored) => {
+      if (colorRestored) {
+        return;
+      }
+      set((current) => {
+        const board = current.boards.find((item) => item.id === pending.board.id);
+        if (!board || board.dirty) {
+          return {};
+        }
+        return { boards: withBoardMarkedDirty(current.boards, board.id) };
+      });
+    });
   },
   dismissCloseUndo: () => {
     if (get().pendingCloseUndo !== null) {

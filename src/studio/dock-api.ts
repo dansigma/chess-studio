@@ -692,38 +692,63 @@ export function closeBoardAndPanel(boardId: string, api: DockviewApi | null = do
 // and the current active panel keeps focus.
 export function undoCloseBoardAndPanel(api: DockviewApi | null = dockApi): void {
   const pending = useStudioStore.getState().pendingCloseUndo;
-  if (!pending) {
+  // No dock, no undo: the store session and the dock must move together, so
+  // never restore one without the other (the toast expiry dismisses instead).
+  if (!pending || !api) {
     return;
   }
   const restoredId = pending.board.id;
   const wasActive = pending.wasActive;
   useStudioStore.getState().undoCloseBoard();
-  if (!api) {
-    return;
-  }
   const state = useStudioStore.getState();
-  const title = boardTitle(state.settings.locale, pending.board.title);
+  // Same " · N" disambiguation the live panels carry (reconcileBoardPanels).
+  const title =
+    dedupedBoardTitles(state.settings.locale, state.boards).get(restoredId) ??
+    boardTitle(state.settings.locale, pending.board.title);
   const restoredPanelId = boardPanelId(restoredId);
-  if (!api.getPanel(restoredPanelId)) {
-    const reseededPanel =
-      pending.reseededBoardId !== null ? api.getPanel(boardPanelId(pending.reseededBoardId)) : undefined;
-    const sibling = reseededPanel ?? firstBoardPanel(api);
-    api.addPanel({
-      id: restoredPanelId,
-      component: "board",
-      title,
-      params: { boardId: restoredId },
-      inactive: !wasActive,
-      position: sibling ? { referencePanel: sibling.id } : undefined,
-    });
-  }
-  if (pending.reseededBoardId !== null) {
-    closeBoardPanel(pending.reseededBoardId, api);
-  }
-  if (wasActive) {
-    api.getPanel(restoredPanelId)?.api.setActive();
-  } else {
-    api.getPanel(boardPanelId(state.activeBoardId))?.api.setActive();
+  const focusRestored = (): void => {
+    if (wasActive) {
+      api.getPanel(restoredPanelId)?.api.setActive();
+    } else {
+      api.getPanel(boardPanelId(state.activeBoardId))?.api.setActive();
+    }
+  };
+  try {
+    if (!api.getPanel(restoredPanelId)) {
+      const reseededPanel =
+        pending.reseededBoardId !== null ? api.getPanel(boardPanelId(pending.reseededBoardId)) : undefined;
+      const sibling = reseededPanel ?? firstBoardPanel(api);
+      api.addPanel({
+        id: restoredPanelId,
+        component: "board",
+        title,
+        params: { boardId: restoredId },
+        inactive: !wasActive,
+        position: sibling ? { referencePanel: sibling.id } : undefined,
+      });
+    }
+    if (pending.reseededBoardId !== null) {
+      closeBoardPanel(pending.reseededBoardId, api);
+    }
+    focusRestored();
+  } catch {
+    // The manual re-add was rejected (e.g. a duplicate-id race): let the
+    // generic open path guarantee the restored board a panel (still anchored
+    // on the reseeded panel, so the group survives), drop the reseeded
+    // replacement, then re-apply the focus rule.
+    try {
+      openBoardPanel(restoredId, title, api);
+    } catch {
+      return;
+    }
+    if (pending.reseededBoardId !== null) {
+      try {
+        closeBoardPanel(pending.reseededBoardId, api);
+      } catch {
+        // The dock is already misbehaving; the store session is restored.
+      }
+    }
+    focusRestored();
   }
 }
 

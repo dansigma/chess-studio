@@ -107,7 +107,9 @@ function seedClose(locale: SiteLocale): string {
   return closedId;
 }
 
-test("SIG-1751: the close toast names Desfazer in PT and Undo in EN, and undoes the close", () => {
+test("SIG-1751: the close toast names Desfazer in PT and Undo in EN; without a dock the click leaves the store untouched", () => {
+  // No dock is registered in this file: undoCloseBoardAndPanel must not
+  // mutate the store without one (the dock test file covers the restore).
   const closedId = seedClose("pt-br");
   render(<CutUndoToast />);
 
@@ -117,16 +119,30 @@ test("SIG-1751: the close toast names Desfazer in PT and Undo in EN, and undoes 
   fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
 
   const state = useStudioStore.getState();
-  assert.ok(state.boards.some((board) => board.id === closedId), "the closed board is back");
-  assert.equal(state.activeBoardId, closedId, "it was active, so it is active again");
-  assert.equal(state.pendingCloseUndo, null);
-  assert.ok(state.active().tree.children.length > 0, "its moves came back with it");
+  assert.equal(state.pendingCloseUndo?.board.id, closedId, "the undo offer survives a dock-less click");
+  assert.ok(!state.boards.some((board) => board.id === closedId), "the board stays closed without a dock");
 
   cleanup();
   seedClose("en");
   render(<CutUndoToast />);
   assert.ok(screen.getByText("Board closed"));
   assert.ok(screen.getByRole("button", { name: "Undo" }));
+});
+
+test("SIG-1751: cut and close toasts each announce on their own live region", () => {
+  seedClose("pt-br");
+  const store = () => useStudioStore.getState();
+  store().openListedGame({ title: "Cut too", moves: "e4 e5 Nf3", openInNewBoard: true });
+  store().goPath([0]);
+  store().pruneAfter();
+  assert.ok(store().pendingCutUndo, "seed: the cut left an undo entry");
+  assert.ok(store().pendingCloseUndo, "seed: the close undo is still pending");
+
+  render(<CutUndoToast />);
+
+  assert.equal(screen.getAllByRole("status").length, 2, "one live region per toast");
+  assert.ok(screen.getByText("Lances removidos"));
+  assert.ok(screen.getByText("Tabuleiro fechado"));
 });
 
 test("SIG-1751: the close toast dismisses itself after five seconds", () => {

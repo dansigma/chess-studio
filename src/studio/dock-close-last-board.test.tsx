@@ -8,6 +8,7 @@ import {
   boardTitle,
   closeBoardAndPanel,
   consumeProgrammaticBoardClose,
+  dedupedBoardTitles,
   DOCK_PRESET_SEEDS,
   openBoardPanel,
   registerStudioDock,
@@ -267,6 +268,108 @@ test("SIG-1751: undoing a background close restores its panel inactive and keeps
     assert.ok(panel, "restored background panel exists");
     assert.equal(panel.group.id, groupId, "restored panel rejoins the board group");
     assert.equal(api.activePanel?.id, "board:b1", "the active board panel keeps focus");
+  } finally {
+    sub.dispose();
+    registerStudioDock(null);
+    useStudioStore.setState(previous);
+    api.dispose();
+  }
+});
+
+test("SIG-1751: undo without a dock leaves the store untouched", () => {
+  const previous = useStudioStore.getState();
+  try {
+    useStudioStore.setState({
+      boards: [boardWithMove("Board", "b1")],
+      activeBoardId: "b1",
+      pendingCloseUndo: null,
+    });
+    useStudioStore.getState().closeBoard("b1");
+    assert.equal(useStudioStore.getState().pendingCloseUndo?.board.id, "b1");
+
+    undoCloseBoardAndPanel(null);
+
+    const state = useStudioStore.getState();
+    assert.equal(state.pendingCloseUndo?.board.id, "b1", "the undo offer survives for a later dock-aware undo");
+    assert.ok(!state.boards.some((b) => b.id === "b1"), "the store was not mutated without a dock");
+  } finally {
+    useStudioStore.setState(previous);
+  }
+});
+
+test("SIG-1751: undo restores the deduped tab title", () => {
+  const previous = useStudioStore.getState();
+  const api = makeApi();
+  registerStudioDock(api);
+  const sub = wireRemoveHandler(api);
+  try {
+    useStudioStore.setState({
+      boards: [boardWithMove("Board", "b1"), boardWithMove("Board", "b2")],
+      activeBoardId: "b1",
+      boardsHydrated: true,
+      pendingCloseUndo: null,
+    });
+    DOCK_PRESET_SEEDS.essential(api, "Board", "b1");
+    openBoardPanel("b2", "Board");
+
+    closeBoardAndPanel("b2", api);
+    undoCloseBoardAndPanel(api);
+
+    const state = useStudioStore.getState();
+    const expected = dedupedBoardTitles(state.settings.locale, state.boards).get("b2");
+    assert.ok(expected?.includes("· 2"), "seed really exercises the dedupe suffix");
+    assert.equal(api.getPanel("board:b2")?.title, expected, "restored panel carries the deduped label");
+    assert.equal(api.activePanel?.id, "board:b1", "background restore keeps the active panel");
+  } finally {
+    sub.dispose();
+    registerStudioDock(null);
+    useStudioStore.setState(previous);
+    api.dispose();
+  }
+});
+
+test("SIG-1751: a rejected panel re-add falls back to openBoardPanel", () => {
+  const previous = useStudioStore.getState();
+  const api = makeApi();
+  registerStudioDock(api);
+  const sub = wireRemoveHandler(api);
+  try {
+    useStudioStore.setState({
+      boards: [boardWithMove("Board", "b1")],
+      activeBoardId: "b1",
+      boardsHydrated: true,
+      pendingCloseUndo: null,
+    });
+    DOCK_PRESET_SEEDS.essential(api, "Board", "b1");
+    const groupId = api.getPanel("board:b1")?.group.id;
+
+    closeBoardAndPanel("b1", api);
+    assert.equal(api.getPanel("board:b1"), undefined, "closed panel is gone before the undo");
+
+    const originalAddPanel = api.addPanel.bind(api) as (...args: unknown[]) => unknown;
+    let exploded = false;
+    (api as unknown as { addPanel: unknown }).addPanel = (...args: unknown[]) => {
+      if (!exploded) {
+        exploded = true;
+        throw new Error("dock exploded");
+      }
+      return originalAddPanel(...args);
+    };
+
+    undoCloseBoardAndPanel(api);
+
+    assert.equal(exploded, true, "seed: the manual re-add really was rejected");
+    const state = useStudioStore.getState();
+    assert.deepEqual(state.boards.map((b) => b.id), ["b1"], "the restored board is back in the store");
+    const panel = api.getPanel("board:b1");
+    assert.ok(panel, "the fallback still gave the restored board a panel");
+    assert.equal(panel.group.id, groupId, "the fallback panel stays in the board group");
+    assert.equal(api.activePanel?.id, "board:b1", "the was-active board takes focus");
+    assert.deepEqual(
+      api.panels.filter((p) => p.id.startsWith("board:")).map((p) => p.id),
+      ["board:b1"],
+      "the reseeded replacement panel is gone",
+    );
   } finally {
     sub.dispose();
     registerStudioDock(null);

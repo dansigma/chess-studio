@@ -137,16 +137,18 @@ describe("SIG-1751 close undo persistence", () => {
     );
   });
 
-  it("signed-in restore rewrites the user snapshot and reopens the remote row with its mark", () => {
+  it("signed-in restore rewrites the user snapshot and reopens the remote row with its mark", async () => {
     const calls: Array<[string | null, string | null, string | null]> = [];
     const boards = [seedBoard("a", { remoteId: "r-a" }), seedBoard("b", { remoteId: "r-b" }), seedBoard("c", { remoteId: "r-c" })];
-    persistBoardRestore(
+    const colorRestored = await persistBoardRestore(
       { user: { id: "u1" }, boards, activeBoardId: "b" },
       seedBoard("b", { remoteId: "r-b", repertoireColor: "white" }),
       async (remoteId, userId, repertoireColor) => {
         calls.push([remoteId, userId, repertoireColor]);
+        return true;
       },
     );
+    assert.equal(colorRestored, true, "the row reopened with its mark");
     assert.deepEqual(calls, [["r-b", "u1", "white"]]);
     const loaded = loadSessionBoards("u1");
     assert.ok(loaded);
@@ -155,19 +157,21 @@ describe("SIG-1751 close undo persistence", () => {
     assert.equal(loadGuestBoards(), null, "accounts never touch the guest key");
   });
 
-  it("guest restore never calls the remote and swallows reopen failures", () => {
+  it("guest restore never calls the remote and reports reopen failures", async () => {
     const calls: string[] = [];
-    persistBoardRestore(
+    const guestResult = await persistBoardRestore(
       { user: null, boards: [seedBoard("a"), seedBoard("b")], activeBoardId: "b" },
       seedBoard("b", { remoteId: "r-b" }),
       async (remoteId) => {
         calls.push(String(remoteId));
+        return true;
       },
     );
+    assert.equal(guestResult, true, "guests have no remote color to lose");
     assert.deepEqual(calls, []);
     assert.ok(loadGuestBoards(), "guest snapshot rewritten");
 
-    assert.doesNotThrow(() =>
+    await assert.doesNotReject(
       persistBoardRestore(
         { user: { id: "u1" }, boards: [seedBoard("a")], activeBoardId: "a" },
         seedBoard("b", { remoteId: "r-b" }),
@@ -175,6 +179,33 @@ describe("SIG-1751 close undo persistence", () => {
           throw new Error("offline");
         },
       ),
+    );
+  });
+
+  it("restore resolves false when the reopen dropped the color or failed, so the caller re-dirties the board", async () => {
+    const restored = seedBoard("b", { remoteId: "r-b", repertoireColor: "white" });
+    const state = { user: { id: "u1" }, boards: [seedBoard("a"), restored], activeBoardId: "b" };
+
+    assert.equal(
+      await persistBoardRestore(state, restored, async () => false),
+      false,
+      "fallback without the color is reported",
+    );
+    assert.equal(
+      await persistBoardRestore(state, restored, async () => {
+        throw new Error("offline");
+      }),
+      false,
+      "a failed reopen is reported, not thrown",
+    );
+    assert.equal(
+      await persistBoardRestore(
+        { user: { id: "u1" }, boards: [seedBoard("a")], activeBoardId: "a" },
+        seedBoard("session-only"),
+        async () => false,
+      ),
+      true,
+      "a session-only board has no remote color to lose",
     );
   });
 });

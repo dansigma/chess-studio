@@ -395,7 +395,7 @@ test("SIG-1199 markBoardClosedRecord stamps closed_at on the row and never delet
 test("SIG-1751 markBoardReopenedRecord clears closed_at and restores the repertoire mark", async () => {
   const fake = installFake();
 
-  await markBoardReopenedRecord("remote-1", "user-1", "white");
+  assert.equal(await markBoardReopenedRecord("remote-1", "user-1", "white"), true);
 
   assert.equal(fake.calls.update.length, 1);
   const row = fake.calls.update[0] as { table: string; row: Record<string, unknown> };
@@ -404,10 +404,25 @@ test("SIG-1751 markBoardReopenedRecord clears closed_at and restores the reperto
   assert.equal(row.row.closed_at, null, "the closed stamp is cleared so boot merge restores the row");
   assert.equal(row.row.repertoire_color, "white", "the mark released by the close is put back");
 
-  await markBoardReopenedRecord(null, "user-1", "white");
-  await markBoardReopenedRecord("remote-1", null, "white");
+  assert.equal(await markBoardReopenedRecord(null, "user-1", "white"), true);
+  assert.equal(await markBoardReopenedRecord("remote-1", null, "white"), true);
   assert.equal(fake.calls.update.length, 1, "no remote id or user is a no-op");
 
   installFake({ boards: { updateError: new Error("boom") } });
   await assert.rejects(markBoardReopenedRecord("remote-1", "user-1", "white"));
+});
+
+test("SIG-1751 markBoardReopenedRecord falls back to no color and reports it", async () => {
+  // First update hits the repertoire unique index (another board took the
+  // mark in the undo window); the no-color retry reopens the row and the
+  // caller learns the color was dropped so it can re-dirty the local board.
+  const fake = installFake({ boards: { updateErrors: [new Error("unique violation"), null] } });
+
+  assert.equal(await markBoardReopenedRecord("remote-1", "user-1", "white"), false);
+
+  assert.equal(fake.calls.update.length, 2, "colored attempt then no-color retry");
+  const retry = fake.calls.update[1] as { table: string; row: Record<string, unknown> };
+  assert.equal(retry.table, "boards");
+  assert.equal(retry.row.closed_at, null, "the row reopened despite the dropped mark");
+  assert.equal(retry.row.repertoire_color, null);
 });
