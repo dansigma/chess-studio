@@ -182,8 +182,9 @@ export function PuzzleTrainer() {
         </div>
         </div>
       )}
-      {/* SIG-1743: the shared site footer closes the trainer shell too. */}
-      <SiteFooter />
+      {/* SIG-1743: the shared site footer closes the trainer shell too;
+          hidden below lg in this h-dvh shell so phones keep the board. */}
+      <SiteFooter hideBelowLg />
     </div>
   );
 }

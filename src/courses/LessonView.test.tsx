@@ -221,6 +221,10 @@ test("informational lines ignore train mode and browse without recording progres
   const course = { ...COURSE, chapters: [{ ...chapter, variations: [variation] }] };
 
   const { container } = render(<LessonView course={course} variationId={variation.id} />);
+  // SIG-1743 review: the reader is an h-dvh shell — footer from lg up only.
+  const readerFooter = screen.getByRole("contentinfo");
+  assert.ok(readerFooter.className.includes("hidden"));
+  assert.ok(readerFooter.className.includes("lg:flex"));
   assert.equal(container.querySelector("[data-lesson-mode]"), null);
   assert.ok(screen.getAllByText("Introduction.").length > 0);
   fireEvent.keyDown(window, { key: "ArrowRight" });
@@ -235,6 +239,11 @@ test("informational lines ignore train mode and browse without recording progres
 test("the lesson move bar sits under the board and the step counter stays in the panel header", () => {
   setTestUrl(`/courses/${COURSE.slug}/v1`);
   const { container } = render(<LessonView course={COURSE} variationId="v1" />);
+  // SIG-1743 review: the interactive lesson is an h-dvh shell — footer
+  // from lg up only, so phones keep the full board/panel height.
+  const lessonFooter = screen.getByRole("contentinfo");
+  assert.ok(lessonFooter.className.includes("hidden"));
+  assert.ok(lessonFooter.className.includes("lg:flex"));
   const row = container.querySelector("[data-board-controls]");
   const section = container.querySelector("section");
   assert.ok(row && section);

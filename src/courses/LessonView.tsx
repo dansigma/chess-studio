@@ -598,8 +598,9 @@ export function LessonView({
           watched={lessonVideos.watched}
           onWatched={lessonVideos.onWatched}
         />
-        {/* SIG-1743: shared site footer on lesson pages, reader included. */}
-        <SiteFooter />
+        {/* SIG-1743: shared site footer on lesson pages, reader included;
+            hidden below lg in this h-dvh shell so phones keep the board. */}
+        <SiteFooter hideBelowLg />
       </div>
     );
   }
@@ -1002,7 +1003,8 @@ export function LessonView({
           </div>
         ) : null}
       </StudyLayout>
-      <SiteFooter />
+      {/* SIG-1743 review: h-dvh shell — footer from lg up only. */}
+      <SiteFooter hideBelowLg />
       {showShortcuts ? (
         <ShortcutsDialog
           locale={locale}

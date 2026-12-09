@@ -46,6 +46,25 @@ test("SiteFooter renders the six links in English, in order, with the legal cont
   }
 });
 
+test("SiteFooter hideBelowLg renders hidden below lg and flex from lg up; the default shows at every width", () => {
+  try {
+    const { rerender } = render(<SiteFooter />);
+    const plain = screen.getByRole("contentinfo");
+    assert.ok(plain.className.includes("flex"));
+    assert.ok(!plain.className.includes("hidden"));
+    assert.ok(!plain.className.includes("lg:flex"));
+
+    rerender(<SiteFooter hideBelowLg />);
+    const shell = screen.getByRole("contentinfo");
+    assert.ok(shell.className.includes("hidden"));
+    assert.ok(shell.className.includes("lg:flex"));
+    // The links themselves are unchanged — only the shell display differs.
+    assert.equal(footerLinks().length, 6);
+  } finally {
+    cleanup();
+  }
+});
+
 test("SiteFooter labels the links in Portuguese after a locale switch", () => {
   useStudioStore.getState().setLocale("pt-br");
   try {

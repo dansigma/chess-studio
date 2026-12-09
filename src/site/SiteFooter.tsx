@@ -16,11 +16,19 @@ const FOOTER_LINK =
  * so their footer links prefetch on intent only (SIG-1728). Contact reuses
  * the legal contact address (contato@xadrez.digital) instead of inventing
  * one — see LEGAL_COMPANY in src/lib/legal/config.ts.
+ *
+ * `hideBelowLg` is for the full-height app shells (the interactive lesson
+ * reader/player and the puzzle trainer, `flex h-dvh flex-col
+ * overflow-hidden`): there the six links would wrap to ~2 rows on a phone
+ * and take that height from the board/panel (SIG-1720), so the footer only
+ * renders from `lg` up. Scrolling pages keep it at every width.
  */
-export function SiteFooter() {
+export function SiteFooter({ hideBelowLg = false }: { hideBelowLg?: boolean }) {
   const locale = useStudioStore((state) => state.settings.locale);
   return (
-    <footer className="flex flex-wrap justify-center gap-x-4 border-t border-studio-border px-4 py-2 text-caption text-studio-faint">
+    <footer
+      className={`${hideBelowLg ? "hidden lg:flex" : "flex"} flex-wrap justify-center gap-x-4 border-t border-studio-border px-4 py-2 text-caption text-studio-faint`}
+    >
       <Link href="/courses" className={FOOTER_LINK}>
         {t(locale, "nav.courses")}
       </Link>
