@@ -113,6 +113,17 @@ async function appendConversationMessages(
 }
 
 /**
+ * SIG-1733: starting a new conversation at the per-user saved-conversation
+ * cap raises the typed database token. Appends to an existing conversation
+ * never raise it (the quota trigger skips existing primary keys), so the
+ * route can refuse only the new conversation and refund the question.
+ */
+export function isConversationQuotaError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : record(error).message;
+  return typeof message === "string" && message.includes("quota_ask_master_conversations");
+}
+
+/**
  * Saves the user turn as soon as the question is sent, before generation
  * starts, so the question is in history even if the user leaves mid-answer
  * (SIG-1725). The assistant turn follows via `saveConversationAnswer`.

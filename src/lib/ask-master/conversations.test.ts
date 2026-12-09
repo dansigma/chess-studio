@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Chess } from "chess.js";
 import { bookKey } from "@/src/chess/opening-book.ts";
-import { conversationPositionKey, saveConversationAnswer, saveConversationQuestion, summarizeConversation } from "./conversations.ts";
+import { conversationPositionKey, isConversationQuotaError, saveConversationAnswer, saveConversationQuestion, summarizeConversation } from "./conversations.ts";
 
 test("matches the book key across transpositions and different move clocks", () => {
   const first = new Chess();
@@ -42,6 +42,25 @@ test("saveConversationQuestion submits only the user turn through the RPC", asyn
     p_question: "Qual é o plano?",
     p_model: "model",
   }]]);
+});
+
+test("isConversationQuotaError recognizes only the SIG-1733 conversation cap token", async () => {
+  assert.equal(isConversationQuotaError({ code: "P0001", message: "quota_ask_master_conversations" }), true);
+  assert.equal(isConversationQuotaError(new Error("quota_ask_master_conversations")), true);
+  assert.equal(isConversationQuotaError({ code: "42501", message: "denied" }), false);
+  assert.equal(isConversationQuotaError(new Error("denied")), false);
+  assert.equal(isConversationQuotaError(null), false);
+  assert.equal(isConversationQuotaError(undefined), false);
+
+  // The token reaches the route unchanged from a refused question save, so
+  // the route can refund instead of charging for an unsaved conversation.
+  const atCap = {
+    rpc: async () => ({ data: undefined, error: { code: "P0001", message: "quota_ask_master_conversations" } }),
+  } as unknown as Parameters<typeof saveConversationQuestion>[0];
+  await assert.rejects(
+    saveConversationQuestion(atCap, { ...meta, question: "Q?" }),
+    (error: unknown) => isConversationQuotaError(error),
+  );
 });
 
 test("saveConversationAnswer throws when the RPC reports the answer was not appended", async () => {
