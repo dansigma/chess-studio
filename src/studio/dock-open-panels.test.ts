@@ -11,7 +11,7 @@ test("the Open panel menu no longer offers Opponent prep", () => {
 
 test("the other Studio panels stay in the Open panel menu", () => {
   const ids = OPEN_PANEL_ITEMS.map((item) => item.id);
-  for (const id of ["notation", "repertoire", "engine", "myStats", "positionSearch"]) {
+  for (const id of ["notation", "repertoire", "engine", "explorer", "games", "myStats", "positionSearch"]) {
     assert.ok(ids.includes(id as (typeof ids)[number]), id);
   }
 });

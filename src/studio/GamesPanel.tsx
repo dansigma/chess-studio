@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useStudioStore } from "@/src/store/studio-store";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
 import { explorerSourceTitle, type ExplorerGameRow, type ExplorerResponse } from "@/src/lib/explorer-types";
@@ -16,6 +16,7 @@ import { trackGamesList } from "./games-list-visibility";
 import { lockedExplorerData, useLockablePosition } from "./use-lockable-position";
 import { PositionLockButton } from "./PositionLockButton";
 import { LibraryLoadingStatus } from "./library/LibraryLoadingStatus";
+import { GAMES_DATE_MIN_WIDTH, GAMES_ECO_MIN_WIDTH, GAMES_EVENT_MIN_WIDTH, useElementPanelSize } from "./use-panel-size";
 import { GameOpenRow } from "./GameOpenRow";
 import { ResultMark } from "./ResultMark";
 import { PlayerCell, outcomeFor } from "./ui/PlayerCell";
@@ -24,6 +25,31 @@ async function loadMastersPgn(id: string): Promise<string> {
   const response = await fetch(`/api/masters-pgn?id=${encodeURIComponent(id)}`);
   if (!response.ok) throw new Error("not found");
   return response.text();
+}
+
+/**
+ * SIG-1746: which table columns fit the panel width. Event hides first, then
+ * date, then ECO (the thresholds nest, so each wider column set implies the
+ * narrower ones), keeping the player columns readable instead of letting
+ * headers and ratings overlap in a narrow panel.
+ */
+export function gamesTableLayout(width: number, hasEvent: boolean): {
+  showEventColumn: boolean;
+  showDateColumn: boolean;
+  showEcoColumn: boolean;
+  gridCols: string;
+} {
+  const showEventColumn = hasEvent && width >= GAMES_EVENT_MIN_WIDTH;
+  const showDateColumn = width >= GAMES_DATE_MIN_WIDTH;
+  const showEcoColumn = width >= GAMES_ECO_MIN_WIDTH;
+  const gridCols = showEventColumn
+    ? "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_56px_36px]"
+    : showDateColumn
+      ? "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_56px_36px]"
+      : showEcoColumn
+        ? "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_36px]"
+        : "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)]";
+  return { showEventColumn, showDateColumn, showEcoColumn, gridCols };
 }
 
 export function GamesPanel() {
@@ -43,6 +69,24 @@ export function GamesPanel() {
   // panel runs its own query for the locked FEN until it is unlocked.
   const position = useLockablePosition();
   const [retryTick, setRetryTick] = useState(0);
+  // SIG-1746: column hiding follows the panel's own width. The root element
+  // is state (not just a ref) so the observer follows it when it mounts late
+  // (the LibraryLoadingStatus early return above mounts it only after files
+  // hydrate). The games-list tracker shares the callback; React calls the
+  // old callback (or its returned cleanup) when `locked` flips the identity,
+  // so registration stops while locked and resumes on unlock.
+  const [rootElement, setRootElement] = useState<HTMLDivElement | null>(null);
+  const setRootRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      setRootElement(element);
+      if (!element || position.locked) {
+        return;
+      }
+      return trackGamesList(element);
+    },
+    [position.locked],
+  );
+  const { width: panelWidth } = useElementPanelSize(rootElement);
   const own = useExplorerData(source, retryTick, true, position.fen, position.locked);
   const explorer = position.locked ? lockedExplorerData(own.explorer, sharedExplorer, position.fen) : sharedExplorer;
   const loading = position.locked ? own.gamesLoading : sharedLoading;
@@ -89,10 +133,8 @@ export function GamesPanel() {
   const showEvent = games.some((game) => Boolean(game.event));
   // SIG-1192: each rating lives inside its player's cell. As separate
   // right-aligned columns, White's rating sat against Black's name and read
-  // as Black's.
-  const gridCols = showEvent
-    ? "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_56px_36px]"
-    : "grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)_56px_36px]";
+  // as Black's. SIG-1746: narrow panels hide event/date/ECO progressively.
+  const { showEventColumn, showDateColumn, showEcoColumn, gridCols } = gamesTableLayout(panelWidth, showEvent);
 
   async function openGame(game: ExplorerGameRow, openInNewBoard = false) {
     const gameSource = explorer?.source ?? source;
@@ -124,7 +166,7 @@ export function GamesPanel() {
 
   return (
     <div
-      ref={position.locked ? undefined : trackGamesList}
+      ref={setRootRef}
       className="flex h-full flex-col bg-studio-panel text-dense text-studio-fg"
     >
       <div className="flex items-center justify-between border-b border-studio-border-subtle px-3 py-2 text-caption text-studio-faint">
@@ -138,12 +180,12 @@ export function GamesPanel() {
         </span>
       </div>
       <div className={`grid ${gridCols} gap-x-3 border-b border-studio-border-subtle px-3 py-1.5 text-[10px] uppercase tracking-wide text-studio-faint`}>
-        <span>{tPanels(locale, "games.column.result")}</span>
-        <span>{tPanels(locale, "games.column.white")}</span>
-        <span>{tPanels(locale, "games.column.black")}</span>
-        {showEvent ? <span>{tPanels(locale, "games.column.event")}</span> : null}
-        <span>{tPanels(locale, "games.column.date")}</span>
-        <span>{tPanels(locale, "games.column.eco")}</span>
+        <span className="min-w-0 truncate">{tPanels(locale, "games.column.result")}</span>
+        <span className="min-w-0 truncate">{tPanels(locale, "games.column.white")}</span>
+        <span className="min-w-0 truncate">{tPanels(locale, "games.column.black")}</span>
+        {showEventColumn ? <span className="min-w-0 truncate">{tPanels(locale, "games.column.event")}</span> : null}
+        {showDateColumn ? <span className="min-w-0 truncate">{tPanels(locale, "games.column.date")}</span> : null}
+        {showEcoColumn ? <span className="min-w-0 truncate">{tPanels(locale, "games.column.eco")}</span> : null}
       </div>
       <div className="min-h-0 flex-1 overflow-auto" aria-busy={loading || undefined}>
         {loading ? (
@@ -183,9 +225,11 @@ export function GamesPanel() {
             <ResultMark winner={game.winner} />
             <PlayerCell name={game.whiteName} rating={game.whiteRating} outcome={outcomeFor(game.winner, "white")} />
             <PlayerCell name={game.blackName} rating={game.blackRating} outcome={outcomeFor(game.winner, "black")} />
-            {showEvent ? <span className="truncate text-studio-muted">{game.event ?? ""}</span> : null}
-            <span className="truncate tabular-nums text-studio-faint">{formatYearMonth(game.year, game.month)}</span>
-            <span className="font-medium tabular-nums text-studio-muted">{game.eco ?? ""}</span>
+            {showEventColumn ? <span className="truncate text-studio-muted">{game.event ?? ""}</span> : null}
+            {showDateColumn ? (
+              <span className="truncate tabular-nums text-studio-faint">{formatYearMonth(game.year, game.month)}</span>
+            ) : null}
+            {showEcoColumn ? <span className="font-medium tabular-nums text-studio-muted">{game.eco ?? ""}</span> : null}
           </GameOpenRow>
         ))}
         {xd && explorer?.index && explorer.source === source && !loading && !error && cursor ? (

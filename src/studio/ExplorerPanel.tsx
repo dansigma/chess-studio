@@ -23,12 +23,15 @@ import { openExplorerPanel, persistExplorerSource } from "./dock-api";
 import { useExplorerData } from "./use-explorer-data";
 import { lockedExplorerData, useLockablePosition, type LockablePosition } from "./use-lockable-position";
 import { PositionLockButton } from "./PositionLockButton";
-import { EXPLORER_COMPACT_MAX_HEIGHT, usePanelSize } from "./use-panel-size";
+import { EXPLORER_COMPACT_MAX_HEIGHT, EXPLORER_NARROW_MIN_WIDTH, usePanelSize } from "./use-panel-size";
 import { localizeOpeningName } from "@/src/lib/opening-names";
 import { indexCatalogOpenings, resolveLineOpening } from "@/src/lib/line-opening";
 import { loadCatalog } from "@/src/lib/openings-catalog";
 
 const ROW_GRID = "grid grid-cols-[64px_minmax(0,1fr)_minmax(170px,220px)] items-center gap-3 px-3";
+// SIG-1746: below EXPLORER_NARROW_MIN_WIDTH the bar column shrinks (and the
+// share % drops out) so the games count keeps room instead of being crushed.
+const ROW_GRID_NARROW = "grid grid-cols-[52px_minmax(0,1fr)_minmax(96px,1fr)] items-center gap-3 px-3";
 
 // SIG-1385: fallback order for the empty-state "try another source" action.
 const EMPTY_STATE_ALTERNATES: readonly ExplorerSource[] = ["lichess", "masters", "curated"];
@@ -180,7 +183,10 @@ function ExplorerChrome({
   const setExplorerFilters = useStudioStore((state) => state.setExplorerFilters);
   const setExplorerHover = useStudioStore((state) => state.setExplorerHover);
   const rootRef = useRef<HTMLDivElement>(null);
-  const compactHeader = usePanelSize(rootRef).height < EXPLORER_COMPACT_MAX_HEIGHT;
+  const panelSize = usePanelSize(rootRef);
+  const compactHeader = panelSize.height < EXPLORER_COMPACT_MAX_HEIGHT;
+  const narrowRows = panelSize.width < EXPLORER_NARROW_MIN_WIDTH;
+  const rowGrid = narrowRows ? ROW_GRID_NARROW : ROW_GRID;
   // SIG-1194: hovering a move previews its arrow on the board.
   const showHoverArrow = (uci: string) =>
     setExplorerHover({ fen: activeFen, from: uci.slice(0, 2), to: uci.slice(2, 4) });
@@ -302,15 +308,16 @@ function ExplorerChrome({
         {libraryLoading ? <LibraryLoadingStatus /> : null}
         {!libraryLoading && hasMoves ? (
           <div
-            className={`${ROW_GRID} sticky top-0 z-[1] border-b border-studio-border-subtle bg-studio-panel py-1 text-[10px] uppercase tracking-wider text-studio-faint`}
+            className={`${rowGrid} sticky top-0 z-[1] border-b border-studio-border-subtle bg-studio-panel py-1 text-[10px] uppercase tracking-wider text-studio-faint`}
           >
             <span>{tPanels(locale, "explorer.column.move")}</span>
             <span className="truncate">{tPanels(locale, "explorer.column.games")}</span>
             {/* SIG-1194: swatches in the bar's own colours replace the text legend. */}
             <span className="flex items-center gap-2.5 normal-case tracking-normal" aria-label={tPanels(locale, "explorer.column.split")}>
-              <LegendSwatch tone="white" label={tPanels(locale, "explorer.legend.white")} />
-              <LegendSwatch tone="draw" label={tPanels(locale, "explorer.legend.draws")} />
-              <LegendSwatch tone="black" label={tPanels(locale, "explorer.legend.black")} />
+              {/* SIG-1746: swatches only when narrow — the aria-label still names all three. */}
+              <LegendSwatch tone="white" label={narrowRows ? "" : tPanels(locale, "explorer.legend.white")} />
+              <LegendSwatch tone="draw" label={narrowRows ? "" : tPanels(locale, "explorer.legend.draws")} />
+              <LegendSwatch tone="black" label={narrowRows ? "" : tPanels(locale, "explorer.legend.black")} />
             </span>
           </div>
         ) : null}
@@ -345,7 +352,7 @@ function ExplorerChrome({
                 ? tPanels(locale, "explorer.rowGames", { count: rowGames })
                 : tPanels(locale, "position.lockedOutside")}
               disabled={!position.canPlay}
-              className={`${ROW_GRID} relative w-full py-1.5 text-left hover:bg-studio-hover disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent`}
+              className={`${rowGrid} relative w-full py-1.5 text-left hover:bg-studio-hover disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent`}
               onMouseEnter={() => showHoverArrow(row.uci)}
               onFocus={() => showHoverArrow(row.uci)}
               onMouseLeave={clearHoverArrow}
@@ -369,12 +376,14 @@ function ExplorerChrome({
                 <span className="w-11 shrink-0 text-right text-dense tabular-nums text-studio-fg">
                   {formatGameCount(locale, row.games)}
                 </span>
-                <span className="w-9 shrink-0 text-right text-caption tabular-nums text-studio-faint">
-                  {share >= 1 ? `${Math.round(share)}%` : "<1%"}
-                </span>
+                {narrowRows ? null : (
+                  <span className="w-9 shrink-0 text-right text-caption tabular-nums text-studio-faint">
+                    {share >= 1 ? `${Math.round(share)}%` : "<1%"}
+                  </span>
+                )}
               </span>
               <span className="relative">
-                <ResultBar white={row.white} draws={row.draws} black={row.black} />
+                <ResultBar white={row.white} draws={row.draws} black={row.black} minLabelPercent={narrowRows ? 40 : 18} />
               </span>
             </button>
           );
@@ -384,17 +393,19 @@ function ExplorerChrome({
         {explorer && hasMoves ? (
           <div
             data-testid="explorer-total-row"
-            className={`${ROW_GRID} sticky bottom-0 z-[1] border-t border-studio-border bg-studio-panel py-1.5 text-dense`}
+            className={`${rowGrid} sticky bottom-0 z-[1] border-t border-studio-border bg-studio-panel py-1.5 text-dense`}
           >
             <span className="font-semibold text-studio-muted">{tPanels(locale, "explorer.total")}</span>
             <span className="flex min-w-0 items-center gap-2">
               <span className="w-11 shrink-0 text-right tabular-nums">{formatGameCount(locale, totalGames)}</span>
-              <span className="min-w-0 truncate text-caption text-studio-faint">{explorer.moves.length === 1
-                ? tPanels(locale, "explorer.moves.one", { count: explorer.moves.length })
-                : tPanels(locale, "explorer.moves.other", { count: explorer.moves.length })}</span>
+              {narrowRows ? null : (
+                <span className="min-w-0 truncate text-caption text-studio-faint">{explorer.moves.length === 1
+                  ? tPanels(locale, "explorer.moves.one", { count: explorer.moves.length })
+                  : tPanels(locale, "explorer.moves.other", { count: explorer.moves.length })}</span>
+              )}
             </span>
             <span className="relative">
-              <ResultBar white={explorer.white} draws={explorer.draws} black={explorer.black} />
+              <ResultBar white={explorer.white} draws={explorer.draws} black={explorer.black} minLabelPercent={narrowRows ? 40 : 18} />
             </span>
           </div>
         ) : null}
