@@ -51,14 +51,15 @@ export function Chip({
   children: ReactNode;
 }) {
   return (
-    // SIG-1377: the 22px pill keeps its rendered size; the invisible ::before
-    // grows the pointer target to 24px without moving neighbouring chips. It is
-    // -2px, not -1px: an absolute child starts inside the 1px border.
+    // SIG-1745 (was SIG-1377): the pill itself is 24px tall now (WCAG 2.2
+    // target size at 390px), not a 22px box with an invisible ::before —
+    // tap-target audits measure the element box. The ::before still
+    // grows the pointer area by 2px per side without moving neighbours.
     <button
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`relative inline-flex h-[22px] items-center gap-1.5 rounded-full border px-2 text-caption before:absolute before:-inset-0.5 before:content-[''] ${
+      className={`relative inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2 text-caption before:absolute before:-inset-0.5 before:content-[''] ${
         active
           ? "border-transparent bg-studio-accent-soft text-studio-accent-text"
           : "border-studio-border bg-studio-hover-subtle text-studio-muted hover:bg-studio-hover-strong hover:text-studio-fg"
@@ -162,7 +163,7 @@ export function SearchInput({
         onKeyDown={onKeyDown}
         aria-label={label}
         placeholder={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-dense text-studio-fg outline-none placeholder:text-studio-faint"
+        className="min-w-0 flex-1 self-stretch bg-transparent text-dense text-studio-fg outline-none placeholder:text-studio-faint"
       />
       {value ? (
         // SIG-1377: 24px hit target; the 10px glyph and the 30px field height

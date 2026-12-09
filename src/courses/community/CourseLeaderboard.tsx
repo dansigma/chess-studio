@@ -109,7 +109,7 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
 
   return (
     <section aria-labelledby="leaderboard-title" data-leaderboard className="space-y-2">
-      <h3 id="leaderboard-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.leaderboard.title")}</h3>
+      <h2 id="leaderboard-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.leaderboard.title")}</h2>
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
           compact

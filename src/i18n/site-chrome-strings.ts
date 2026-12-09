@@ -7,6 +7,7 @@
 import { createT } from "./create-t.ts";
 
 export const SITE_CHROME_STRING_KEYS = [
+  "site.header.skipToContent",
   "site.header.adminUsers",
   "site.header.reviewCourses",
   "site.header.reviewCountAria",
@@ -33,6 +34,7 @@ export const SITE_CHROME_STRING_KEYS = [
 export type SiteChromeStringKey = (typeof SITE_CHROME_STRING_KEYS)[number];
 
 const EN: Record<SiteChromeStringKey, string> = {
+  "site.header.skipToContent": "Skip to content",
   "site.header.adminUsers": "Admin",
   "site.header.reviewCourses": "Course review",
   "site.header.reviewCountAria": "{count} courses waiting for review",
@@ -60,6 +62,7 @@ const EN: Record<SiteChromeStringKey, string> = {
 };
 
 const PT_BR: Record<SiteChromeStringKey, string> = {
+  "site.header.skipToContent": "Ir para o conteúdo",
   "site.header.adminUsers": "Admin",
   "site.header.reviewCourses": "Revisão de cursos",
   "site.header.reviewCountAria": "{count} cursos aguardando revisão",

@@ -94,11 +94,11 @@ export function LessonHeader({
         </Link>
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <p className="hidden min-w-0 shrink-[3] truncate text-caption text-studio-muted md:block">
-            <Link href={back} className="hover:text-studio-fg">
+            <Link href={back} className="inline-flex min-h-6 items-center hover:text-studio-fg">
               {courseTitle}
             </Link>
             <span aria-hidden> · </span>
-            <Link href={back} className="hover:text-studio-fg">
+            <Link href={back} className="inline-flex min-h-6 items-center hover:text-studio-fg">
               {chapterTitle}
             </Link>
           </p>

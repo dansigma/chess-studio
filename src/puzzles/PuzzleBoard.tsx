@@ -91,7 +91,7 @@ export function PuzzleBoard({
   }
 
   const themeStyles = boardSquareStyles(boardTheme);
-  const pieces = piecesForSet(pieceSet);
+  const pieces = piecesForSet(pieceSet, locale);
   const promotingColor = fen.split(" ")[1] === "b" ? "b" : "w";
   const anchor = activePromotion ? promotionOverlayAnchor(activePromotion.to, orientation) : null;
 

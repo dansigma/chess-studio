@@ -7,6 +7,7 @@ import type { BoardMarks } from "@/src/chess/marks";
 import { mergeStudyArrows, mergeStudySquareStyles } from "./study-marks.ts";
 import { piecesForSet } from "@/src/chess/piece-sets";
 import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 
 export type StudyBoardSquareStyles = Record<
   string,
@@ -54,6 +55,8 @@ export function StudyBoard({
   const boardTheme = useStudioStore((state) => state.settings.boardTheme);
   const pieceSet = useStudioStore((state) => state.settings.pieceSet);
   const showCoordinates = useStudioStore((state) => state.settings.showCoordinates);
+  // SIG-1745: piece accessible names follow the page locale.
+  const locale = usePreferencesStore((state) => state.locale);
   const theme = boardSquareStyles(boardTheme);
   return (
     <Chessboard
@@ -73,7 +76,7 @@ export function StudyBoard({
         lightSquareStyle: theme.light,
         darkSquareStyle: theme.dark,
         squareStyles: mergeStudySquareStyles(marks, squareStyles),
-        pieces: piecesForSet(pieceSet),
+        pieces: piecesForSet(pieceSet, locale),
         boardStyle: { width: "100%", height: "100%", borderRadius: 8, overflow: "hidden" },
         canDragPiece: ({ piece }) => (interactive ? (canDragPiece ? canDragPiece({ piece }) : true) : false),
         onPieceDrop: ({ sourceSquare, targetSquare }) => {

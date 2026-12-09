@@ -8,6 +8,7 @@ import { siteSections } from "@/src/site/sections";
 import { BrandLockup } from "@/src/studio/ui/BrandLockup";
 import { DueReviewBadge } from "@/src/site/DueReviewBadge";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
+import { SkipLink } from "@/src/site/SkipLink";
 import { StreakBadge } from "@/src/site/StreakBadge";
 import { AccountMenu } from "@/src/studio/AccountMenu";
 import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
@@ -195,6 +196,8 @@ export function SiteHeader({
 
   return (
     <header className="relative z-30 flex h-12 min-w-0 items-center gap-2 border-b border-studio-border bg-studio-chrome px-3 sm:gap-4 sm:px-4">
+      {/* SIG-1745: first focusable element on every page using this header. */}
+      <SkipLink label={tSiteChrome(locale, "site.header.skipToContent")} />
       {accountOpen ? (
         <button
           type="button"

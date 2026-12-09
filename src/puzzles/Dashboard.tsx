@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { SiteHeader as CourseChrome } from "@/src/site/SiteHeader";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { Skeleton } from "@/src/site/ui/Skeleton";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { formatDuration, formatInteger } from "@/src/i18n/format";
@@ -246,7 +247,7 @@ export function PuzzleDashboard() {
   return (
     <div className="min-h-full bg-studio-bg">
       <CourseChrome />
-      <main className="mx-auto max-w-[1280px] px-4 py-5 sm:px-6" aria-busy={loading}>
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-[1280px] px-4 py-5 outline-none sm:px-6" aria-busy={loading}>
         <Panel as="section" className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:gap-6">
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-semibold leading-8 text-studio-fg sm:text-[28px] sm:leading-9">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
@@ -278,7 +279,7 @@ export function PuzzleDashboard() {
               <p className="mt-1.5 text-caption text-studio-muted" data-testid="signin-prompt">
                 <Link
                   href={loginHref("/puzzles")}
-                  className="text-studio-accent-text underline-offset-2 transition-colors duration-150 hover:text-studio-fg hover:underline max-sm:-mb-[25px] max-sm:-mt-1 max-sm:inline-block max-sm:pb-[25px] max-sm:pt-1"
+                  className="text-studio-accent-text underline underline-offset-2 transition-colors duration-150 hover:text-studio-fg max-sm:-mb-[25px] max-sm:-mt-1 max-sm:inline-block max-sm:pb-[25px] max-sm:pt-1"
                 >
                   {tPuzzle(locale, "puzzle.dashboard.signIn.link")}
                 </Link>{" "}
@@ -317,9 +318,10 @@ export function PuzzleDashboard() {
           {daily || loading ? <DailyPreview puzzle={daily} locale={locale} /> : null}
         </Panel>
 
-        {loading ? (
-          <Panel aria-hidden className="mt-4 min-h-[17rem] animate-pulse" />
-        ) : failed ? (
+        {/* SIG-1745: no loading placeholder here — the heatmap only renders
+            for returning students, so reserving its height for guests made
+            everything below jump up ~272px when it vanished (CLS ~0.10). */}
+        {loading ? null : failed ? (
           <Panel as="section" aria-label={tPuzzle(locale, "puzzle.heatmap.title")} className="mt-4 p-4">
             <StreakMetrics locale={locale} allTime={null} period={null} />
           </Panel>
@@ -831,6 +833,7 @@ function DailyPreview({ puzzle, locale }: { puzzle: CompiledPuzzle | null; local
   const orientation = orientationFor(puzzle);
   const rating = formatInteger(locale, puzzle.rating);
   const themeStyles = boardSquareStyles(boardTheme);
+  const pieces = piecesForSet(pieceSet, locale);
   return (
     <Link
       href="/puzzles/play?mode=daily"
@@ -855,7 +858,19 @@ function DailyPreview({ puzzle, locale }: { puzzle: CompiledPuzzle | null; local
               arrows: [],
               lightSquareStyle: themeStyles.light,
               darkSquareStyle: themeStyles.dark,
-              pieces: piecesForSet(pieceSet),
+              pieces,
+              // SIG-1745: this preview sits inside a link and an aria-hidden
+              // wrapper, so it must not render react-chessboard's draggable
+              // pieces (focusable role="button" elements inside aria-hidden
+              // and nested inside the link). Render each piece statically.
+              squareRenderer: ({ piece, square }) => {
+                const Piece = piece ? pieces[piece.pieceType] : undefined;
+                return (
+                  <div style={{ width: "100%", height: "100%" }}>
+                    {Piece ? <Piece square={square} svgStyle={{ width: "100%", height: "100%" }} /> : null}
+                  </div>
+                );
+              },
               boardStyle: { width: "100%", height: "100%" },
             }}
           />

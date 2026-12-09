@@ -445,7 +445,7 @@ export function BoardPanel({ boardId: boardIdProp, mobile = false }: { boardId?:
   }
 
   const theme = boardSquareStyles(boardTheme);
-  const pieces = piecesForSet(pieceSet);
+  const pieces = piecesForSet(pieceSet, locale);
   const turn = fen.split(" ")[1] === "b" ? "b" : "w";
 
   if (setupMode && isActive) {

@@ -13,6 +13,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { newMoveCount, projectMoveProgress } from "./move-progress";
 import { lessonFrames } from "./lesson.ts";
 import { CourseChrome } from "./CourseChrome";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { CourseEditLink } from "./ui/CourseEditLink";
@@ -321,7 +322,7 @@ function CourseBody({
       <p className="mt-2 text-caption text-studio-warning-fg">{tCourse(locale, "course.catalog.browserOnly")}</p>
     ) : (
       <p className="mt-2 text-caption text-studio-muted">
-        <Link href={signInHref} className="text-studio-accent-text">
+        <Link href={signInHref} className="inline-block min-h-6 min-w-6 text-studio-accent-text underline underline-offset-2">
           {tCourse(locale, "course.common.signIn")}
         </Link>{" "}
         {tCourse(locale, "course.catalog.signinSuffix")}
@@ -363,7 +364,7 @@ function CourseBody({
   );
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-8">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-5xl px-6 py-8 outline-none">
       {isAdmin && !isPreview && !course.builtin ? <CourseEditLink id={course.id} locale={locale} /> : null}
       {returning ? (
         <>

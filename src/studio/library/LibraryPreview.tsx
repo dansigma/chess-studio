@@ -235,7 +235,7 @@ export function GamePreview({
   };
 
   const theme = boardSquareStyles(boardTheme);
-  const pieces = piecesForSet(pieceSet);
+  const pieces = piecesForSet(pieceSet, locale);
   const squareStyles = useMemo(() => {
     if (!node) {
       return {};

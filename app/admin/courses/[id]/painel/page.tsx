@@ -4,6 +4,7 @@ import { getRole, isAdmin } from "@/src/lib/auth/roles";
 import { createServerSupabase } from "@/src/lib/supabase/server";
 import { CourseDashboardView } from "@/src/admin/CourseDashboardView";
 import { SiteHeader } from "@/src/site/SiteHeader";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 
 export const metadata = {
   robots: { index: false, follow: false },
@@ -29,7 +30,7 @@ export default async function AdminCourseDashboardPage({ params }: { params: Pro
   return (
     <div className="min-h-full bg-studio-bg text-studio-fg">
       <SiteHeader admin isAdmin />
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 outline-none sm:px-6">
         <CourseDashboardView courseId={id} title={result.ok ? result.data.title : ""} dashboard={result.ok ? result.data.dashboard : null} />
       </main>
     </div>

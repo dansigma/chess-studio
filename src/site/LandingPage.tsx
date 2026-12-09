@@ -12,6 +12,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { buttonClasses } from "@/src/studio/ui/Button";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { SiteFooter } from "@/src/site/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 
 // SIG-1713: the pt-BR landing page at `/`. Server-rendered static content
 // (no client hooks, no session read) so `/` stays indexable and ISR-cached;
@@ -114,7 +115,7 @@ function LandingCourseCard({ course }: { course: CatalogCourse }) {
 export function LandingPage({ courses }: { courses: readonly CatalogCourse[] }) {
   return (
     <div className="min-h-screen bg-studio-bg text-studio-fg">
-      <main>
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="outline-none">
         <section className="mx-auto max-w-5xl px-4 pt-12 pb-10 sm:px-6 sm:pt-16">
           <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">
             Analise partidas, estude aberturas e treine xadrez
@@ -165,7 +166,7 @@ export function LandingPage({ courses }: { courses: readonly CatalogCourse[] }) 
                 <h2 id="landing-courses-heading" className="text-2xl font-semibold tracking-tight">
                   Cursos publicados
                 </h2>
-                <Link href="/courses" className="text-body text-studio-accent-text hover:underline">
+                <Link href="/courses" className="inline-flex min-h-6 items-center text-body text-studio-accent-text hover:underline">
                   Ver todos os cursos
                 </Link>
               </div>

@@ -158,7 +158,7 @@ export function LiveBoard({
   }, [currentKey]);
 
   const theme = boardSquareStyles(boardTheme);
-  const pieces = piecesForSet(pieceSet);
+  const pieces = piecesForSet(pieceSet, locale);
   const node = tree && viewPath ? getNodeAt(tree, viewPath) : null;
   const highlight = node ? ([node.from, node.to] as const) : uciSquares(game?.lastMoveUci ?? null);
   const squareStyles = useMemo(

@@ -140,11 +140,11 @@ export function CourseProgressHeader({
         <p className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.progress.header.noneDue")}</p>
       ) : null}
       <details className="mt-4 border-t border-studio-border pt-2 text-caption text-studio-muted">
-        <summary className="cursor-pointer">{tCourse(locale, "course.progress.details")}</summary>
+        <summary className="flex min-h-6 cursor-pointer items-center">{tCourse(locale, "course.progress.details")}</summary>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <CourseLearningStatus summary={summary} locale={locale} />
           <div className="min-w-0">
-            <h3 className="font-medium text-studio-fg">{tCourse(locale, "course.planner.heading")}</h3>
+            <h2 className="font-medium text-studio-fg">{tCourse(locale, "course.planner.heading")}</h2>
             <p className="mt-1">{tCourse(locale, `course.planner.${workload}`)}</p>
             <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1">
               {FORECAST_WINDOWS.map((window) => (

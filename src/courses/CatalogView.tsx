@@ -15,6 +15,7 @@ import {
 import { tCourse } from "@/src/i18n/course-strings";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { CourseChrome } from "./CourseChrome";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import type { CatalogCourse } from "./types";
 import { BetaRail } from "./ui/BetaRail";
@@ -77,7 +78,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
   return (
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
-      <main className="mx-auto max-w-5xl px-6 py-8">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-5xl px-6 py-8 outline-none">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold text-studio-fg">{tCourse(locale, "course.catalog.heading")}</h1>
@@ -92,7 +93,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
         <CatalogFilters locale={locale} query={query} onChange={updateQuery} />
         {ready && !signedIn ? (
           <p className="mt-3 text-caption text-studio-muted">
-            <Link href={signInHref} className="text-studio-accent-text">
+            <Link href={signInHref} className="inline-block min-h-6 min-w-6 text-studio-accent-text underline underline-offset-2">
               {tCourse(locale, "course.common.signIn")}
             </Link>{" "}
             {tCourse(locale, "course.catalog.signinSuffix")}

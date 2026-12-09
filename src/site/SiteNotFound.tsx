@@ -11,11 +11,12 @@ import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
 import { t } from "@/src/i18n/strings";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { buttonClasses } from "@/src/studio/ui/Button";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 
 export function SiteNotFound() {
   const locale = usePreferencesStore((state) => state.locale);
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-3xl px-6 py-10 outline-none">
       <h1 className="text-2xl font-semibold text-studio-fg">{tSiteChrome(locale, "site.notFound.title")}</h1>
       <p className="mt-2 text-body text-studio-muted">{tSiteChrome(locale, "site.notFound.body")}</p>
       <nav aria-label={tSiteChrome(locale, "site.notFound.title")} className="mt-6 flex flex-wrap gap-2">

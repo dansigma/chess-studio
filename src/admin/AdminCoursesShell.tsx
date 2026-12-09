@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ReviewQueueRowData } from "@/app/admin/courses/actions";
 import { useStudioStore } from "@/src/store/studio-store";
 import { SiteHeader } from "@/src/site/SiteHeader";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { CourseReviewQueue } from "./CourseReviewQueue";
 import { CoursesOverviewView } from "./CoursesOverviewView";
 import { tAdminDashboard } from "./dashboard-strings";
@@ -28,7 +29,7 @@ export function AdminCoursesShell({ initialRows }: { initialRows: ReviewQueueRow
   return (
     <div className="min-h-full bg-studio-bg text-studio-fg">
       <SiteHeader admin isAdmin reviewCount={remaining} />
-      <main className={`mx-auto px-4 py-6 sm:px-6 ${tab === "overview" ? "max-w-[88rem]" : "max-w-5xl"}`}>
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className={`mx-auto px-4 py-6 outline-none sm:px-6 ${tab === "overview" ? "max-w-[88rem]" : "max-w-5xl"}`}>
         <div role="tablist" aria-label={tAdminDashboard(locale, "admin.overview.tabs")} className="mb-5 flex gap-1 border-b border-studio-border">
           {tabs.map((item) => (
             <button

@@ -29,7 +29,7 @@ export function MostMissedMoves({ course, variation, locale }: { course: Course;
   if (moves.length === 0) return null;
   return (
     <section aria-labelledby="missed-moves-title" data-missed-moves className="space-y-1.5">
-      <h3 id="missed-moves-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.missed.title")}</h3>
+      <h2 id="missed-moves-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.missed.title")}</h2>
       <ul className="space-y-0.5 text-body text-studio-fg">
         {moves.map((move) => (
           <li key={move.key}>

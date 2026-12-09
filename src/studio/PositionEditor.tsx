@@ -131,7 +131,7 @@ export function PositionEditor({
   const [fenText, setFenText] = useState(() => buildSetupFen(parse(value)));
   const fen = buildSetupFen(position);
   const theme = boardSquareStyles(boardTheme);
-  const pieces = piecesForSet(pieceSet);
+  const pieces = piecesForSet(pieceSet, locale);
 
   useEffect(() => {
     if (turnFlash === 0) return;

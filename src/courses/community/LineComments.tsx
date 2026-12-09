@@ -119,7 +119,7 @@ export function LineComments({ courseId, variationId, locale, isAdmin, onCountCh
 
   return (
     <section aria-labelledby="line-comments-title" data-line-comments className="space-y-3">
-      <h3 id="line-comments-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.comments.title")}</h3>
+      <h2 id="line-comments-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.comments.title")}</h2>
       <form
         className="space-y-2"
         onSubmit={(event) => {

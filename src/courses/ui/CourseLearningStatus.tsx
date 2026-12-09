@@ -14,7 +14,7 @@ export function CourseLearningStatus({
 }) {
   return (
     <div className="min-w-0">
-      <h3 className="font-medium text-studio-fg">{tCourse(locale, "course.status.heading")}</h3>
+      <h2 className="font-medium text-studio-fg">{tCourse(locale, "course.status.heading")}</h2>
       <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1">
         {LINE_STATUSES.map((status) => {
           const count = summary.statuses[status];
