@@ -257,8 +257,12 @@ export function withPersistentEvalCache(
     if (result !== null && result !== undefined) void store.set(key, result).catch(() => undefined);
     return result;
   };
+  const { xdGames } = deps;
   return {
     xd: (fen, signal) => cached(`v1:xd:${fenBookKeyHex(fen)}`, () => deps.xd(fen, signal)),
+    ...(xdGames && {
+      xdGames: (fen, signal) => cached(`v1:xdgames:${fenBookKeyHex(fen)}`, () => xdGames(fen, signal)),
+    }),
     stockfish: (fen, request) =>
       cached(`v1:sf:${fenBookKeyHex(fen)}:d${request.depth}:m${request.multiPv}`, () => deps.stockfish(fen, request)),
     maia: (fens, request) =>

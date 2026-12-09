@@ -291,7 +291,7 @@ test("chapterLinesToPgn re-imports cleanly via variationsFromChapterPgn", () => 
   const tree = buildSampleTree();
   const packIds = buildPackIdMap(tree.root);
   const comments: Record<string, string> = {
-    root: "Root setup comment.",
+    root: "Estude a ruptura central em Carlsen–Caruana, 2019.",
     [packIds.get("n1")!]: "Fianchetto plan.",
     [packIds.get("n5")!]: "Bishop pin on g5.",
     [packIds.get("n10")!]: "Trap move comment.",
@@ -322,7 +322,7 @@ test("chapterLinesToPgn re-imports cleanly via variationsFromChapterPgn", () => 
   for (const line of imported.lines) {
     const parsed = importPgn(line.toPgn());
     const moves = flattenMainLine(parsed.tree);
-    assert.ok(moves.some((m) => m.comment?.includes("Root setup comment.")));
+    assert.ok(moves.some((m) => m.comment?.includes("Carlsen–Caruana, 2019")));
   }
 });
 

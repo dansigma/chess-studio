@@ -35,6 +35,7 @@ import type { PositionEval } from "@/src/chess/review-engine";
 import { HISTORY_LENGTH } from "@/src/engine/maia/encode";
 import { clampMaiaLines, type MaiaResult } from "@/src/engine/maia/protocol";
 import { clampDepth, clampLines } from "@/src/engine/stockfish-client";
+import { pickModelGame, selectModelGameNodes } from "./model-games";
 import {
   COURSE_PROFILE_CONCESSION_CP,
   DEFAULT_CHAPTER_TREE_BUDGET,
@@ -797,6 +798,22 @@ export async function buildChapterTree(
     seen.set(c.afterKey, trapNode.id);
 
     await buildRefutation(trapNode, trapHistory, ourMaterialDiff(c.parentNode.fen, side), c.afterOurEs);
+  }
+
+  const { xdGames } = deps;
+  if (xdGames) {
+    signal.throwIfAborted();
+    const selected = selectModelGameNodes(root);
+    const pages = await Promise.all(selected.map((node) => softly(() => xdGames(node.fen, signal))));
+    signal.throwIfAborted();
+    const usedIds = new Set<string>();
+    for (const [index, node] of selected.entries()) {
+      const game = pickModelGame(pages[index] ?? [], side, usedIds);
+      if (game) {
+        node.modelGame = game;
+        usedIds.add(game.id);
+      }
+    }
   }
 
   const flat = flattenChapterTree(root);

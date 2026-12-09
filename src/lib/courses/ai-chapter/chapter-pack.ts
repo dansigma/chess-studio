@@ -53,7 +53,7 @@
 //    first: (1) shorten PV 6 -> 3 plies on non-trap/non-root nodes, (2) drop PV
 //    on non-trap/non-root nodes, (3) drop `factsDiff.diagonals`/`weakSquares`
 //    then full `factsDiff` on lowest-`rootShare` deepest non-trap nodes, (4)
-//    drop `results` on lowest-`rootShare` deepest nodes, (5) drop remaining PV,
+//    drop `results` on lowest-`rootShare` deepest nodes, (5) drop games, remaining PV,
 //    `rootFacts`, `context.character`, (6) last resort: drop lowest-`rootShare`
 //    deepest non-trunk leaf nodes.
 // 7. Split into parts (`splitChapterPack`): partitions `pack.nodes` into
@@ -90,6 +90,7 @@ import { indexCatalogOpenings, openingAnchorKey } from "@/src/lib/line-opening";
 import type { CatalogEntry } from "@/src/lib/openings-catalog";
 import { ourExpectedScore } from "./traps";
 import type {
+  ChapterModelGame,
   ChapterProfile,
   ChapterResultCounts,
   ChapterStockfishEval,
@@ -277,6 +278,7 @@ export type ChapterPackMove = {
 };
 
 export type ChapterPackNode = {
+  games?: ChapterModelGame[];
   /** Stable UCI path id from the root line's end (`"root"` or `"c1g5/f6e4"`). */
   id: string;
   parentId: string | null;
@@ -1176,6 +1178,17 @@ function enforceBudget<T extends { context: ChapterPackContext; nodes: ChapterPa
   }
   if (target.meta.budget.actualBytes <= maxBytes) return;
 
+  // Keep the citations through routine trimming, then free their space
+  // before dropping the root facts, remaining PVs or nodes.
+  for (const node of [...lowPriorityFirst(), ...target.nodes.filter((n) => n.parentId === null)]) {
+    if (target.meta.budget.actualBytes <= maxBytes) return;
+    if (node.games) {
+      delete node.games;
+      droppedFields.add("games");
+      updateMeta();
+    }
+  }
+
   // Stage 5: drop remaining eval.pv, trap factsDiff, rootFacts, and context.character.
   for (const node of target.nodes) {
     if (target.meta.budget.actualBytes <= maxBytes) return;
@@ -1370,6 +1383,7 @@ export async function buildChapterPack(
       move,
       ...(nodeOpening ? { opening: nodeOpening } : {}),
       ...(popularity ? { popularity } : {}),
+      ...(node.modelGame ? { games: [{ ...node.modelGame }] } : {}),
       ...(results ? { results } : {}),
       ...(evalInfo ? { eval: evalInfo } : {}),
       ...(trapInfo ? { trap: trapInfo } : {}),

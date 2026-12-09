@@ -5,6 +5,7 @@
 import type { CourseColor, CourseLevel } from "@/src/courses/types";
 import type { PositionEval } from "@/src/chess/review-engine";
 import { MAIA_ELOS, type MaiaChances, type MaiaResult } from "@/src/engine/maia/protocol";
+import type { ExplorerGameRow } from "@/src/lib/explorer-types";
 import { ERROR_REGRET_THRESHOLD } from "@/src/lib/prep/opponent-model";
 import { DEFAULT_STABILITY_THRESHOLD_ES, type PrepProfile } from "@/src/lib/prep-v2/practical-search";
 
@@ -119,6 +120,17 @@ export type TrapConfigInput = {
 
 export type ChapterResultCounts = { white: number; draws: number; black: number };
 
+export type ChapterModelGame = {
+  id: string;
+  white: string;
+  black: string;
+  year: number;
+  event: string;
+  result: NonNullable<ExplorerGameRow["winner"]>;
+  /** Ready-to-cite plain text, e.g. "Carlsen–Caruana, 2019". */
+  citation: string;
+};
+
 export type ChapterXdMove = ChapterResultCounts & {
   uci: string;
   san: string;
@@ -142,6 +154,8 @@ export type MaiaRequest = { elo: number; oppoElo: number; lines: number; signal:
 export type ChapterTreeDeps = {
   /** Base XD moves for one position (no Lichess). */
   xd: (fen: string, signal: AbortSignal) => Promise<ChapterXdPosition>;
+  /** Base XD game headers for a selected citation position. */
+  xdGames?: (fen: string, signal: AbortSignal) => Promise<readonly ExplorerGameRow[]>;
   /** Stockfish MultiPV, best line first, scores from White's point of view. */
   stockfish: (fen: string, request: StockfishRequest) => Promise<PositionEval | null>;
   /** Maia for the last position of `fens` (oldest first, current last). */
@@ -228,6 +242,7 @@ export type ChapterTreeNode = {
   trap: ChapterTrapInfo | null;
   /** Database games with this move (the position total at the root). */
   games: number;
+  modelGame?: ChapterModelGame;
   /** Share of the parent position's games (1 at the root). */
   share: number;
   /** Share of the root position's games. */

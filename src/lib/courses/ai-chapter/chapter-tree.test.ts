@@ -5,6 +5,7 @@ import { bookKey } from "@/src/chess/opening-book";
 import type { PositionEval } from "@/src/chess/review-engine";
 import { HISTORY_LENGTH } from "@/src/engine/maia/encode";
 import { PROFILE_DEFAULT_CONCESSION_CP } from "@/src/lib/prep-v2/practical-search";
+import { buildChapterPack } from "./chapter-pack.ts";
 import {
   COURSE_PROFILE_CONCESSION_CP,
   COURSE_PROFILE_TRAP_CONFIG,
@@ -1083,4 +1084,73 @@ test("onProgress reports tree and traps stages without changing the built tree",
   const last = events[events.length - 1];
   assert.ok(last.positionsEvaluated >= 1);
   assert.equal(last.trapsFound, 1);
+});
+
+test("fetches model games only at the root, a major divergence, and the most-played line endings", async () => {
+  const root = ["e4"];
+  const divergence = [...root, "e5"];
+  const replies: FakeMoveSpec[] = ["Nf3", "Nc3", "Bc4", "d4"].map((san, index) => {
+    const games = 400 - index * 75;
+    return { san, games, white: 0, draws: 0, black: games };
+  });
+  const deps = makeDeps({
+    sfBySeq: sfMap([[root, [{ san: "e5", cp: 0 }]]]),
+    xd: new Map([
+      [keyAfter(root), xdPosition(root, [{ san: "e5", games: 1000, white: 0, draws: 0, black: 1000 }])],
+      [keyAfter(divergence), xdPosition(divergence, replies)],
+    ]),
+  });
+  const input = baseInput({ rootLine: "1.e4", traps: { maxPerChapter: 0 }, budget: { maxDepth: 2 } });
+  const calls: string[] = [];
+  const withoutGames = await buildChapterTree(input, deps);
+  const tree = await buildChapterTree(input, {
+    ...deps,
+    xdGames: async (fen) => {
+      calls.push(fen);
+      if (fen === fenAfter(divergence)) throw new Error("offline");
+      const game = {
+        id: fen,
+        whiteName: "Example, White",
+        blackName: "Example, Black",
+        whiteRating: 2650,
+        blackRating: 2700,
+        event: "Test tournament",
+        year: 2019,
+        month: null,
+        eco: null,
+        opening: null,
+      };
+      return [
+        { ...game, id: "loss", winner: "white" },
+        { ...game, winner: "black" },
+        { ...game, id: "low-rated-win", whiteRating: 1100, winner: "black" },
+      ];
+    },
+  });
+  assert.deepEqual(calls, [
+    fenAfter(root),
+    fenAfter([...divergence, "Nf3"]),
+    fenAfter(divergence),
+    fenAfter([...divergence, "Nc3"]),
+    fenAfter([...divergence, "Bc4"]),
+  ]);
+  assert.equal(tree.root.modelGame?.result, "black");
+  assert.match(tree.root.modelGame?.citation ?? "", /^[^,–]+–[^,–]+, \d{4}$/);
+  assert.equal(tree.root.children[0].modelGame, undefined);
+  const ordinaryPack = await buildChapterPack(withoutGames, { language: "en" });
+  assert.ok(ordinaryPack.nodes.every((node) => !node.games));
+  const pack = await buildChapterPack(tree, { language: "en" });
+  assert.equal(pack.nodes.filter((node) => node.games).length, 4);
+  assert.deepEqual(pack.nodes[0].games, [tree.root.modelGame]);
+  const maxBytes = ordinaryPack.meta.budget.actualBytes + 40;
+  const trimmed = await buildChapterPack(tree, { language: "en", maxBytes });
+  assert.ok(trimmed.meta.budget.actualBytes <= maxBytes);
+  assert.ok(trimmed.nodes[0].games);
+  assert.equal(trimmed.nodes.length, ordinaryPack.nodes.length);
+
+  const oversized = structuredClone(tree);
+  oversized.root.modelGame!.event = "Test tournament".repeat(maxBytes);
+  const withoutOversizedGame = await buildChapterPack(oversized, { language: "en", maxBytes });
+  assert.ok(withoutOversizedGame.meta.budget.actualBytes <= maxBytes);
+  assert.ok(withoutOversizedGame.meta.budget.droppedFields.includes("games"));
 });
