@@ -93,8 +93,11 @@ const WIDTH_FLOOR_FULL_WIDTH = 1000;
  * loop. The constraints are not part of the saved layout: saved layouts open
  * as they were and pick the floors up at runtime.
  */
-export function applyGroupMinimums(api: DockviewApi): void {
-  const widthScale = api.width > 0 ? Math.min(1, api.width / WIDTH_FLOOR_FULL_WIDTH) : 1;
+export function applyGroupMinimums(api: DockviewApi, containerWidth?: number): void {
+  // Callers racing dockview's own resize observer pass the container's fresh
+  // clientWidth; the api width may still hold the previous size then.
+  const width = containerWidth ?? api.width;
+  const widthScale = width > 0 ? Math.min(1, width / WIDTH_FLOOR_FULL_WIDTH) : 1;
   for (const group of api.groups) {
     const panelIds = group.panels.map((panel) => panel.id);
     const desiredWidth = groupMinimumWidth(panelIds);

@@ -6,6 +6,7 @@ import { XD_DATABASE_VERSION } from "@/src/lib/xd-database/manifest";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { GamesPanel, gamesTableLayout } from "./GamesPanel";
+import { gamesListVisible } from "./games-list-visibility";
 import { useStudioStore } from "@/src/store/studio-store";
 
 before(() => {
@@ -123,4 +124,98 @@ test("v4 loads the next page with the same position and filters and appends the 
   assert.ok(screen.getByRole("button", { name: /First White.*First Black/ }));
   assert.ok(screen.getByRole("button", { name: /Next White.*Next Black/ }));
   assert.equal(screen.queryByRole("button", { name: "Load more" }), null);
+});
+
+const oneGameExplorer = {
+  fen: "x",
+  source: "masters",
+  white: 0,
+  draws: 0,
+  black: 0,
+  opening: null,
+  games: [{
+    id: "1", winner: "white", whiteName: "Alpha White", blackName: "Beta Black",
+    whiteRating: 2600, blackRating: 2500, year: 2025, month: 5, event: null, eco: "C20", opening: null,
+  }],
+  moves: [],
+} as never;
+
+test("SIG-1746 (OCR): a late-mounted root (files hydrate after first render) is observed", async (t) => {
+  class MockResizeObserver {
+    static instances: MockResizeObserver[] = [];
+    targets = new Set<Element>();
+    constructor(private callback: (entries: Array<{ contentRect: { width: number; height: number } }>) => void) {
+      MockResizeObserver.instances.push(this);
+    }
+    observe(element: Element) {
+      this.targets.add(element);
+    }
+    unobserve(element: Element) {
+      this.targets.delete(element);
+    }
+    disconnect() {
+      this.targets.clear();
+    }
+    emit(width: number) {
+      this.callback([{ contentRect: { width, height: 600 } }]);
+    }
+  }
+  const previous = globalThis.ResizeObserver;
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = MockResizeObserver;
+  t.after(() => {
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = previous;
+  });
+
+  // A file: source before hydration renders only the loading status — the
+  // measured root does not exist yet, so nothing can be observed.
+  useStudioStore.setState({
+    databaseSource: "file:db1",
+    filesHydrated: false,
+    explorer: oneGameExplorer,
+    explorerLoading: false,
+    explorerError: null,
+  });
+  await act(async () => {
+    render(<GamesPanel />);
+  });
+  assert.equal(MockResizeObserver.instances.flatMap((observer) => [...observer.targets]).length, 0);
+
+  // Hydration mounts the real root; the observer must follow it (not stay
+  // stuck at the 1024 fallback), so a 300px panel hides the ECO/date columns.
+  await act(async () => {
+    useStudioStore.setState({ filesHydrated: true });
+  });
+  const observer = MockResizeObserver.instances.at(-1);
+  assert.ok(observer && observer.targets.size === 1, "late-mounted root is observed");
+  assert.ok(screen.getByText("ECO"));
+  await act(async () => {
+    observer.emit(300);
+  });
+  assert.equal(screen.queryByText("ECO"), null);
+  assert.equal(screen.queryByText("Date"), null);
+  assert.ok(screen.getByRole("button", { name: /Alpha White.*Beta Black/ }));
+});
+
+test("SIG-1746 (OCR): games-list tracking stops while locked and resumes on unlock", async () => {
+  useStudioStore.setState({
+    databaseSource: "masters",
+    filesHydrated: true,
+    explorer: oneGameExplorer,
+    explorerLoading: false,
+    explorerError: null,
+  });
+  await act(async () => {
+    render(<GamesPanel />);
+  });
+  assert.equal(gamesListVisible(), true);
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Lock position" }));
+  });
+  assert.equal(gamesListVisible(), false);
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Locked at/ }));
+  });
+  assert.equal(gamesListVisible(), true);
 });

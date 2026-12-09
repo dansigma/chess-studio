@@ -71,6 +71,14 @@ export type SanitizedDock = {
 export type DockLayoutSnapshot = {
   version: typeof DOCK_LAYOUT_VERSION;
   dock: SanitizedDock;
+  /**
+   * SIG-1746 (OCR): set by sanitizeDockLayout when the input carried the
+   * previous version, so restore paths can run the one-time Explorer upgrade
+   * for that specific restored layout instead of relying on a global flag
+   * that unrelated preset applies may already have set. Dropped next time
+   * the snapshot is sanitized from its persisted (current-version) form.
+   */
+  migratedFrom?: typeof PREVIOUS_DOCK_LAYOUT_VERSION;
 };
 
 // SIG-1316: built-in layout presets. Each one is a seed function in dock-api
@@ -400,7 +408,11 @@ export function sanitizeDockLayout(
   } else {
     delete next.edgeGroups;
   }
-  return { version: DOCK_LAYOUT_VERSION, dock: next };
+  const snapshot: DockLayoutSnapshot = { version: DOCK_LAYOUT_VERSION, dock: next };
+  if (raw.version === PREVIOUS_DOCK_LAYOUT_VERSION) {
+    snapshot.migratedFrom = PREVIOUS_DOCK_LAYOUT_VERSION;
+  }
+  return snapshot;
 }
 
 export function currentDockLayoutEpoch(): number {
@@ -496,7 +508,13 @@ export function remapBoardPanels(
     renames.set(id, `board:${boardIds[index]}`);
   });
   const renamed = renameBoardIds({ version: snapshot.version, dock }, renames);
-  return sanitizeDockLayout(renamed, new Set(boardIds));
+  const result = sanitizeDockLayout(renamed, new Set(boardIds));
+  // SIG-1746 (OCR): preserve the migration marker across the remap's
+  // re-sanitize (its input already carries the current version).
+  if (result && snapshot.migratedFrom) {
+    result.migratedFrom = snapshot.migratedFrom;
+  }
+  return result;
 }
 
 // Existing users' saved layouts may predate the Review/Insights/My Stats/

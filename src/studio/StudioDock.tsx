@@ -63,6 +63,7 @@ import {
   firstBoardPanel,
   openBoardPanel,
   ensureExplorerTab,
+  ensureMigratedExplorerTab,
   ensurePlayerPanels,
   ensurePairedPlayerGames,
   reconcileBoardPanels,
@@ -311,7 +312,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
   // Insights, My Stats) are added to a restored layout once; afterwards a
   // panel the user or a preset left out stays out. SIG-1746: the Explorer tab
   // follows the same one-time pattern under its own flag.
-  function ensureMissingPanels(api: DockviewApi): void {
+  function ensureMissingPanels(api: DockviewApi, forceExplorer = false): void {
     if (!panelsEnsured()) {
       ensureRepertoirePanel(api);
       ensureReviewPanel(api);
@@ -319,7 +320,9 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
       ensureMyStatsPanel(api);
       markPanelsEnsured();
     }
-    if (!explorerTabEnsured()) {
+    // SIG-1746 (OCR): a migrated legacy snapshot (forceExplorer) upgrades even
+    // when the global flag was already set by an unrelated preset apply.
+    if (forceExplorer || !explorerTabEnsured()) {
       ensureExplorerTab(api);
       markExplorerTabEnsured();
     }
@@ -549,7 +552,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         if (placeSnapshot(api, snapshot)) {
           // SIG-1382: a restored layout gets the one-time ensure pass; a
           // fresh seed must not re-add panels the Essential preset left out.
-          ensureMissingPanels(api);
+          ensureMissingPanels(api, Boolean(snapshot.migratedFrom));
         } else {
           seedFor(api);
           markPanelsEnsured();
@@ -578,6 +581,10 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         } else if (!placeSnapshot(api, pendingLayout.snapshot)) {
           api.clear();
           seedFor(api);
+        } else {
+          // SIG-1746 (OCR): restoring a legacy saved layout upgrades it with
+          // the Explorer tab even if the global ensured flag is already set.
+          ensureMigratedExplorerTab(api, pendingLayout.snapshot);
         }
         placePlayers(api);
         reconcileBoardPanels();
@@ -602,7 +609,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         markPanelsEnsured();
         markExplorerTabEnsured();
       } else {
-        ensureMissingPanels(api);
+        ensureMissingPanels(api, Boolean(saved?.migratedFrom));
       }
       reconcileBoardPanels();
       reconcilePlentyChessPanel(api);
@@ -712,6 +719,31 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
     window.addEventListener("keydown", restoreOnEscape, true);
     return () => window.removeEventListener("keydown", restoreOnEscape, true);
   }, [visible]);
+
+  // SIG-1746 (OCR): a pure container resize does not fire onDidLayoutChange,
+  // so the width-scaled group floors would stay at the old window size (and
+  // push columns off-screen). Re-apply them whenever the container itself
+  // changes size; applyGroupMinimums only writes when a floor changes.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      const api = apiRef.current;
+      if (api) {
+        applyGroupMinimums(api, el.clientWidth);
+        // Changing constraints alone does not redistribute sizes dockview
+        // already clamped at the old floors; force the relayout so the new
+        // floors take effect at the new container size.
+        if (el.clientWidth > 0 && el.clientHeight > 0) {
+          api.layout(el.clientWidth, el.clientHeight, true);
+        }
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // SIG-1273: the dock stays mounted while the Library is shown (display:none
   // measures 0×0), so relayout against the real size when it comes back.

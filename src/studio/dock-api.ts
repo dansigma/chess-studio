@@ -10,6 +10,7 @@ import {
   isPlayerPanelId,
   isPlayerGamesPanelId,
   sanitizeDockLayout,
+  type DockLayoutSnapshot,
   type DockPresetId,
 } from "./dock-layout";
 import type { PrepPanelParams } from "./prep-panel-params";
@@ -227,6 +228,19 @@ export function ensureExplorerTab(api: DockviewApi): void {
     inactive: true,
     position: { referencePanel: reference.id },
   });
+}
+
+/**
+ * SIG-1746 (OCR): restoring a legacy (previous-version) layout upgrades it
+ * with the Explorer tab. Tied to the snapshot's migration marker, not the
+ * global ensured flag — applying an unrelated preset first (which sets that
+ * flag) must not suppress the upgrade when a legacy saved layout is restored
+ * later. ensureExplorerTab is idempotent, so re-restoring stays safe.
+ */
+export function ensureMigratedExplorerTab(api: DockviewApi, snapshot: DockLayoutSnapshot): void {
+  if (snapshot.migratedFrom) {
+    ensureExplorerTab(api);
+  }
 }
 
 /** Brings an Explorer forward, opening one only when the layout has none. */
@@ -807,9 +821,13 @@ export function openStudioPanel(id: StudioPanelId): void {
 
   // SIG-1746: opening a panel adds it as a tab in an existing group, keeping
   // the board size. Only a board-only layout has no group to tab into without
-  // hiding the board, so there the panel splits right of the board instead.
+  // hiding the board. There the panel keeps its pre-1746 split placement
+  // (OCR): analysis panels below the board at 220px height (the old Engine
+  // placement — no wide right column), the rest right at 460px width.
   const reference = tabReferencePanel(dockApi, id) ?? firstBoardPanel(dockApi);
   const boardReference = reference ? isBoardPanelId(reference.id) : false;
+  // (plentychess never reaches here — it returns via openPlentyChessTab above.)
+  const analysisPanel = id === "engine" || id === "evalGraph" || id === "insights";
   dockApi.addPanel({
     id,
     component: id,
@@ -821,10 +839,11 @@ export function openStudioPanel(id: StudioPanelId): void {
             currentLocale(),
           )
         : panelTitleForId(currentLocale(), id),
-    initialWidth: boardReference ? 460 : undefined,
+    initialWidth: boardReference && !analysisPanel ? 460 : undefined,
+    initialHeight: boardReference && analysisPanel ? 220 : undefined,
     position: reference
       ? boardReference
-        ? { referencePanel: reference.id, direction: "right" }
+        ? { referencePanel: reference.id, direction: analysisPanel ? "below" : "right" }
         : { referencePanel: reference.id }
       : undefined,
   });

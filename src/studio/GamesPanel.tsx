@@ -16,7 +16,7 @@ import { trackGamesList } from "./games-list-visibility";
 import { lockedExplorerData, useLockablePosition } from "./use-lockable-position";
 import { PositionLockButton } from "./PositionLockButton";
 import { LibraryLoadingStatus } from "./library/LibraryLoadingStatus";
-import { GAMES_DATE_MIN_WIDTH, GAMES_ECO_MIN_WIDTH, GAMES_EVENT_MIN_WIDTH, usePanelSize } from "./use-panel-size";
+import { GAMES_DATE_MIN_WIDTH, GAMES_ECO_MIN_WIDTH, GAMES_EVENT_MIN_WIDTH, useElementPanelSize } from "./use-panel-size";
 import { GameOpenRow } from "./GameOpenRow";
 import { ResultMark } from "./ResultMark";
 import { PlayerCell, outcomeFor } from "./ui/PlayerCell";
@@ -69,12 +69,16 @@ export function GamesPanel() {
   // panel runs its own query for the locked FEN until it is unlocked.
   const position = useLockablePosition();
   const [retryTick, setRetryTick] = useState(0);
-  // SIG-1746: column hiding follows the panel's own width. The size ref and
-  // the games-list tracker share one callback (a locked list is not tracked).
-  const rootRef = useRef<HTMLDivElement>(null);
+  // SIG-1746: column hiding follows the panel's own width. The root element
+  // is state (not just a ref) so the observer follows it when it mounts late
+  // (the LibraryLoadingStatus early return above mounts it only after files
+  // hydrate). The games-list tracker shares the callback; React calls the
+  // old callback (or its returned cleanup) when `locked` flips the identity,
+  // so registration stops while locked and resumes on unlock.
+  const [rootElement, setRootElement] = useState<HTMLDivElement | null>(null);
   const setRootRef = useCallback(
     (element: HTMLDivElement | null) => {
-      rootRef.current = element;
+      setRootElement(element);
       if (!element || position.locked) {
         return;
       }
@@ -82,7 +86,7 @@ export function GamesPanel() {
     },
     [position.locked],
   );
-  const { width: panelWidth } = usePanelSize(rootRef);
+  const { width: panelWidth } = useElementPanelSize(rootElement);
   const own = useExplorerData(source, retryTick, true, position.fen, position.locked);
   const explorer = position.locked ? lockedExplorerData(own.explorer, sharedExplorer, position.fen) : sharedExplorer;
   const loading = position.locked ? own.gamesLoading : sharedLoading;
