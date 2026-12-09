@@ -133,11 +133,12 @@ export interface SupabaseCallLog {
   deleted: Array<{ table: string }>;
   updateUserById: Array<{ id: string; attrs: unknown }>;
   deleteUserById: Array<{ id: string }>;
+  order: Array<{ table: string; column: string }>;
 }
 
 interface FakeSelectable {
   eq(col: string, val: unknown): FakeSelectable;
-  /** Pass-through like `eq`: tests feed already-ordered `selectRows`. */
+  /** Pass-through like `eq` (recorded in `calls.order`): tests feed ordered rows. */
   order(col: string, opts?: unknown): FakeSelectable;
   limit(count: number): FakeSelectable;
   /** Filters the configured rows (objects) by membership, like PostgREST. */
@@ -245,7 +246,7 @@ export function createFakeSupabase(
     deleteUserError?: unknown;
   } = {},
 ): FakeSupabaseClient {
-  const calls: SupabaseCallLog = { from: [], upsert: [], insert: [], update: [], deleted: [], updateUserById: [], deleteUserById: [] };
+  const calls: SupabaseCallLog = { from: [], upsert: [], insert: [], update: [], deleted: [], updateUserById: [], deleteUserById: [], order: [] };
   const authCalls: FakeSupabaseClient["authCalls"] = [];
   const resolveMaybeSingle = (table: string) => ({
     data: options.tables?.[table]?.maybeSingle ?? null,
@@ -281,7 +282,10 @@ export function createFakeSupabase(
     };
     const chain: FakeSelectable = {
       eq: () => chain,
-      order: () => chain,
+      order: (col) => {
+        calls.order.push({ table, column: col });
+        return chain;
+      },
       limit: () => chain,
       in: (col, vals) => {
         inFilter = { col, vals };

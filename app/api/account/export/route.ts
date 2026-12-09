@@ -31,8 +31,12 @@ class ExportTooLargeError extends Error {
 // caller's session can read with select("*") (table-level SELECT, or
 // column grants covering every column — supabase/tests/
 // account_export_grants.sql guards this list). `column` is the ownership
-// column: `user_id` everywhere except profiles (PK `id`), shared_boards
-// (`owner_id`) and course_comment_reports (`reporter_id`).
+// filter column: `user_id` everywhere except profiles (PK `id`),
+// shared_boards (`owner_id`) and course_comment_reports (`reporter_id`).
+// `orderBy` is the table's primary key (columns in PK order, from the
+// migrations): pagination must order by a UNIQUE key — ordering by the
+// constant filter column makes range() pages non-deterministic, duplicating
+// or skipping rows past the first page.
 // course_comments and course_study_events are NOT here: authenticated has
 // no table-level SELECT on them in production (column-scoped / insert-only
 // grants), so select("*") would error the whole export; they are read
@@ -43,34 +47,36 @@ class ExportTooLargeError extends Error {
 // payment_events, puzzles and the online/FIDE player tables carry no user
 // key; actor-side audit rows (role_changes.changed_by, invites'
 // invited_by, course_activity.actor_id) describe actions on other users.
-const OWN_TABLES: ReadonlyArray<{ table: string; column: string }> = [
-  { table: "profiles", column: "id" },
-  { table: "public_profiles", column: "user_id" },
-  { table: "user_settings", column: "user_id" },
-  { table: "boards", column: "user_id" },
-  { table: "user_folders", column: "user_id" },
-  { table: "game_databases", column: "user_id" },
-  { table: "my_games", column: "user_id" },
-  { table: "linked_accounts", column: "user_id" },
-  { table: "player_bookmarks", column: "user_id" },
-  { table: "player_reports", column: "user_id" },
-  { table: "puzzle_progress", column: "user_id" },
-  { table: "puzzle_seen", column: "user_id" },
-  { table: "repertoire_progress", column: "user_id" },
-  { table: "mistake_exercises", column: "user_id" },
-  { table: "course_progress", column: "user_id" },
-  { table: "course_move_progress", column: "user_id" },
-  { table: "course_enrollments", column: "user_id" },
-  { table: "course_ratings", column: "user_id" },
-  { table: "course_comment_reports", column: "reporter_id" },
-  { table: "course_leaderboard_members", column: "user_id" },
-  { table: "course_beta_feedback", column: "user_id" },
-  { table: "course_members", column: "user_id" },
-  { table: "subscriptions", column: "user_id" },
-  { table: "course_purchases", column: "user_id" },
-  { table: "ask_master_usage", column: "user_id" },
-  { table: "ask_master_conversations", column: "user_id" },
-  { table: "shared_boards", column: "owner_id" },
+const OWN_TABLES: ReadonlyArray<{ table: string; column: string; orderBy: string[] }> = [
+  { table: "profiles", column: "id", orderBy: ["id"] },
+  { table: "public_profiles", column: "user_id", orderBy: ["user_id"] },
+  { table: "user_settings", column: "user_id", orderBy: ["user_id"] },
+  { table: "boards", column: "user_id", orderBy: ["id"] },
+  { table: "user_folders", column: "user_id", orderBy: ["id"] },
+  { table: "game_databases", column: "user_id", orderBy: ["id"] },
+  { table: "my_games", column: "user_id", orderBy: ["id"] },
+  { table: "linked_accounts", column: "user_id", orderBy: ["user_id", "source"] },
+  { table: "player_bookmarks", column: "user_id", orderBy: ["id"] },
+  { table: "player_reports", column: "user_id", orderBy: ["user_id", "id"] },
+  { table: "puzzle_progress", column: "user_id", orderBy: ["user_id"] },
+  { table: "puzzle_seen", column: "user_id", orderBy: ["user_id", "puzzle_id"] },
+  { table: "repertoire_progress", column: "user_id", orderBy: ["user_id"] },
+  { table: "mistake_exercises", column: "user_id", orderBy: ["user_id"] },
+  { table: "course_progress", column: "user_id", orderBy: ["user_id", "variation_id"] },
+  { table: "course_move_progress", column: "user_id", orderBy: ["user_id", "course_key"] },
+  { table: "course_enrollments", column: "user_id", orderBy: ["user_id", "course_id"] },
+  { table: "course_ratings", column: "user_id", orderBy: ["course_id", "user_id"] },
+  { table: "course_comment_reports", column: "reporter_id", orderBy: ["comment_id", "reporter_id"] },
+  { table: "course_leaderboard_members", column: "user_id", orderBy: ["user_id"] },
+  { table: "course_beta_feedback", column: "user_id", orderBy: ["course_id", "user_id"] },
+  { table: "course_members", column: "user_id", orderBy: ["course_id", "user_id"] },
+  { table: "subscriptions", column: "user_id", orderBy: ["id"] },
+  { table: "course_purchases", column: "user_id", orderBy: ["id"] },
+  // No PK on ask_master_usage; (user_id, day) is its de-facto unique key
+  // (one counter row per user per day, maintained by the usage RPCs).
+  { table: "ask_master_usage", column: "user_id", orderBy: ["user_id", "day"] },
+  { table: "ask_master_conversations", column: "user_id", orderBy: ["id"] },
+  { table: "shared_boards", column: "owner_id", orderBy: ["id"] },
 ];
 
 // Minimal structural view of the query builder: table names above are
@@ -110,6 +116,28 @@ async function fetchAllRows(
       return rows;
     }
   }
+}
+
+/** Applies `.order()` per column: successive calls append tie-breakers. */
+function ordered(query: LooseQuery, columns: readonly string[]): LooseQuery {
+  let result = query;
+  for (const column of columns) {
+    result = result.order(column);
+  }
+  return result;
+}
+
+/**
+ * Drops `changed_by` (the admin who changed this user's role) from a
+ * role_changes row: it identifies another person, not the export subject.
+ */
+function withoutChangedBy(row: unknown): unknown {
+  if (!row || typeof row !== "object") {
+    return row;
+  }
+  const copy = { ...(row as Record<string, unknown>) };
+  delete copy.changed_by;
+  return copy;
 }
 
 type AuthUserLike = {
@@ -211,12 +239,12 @@ export async function POST(request: Request): Promise<Response> {
         throw new ExportTooLargeError();
       }
     };
-    for (const { table, column } of OWN_TABLES) {
+    for (const { table, column, orderBy } of OWN_TABLES) {
       try {
         payload[table] = await fetchAllRows(
           client,
           table,
-          (query) => query.eq(column, user.id).order(column),
+          (query) => ordered(query.eq(column, user.id), orderBy),
           trackPage,
         );
       } catch (error) {
@@ -238,7 +266,7 @@ export async function POST(request: Request): Promise<Response> {
         const rows = await fetchAllRows(
           client,
           "games",
-          (query) => query.in("database_id", chunk).order("database_id"),
+          (query) => ordered(query.in("database_id", chunk), ["id"]),
           trackPage,
         );
         games.push(...rows);
@@ -268,22 +296,29 @@ export async function POST(request: Request): Promise<Response> {
   // degrade to null + a note instead of failing the whole export.
   const service = createServiceSupabase() as unknown as LooseClient | null;
   const email = user.email?.trim().toLowerCase() ?? null;
-  const serviceTables: ReadonlyArray<{ key: string; table: string; column: string; value: string | null }> = [
-    { key: "course_comments", table: "course_comments", column: "user_id", value: user.id },
-    { key: "course_study_events", table: "course_study_events", column: "user_id", value: user.id },
-    { key: "role_changes", table: "role_changes", column: "user_id", value: user.id },
-    { key: "coach_invites", table: "coach_invites", column: "email", value: email },
-    { key: "course_admins", table: "course_admins", column: "email", value: email },
-    { key: "authored_courses", table: "courses", column: "created_by", value: user.id },
+  const serviceTables: ReadonlyArray<{
+    key: string;
+    table: string;
+    column: string;
+    value: string | null;
+    orderBy: string[];
+  }> = [
+    { key: "course_comments", table: "course_comments", column: "user_id", value: user.id, orderBy: ["id"] },
+    { key: "course_study_events", table: "course_study_events", column: "user_id", value: user.id, orderBy: ["id"] },
+    { key: "role_changes", table: "role_changes", column: "user_id", value: user.id, orderBy: ["id"] },
+    { key: "coach_invites", table: "coach_invites", column: "email", value: email, orderBy: ["id"] },
+    { key: "course_admins", table: "course_admins", column: "email", value: email, orderBy: ["email"] },
+    { key: "authored_courses", table: "courses", column: "created_by", value: user.id, orderBy: ["id"] },
   ];
-  for (const { key, table, column, value } of serviceTables) {
+  for (const { key, table, column, value, orderBy } of serviceTables) {
     if (!service || !value) {
       payload[key] = null;
       notes.push(`${table} could not be included in this export.`);
       continue;
     }
     try {
-      payload[key] = await fetchAllRows(service, table, (query) => query.eq(column, value).order(column));
+      const fetched = await fetchAllRows(service, table, (query) => ordered(query.eq(column, value), orderBy));
+      payload[key] = key === "role_changes" ? fetched.map(withoutChangedBy) : fetched;
     } catch (error) {
       console.error(`[account-export] service fetch failed for ${table}`, error);
       payload[key] = null;

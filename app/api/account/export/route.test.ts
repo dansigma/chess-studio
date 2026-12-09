@@ -192,6 +192,47 @@ test("course_comments and course_study_events are read via the service client, n
   assert.equal(server.calls.from.includes("course_study_events"), false);
 });
 
+test("paginated reads order by the primary key, not the constant filter column", async () => {
+  // >PAGE_SIZE rows force a second range() page; ordering by the filter
+  // column (constant per user) would make pages overlap or skip rows.
+  install(makeUser(), {
+    boards: { selectRows: Array.from({ length: 1001 }, (_, i) => ({ id: `b${i}`, user_id: userId })) },
+    puzzle_seen: { selectRows: Array.from({ length: 1001 }, (_, i) => ({ user_id: userId, puzzle_id: i })) },
+  });
+
+  const res = await POST(post());
+  assert.equal(res.status, 200);
+  const payload = (await res.json()) as Record<string, unknown>;
+  assert.equal((payload.boards as unknown[]).length, 1001);
+  assert.equal((payload.puzzle_seen as unknown[]).length, 1001);
+
+  const boardOrders = server.calls.order.filter((entry) => entry.table === "boards").map((entry) => entry.column);
+  assert.ok(boardOrders.length >= 2, "boards should page at least twice");
+  assert.ok(boardOrders.every((column) => column === "id"), `boards ordered by ${boardOrders.join(",")}`);
+
+  const seenOrders = server.calls.order.filter((entry) => entry.table === "puzzle_seen").map((entry) => entry.column);
+  assert.deepEqual(seenOrders.slice(0, 2), ["user_id", "puzzle_id"]);
+});
+
+test("role_changes export drops the changed_by identifier", async () => {
+  state.service = createFakeSupabase({
+    tables: {
+      role_changes: {
+        selectRows: [
+          { id: "r1", user_id: userId, old_role: "student", new_role: "coach", changed_by: "admin-uuid", reason: "invited" },
+        ],
+      },
+    },
+  });
+
+  const res = await POST(post());
+  assert.equal(res.status, 200);
+  const payload = (await res.json()) as Record<string, unknown>;
+  assert.deepEqual(payload.role_changes, [
+    { id: "r1", user_id: userId, old_role: "student", new_role: "coach", reason: "invited" },
+  ]);
+});
+
 test("games are fetched in 100-database chunks", async () => {
   const databases = Array.from({ length: 250 }, (_, i) => ({ id: `db-${i}`, user_id: userId }));
   const games = Array.from({ length: 250 }, (_, i) => ({ id: `g-${i}`, database_id: `db-${i}` }));
