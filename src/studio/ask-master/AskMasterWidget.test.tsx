@@ -338,6 +338,49 @@ test("SIG-1747: the split provider/launcher/panel composition opens anchored und
   assert.ok(document.activeElement === launcher, "focus returns to the docked launcher");
 });
 
+test("SIG-1747: closing falls back to the mounted launcher when the opening one unmounted", async (t) => {
+  useStudioStore.setState({ user: { id: "user", email: null, displayName: null } });
+  mockApi(t, () => new Response("Answer"));
+  const ui = (withLauncher: boolean) => (
+    <AskMasterProvider visible isMobile={false}>
+      {withLauncher
+        ? <AskMasterLauncher />
+        : <button type="button" data-ask-master-launcher="">Remounted launcher</button>}
+      <AskMasterPanel />
+    </AskMasterProvider>
+  );
+  const { rerender } = render(ui(true));
+  fireEvent.click(screen.getByRole("button", { name: "Pergunte ao Mestre" }));
+  await screen.findByText("3 perguntas restantes hoje");
+  // Simulate a breakpoint switch: the opening launcher unmounts and the
+  // remounted chrome provides a different [data-ask-master-launcher].
+  rerender(ui(false));
+  fireEvent.keyDown(window, { key: "Escape" });
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.ok(
+    document.activeElement === screen.getByRole("button", { name: "Remounted launcher" }),
+    "focus lands on the currently mounted launcher",
+  );
+});
+
+test("SIG-1747: closing with no launcher mounted returns focus to the body", async (t) => {
+  useStudioStore.setState({ user: { id: "user", email: null, displayName: null } });
+  mockApi(t, () => new Response("Answer"));
+  const ui = (withLauncher: boolean) => (
+    <AskMasterProvider visible isMobile={false}>
+      {withLauncher ? <AskMasterLauncher /> : null}
+      <AskMasterPanel />
+    </AskMasterProvider>
+  );
+  const { rerender } = render(ui(true));
+  fireEvent.click(screen.getByRole("button", { name: "Pergunte ao Mestre" }));
+  const dialog = await screen.findByRole("dialog", { name: "Pergunte ao Mestre" });
+  rerender(ui(false));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Fechar Pergunte ao Mestre" }));
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.ok(document.activeElement === document.body, "focus is not stranded on the closed panel");
+});
+
 test("hides the launcher and closes the window in board-covering views", async (t) => {
   mockApi(t, () => Response.json({}));
   const { rerender } = open();

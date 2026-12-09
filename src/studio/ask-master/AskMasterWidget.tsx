@@ -103,7 +103,13 @@ function AskMasterInner({
   const close = useCallback(() => {
     store.getState().close();
     setOpen(false);
-    launcherRef.current?.focus();
+    // SIG-1747: the launcher that opened the panel may have unmounted by
+    // now (e.g. a desktop↔mobile breakpoint switch remounts the chrome);
+    // fall back to whichever launcher is mounted, then the body, so focus
+    // is never stranded on the closing panel.
+    const target =
+      launcherRef.current ?? document.querySelector<HTMLElement>("[data-ask-master-launcher]");
+    (target ?? document.body)?.focus();
   }, [store]);
 
   const toggle = useCallback(() => {
@@ -158,7 +164,8 @@ function AskMasterInner({
  * desktop menu bar's right cluster (StudioShell passes it as MenuBar's
  * `askMasterAction`) or the mobile header (`MobileStudio`'s
  * `askMasterAction`). Desktop shows the label at wide widths and falls
- * back to icon-only; mobile is a 44 px round touch target.
+ * back to icon-only; mobile is a round `size-11` touch button sized to
+ * the header row and pinned to its far right with `ml-auto`.
  */
 export function AskMasterLauncher() {
   const { visible, isMobile, title, open, toggle, launcherRef } = useAskMaster();
@@ -173,7 +180,7 @@ export function AskMasterLauncher() {
         aria-haspopup="dialog"
         aria-expanded={open}
         data-ask-master-launcher=""
-        className="!size-11 shrink-0 !rounded-full !p-0"
+        className="ml-auto !size-11 shrink-0 !rounded-full !p-0"
         onClick={toggle}
       >
         <MessageCircle size={20} aria-hidden="true" />

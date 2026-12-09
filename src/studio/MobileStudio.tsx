@@ -162,7 +162,6 @@ export function MobileStudio({
             <ChevronDown size={14} className="shrink-0 text-studio-muted" aria-hidden="true" />
           </button>
         )}
-        {askMasterAction}
         {hasActiveLive && workspaceView !== "live" ? (
           <button
             type="button"
@@ -176,6 +175,9 @@ export function MobileStudio({
             <span>{tStudioChrome(locale, "chrome.activity.live")}</span>
           </button>
         ) : null}
+        {/* SIG-1747: after the live indicator (the header's only ml-auto
+            element) so the launcher stays at the far right either way. */}
+        {askMasterAction}
       </div>
       {workspaceView === "library" ? (
         <div data-mobile-library="" className="min-h-0 flex-1 overflow-auto p-1.5">
