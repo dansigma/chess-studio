@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame } from "../lesson.ts";
+import { LessonSidelines } from "./LessonSidelines.tsx";
 import { moveListModel } from "./move-list.ts";
 
 // SIG-1700: 13px semibold tokens, like the Studio's NotationMoves.
@@ -52,6 +53,7 @@ export function LessonMoveList({
   onSelect,
   showComments = true,
   showOpening = showComments,
+  showSidelines = showComments,
   guide,
 }: {
   locale: SiteLocale;
@@ -63,11 +65,18 @@ export function LessonMoveList({
   showComments?: boolean;
   /** SIG-1647: the author's intro; a Test chapter keeps it back until the end. */
   showOpening?: boolean;
+  /** SIG-1718: sideline reading; follows `showComments` unless overridden. */
+  showSidelines?: boolean;
   /** Learn waiting only: pinned block shows the guide, not the viewed entry. */
   guide?: string;
 }) {
   const model = moveListModel(frames, reachedStep, viewStep);
   const currentRef = useKeepInView(viewStep);
+  // SIG-1718: the pinned block already shows the viewed position's sidelines
+  // (except while Learn waits on the guide), so the list skips that one set
+  // instead of repeating it.
+  const pinnedSidelineStep =
+    showSidelines && guide === undefined ? Math.max(viewStep, 1) : null;
   return (
     <div data-lesson-move-list="" className="hidden px-4 py-3 lg:block">
       {showOpening && model.opening && viewStep !== 0 ? (
@@ -101,6 +110,13 @@ export function LessonMoveList({
                 <p className="my-1 basis-full text-body leading-relaxed text-studio-muted">
                   {entry.comment}
                 </p>
+              ) : null}
+              {showSidelines && entry.sidelines.length && entry.step !== pinnedSidelineStep ? (
+                <LessonSidelines
+                  sidelines={entry.sidelines}
+                  heading={tCourse(locale, "course.lesson.sidelines")}
+                  className="my-1 basis-full pl-2 text-body leading-relaxed text-studio-muted"
+                />
               ) : null}
             </span>
           );

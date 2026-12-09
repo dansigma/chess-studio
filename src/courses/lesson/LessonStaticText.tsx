@@ -7,6 +7,7 @@
 // in the interactive lesson once progress resolves. It contains only
 // course data (no localized chrome), so it cannot mismatch on locale.
 import type { LessonFrame } from "../lesson.ts";
+import { LessonSidelines } from "./LessonSidelines.tsx";
 import { moveListModel } from "./move-list.ts";
 
 export function LessonStaticText({
@@ -40,6 +41,11 @@ export function LessonStaticText({
             {entry.comment ? (
               <p className="mt-1 text-body leading-relaxed text-studio-muted">{entry.comment}</p>
             ) : null}
+            {/* SIG-1718: sideline commentary is part of the lesson text. */}
+            <LessonSidelines
+              sidelines={entry.sidelines}
+              className="mt-1 ml-4 border-l border-studio-border-subtle pl-3 text-body leading-relaxed text-studio-muted"
+            />
           </li>
         ))}
       </ol>

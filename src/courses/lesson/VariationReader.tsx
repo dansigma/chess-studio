@@ -106,7 +106,7 @@ export function VariationReader({
         onWatched={onWatched}
         pinned={
           // SIG-1700: the shared list no longer repeats the viewed comment.
-          <LessonPinnedComment frames={frames} reachedStep={last} viewStep={step} />
+          <LessonPinnedComment locale={locale} frames={frames} reachedStep={last} viewStep={step} />
         }
         board={
           <StudyBoard

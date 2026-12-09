@@ -15,6 +15,7 @@ import { colorToSide, lineStudentColor } from "../student-side";
 import type { Course } from "../types";
 import { PlayFromHereButton } from "../ui/PlayFromHereButton";
 import { StudyBoard } from "../ui/StudyBoard";
+import { LessonSidelines } from "./LessonSidelines.tsx";
 import { lessonShortcut } from "./model";
 import { guideComment, moveArrow } from "./session.ts";
 import { StudyLayout } from "./StudyLayout";
@@ -299,6 +300,14 @@ export function ReviewMove({
           <p data-review-reveal-comment className="text-studio-comment">
             {revealComment}
           </p>
+        ) : null}
+        {/* SIG-1718: sideline reading at the asked position, once answered. */}
+        {answered ? (
+          <LessonSidelines
+            sidelines={frame?.sidelines}
+            heading={tCourse(locale, "course.lesson.sidelines")}
+            className="text-body leading-relaxed text-studio-muted"
+          />
         ) : null}
       </div>
     </StudyLayout>
