@@ -63,7 +63,13 @@ describe("security headers", () => {
     assert.equal(res.headers.get("X-Frame-Options"), "DENY");
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
     assert.equal(res.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin");
-    assert.equal(res.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
+    // SIG-1740: hstspreload.org requires max-age ≥ 31536000, includeSubDomains, preload.
+    const hsts = res.headers.get("Strict-Transport-Security");
+    assert.equal(hsts, "max-age=31536000; includeSubDomains; preload");
+    const maxAge = Number(/max-age=(\d+)/.exec(hsts!)?.[1]);
+    assert.ok(maxAge >= 31536000, `HSTS max-age ${maxAge} below the 1-year preload floor`);
+    assert.match(hsts!, /;\s*includeSubDomains(\s*;|\s*$)/);
+    assert.match(hsts!, /;\s*preload(\s*;|\s*$)/);
     assert.equal(res.headers.get(CSP_HEADER), csp);
     assert.equal(res.headers.get("Content-Security-Policy"), csp);
     assert.equal(res.headers.get("Content-Security-Policy-Report-Only"), null);

@@ -70,43 +70,75 @@ test("pinned model shows the viewed entry, the opening, or the guide", () => {
     label: "1… e5",
     comment: "",
     sidelines: [],
+    lastPlayed: null,
   });
   assert.deepEqual(pinnedCommentModel(frames, 2, 1), {
     label: "1. e4",
     comment: "Center",
     sidelines: [],
+    lastPlayed: null,
   });
   assert.deepEqual(pinnedCommentModel(frames, 2, 0), {
     label: null,
     comment: "Open it",
     sidelines: [],
+    lastPlayed: null,
   });
   assert.deepEqual(pinnedCommentModel(frames, 2, 0, { showOpening: false }), {
     label: null,
     comment: "",
     sidelines: [],
+    lastPlayed: null,
   });
-  // The guide (learn waiting at step 1: Black to play e5) wins over the entry.
+  // The guide (learn waiting at step 1: Black to play e5) wins over the entry
+  // as the main comment; the entry itself rides along as the last played
+  // move (SIG-1720) for the pinned block below `lg`.
   assert.deepEqual(pinnedCommentModel(frames, 1, 1, { guide: "Reply [%cal Ge7e5]" }), {
     label: "1… e5",
     comment: "Reply",
     sidelines: [],
+    lastPlayed: { label: "1. e4", comment: "Center" },
   });
   // At the start the opening wins over the guide.
   assert.equal(pinnedCommentModel(frames, 0, 0, { guide: "Center" }).comment, "Open it");
+  assert.equal(pinnedCommentModel(frames, 0, 0, { guide: "Center" }).lastPlayed, null);
   // Without an opening, the guide explains the first move instead.
   const noOpening = frames.map((frame, i) => (i === 0 ? { ...frame, comment: "" } : frame));
   assert.deepEqual(pinnedCommentModel(noOpening, 0, 0, { guide: "Center" }), {
     label: "1. e4",
     comment: "Center",
     sidelines: [],
+    lastPlayed: null,
   });
   // Treinar hides the comment (and nothing is suppressed from a hidden list).
   assert.deepEqual(pinnedCommentModel(frames, 2, 1, { showComments: false }), {
     label: "1. e4",
     comment: "",
     sidelines: [],
+    lastPlayed: null,
   });
+});
+
+// SIG-1720: while Learn waits, the pinned block shows the last played
+// move's comment above the guide. It is the viewed entry (either side),
+// marker tokens stripped, and it never leaks in Treinar or when the
+// played move has no comment. Sidelines stay held back (SIG-1718).
+test("pinned model carries the last played comment only while the guide is open", () => {
+  const sidelines = [[{ san: "d4", label: "1.", comment: "Alt.", variations: [] }]];
+  const withSidelines: LessonFrame[] = frames.map((item, i) =>
+    i === 0 ? { ...item, sidelines } : item);
+  const waiting = pinnedCommentModel(withSidelines, 2, 2, { guide: "Develop [%cal]" });
+  // frames[2] ("e5") has no comment, so there is nothing to pin above.
+  assert.equal(waiting.lastPlayed, null);
+  const commented: LessonFrame[] = frames.map((item, i) =>
+    i === 2 ? { ...item, comment: "Reply [%csl Re5]" } : item);
+  const model = pinnedCommentModel(commented, 2, 2, { guide: "Develop" });
+  assert.deepEqual(model.lastPlayed, { label: "1… e5", comment: "Reply" });
+  assert.deepEqual(model.sidelines, []);
+  // Treinar passes no guide through: neither comment may surface.
+  const train = pinnedCommentModel(commented, 2, 2, { showComments: false, guide: "Develop" });
+  assert.equal(train.lastPlayed, null);
+  assert.equal(train.comment, "");
 });
 
 // SIG-1718: entries carry the sidelines branching before their move; the

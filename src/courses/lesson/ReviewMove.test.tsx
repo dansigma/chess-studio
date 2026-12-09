@@ -117,7 +117,7 @@ test("a wrong move pauses with the arrow and author comment until Continue, with
 
   click("b1");
   click("c3");
-  assert.equal(screen.getByRole("alert").textContent, "Nf3 is the correct move. This position will come back.");
+  assert.equal(screen.getByRole("alert").textContent, "Nc3 is not the correct move. Nf3 is the correct move. This position will come back.");
   assert.equal(container.querySelector("[data-review-reveal-comment]")?.textContent, "Develops and attacks e5.");
   // The board stays on the position of the mistake (knight still on g1) with the expected-move arrow.
   assert.ok(container.querySelector('[data-square="g1"] [data-piece]'));

@@ -1173,6 +1173,26 @@ export type Database = {
         Args: { p_user_id: string; p_user_limit: number; p_site_limit: number };
         Returns: Array<{ allowed: boolean; reason: string | null; remaining: number }>;
       };
+      // SIG-1725: split question/answer appends and the quota refund.
+      save_ask_master_question: {
+        Args: {
+          p_id: string;
+          p_position_key: string;
+          p_fen: string;
+          p_game_title: string | null;
+          p_question: string;
+          p_model: string;
+        };
+        Returns: undefined;
+      };
+      save_ask_master_answer: {
+        Args: { p_id: string; p_question: string; p_answer: string; p_model: string };
+        Returns: boolean;
+      };
+      refund_ask_master_question: {
+        Args: { p_user_id: string; p_day: string };
+        Returns: boolean;
+      };
       record_ask_master_model_request: { Args: { p_site_limit: number }; Returns: boolean };
       // SIG-1102: seed-stable sampling over public.puzzles (serving slice).
       puzzles_window: {

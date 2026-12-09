@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { authCookieOptions } from "./cookie-options";
 import type { Database } from "./database.types";
 import { getSupabasePublicKey, getSupabaseUrl, isSupabaseConfigured } from "./env";
 
@@ -15,6 +16,9 @@ export async function createServerSupabase() {
   }
   const cookieStore = await cookies();
   return createServerClient<Database>(url, key, {
+    // SIG-1740: Secure in production (no request protocol is available here, so this
+    // falls back to NODE_ENV; the browser/middleware clients decide by protocol).
+    cookieOptions: authCookieOptions(),
     cookies: {
       getAll() {
         return cookieStore.getAll();

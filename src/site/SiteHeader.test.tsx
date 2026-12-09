@@ -154,6 +154,22 @@ test("signed out: renders section links, Settings button and Sign in trigger in 
   assert.ok(screen.getByRole("button", { name: "Entrar" }));
 });
 
+test("defers prefetch for Studio/Puzzles nav links until intent (SIG-1728)", () => {
+  render(<SiteHeader admin={false} isAdmin={false} />);
+
+  const courses = screen.getByRole("link", { name: "Courses" });
+  const puzzles = screen.getByRole("link", { name: "Puzzles" });
+  const studio = screen.getByRole("link", { name: "Studio" });
+  assert.equal(courses.getAttribute("data-prefetch"), null);
+  assert.equal(puzzles.getAttribute("data-prefetch"), "false");
+  assert.equal(studio.getAttribute("data-prefetch"), "false");
+
+  fireEvent.mouseEnter(studio);
+  assert.equal(studio.getAttribute("data-prefetch"), "null");
+  // Untouched links keep their initial convention.
+  assert.equal(puzzles.getAttribute("data-prefetch"), "false");
+});
+
 test("Settings button opens SettingsDialog on demand and updates store immediately", async () => {
   render(<SiteHeader admin={false} isAdmin={false} />);
   assert.equal(screen.queryByRole("dialog"), null);

@@ -72,6 +72,30 @@ export async function questionsLeft(
   return 0;
 }
 
+/**
+ * Gives back one question reserved by `consumeQuestion` on `day` (the UTC day
+ * the reservation was taken, which may differ from the day the failure is
+ * noticed). The route calls this only when no answer was delivered, so the
+ * net charge is zero for a lost answer (SIG-1725). Like `consumeQuestion` it
+ * needs the service-role client; failures are reported, never thrown.
+ */
+export async function refundQuestion(
+  supabase: Pick<QuotaClient, "rpc">,
+  { userId, day }: { userId: string; day: string },
+): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc("refund_ask_master_question", {
+      p_user_id: userId,
+      p_day: day,
+    });
+    if (!error) return data === true;
+    console.error("ask-master: quota refund RPC failed", error.message);
+  } catch (cause) {
+    console.error("ask-master: quota refund RPC failed", cause instanceof Error ? cause.message : cause);
+  }
+  return false;
+}
+
 export async function recordModelRequest(
   supabase: Pick<QuotaClient, "rpc">,
   siteLimit: number,

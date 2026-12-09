@@ -1,42 +1,49 @@
 import type { PuzzleTheme } from "./types";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { tPuzzle } from "@/src/i18n/puzzle-strings";
+import { tPuzzle, type PuzzleStringKey } from "@/src/i18n/puzzle-strings";
 
 // SIG-1070: coaching copy resolves through the puzzle string table so the
 // trainer panel follows the store locale. Helpers stay pure (locale is an
 // explicit parameter) to keep the node unit tests intact.
-export function puzzleGoal(themes: readonly PuzzleTheme[], locale: SiteLocale): string {
+// SIG-1722: goal priority is unchanged, but a theme goal is only a prompt in
+// Themes mode (see bubbleCopy); elsewhere it surfaces as the post-attempt
+// reveal, and while playing only a mate-in-N goal may show.
+const GOAL_PRIORITY: readonly { theme: PuzzleTheme; key: PuzzleStringKey }[] = [
+  { theme: "mateIn1", key: "puzzle.goal.mateIn1" },
+  { theme: "mateIn2", key: "puzzle.goal.mateIn2" },
+  { theme: "promotion", key: "puzzle.goal.promotion" },
+  { theme: "fork", key: "puzzle.goal.fork" },
+  { theme: "pin", key: "puzzle.goal.pin" },
+  { theme: "skewer", key: "puzzle.goal.skewer" },
+  { theme: "discoveredAttack", key: "puzzle.goal.discoveredAttack" },
+  { theme: "backRank", key: "puzzle.goal.backRank" },
+  { theme: "sacrifice", key: "puzzle.goal.sacrifice" },
+  { theme: "mate", key: "puzzle.goal.mate" },
+];
+
+/** The primary theme goal for a puzzle, or null when no theme has one. */
+export function puzzleThemeGoal(themes: readonly PuzzleTheme[], locale: SiteLocale): string | null {
+  for (const { theme, key } of GOAL_PRIORITY) {
+    if (themes.includes(theme)) {
+      return tPuzzle(locale, key);
+    }
+  }
+  return null;
+}
+
+/** The only goal a non-Themes prompt may show: mate in one/two (SIG-1722). */
+export function puzzleMateGoal(themes: readonly PuzzleTheme[], locale: SiteLocale): string | null {
   if (themes.includes("mateIn1")) {
     return tPuzzle(locale, "puzzle.goal.mateIn1");
   }
   if (themes.includes("mateIn2")) {
     return tPuzzle(locale, "puzzle.goal.mateIn2");
   }
-  if (themes.includes("promotion")) {
-    return tPuzzle(locale, "puzzle.goal.promotion");
-  }
-  if (themes.includes("fork")) {
-    return tPuzzle(locale, "puzzle.goal.fork");
-  }
-  if (themes.includes("pin")) {
-    return tPuzzle(locale, "puzzle.goal.pin");
-  }
-  if (themes.includes("skewer")) {
-    return tPuzzle(locale, "puzzle.goal.skewer");
-  }
-  if (themes.includes("discoveredAttack")) {
-    return tPuzzle(locale, "puzzle.goal.discoveredAttack");
-  }
-  if (themes.includes("backRank")) {
-    return tPuzzle(locale, "puzzle.goal.backRank");
-  }
-  if (themes.includes("sacrifice")) {
-    return tPuzzle(locale, "puzzle.goal.sacrifice");
-  }
-  if (themes.includes("mate")) {
-    return tPuzzle(locale, "puzzle.goal.mate");
-  }
-  return tPuzzle(locale, "puzzle.goal.fallback");
+  return null;
+}
+
+export function puzzleGoal(themes: readonly PuzzleTheme[], locale: SiteLocale): string {
+  return puzzleThemeGoal(themes, locale) ?? tPuzzle(locale, "puzzle.goal.fallback");
 }
 
 export function solvedPraise(streak: number, locale: SiteLocale): string {

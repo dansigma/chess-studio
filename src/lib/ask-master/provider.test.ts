@@ -92,7 +92,10 @@ test("with verify, the response starts at once and status frames keep it alive w
   push.close();
   let rest = "";
   for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += decoder.decode(chunk.value);
-  assert.equal(rest, "\0status:checking\nPlay c5.");
+  // The draft streams provisionally as it is generated; the checking frame
+  // follows once generation finishes and verification starts. Verification
+  // kept the text, so no replace frame is needed.
+  assert.equal(rest, "Play c5.\0status:checking\n");
 });
 
 test("extra request options are merged into the body without overriding model, messages or stream", async () => {
@@ -197,4 +200,141 @@ test("providerErrorDetail falls back to raw text and truncates long bodies", asy
   assert.equal(await providerErrorDetail(new Response("Bad Request", { status: 400 })), "Bad Request");
   const long = await providerErrorDetail(new Response("x".repeat(500), { status: 400 }));
   assert.equal(long.length, 301);
+});
+
+const sse = (content: string) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`;
+const config = { baseUrl: "https://provider.test/v1", apiKey: "k", model: "m" };
+const conversationId = "be637361-9949-46af-a7ee-05aa6914da73";
+
+function controllableUpstream() {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
+  let aborted = false;
+  const fakeFetch: typeof fetch = async (_url, init) => {
+    init?.signal?.addEventListener("abort", () => {
+      aborted = true;
+      try { controller.error(new Error("aborted")); } catch { /* already closed */ }
+    });
+    return new Response(body);
+  };
+  return { push: (text: string) => controller.enqueue(encoder.encode(text)), close: () => controller.close(), fakeFetch, aborted: () => aborted };
+}
+
+test("streams deltas to the reader before the upstream stream finishes", async () => {
+  const upstream = controllableUpstream();
+  const pending = streamChat(config, { conversationId, messages: [], signal: new AbortController().signal }, upstream.fakeFetch);
+  upstream.push(sse("Play "));
+  const response = await pending;
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  assert.equal(decoder.decode((await reader.read()).value), "Play ");
+  upstream.push(sse("c5.") + "data: [DONE]\n\n");
+  upstream.close();
+  let rest = "";
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += decoder.decode(chunk.value);
+  assert.equal(rest, "c5.");
+});
+
+test("verify mode streams the draft provisionally, then replaces it when verification changes the text", async () => {
+  const upstream = controllableUpstream();
+  const completed: string[] = [];
+  const failures: string[] = [];
+  const response = await streamChat(config, {
+    conversationId, messages: [], signal: new AbortController().signal,
+    verify: async () => "Verified.",
+    onComplete: async (text) => { completed.push(text); },
+    onFailure: () => { failures.push("failed"); },
+  }, upstream.fakeFetch);
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  upstream.push(sse("Draft."));
+  // Provisional text arrives before the upstream stream even ends.
+  assert.equal(decoder.decode((await reader.read()).value), "\0status:analyzing\n");
+  assert.equal(decoder.decode((await reader.read()).value), "Draft.");
+  upstream.push("data: [DONE]\n\n");
+  upstream.close();
+  let rest = "";
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += decoder.decode(chunk.value);
+  assert.equal(rest, "\0status:checking\n\0replace\nVerified.");
+  assert.deepEqual(completed, ["Verified."]);
+  assert.deepEqual(failures, []);
+});
+
+test("with continueAfterCancel generation finishes and completes after the client disconnects", async () => {
+  const upstream = controllableUpstream();
+  const completed: string[] = [];
+  const failures: string[] = [];
+  let task!: Promise<unknown>;
+  const response = await streamChat(config, {
+    conversationId, messages: [], signal: new AbortController().signal,
+    verify: async (text) => text,
+    continueAfterCancel: true,
+    background: (pending) => { task = pending; },
+    onComplete: async (text) => { completed.push(text); },
+    onFailure: () => { failures.push("failed"); },
+  }, upstream.fakeFetch);
+  upstream.push(sse("Play "));
+  await response.body!.cancel();
+  assert.equal(upstream.aborted(), false);
+  upstream.push(sse("c5.") + 'data: {"choices":[{"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+  upstream.close();
+  await task;
+  assert.deepEqual(completed, ["Play c5."]);
+  assert.deepEqual(failures, []);
+});
+
+test("a client cancel without continueAfterCancel aborts upstream and reports failure once", async () => {
+  const upstream = controllableUpstream();
+  const failures: string[] = [];
+  let task!: Promise<unknown>;
+  const response = await streamChat(config, {
+    conversationId, messages: [], signal: new AbortController().signal,
+    verify: async (text) => text,
+    background: (pending) => { task = pending; },
+    onFailure: () => { failures.push("failed"); },
+  }, upstream.fakeFetch);
+  upstream.push(sse("Play "));
+  await response.body!.cancel();
+  await task;
+  assert.equal(upstream.aborted(), true);
+  assert.deepEqual(failures, ["failed"]);
+});
+
+test("an unfinished verify stream fails instead of presenting the truncated draft as the answer", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const completed: string[] = [];
+  const failures: string[] = [];
+  const response = await streamChat(config, {
+    conversationId, messages: [], signal: new AbortController().signal,
+    verify: async (text) => text,
+    onComplete: async (text) => { completed.push(text); },
+    onFailure: () => { failures.push("failed"); },
+  }, async () => new Response(sse("Partial")));
+  await assert.rejects(response.text(), /Upstream stream failed/);
+  assert.deepEqual(completed, []);
+  assert.deepEqual(failures, ["failed"]);
+});
+
+test("a mid-stream provider error reports failure once and errors the response stream", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const failures: string[] = [];
+  const response = await streamChat(config, {
+    conversationId, messages: [], signal: new AbortController().signal,
+    onFailure: () => { failures.push("failed"); },
+  }, async () => new Response(sse("Play ") + 'data: {"error":{"message":"boom"}}\n\n'));
+  await assert.rejects(response.text(), /Upstream stream failed/);
+  assert.deepEqual(failures, ["failed"]);
+});
+
+test("logs time-to-first-token and total latency, unless logTiming is off", async (t) => {
+  const info = t.mock.method(console, "info", () => {});
+  const ok = await streamChat(config, { conversationId, messages: [], signal: new AbortController().signal }, async () => new Response(sse("Play c5.") + "data: [DONE]\n\n"));
+  assert.equal(await ok.text(), "Play c5.");
+  assert.equal(info.mock.callCount(), 1);
+  assert.match(String(info.mock.calls[0].arguments[1]), new RegExp(`conversationId=${conversationId} model=m ttftMs=\\d+ totalMs=\\d+ ok=true`));
+
+  const silent = await streamChat(config, { conversationId, messages: [], signal: new AbortController().signal, logTiming: false }, async () => new Response(sse("Play c5.") + "data: [DONE]\n\n"));
+  assert.equal(await silent.text(), "Play c5.");
+  assert.equal(info.mock.callCount(), 1);
 });

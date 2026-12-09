@@ -934,6 +934,35 @@ describe("SIG-1483 Ask the Master conversations", () => {
   });
 });
 
+describe("SIG-1725 Ask the Master split turn saves and quota refund", () => {
+  const sql = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261209172500_sig1725_ask_master_history.sql"),
+    "utf8",
+  );
+
+  it("saves question and answer through owner-scoped invoker functions", () => {
+    assert.match(sql, /create function public\.save_ask_master_question\(/);
+    assert.match(sql, /create function public\.save_ask_master_answer\(/);
+    assert.equal((sql.match(/security invoker\s+set search_path = ''/g) ?? []).length, 2);
+    assert.match(sql, /revoke all on function public\.save_ask_master_question[^;]+from public, anon, authenticated, service_role;/);
+    assert.match(sql, /grant execute on function public\.save_ask_master_question[^;]+to authenticated;/);
+    assert.match(sql, /revoke all on function public\.save_ask_master_answer[^;]+from public, anon, authenticated, service_role;/);
+    assert.match(sql, /grant execute on function public\.save_ask_master_answer[^;]+to authenticated;/);
+    // The answer appends only while the conversation ends with its question.
+    assert.match(sql, /conversation\.messages -> -1 ->> 'role' = 'user'\s+and conversation\.messages -> -1 ->> 'text' = p_question/);
+    assert.match(sql, /return found;/);
+  });
+
+  it("refunds quota through a service-role-only definer function with a fixed search_path", () => {
+    assert.match(sql, /create function public\.refund_ask_master_question\(p_user_id uuid, p_day date\)/);
+    assert.match(sql, /security definer\s+set search_path = ''/);
+    assert.match(sql, /for update;/);
+    assert.match(sql, /revoke all on function public\.refund_ask_master_question[^;]+from public, anon, authenticated, service_role;/);
+    assert.match(sql, /grant execute on function public\.refund_ask_master_question\(uuid, date\) to service_role;/);
+    assert.doesNotMatch(sql, /grant execute on function public\.refund_ask_master_question[^;]+to authenticated;/);
+  });
+});
+
 describe("SIG-1635 course move progress", () => {
   const sql = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261204130000_course_move_progress.sql"),

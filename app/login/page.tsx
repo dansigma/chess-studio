@@ -7,6 +7,7 @@ import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tAuth, type AuthMessage as AuthFormMessage, type AuthStringKey } from "@/src/i18n/auth-strings";
 import { MIN_PASSWORD_LENGTH, passwordRequirementHint } from "@/src/lib/auth/password";
 import { safeAuthNext } from "@/src/lib/auth/redirect-path";
+import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { Button } from "@/src/studio/ui/Button";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { submitAuth, type AuthFormState } from "./actions";
@@ -193,9 +194,10 @@ function LoginForm() {
         ) : (
           <span />
         )}
-        <Link href="/studio" className="text-studio-muted hover:text-studio-fg">
+        {/* SIG-1728: the guest Studio link prefetches on intent only. */}
+        <HoverPrefetchLink href="/studio" className="text-studio-muted hover:text-studio-fg">
           {tAuth(locale, "auth.guest")}
-        </Link>
+        </HoverPrefetchLink>
       </div>
     </AuthLayout>
   );

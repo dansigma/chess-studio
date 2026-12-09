@@ -7,6 +7,7 @@ import { Settings } from "lucide-react";
 import { siteSections } from "@/src/site/sections";
 import { BrandLockup } from "@/src/studio/ui/BrandLockup";
 import { DueReviewBadge } from "@/src/site/DueReviewBadge";
+import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { StreakBadge } from "@/src/site/StreakBadge";
 import { AccountMenu } from "@/src/studio/AccountMenu";
 import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
@@ -186,8 +187,12 @@ export function SiteHeader({
       <nav className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto sm:gap-1 whitespace-nowrap text-body [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {siteSections(locale).map((section) => {
           const active = pathname === section.href || pathname.startsWith(`${section.href}/`);
+          // SIG-1728: Studio/Puzzles are heavy routes — defer their
+          // prefetch to link intent so public pages stay light.
+          const NavLink =
+            section.href === "/studio" || section.href === "/puzzles" ? HoverPrefetchLink : Link;
           return (
-            <Link
+            <NavLink
               key={section.href}
               href={section.href}
               aria-current={active ? "page" : undefined}
@@ -198,7 +203,7 @@ export function SiteHeader({
               }`}
             >
               {section.label}
-            </Link>
+            </NavLink>
           );
         })}
         {effectiveIsAdmin ? (

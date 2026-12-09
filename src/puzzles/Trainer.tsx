@@ -55,7 +55,7 @@ export function PuzzleTrainer() {
 
   const scoring = usePuzzleScoring(mode, difficulty !== null);
   const session = usePuzzleSession({ mode, theme, difficulty, mistakeFilter, sound: puzzleSound, scoring });
-  const feedback = usePuzzleFeedback({ mode, session, locale });
+  const feedback = usePuzzleFeedback({ mode, session, locale, chosenTheme: theme });
 
   const {
     puzzle,

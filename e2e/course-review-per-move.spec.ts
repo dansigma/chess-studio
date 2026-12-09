@@ -84,7 +84,7 @@ test("moves learned yesterday come back as per-move reviews, with counts, badge 
     await expect(heading).toHaveText("Review · 2 of 2");
     // A wrong move pauses with the right move until Continue, then comes back at the end.
     await play("review-", "b1", "c3");
-    await expect(page.getByText("Nf3 is the correct move. This position will come back.")).toBeVisible();
+    await expect(page.getByText("Nc3 is not the correct move. Nf3 is the correct move. This position will come back.")).toBeVisible();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(heading).toHaveText("Review · 2 of 2");
     await play("review-", "g1", "f3");
