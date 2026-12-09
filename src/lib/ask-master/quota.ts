@@ -1,9 +1,10 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { getRole, isAdmin, type Role } from "../auth/roles";
 import type { Database } from "../supabase/database.types";
 
 type QuotaClient = SupabaseClient<Database>;
-type Limits = { userLimit: number; siteLimit: number };
+type Limits = { userLimit: number; siteLimit: number; adminUserLimit: number };
 type ConsumeInput = Limits & { userId: string };
 type ConsumeResult = Database["public"]["Functions"]["consume_ask_master_question"]["Returns"][number];
 
@@ -13,11 +14,46 @@ function dailyLimit(value: string | undefined, fallback: number): number {
   return /^\d+$/.test(normalized) && limit > 0 && limit <= 2_147_483_647 ? limit : fallback;
 }
 
-export function askMasterLimits(env: Record<string, string | undefined> = process.env): Limits {
+/**
+ * Daily limits for Ask the Master (SIG-1725 follow-up).
+ *
+ * `userLimit` is the effective per-user limit: the regular
+ * `ASK_MASTER_USER_DAILY_LIMIT` (fallback 5/day), or `adminUserLimit`
+ * (`ASK_MASTER_ADMIN_USER_DAILY_LIMIT`, fallback 100/day) when `isAdmin` is
+ * set. `adminUserLimit` always carries the parsed admin limit so callers can
+ * see both. The site limit is unchanged for everyone, admins included —
+ * it is the cost guard.
+ */
+export function askMasterLimits(
+  env: Record<string, string | undefined> = process.env,
+  options?: { isAdmin?: boolean },
+): Limits {
+  const adminUserLimit = dailyLimit(env.ASK_MASTER_ADMIN_USER_DAILY_LIMIT, 100);
   return {
-    userLimit: dailyLimit(env.ASK_MASTER_USER_DAILY_LIMIT, 5),
+    userLimit: options?.isAdmin ? adminUserLimit : dailyLimit(env.ASK_MASTER_USER_DAILY_LIMIT, 5),
     siteLimit: dailyLimit(env.ASK_MASTER_SITE_DAILY_LIMIT, 100),
+    adminUserLimit,
   };
+}
+
+/**
+ * Limits for a verified user, resolving their role with the single source of
+ * truth (`getRole`: `profiles.role`, with the `COURSE_ADMINS` break-glass).
+ * Fails closed: any error while resolving the role (including a thrown
+ * lookup) yields the regular per-user limit, never the admin limit.
+ */
+export async function askMasterLimitsForUser(
+  supabase: SupabaseClient<Database>,
+  user: Pick<User, "id" | "email"> & { email_confirmed_at?: string | null },
+  env: Record<string, string | undefined> = process.env,
+): Promise<Limits> {
+  let role: Role | null = null;
+  try {
+    role = await getRole(supabase, user);
+  } catch {
+    role = null;
+  }
+  return askMasterLimits(env, { isAdmin: isAdmin(role) });
 }
 
 /**
