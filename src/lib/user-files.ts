@@ -270,7 +270,7 @@ export const LAYOUT_TOO_LARGE_MESSAGE = "The layout is larger than 256 KB and wa
 export const TOO_MANY_GAMES_MESSAGE = tLibrary("en", "library.quota.games");
 export const TOO_MANY_DATABASES_MESSAGE = tLibrary("en", "library.quota.databases");
 export const TOO_MANY_FOLDERS_MESSAGE = tLibrary("en", "library.quota.folders");
-export const FOLDER_NAME_TOO_LONG_MESSAGE = "A folder name is too long and was not saved.";
+export const FOLDER_NAME_TOO_LONG_MESSAGE = tLibrary("en", "library.quota.folderNameTooLong");
 
 export function localizedSaveError(message: string, locale: SiteLocale): string {
   if (message === TOO_MANY_GAMES_MESSAGE) {
@@ -281,6 +281,9 @@ export function localizedSaveError(message: string, locale: SiteLocale): string 
   }
   if (message === TOO_MANY_FOLDERS_MESSAGE) {
     return tLibrary(locale, "library.quota.folders");
+  }
+  if (message === FOLDER_NAME_TOO_LONG_MESSAGE) {
+    return tLibrary(locale, "library.quota.folderNameTooLong");
   }
   return message;
 }

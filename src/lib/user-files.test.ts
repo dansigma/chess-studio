@@ -104,6 +104,19 @@ test("folderWriteErrorMessage maps the SIG-1733 quota and name-size database err
     }),
     FOLDER_NAME_TOO_LONG_MESSAGE,
   );
+  // The folder write paths show this through localizedSaveError, in both locales.
+  assert.equal(
+    localizedSaveError(FOLDER_NAME_TOO_LONG_MESSAGE, "en"),
+    "A folder name is too long and was not saved.",
+  );
+  assert.equal(
+    localizedSaveError(FOLDER_NAME_TOO_LONG_MESSAGE, "pt-br"),
+    "O nome da pasta é muito longo e não foi salvo.",
+  );
+  assert.equal(
+    localizedSaveError(TOO_MANY_FOLDERS_MESSAGE, "en"),
+    "You can keep up to 1,000 folders. Delete one to add another.",
+  );
 });
 
 test("localFiles roundtrip preserves parentId and migrates legacy entries", async () => {

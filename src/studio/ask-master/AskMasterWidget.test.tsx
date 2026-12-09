@@ -244,6 +244,7 @@ for (const [body, message] of [
   [{ error: "rate_limit" }, "Muitas perguntas seguidas. Aguarde um minuto."],
   [{ error: "quota", reason: "site_limit" }, "O Mestre atingiu o limite de hoje. Volte amanhã."],
   [{ error: "quota", reason: "user_limit" }, "Você usou suas perguntas de hoje. Volte amanhã."],
+  [{ error: "quota", reason: "conversation_limit" }, "Você atingiu o limite de conversas salvas. Exclua uma conversa antiga para começar uma nova."],
 ] as const) {
   test(`shows the localized message for ${"reason" in body ? body.reason : body.error}`, async (t) => {
     mockApi(t, () => Response.json(body, { status: 429 }));
