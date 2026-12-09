@@ -1402,3 +1402,37 @@ describe("SIG-1733 per-user quotas migration", () => {
     assert.doesNotMatch(sql, /grant execute on function [^;]* to (public|anon|authenticated|service_role)/);
   });
 });
+
+describe("sig-1734 puzzle progress server-owned migration", () => {
+  const sig1734 = readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../supabase/migrations/20261209173400_sig1734_puzzle_progress_server_owned.sql",
+    ),
+    "utf8",
+  );
+
+  it("revokes direct writes from client roles and restores select only", () => {
+    assert.ok(
+      sig1734.includes("revoke all on public.puzzle_progress from anon, authenticated"),
+      "client roles must lose all table privileges on puzzle_progress",
+    );
+    assert.ok(
+      sig1734.includes("grant select on public.puzzle_progress to authenticated"),
+      "authenticated keeps SELECT on puzzle_progress",
+    );
+    assert.doesNotMatch(sig1734, /grant\s+(insert|update|all)\b[^;]*on public\.puzzle_progress/);
+  });
+
+  it("drops the own-row write policies and leaves reads to the select policy", () => {
+    assert.ok(
+      sig1734.includes('drop policy if exists "puzzle_progress_insert_own" on public.puzzle_progress'),
+      "missing insert policy drop",
+    );
+    assert.ok(
+      sig1734.includes('drop policy if exists "puzzle_progress_update_own" on public.puzzle_progress'),
+      "missing update policy drop",
+    );
+    assert.doesNotMatch(sig1734, /create policy/);
+  });
+});
