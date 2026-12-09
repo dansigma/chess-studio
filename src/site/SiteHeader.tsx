@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { usePathname } from "next/navigation";
 import { Settings } from "lucide-react";
 import { siteSections } from "@/src/site/sections";
@@ -10,14 +10,35 @@ import { DueReviewBadge } from "@/src/site/DueReviewBadge";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { StreakBadge } from "@/src/site/StreakBadge";
 import { AccountMenu } from "@/src/studio/AccountMenu";
-import { SettingsDialog } from "@/src/studio/SettingsDialog";
-import { tCourse } from "@/src/i18n/course-strings";
-import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
+import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { toUserInfo } from "@/src/lib/auth/user-info";
 import { canAuthorCourses, isAdmin as isAdminRole, type Role } from "@/src/lib/auth/roles";
-import { loadRemoteSettingsForUser } from "@/src/lib/studio-persistence";
-import { persistSettings, useStudioStore } from "@/src/store/studio-store";
+import {
+  applyRemoteSettings,
+  mergeStoredSettings,
+  usePreferencesStore,
+} from "@/src/store/preferences-store";
+
+// SIG-1729: the Settings dialog (and with it the whole Studio store) loads
+// only when the visitor first opens Settings from the header — a plain
+// public-page visit never downloads it. The dialog's persistence moved to
+// the lazy host (SiteHeaderSettings) with it. Loaded with a plain dynamic
+// `import()` on first open (the Next.js lazy-loading guide's on-demand
+// pattern) rather than `next/dynamic`, which the node:test stub renders as
+// nothing — the manual import is testable end-to-end.
+type SiteHeaderSettingsProps = { open: boolean; onClose: () => void };
+
+// Single in-flight/resolved load shared by every header instance: double
+// clicks or several headers on one page cannot start duplicate chunk loads
+// (or resolve twice and remount the host). Cleared on failure so a later
+// click retries.
+let settingsHostPromise: Promise<ComponentType<SiteHeaderSettingsProps>> | null = null;
+
+function loadSettingsHost(): Promise<ComponentType<SiteHeaderSettingsProps>> {
+  settingsHostPromise ??= import("./SiteHeaderSettings").then((mod) => mod.SiteHeaderSettings);
+  return settingsHostPromise;
+}
 
 const ADMIN_LINK =
   "shrink-0 rounded-md px-2 py-1 text-studio-accent-text hover:bg-studio-hover-strong transition-colors duration-150";
@@ -40,19 +61,31 @@ export function SiteHeader({
   showFullBrand?: boolean;
 }) {
   const pathname = usePathname();
-  const locale = useStudioStore((state) => state.settings.locale);
-  const user = useStudioStore((state) => state.user);
-  const setUser = useStudioStore((state) => state.setUser);
-  const hydrateSettings = useStudioStore((state) => state.hydrateSettings);
-  const settingsSignature = useStudioStore((state) => JSON.stringify(state.settings));
+  // SIG-1729: locale/user come from the small preferences store (mirrored
+  // with the Studio store while it is loaded), not the Studio store itself.
+  const locale = usePreferencesStore((state) => state.locale);
+  const user = usePreferencesStore((state) => state.user);
+  const setUser = usePreferencesStore((state) => state.setUser);
   const [reviewCount, setReviewCount] = useState(reviewCountProp ?? 0);
   const [resolvedRole, setResolvedRole] = useState<Role | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsBaseline = useRef<string | null>(null);
+  const [SettingsHost, setSettingsHost] = useState<ComponentType<SiteHeaderSettingsProps> | null>(null);
 
   const effectiveAdmin = adminProp ?? canAuthorCourses(resolvedRole);
   const effectiveIsAdmin = isAdminProp ?? isAdminRole(resolvedRole);
+
+  function openSettings() {
+    setSettingsOpen(true);
+    if (!SettingsHost) {
+      void loadSettingsHost()
+        .then((Host) => setSettingsHost(() => Host))
+        .catch(() => {
+          settingsHostPromise = null;
+          setSettingsOpen(false);
+        });
+    }
+  }
 
   useEffect(() => {
     const supabase = createBrowserSupabase();
@@ -66,9 +99,23 @@ export function SiteHeader({
       }
       setUser(current ? toUserInfo(current) : null);
       if (current && typeof supabase.from === "function") {
-        const remote = await loadRemoteSettingsForUser(current.id).catch(() => null);
-        if (!cancel && remote) {
-          hydrateSettings(remote);
+        // SIG-1729: remote settings load lazily (signed-in visits only).
+        // They merge into the persisted record (read back via
+        // hydrateLocalSettings when the Studio store later loads) and into
+        // preferences (locale/colour scheme — `mergeStoredSettings` syncs
+        // both in-memory), and — when the Studio store is already loaded on
+        // this page — into its in-memory settings via the
+        // preferences-store registry, so a later persist from Studio cannot
+        // write stale values back over the remote ones.
+        try {
+          const { loadRemoteSettingsForUser } = await import("@/src/lib/studio-persistence");
+          const remote = await loadRemoteSettingsForUser(current.id).catch(() => null);
+          if (!cancel && remote) {
+            mergeStoredSettings(remote as unknown as Record<string, unknown>);
+            applyRemoteSettings(remote);
+          }
+        } catch {
+          // Remote settings are best-effort on public chrome.
         }
       }
     };
@@ -83,22 +130,7 @@ export function SiteHeader({
       cancel = true;
       authSub?.data?.subscription?.unsubscribe();
     };
-  }, [hydrateSettings, setUser]);
-
-  useEffect(() => {
-    if (settingsBaseline.current === null) {
-      settingsBaseline.current = settingsSignature;
-      return;
-    }
-    if (settingsBaseline.current === settingsSignature) {
-      return;
-    }
-    settingsBaseline.current = settingsSignature;
-    const handle = window.setTimeout(() => {
-      void persistSettings(useStudioStore.getState().settings).catch(() => undefined);
-    }, 400);
-    return () => window.clearTimeout(handle);
-  }, [settingsSignature]);
+  }, [setUser]);
 
   useEffect(() => {
     if (adminProp !== undefined && isAdminProp !== undefined) {
@@ -168,7 +200,7 @@ export function SiteHeader({
           type="button"
           className="fixed inset-0 z-10 cursor-default"
           onClick={() => setAccountOpen(false)}
-          aria-label={tStudioChrome(locale, "chrome.menu.closeMenu")}
+          aria-label={tSiteChrome(locale, "site.header.closeMenu")}
         />
       ) : null}
       <Link
@@ -202,14 +234,14 @@ export function SiteHeader({
         {effectiveIsAdmin ? (
           <>
             <Link href="/admin/users" className={ADMIN_LINK}>
-              {tCourse(locale, "course.chrome.adminUsers")}
+              {tSiteChrome(locale, "site.header.adminUsers")}
             </Link>
             <Link href="/admin/courses" className={ADMIN_LINK}>
-              {tCourse(locale, "course.chrome.reviewCourses")}
+              {tSiteChrome(locale, "site.header.reviewCourses")}
               {reviewCount > 0 ? (
                 <span
                   className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-studio-accent-solid px-1 text-caption text-studio-accent-fg"
-                  aria-label={tCourse(locale, "course.chrome.reviewCountAria", { count: reviewCount })}
+                  aria-label={tSiteChrome(locale, "site.header.reviewCountAria", { count: reviewCount })}
                 >
                   {reviewCount}
                 </span>
@@ -219,7 +251,7 @@ export function SiteHeader({
         ) : null}
         {effectiveAdmin ? (
           <Link href="/courses/admin" className={ADMIN_LINK}>
-            {tCourse(locale, "course.chrome.createCourse")}
+            {tSiteChrome(locale, "site.header.createCourse")}
           </Link>
         ) : null}
       </nav>
@@ -231,11 +263,11 @@ export function SiteHeader({
           // keep the gear only for visitors who see just "Sign in".
           <button
             type="button"
-            aria-label={tCourse(locale, "course.chrome.settings")}
-            title={tCourse(locale, "course.chrome.settings")}
+            aria-label={tSiteChrome(locale, "site.header.settings")}
+            title={tSiteChrome(locale, "site.header.settings")}
             onClick={() => {
               setAccountOpen(false);
-              setSettingsOpen(true);
+              openSettings();
             }}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-studio-muted transition-colors duration-150 hover:bg-studio-hover-strong hover:text-studio-fg"
           >
@@ -243,13 +275,17 @@ export function SiteHeader({
           </button>
         ) : null}
         <AccountMenu
+          user={user}
+          locale={locale}
           open={accountOpen}
           onToggle={() => setAccountOpen((prev) => !prev)}
           onClose={() => setAccountOpen(false)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
         />
       </div>
-      {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
+      {SettingsHost ? (
+        <SettingsHost open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      ) : null}
     </header>
   );
 }

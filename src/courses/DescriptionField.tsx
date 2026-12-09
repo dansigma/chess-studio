@@ -6,7 +6,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Bold, Grid3x3, Heading2, Heading3, Italic, Link as LinkIcon, List, Underline } from "lucide-react";
 import { tCourseAdmin } from "@/src/i18n/course-admin-strings";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { ChessDiagram } from "./ChessDiagramNode";
 import { DiagramDialog, LinkDialog } from "./DescriptionDialogs";
 import { safeLinkHref, sanitizeCourseHtml } from "./description";
@@ -53,7 +53,7 @@ export function DescriptionField({
   value: string;
   onChange: (html: string) => void;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const placeholder = tCourseAdmin(locale, "course.admin.description.placeholder");
   const ariaLabel = tCourseAdmin(locale, "course.admin.description.aria");
   const extensions = useMemo(

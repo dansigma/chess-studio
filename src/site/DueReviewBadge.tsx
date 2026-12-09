@@ -9,7 +9,7 @@ import { dueMovesByCourse } from "@/src/courses/due-total";
 import { reviewHref } from "@/src/courses/review-queue";
 import { MenuSurface } from "@/src/studio/ui/Menu";
 import type { VariationProgress } from "@/src/courses/types";
-import { tCourse } from "@/src/i18n/course-strings";
+import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 
@@ -57,7 +57,7 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
       }
       const progress = readJsonCache<Record<string, VariationProgress>>(COURSE_PROGRESS_KEY, {});
       const index = readCourseIndex();
-      const unknownTitle = tCourse(locale, "course.chrome.dueReviews.unknownCourse");
+      const unknownTitle = tSiteChrome(locale, "site.dueReviews.unknownCourse");
       const courses = dueMovesByCourse(progress, readLocalCourseMoves(), new Date()).map(({ courseId, count }) => {
         const entry = index[courseId];
         return { courseId, count, slug: entry?.slug ?? null, title: entry?.title.trim() ? entry.title : unknownTitle };
@@ -102,7 +102,7 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
   if (count <= 0) {
     return null;
   }
-  const label = tCourse(locale, count === 1 ? "course.chrome.dueReviews.one" : "course.chrome.dueReviews.other", {
+  const label = tSiteChrome(locale, count === 1 ? "site.dueReviews.one" : "site.dueReviews.other", {
     count: formatInteger(locale, count),
   });
   const reviewLink = (course: DueCourse) => (course.slug ? reviewHref(course.slug) : "/courses");
@@ -177,7 +177,7 @@ export function DueReviewBadge({ locale, userId }: { locale: SiteLocale; userId:
               onClick={() => setOpen(false)}
               className="flex min-h-7 w-full items-center rounded-md px-2 py-1 text-left text-body text-studio-fg hover:bg-studio-hover-strong"
             >
-              {tCourse(locale, "course.chrome.dueReviews.entry", {
+              {tSiteChrome(locale, "site.dueReviews.entry", {
                 title: course.title,
                 count: formatInteger(locale, course.count),
               })}

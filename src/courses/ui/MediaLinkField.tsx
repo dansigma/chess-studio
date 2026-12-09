@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { tCourseAdmin, type CourseAdminErrorKey } from "@/src/i18n/course-admin-strings";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { Button } from "@/src/studio/ui/Button";
 import { FieldError, fieldControlProps, fieldErrorDomId } from "../FieldError";
 import { validateMediaLink, type MediaLinkKind } from "../media-link";
@@ -61,7 +61,7 @@ export function MediaLinkField({
   courseId?: string;
   debounceMs?: number;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [settled, setSettled] = useState(value);
   const [uploading, setUploading] = useState(false);
   const [uploadErrorKey, setUploadErrorKey] = useState<CourseAdminErrorKey | null>(null);

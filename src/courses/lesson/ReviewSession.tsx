@@ -7,7 +7,8 @@ import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { Skeleton } from "@/src/site/ui/Skeleton";
 import { Button } from "@/src/studio/ui/Button";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { chapterIndex } from "../chapter-param";
 import { CourseChrome } from "../CourseChrome";
 import { LockedLesson } from "../LockedLesson";
@@ -59,7 +60,8 @@ export function ReviewSession({
   lineParam?: string;
   filter?: StudyFilter;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  useHydrateLocalSettingsOnce();
+  const locale = usePreferencesStore((state) => state.locale);
   const [attempt, setAttempt] = useState(0);
   const content = useCourseContent(course, attempt);
   const effectiveCourse = useMemo<Course>(

@@ -39,6 +39,11 @@ import type {
   StudioSettings,
   StudioState,
 } from "./slices/types";
+import {
+  DEFAULT_PREFERENCES,
+  registerRemoteSettingsApplier,
+  usePreferencesStore,
+} from "./preferences-store";
 
 export type { BoardTheme } from "@/src/chess/board-themes";
 export type { PieceSet } from "@/src/chess/piece-sets";
@@ -349,6 +354,111 @@ useStudioStore.subscribe((state) => {
     state.dismissCutUndo();
   }
 });
+
+// SIG-1729: two-way bridge with the light preferences store. Public chrome
+// (root layout syncs, SiteHeader, course/login pages) reads locale, colour
+// scheme and user from `preferences-store` so it never imports this store;
+// while this store is loaded it mirrors those fields both ways (guarded by
+// equality, so the subscriptions cannot loop), keeping public pages, the
+// lazily loaded SettingsDialog and /studio on the same values in-session.
+useStudioStore.subscribe((state, previous) => {
+  if (state.settings.locale !== previous.settings.locale) {
+    usePreferencesStore.getState().setLocale(state.settings.locale);
+  }
+  if (state.settings.colorScheme !== previous.settings.colorScheme) {
+    usePreferencesStore.getState().setColorScheme(state.settings.colorScheme);
+  }
+  if (state.user !== previous.user) {
+    usePreferencesStore.getState().setUser(state.user);
+  }
+});
+
+usePreferencesStore.subscribe((prefs, previous) => {
+  if (prefs.locale !== previous.locale || prefs.colorScheme !== previous.colorScheme) {
+    const studio = useStudioStore.getState();
+    if (studio.settings.locale !== prefs.locale || studio.settings.colorScheme !== prefs.colorScheme) {
+      useStudioStore.setState((state) => ({
+        settings: { ...state.settings, locale: prefs.locale, colorScheme: prefs.colorScheme },
+      }));
+    }
+  }
+  if (prefs.user !== previous.user) {
+    const studioUser = useStudioStore.getState().user;
+    const unchanged =
+      studioUser === prefs.user ||
+      (studioUser !== null &&
+        prefs.user !== null &&
+        studioUser.id === prefs.user.id &&
+        studioUser.email === prefs.user.email &&
+        (studioUser.displayName ?? null) === (prefs.user.displayName ?? null));
+    if (!unchanged) {
+      void useStudioStore.getState().setUser(prefs.user)?.catch(() => undefined);
+    }
+  }
+});
+
+// Initial sync: preferences hydrated before this store first loaded (root
+// layout syncs run on every page) win over the defaults seeded above. The
+// user is applied with a plain setState — no session reset at load time; the
+// auth listeners in StudioShell/SiteHeader drive `setUser` from here on.
+const initialPrefs = usePreferencesStore.getState();
+const initialStudio = useStudioStore.getState();
+if (
+  initialPrefs.locale !== initialStudio.settings.locale ||
+  initialPrefs.colorScheme !== initialStudio.settings.colorScheme
+) {
+  useStudioStore.setState((state) => ({
+    settings: {
+      ...state.settings,
+      locale: initialPrefs.locale,
+      colorScheme: initialPrefs.colorScheme,
+    },
+  }));
+}
+if (initialPrefs.user && !initialStudio.user) {
+  useStudioStore.setState({ user: initialPrefs.user });
+}
+
+// SIG-1729 (review): remote settings rows reach this in-memory store too,
+// not just the persisted record — otherwise a later persist from this store
+// would write stale values back over the merged remote ones. Registered
+// here (only module that may import this store) and invoked by SiteHeader
+// through the preferences-store registry when the store is already loaded.
+registerRemoteSettingsApplier((remote) => {
+  useStudioStore.getState().hydrateSettings(remote);
+});
+
+let localSettingsHydrated = false;
+
+/**
+ * SIG-1729: hydrate the full local settings record exactly once per session.
+ * The root `ColorSchemeSync` used to do this on every route (which is also
+ * what made the Studio store load everywhere); now the components that
+ * actually read Studio settings (StudioShell, lesson/puzzle boards, the
+ * lazily loaded SettingsDialog host) call this on mount instead. Preferences
+ * already hydrated by the root syncs (or set through the bridge above) win
+ * for locale/colour scheme over the raw record.
+ */
+export function hydrateLocalSettingsOnce(): void {
+  if (localSettingsHydrated) {
+    return;
+  }
+  localSettingsHydrated = true;
+  // Capture preferences first: hydrating the Studio settings mirrors its
+  // locale/colour scheme back into the preferences store (bridge above), so
+  // reading them afterwards would just echo the stored record.
+  const prefs = usePreferencesStore.getState();
+  useStudioStore.getState().hydrateLocalSettings();
+  if (
+    prefs.hydrated ||
+    prefs.locale !== DEFAULT_PREFERENCES.locale ||
+    prefs.colorScheme !== DEFAULT_PREFERENCES.colorScheme
+  ) {
+    useStudioStore.setState((state) => ({
+      settings: { ...state.settings, locale: prefs.locale, colorScheme: prefs.colorScheme },
+    }));
+  }
+}
 
 const initial = useStudioStore.getState();
 if (!initial.activeBoardId && initial.boards[0]) {

@@ -68,11 +68,12 @@ test("SIG-1703: Filtros popover applies on pick, shows the count, and Clear rese
   assert.equal(screen.queryByRole("dialog", { name: "Filters" }), null);
 });
 
-test("sorting, a pasted position and the theme chips combine outside the popover", () => {
+test("sorting, a pasted position and the theme chips combine outside the popover", async () => {
   render(<Harness />);
   fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "rated" } });
   fireEvent.click(screen.getByRole("button", { name: "Search by position" }));
-  const dialog = within(screen.getByRole("dialog", { name: "Search by position" }));
+  // SIG-1729: the position dialog chunk loads lazily on first open.
+  const dialog = within(await screen.findByRole("dialog", { name: "Search by position" }));
   const fen = dialog.getByLabelText("Paste a FEN");
   fireEvent.change(fen, { target: { value: "4k3/8/8/8/8/8/8/4K3 b - - 9 10" } });
   fireEvent.keyDown(fen, { key: "Enter" });

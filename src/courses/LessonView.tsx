@@ -15,6 +15,8 @@ import { MARK_FILL } from "@/src/chess/marks";
 import { playMoveSound } from "@/src/chess/move-sound";
 import { shareBoardUrl, writeCourseStudyImport } from "@/src/chess/share-board";
 import { useStudioStore } from "@/src/store/studio-store";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { Button, buttonClasses } from "@/src/studio/ui/Button";
 import { MoveNavBar } from "@/src/studio/ui/MoveNavBar";
 import { AddToRepertoireDialog } from "./ui/AddToRepertoireDialog";
@@ -95,6 +97,7 @@ export function LessonView({
   initialContent?: ContentState;
 }) {
   const router = useRouter();
+  useHydrateLocalSettingsOnce();
   const isPreview = Boolean(previewBasePath || previewQueueHref);
   // SIG-1119: the gated lesson payload. Seed/local courses ship full content
   // (contentLoaded undefined) and skip the fetch; outline rows load it here.
@@ -130,7 +133,7 @@ export function LessonView({
   const continueButtonRef = useRef<HTMLButtonElement>(null);
   const boardContainerRef = useRef<HTMLDivElement>(null);
   const wasRevealingRef = useRef(false);
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const moveSound = useStudioStore((state) => state.settings.moveSound);
   const {
     progress: savedProgress,

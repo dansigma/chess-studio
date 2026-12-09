@@ -12,7 +12,7 @@ import {
 import { tAuth, type AuthMessage } from "@/src/i18n/auth-strings";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { Button } from "@/src/studio/ui/Button";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { AuthField, AuthLayout, AuthMessage as AuthBanner, authInputClass } from "../AuthLayout";
 import type { AuthFormState } from "../actions";
 import { updatePassword } from "./actions";
@@ -20,7 +20,7 @@ import { updatePassword } from "./actions";
 type Message = { tone: "info" | "error" | "success"; text: string };
 
 export default function UpdatePasswordPage() {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const router = useRouter();
   const supabase = createBrowserSupabase();
   const [password, setPassword] = useState("");

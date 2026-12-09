@@ -4,7 +4,7 @@ import Link from "next/link";
 import { t } from "@/src/i18n/strings";
 import { LEGAL_COMPANY } from "@/src/lib/legal/config";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 
 /** Min 32 px tall click area; the footer padding shrinks to keep its resting height. */
 const FOOTER_LINK =
@@ -22,9 +22,12 @@ const FOOTER_LINK =
  * overflow-hidden`): there the six links would wrap to ~2 rows on a phone
  * and take that height from the board/panel (SIG-1720), so the footer only
  * renders from `lg` up. Scrolling pages keep it at every width.
+ *
+ * SIG-1729: locale comes from the preferences store, not the Studio store,
+ * so the footer stays out of the Studio chunk on public pages.
  */
 export function SiteFooter({ hideBelowLg = false }: { hideBelowLg?: boolean }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   return (
     <footer
       className={`${hideBelowLg ? "hidden lg:flex" : "flex"} flex-wrap justify-center gap-x-4 border-t border-studio-border px-4 py-2 text-caption text-studio-faint`}
