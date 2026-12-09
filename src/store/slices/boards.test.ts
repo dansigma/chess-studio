@@ -391,3 +391,151 @@ describe("SIG-1187 forward continuation chooser", () => {
     );
   });
 });
+
+// SIG-1751: closing a board with moves or comments offers an undo that
+// restores the session exactly (tree, path, headers, remote id, dirty flag,
+// list position, active board); empty boards close without one.
+describe("SIG-1751 close-board undo", () => {
+  function boardWithMoves(title: string, id: string, remoteId: string | null = null): BoardSession {
+    let tree = createEmptyTree();
+    let path: number[] = [];
+    ({ tree, path } = playMove(tree, path, MOVE_E4));
+    ({ tree } = playMove(tree, path, MOVE_E5));
+    return {
+      ...emptyBoard(title, id),
+      remoteId,
+      tree,
+      path: [0, 0],
+      headers: { White: "Alice", Black: "Bob", Result: "*" },
+      dirty: false,
+    };
+  }
+
+  function seed(boards: BoardSession[], activeBoardId: string): void {
+    useStudioStore.setState({
+      boards,
+      activeBoardId,
+      user: null,
+      training: false,
+      pendingCloseUndo: null,
+      pendingCutUndo: null,
+    });
+  }
+
+  it("undo restores an active board with moves exactly, at its index", () => {
+    const first = emptyBoard("First", "b1");
+    const target = boardWithMoves("Target", "b2", "remote-b2");
+    const third = emptyBoard("Third", "b3");
+    seed([first, target, third], "b2");
+
+    useStudioStore.getState().closeBoard("b2");
+    let state = useStudioStore.getState();
+    assert.deepEqual(state.boards.map((b) => b.id), ["b1", "b3"]);
+    assert.equal(state.activeBoardId, "b1", "neighbor focus as before");
+    assert.equal(state.pendingCloseUndo?.board.id, "b2");
+    assert.equal(state.pendingCloseUndo?.index, 1);
+    assert.equal(state.pendingCloseUndo?.wasActive, true);
+
+    state.undoCloseBoard();
+    state = useStudioStore.getState();
+    assert.deepEqual(state.boards.map((b) => b.id), ["b1", "b2", "b3"], "list position restored");
+    assert.equal(state.activeBoardId, "b2", "the closed active board is active again");
+    assert.equal(state.pendingCloseUndo, null);
+    const restored = state.boards[1];
+    assert.equal(restored.tree, target.tree, "tree restored");
+    assert.deepEqual(restored.path, [0, 0], "cursor path restored");
+    assert.deepEqual(restored.headers, target.headers, "headers restored");
+    assert.equal(restored.remoteId, "remote-b2", "remote id / sync identity restored");
+    assert.equal(restored.dirty, false, "dirty flag restored");
+  });
+
+  it("undo of a background close restores the board without stealing the active id", () => {
+    const active = emptyBoard("Active", "b1");
+    const target = boardWithMoves("Target", "b2");
+    seed([active, target], "b1");
+
+    useStudioStore.getState().closeBoard("b2");
+    assert.equal(useStudioStore.getState().pendingCloseUndo?.wasActive, false);
+
+    useStudioStore.getState().undoCloseBoard();
+    const state = useStudioStore.getState();
+    assert.deepEqual(state.boards.map((b) => b.id), ["b1", "b2"]);
+    assert.equal(state.activeBoardId, "b1", "active board is untouched");
+  });
+
+  it("undoing the last board's close drops the reseeded replacement", () => {
+    const target = boardWithMoves("Only", "b1");
+    seed([target], "b1");
+
+    useStudioStore.getState().closeBoard("b1");
+    let state = useStudioStore.getState();
+    assert.equal(state.boards.length, 1);
+    assert.notEqual(state.boards[0].id, "b1", "close reseeds a fresh empty board");
+    assert.equal(state.pendingCloseUndo?.reseededBoardId, state.boards[0].id);
+
+    state.undoCloseBoard();
+    state = useStudioStore.getState();
+    assert.deepEqual(state.boards.map((b) => b.id), ["b1"], "replacement removed, original back");
+    assert.equal(state.activeBoardId, "b1");
+    assert.equal(state.boards[0].tree, target.tree);
+  });
+
+  it("an empty board closes without an undo and undo is a no-op", () => {
+    const empty = emptyBoard("Empty", "b1");
+    const other = emptyBoard("Other", "b2");
+    seed([empty, other], "b1");
+
+    useStudioStore.getState().closeBoard("b1");
+    const state = useStudioStore.getState();
+    assert.deepEqual(state.boards.map((b) => b.id), ["b2"]);
+    assert.equal(state.pendingCloseUndo, null, "no toast for an empty board");
+
+    state.undoCloseBoard();
+    assert.deepEqual(useStudioStore.getState().boards.map((b) => b.id), ["b2"]);
+  });
+
+  it("a comment-only board (root comment, no moves) still offers undo", () => {
+    const commented = { ...emptyBoard("Commented", "b1"), tree: { ...createEmptyTree(), startComment: "note" } };
+    const other = emptyBoard("Other", "b2");
+    seed([commented, other], "b1");
+
+    useStudioStore.getState().closeBoard("b1");
+    assert.ok(useStudioStore.getState().pendingCloseUndo, "root comment counts as content");
+
+    useStudioStore.getState().undoCloseBoard();
+    const restored = useStudioStore.getState().boards.find((b) => b.id === "b1");
+    assert.equal(restored?.tree.startComment, "note");
+  });
+
+  it("dismissing finalizes the close: the board stays closed and undo does nothing", () => {
+    const target = boardWithMoves("Target", "b1");
+    const other = emptyBoard("Other", "b2");
+    seed([target, other], "b1");
+
+    useStudioStore.getState().closeBoard("b1");
+    useStudioStore.getState().dismissCloseUndo();
+    const state = useStudioStore.getState();
+    assert.equal(state.pendingCloseUndo, null);
+    assert.deepEqual(state.boards.map((b) => b.id), ["b2"]);
+
+    state.undoCloseBoard();
+    assert.deepEqual(useStudioStore.getState().boards.map((b) => b.id), ["b2"]);
+  });
+
+  it("a newer close supersedes the previous pending undo", () => {
+    const first = boardWithMoves("First", "b1");
+    const second = boardWithMoves("Second", "b2");
+    const third = emptyBoard("Third", "b3");
+    seed([first, second, third], "b3");
+
+    useStudioStore.getState().closeBoard("b1");
+    assert.equal(useStudioStore.getState().pendingCloseUndo?.board.id, "b1");
+
+    useStudioStore.getState().closeBoard("b2");
+    assert.equal(useStudioStore.getState().pendingCloseUndo?.board.id, "b2", "latest close wins");
+
+    useStudioStore.getState().closeBoard("b3");
+    assert.equal(useStudioStore.getState().pendingCloseUndo, null, "an empty close clears the offer");
+    assert.equal(useStudioStore.getState().boards.length, 1, "only the reseeded board remains");
+  });
+});

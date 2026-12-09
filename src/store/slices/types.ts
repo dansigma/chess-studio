@@ -86,6 +86,20 @@ export type CutUndo = {
   cutTree: GameTree;
 };
 
+/**
+ * SIG-1751: snapshot of a board closed while it held moves or comments, kept
+ * for the undo-toast window. `board` is the exact session object removed by
+ * `closeBoard` (sessions are replaced, never mutated, so the reference stays
+ * valid); `reseededBoardId` is the fresh empty board `closeBoard` created when
+ * the closed board was the last one — undo removes it again.
+ */
+export type BoardCloseUndo = {
+  board: BoardSession;
+  index: number;
+  wasActive: boolean;
+  reseededBoardId: string | null;
+};
+
 export type BoardSession = {
   sourceDatabaseId?: string;
   sourceGameId?: string;
@@ -241,6 +255,9 @@ export type StudioState = {
   // SIG-1384: pending "Desfazer" for the last destructive cut; null when the
   // 5s window closed, the user dismissed it, or any newer edit landed.
   pendingCutUndo: CutUndo | null;
+  // SIG-1751: pending "Desfazer" for the last board closed with moves or
+  // comments; null for empty closes and once the toast expires/dismisses.
+  pendingCloseUndo: BoardCloseUndo | null;
   aboutOpen: boolean;
   // SIG-1383: Help → "Shortcuts and gestures" reference dialog (desktop
   // MenuBar and mobile sheet share the flag; StudioShell renders it).
@@ -304,6 +321,10 @@ export type StudioState = {
   sideToMove: () => "w" | "b";
   newBoard: () => void;
   closeBoard: (id?: string) => void;
+  /** SIG-1751: restore the board snapshotted by the last close with content. */
+  undoCloseBoard: () => void;
+  /** SIG-1751: finalize the last close (toast timeout, Escape). */
+  dismissCloseUndo: () => void;
   cloneBoard: () => void;
   setActiveBoard: (id: string) => void;
   makeUciMove: (from: string, to: string, promotion?: string) => boolean;

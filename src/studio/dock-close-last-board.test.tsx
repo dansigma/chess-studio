@@ -11,7 +11,9 @@ import {
   DOCK_PRESET_SEEDS,
   openBoardPanel,
   registerStudioDock,
+  undoCloseBoardAndPanel,
 } from "./dock-api.ts";
+import { createEmptyTree, playMove } from "../chess/tree.ts";
 import { DOCK_PRESET_IDS } from "./dock-layout.ts";
 import { emptyBoard, selectActiveBoard, useStudioStore } from "../store/studio-store.ts";
 
@@ -178,6 +180,93 @@ test("SIG-1542: closing the last board tab in a custom layout keeps its group an
     assert.notEqual(nextBoardId, "b1");
     assert.equal(api.getPanel(boardPanelId(nextBoardId))?.group.id, oldGroupId);
     assert.deepEqual(normalizedGridShape(api.toJSON().grid.root), gridBefore);
+  } finally {
+    sub.dispose();
+    registerStudioDock(null);
+    useStudioStore.setState(previous);
+    api.dispose();
+  }
+});
+
+/** A board holding e4, so closing it offers the SIG-1751 undo. */
+function boardWithMove(title: string, id: string) {
+  const { tree, path } = playMove(createEmptyTree(), [], {
+    san: "e4",
+    uci: "e2e4",
+    fen: "fen-e4",
+    from: "e2",
+    to: "e4",
+  });
+  return { ...emptyBoard(title, id), tree, path, dirty: false };
+}
+
+test("SIG-1751: undoing the last board's close brings its panel back in the same group and grid", () => {
+  const previous = useStudioStore.getState();
+  const api = makeApi();
+  registerStudioDock(api);
+  const sub = wireRemoveHandler(api);
+  try {
+    useStudioStore.setState({
+      boards: [boardWithMove("Board", "b1")],
+      activeBoardId: "b1",
+      boardsHydrated: true,
+      pendingCloseUndo: null,
+    });
+    DOCK_PRESET_SEEDS.essential(api, "Board", "b1");
+    const groupId = api.getPanel("board:b1")?.group.id;
+    const gridBefore = normalizedGridShape(api.toJSON().grid.root);
+
+    closeBoardAndPanel("b1", api);
+    assert.equal(api.getPanel("board:b1"), undefined, "closed panel is gone");
+    assert.ok(useStudioStore.getState().pendingCloseUndo, "the close offered an undo");
+
+    undoCloseBoardAndPanel(api);
+
+    const state = useStudioStore.getState();
+    assert.deepEqual(state.boards.map((b) => b.id), ["b1"], "original board restored, reseeded dropped");
+    assert.equal(state.activeBoardId, "b1");
+    assert.equal(state.pendingCloseUndo, null);
+    const panel = api.getPanel("board:b1");
+    assert.ok(panel, "restored board panel exists");
+    assert.equal(panel.group.id, groupId, "restored panel stays in the original group");
+    assert.equal(api.activePanel?.id, "board:b1", "restored active board takes focus");
+    assert.deepEqual(normalizedGridShape(api.toJSON().grid.root), gridBefore, "grid shape unchanged");
+  } finally {
+    sub.dispose();
+    registerStudioDock(null);
+    useStudioStore.setState(previous);
+    api.dispose();
+  }
+});
+
+test("SIG-1751: undoing a background close restores its panel inactive and keeps the active board", () => {
+  const previous = useStudioStore.getState();
+  const api = makeApi();
+  registerStudioDock(api);
+  const sub = wireRemoveHandler(api);
+  try {
+    useStudioStore.setState({
+      boards: [emptyBoard("First", "b1"), boardWithMove("Second", "b2")],
+      activeBoardId: "b1",
+      boardsHydrated: true,
+      pendingCloseUndo: null,
+    });
+    DOCK_PRESET_SEEDS.essential(api, "First", "b1");
+    openBoardPanel("b2", "Second");
+    const groupId = api.getPanel("board:b1")?.group.id;
+
+    closeBoardAndPanel("b2", api);
+    assert.equal(api.getPanel("board:b2"), undefined);
+
+    undoCloseBoardAndPanel(api);
+
+    const state = useStudioStore.getState();
+    assert.deepEqual(state.boards.map((b) => b.id), ["b1", "b2"], "list order restored");
+    assert.equal(state.activeBoardId, "b1", "background close did not move the active board");
+    const panel = api.getPanel("board:b2");
+    assert.ok(panel, "restored background panel exists");
+    assert.equal(panel.group.id, groupId, "restored panel rejoins the board group");
+    assert.equal(api.activePanel?.id, "board:b1", "the active board panel keeps focus");
   } finally {
     sub.dispose();
     registerStudioDock(null);
