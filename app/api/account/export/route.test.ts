@@ -58,11 +58,11 @@ afterEach(() => {
   setCloudflareEnv({});
 });
 
-function post(origin: string | null = "https://app.test"): Request {
+function post(origin: string | null = "https://app.test", ip?: string): Request {
   return new Request("https://app.test/api/account/export", {
     method: "POST",
     headers: {
-      "x-forwarded-for": nextTestIp(),
+      "x-forwarded-for": ip ?? nextTestIp(),
       ...(origin ? { Origin: origin } : {}),
     },
   });
@@ -167,4 +167,47 @@ test("POST rate-limits the 6th export from one user", async () => {
   assert.equal(blocked.status, 429);
   assert.deepEqual(await blocked.json(), { ok: false, reason: "rate_limited" });
   assert.ok(Number(blocked.headers.get("retry-after")) > 0);
+});
+
+test("games are fetched in 100-database chunks", async () => {
+  const databases = Array.from({ length: 250 }, (_, i) => ({ id: `db-${i}`, user_id: userId }));
+  const games = Array.from({ length: 250 }, (_, i) => ({ id: `g-${i}`, database_id: `db-${i}` }));
+  install(makeUser(), {
+    game_databases: { selectRows: databases },
+    games: { selectRows: games },
+  });
+
+  const res = await POST(post());
+  assert.equal(res.status, 200);
+  const payload = (await res.json()) as { games: unknown[] };
+  assert.equal(payload.games.length, 250);
+  assert.equal(server.calls.from.filter((table) => table === "games").length, 3);
+});
+
+test("aborts with 413 as soon as the running size estimate passes the cap", async () => {
+  install(makeUser(), {
+    boards: { selectRows: [{ id: "big", user_id: userId, pgn: "x".repeat(33 * 1024 * 1024) }] },
+  });
+
+  const res = await POST(post());
+  assert.equal(res.status, 413);
+  assert.deepEqual(await res.json(), { ok: false, reason: "too_large" });
+  // boards is the fourth own table: the abort stops all later fetches.
+  assert.equal(server.calls.from.includes("my_games"), false);
+  assert.equal(server.calls.from.includes("games"), false);
+});
+
+test("rate-limits the 6th export from one IP across different users", async () => {
+  const ip = nextTestIp();
+  for (let i = 0; i < 5; i += 1) {
+    userId = crypto.randomUUID();
+    install(makeUser());
+    const res = await POST(post("https://app.test", ip));
+    assert.equal(res.status, 200, `export ${i + 1} should pass`);
+  }
+  userId = crypto.randomUUID();
+  install(makeUser());
+  const blocked = await POST(post("https://app.test", ip));
+  assert.equal(blocked.status, 429);
+  assert.deepEqual(await blocked.json(), { ok: false, reason: "rate_limited" });
 });

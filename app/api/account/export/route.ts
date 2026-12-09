@@ -1,18 +1,31 @@
 import { isSameOriginRequest } from "@/src/lib/auth/same-origin";
-import { createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
+import { clientIp, createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 import { createServiceSupabase } from "@/src/lib/supabase/admin";
 import { createServerSupabase } from "@/src/lib/supabase/server";
 
 // SIG-1741: LGPD data export ("Baixar meus dados"). POST-only + same-origin
 // so a cross-site page cannot trigger a download with the victim's cookies;
-// rate-limited per user because a full export is the heaviest read the
-// account can make. Reads go through the caller's own session (RLS) except
-// the deny-all audit/allowlist tables at the bottom, which the service
-// client reads filtered strictly to this user (id or own e-mail).
+// rate-limited per user AND per IP (both keys must pass) because a full
+// export is the heaviest read the account can make. Reads go through the
+// caller's own session (RLS) except the deny-all audit/allowlist tables at
+// the bottom, which the service client reads filtered strictly to this
+// user (id or own e-mail). Payload size is tracked page by page and the
+// export aborts with 413 as soon as the running estimate passes the cap,
+// instead of building a potentially huge payload first.
 const limiter = createRouteLimiter({ limit: 5, windowMs: 60 * 60 * 1000, bindingName: "RL_AUTH" });
 
 const PAGE_SIZE = 1000;
 const MAX_EXPORT_BYTES = 32 * 1024 * 1024;
+// `.in()` lists ride in the request URL; cap each games query at 100
+// database ids so accounts with many databases stay well under URL limits.
+const GAMES_ID_CHUNK = 100;
+
+class ExportTooLargeError extends Error {
+  constructor() {
+    super("export exceeds size limit");
+    this.name = "ExportTooLargeError";
+  }
+}
 
 // Every table whose rows are keyed by the account holder. `column` is the
 // ownership column: `user_id` everywhere except profiles (PK `id`),
@@ -74,6 +87,7 @@ async function fetchAllRows(
   client: LooseClient,
   table: string,
   applyFilter: (query: LooseQuery) => LooseQuery,
+  onPage?: (rows: readonly unknown[]) => void,
 ): Promise<unknown[]> {
   const rows: unknown[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
@@ -82,6 +96,10 @@ async function fetchAllRows(
       throw new Error(`export query failed for ${table}`);
     }
     const page = data ?? [];
+    // Size tracking runs before the rows accumulate: the callback throws
+    // ExportTooLargeError once the estimate passes the cap, aborting the
+    // export mid-fetch instead of after building the whole payload.
+    onPage?.(page);
     rows.push(...page);
     if (page.length < PAGE_SIZE) {
       return rows;
@@ -153,11 +171,16 @@ export async function POST(request: Request): Promise<Response> {
   }
   const user = authData.user as unknown as AuthUserLike;
 
-  const verdict = await limiter.checkAsync(rateLimitKey("account-export", user.id));
-  if (!verdict.ok) {
+  const userVerdict = await limiter.checkAsync(rateLimitKey("account-export", user.id));
+  const ipVerdict = await limiter.checkAsync(rateLimitKey("account-export-ip", clientIp(request.headers)));
+  if (!userVerdict.ok || !ipVerdict.ok) {
+    const retryAfter = Math.max(
+      userVerdict.ok ? 0 : userVerdict.retryAfterSeconds,
+      ipVerdict.ok ? 0 : ipVerdict.retryAfterSeconds,
+    );
     return Response.json(
       { ok: false, reason: "rate_limited" },
-      { status: 429, headers: { "Retry-After": String(verdict.retryAfterSeconds) } },
+      { status: 429, headers: { "Retry-After": String(retryAfter) } },
     );
   }
 
@@ -170,17 +193,46 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const client = supabase as unknown as LooseClient;
+    // Approximate running size (JSON text length per page); the exact
+    // byte check before responding remains the backstop.
+    let approxBytes = JSON.stringify(payload.account).length;
+    const trackPage = (rows: readonly unknown[]) => {
+      if (rows.length === 0) {
+        return;
+      }
+      approxBytes += JSON.stringify(rows).length + 16;
+      if (approxBytes > MAX_EXPORT_BYTES) {
+        throw new ExportTooLargeError();
+      }
+    };
     for (const { table, column } of OWN_TABLES) {
-      payload[table] = await fetchAllRows(client, table, (query) => query.eq(column, user.id).order(column));
+      payload[table] = await fetchAllRows(
+        client,
+        table,
+        (query) => query.eq(column, user.id).order(column),
+        trackPage,
+      );
     }
     // Games hang off the user's databases (games.database_id), not a user
     // column; shared databases (user_id null) are not the caller's to export.
+    // Chunked so the `.in()` list stays far below URL length limits.
     const databaseIds = rowIds(payload.game_databases as unknown[], "id");
-    payload.games =
-      databaseIds.length === 0
-        ? []
-        : await fetchAllRows(client, "games", (query) => query.in("database_id", databaseIds).order("database_id"));
+    const games: unknown[] = [];
+    for (let start = 0; start < databaseIds.length; start += GAMES_ID_CHUNK) {
+      const chunk = databaseIds.slice(start, start + GAMES_ID_CHUNK);
+      const rows = await fetchAllRows(
+        client,
+        "games",
+        (query) => query.in("database_id", chunk).order("database_id"),
+        trackPage,
+      );
+      games.push(...rows);
+    }
+    payload.games = games;
   } catch (error) {
+    if (error instanceof ExportTooLargeError) {
+      return Response.json({ ok: false, reason: "too_large" }, { status: 413 });
+    }
     console.error("[account-export] own-table fetch failed", error);
     return Response.json({ ok: false, reason: "error" }, { status: 500 });
   }

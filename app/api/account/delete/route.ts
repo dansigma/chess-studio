@@ -7,20 +7,33 @@ import { createPublicServerSupabase, createServerSupabase } from "@/src/lib/supa
 // SIG-1741: self-service account deletion ("Excluir minha conta").
 //
 // Re-authentication, by identity type (from the session user's identities):
-// - e-mail/password accounts must re-enter their password, verified with a
-//   throwaway cookie-free client so the caller's session is never replaced;
-// - Google/OAuth-only accounts have no password to re-enter, so they must
-//   type their account e-mail AND have signed in within the last 15
-//   minutes. A stale session gets `stale_session`; the UI then sends the
-//   user through /auth/google/start (prompt=select_account), which forces
-//   a fresh Google sign-in and makes last_sign_in_at current again.
+// - e-mail/password-only accounts must re-enter their password, verified
+//   with a throwaway cookie-free client so the caller's session is never
+//   replaced;
+// - accounts with an OAuth identity (Google-only, or mixed e-mail + OAuth —
+//   an e-mail identity may be a magic-link address with no usable password)
+//   may instead type their account e-mail AND have signed in within the
+//   last 15 minutes. A stale session gets `stale_session`; the UI then
+//   sends the user through /auth/google/start (prompt=select_account),
+//   which forces a fresh Google sign-in and makes last_sign_in_at current
+//   again. Mixed accounts pass on EITHER path.
+// - accounts with no e-mail at all can run neither check and get
+//   `contact_support` (the UI points them at support instead of looping
+//   on a generic failure).
+//
+// Rate limiting: the per-user quota counts every attempt. The per-IP quota
+// is generous (30 failures / 10 min) and counts FAILED re-authentication
+// only, so one caller guessing passwords cannot exhaust a shared NAT IP
+// for other signed-in users behind it — a correct re-auth from that IP
+// still goes through.
 //
 // Deletion itself is `auth.admin.deleteUser` with the service role: every
 // FK to auth.users cascades or sets null (supabase/tests/
 // account_delete_cascades.sql locks that in). The two e-mail-keyed tables
 // it cannot reach — the course_admins allowlist and coach_invites — are
 // deleted first, still scoped to the caller's own e-mail.
-const limiter = createRouteLimiter({ limit: 10, windowMs: 10 * 60 * 1000, bindingName: "RL_AUTH" });
+const userLimiter = createRouteLimiter({ limit: 10, windowMs: 10 * 60 * 1000, bindingName: "RL_AUTH" });
+const ipFailureLimiter = createRouteLimiter({ limit: 30, windowMs: 10 * 60 * 1000, bindingName: "RL_AUTH" });
 
 const MAX_BODY_BYTES = 4 * 1024;
 const FRESH_LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -33,15 +46,31 @@ type AuthUserLike = {
   identities?: ReadonlyArray<{ provider?: unknown }> | null;
 };
 
-function hasEmailIdentity(user: AuthUserLike): boolean {
-  if (typeof user.app_metadata?.provider === "string" && user.app_metadata.provider === "email") {
-    return true;
+function providersOf(user: AuthUserLike): Set<string> {
+  const providers = new Set<string>();
+  if (typeof user.app_metadata?.provider === "string") {
+    providers.add(user.app_metadata.provider);
   }
-  const providers = user.app_metadata?.providers;
-  if (Array.isArray(providers) && providers.includes("email")) {
-    return true;
+  const listed = user.app_metadata?.providers;
+  if (Array.isArray(listed)) {
+    for (const provider of listed) {
+      if (typeof provider === "string") providers.add(provider);
+    }
   }
-  return (user.identities ?? []).some((identity) => identity?.provider === "email");
+  for (const identity of user.identities ?? []) {
+    if (typeof identity?.provider === "string") providers.add(identity.provider);
+  }
+  return providers;
+}
+
+/** Password check via a throwaway client; null when no client is configured. */
+async function checkPassword(user: AuthUserLike, password: string): Promise<boolean | null> {
+  const publicClient = createPublicServerSupabase();
+  if (!publicClient) {
+    return null;
+  }
+  const { data, error } = await publicClient.auth.signInWithPassword({ email: user.email!, password });
+  return !error && data.user?.id === user.id;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -84,44 +113,73 @@ export async function POST(request: Request): Promise<Response> {
   }
   const user = authData.user as unknown as AuthUserLike;
   const email = user.email?.trim().toLowerCase() || null;
+  if (!email) {
+    // No e-mail on the account: neither re-auth path can run (the password
+    // check needs the address; typed confirmation needs something to
+    // type). Say so plainly instead of a generic failure to retry forever.
+    return Response.json({ ok: false, reason: "contact_support" }, { status: 403 });
+  }
 
-  const ip = clientIp(request.headers);
-  const userVerdict = await limiter.checkAsync(rateLimitKey("account-delete", user.id));
-  const ipVerdict = await limiter.checkAsync(rateLimitKey("account-delete-ip", ip));
-  if (!userVerdict.ok || !ipVerdict.ok) {
-    const retryAfter = Math.max(
-      userVerdict.ok ? 0 : userVerdict.retryAfterSeconds,
-      ipVerdict.ok ? 0 : ipVerdict.retryAfterSeconds,
-    );
+  const userVerdict = await userLimiter.checkAsync(rateLimitKey("account-delete", user.id));
+  if (!userVerdict.ok) {
     return Response.json(
       { ok: false, reason: "rate_limited" },
-      { status: 429, headers: { "Retry-After": String(retryAfter) } },
+      { status: 429, headers: { "Retry-After": String(userVerdict.retryAfterSeconds) } },
     );
   }
 
   // Re-authentication. Failures never reveal which check failed beyond the
-  // stale-session recovery path the UI needs.
-  if (hasEmailIdentity(user)) {
-    if (!email || !input.password) {
-      return Response.json({ ok: false, reason: "reauth_failed" }, { status: 401 });
-    }
-    const publicClient = createPublicServerSupabase();
-    if (!publicClient) {
-      return Response.json({ ok: false, reason: "unavailable" }, { status: 503 });
-    }
-    const { data, error } = await publicClient.auth.signInWithPassword({ email: user.email!, password: input.password });
-    if (error || data.user?.id !== user.id) {
-      return Response.json({ ok: false, reason: "reauth_failed" }, { status: 401 });
+  // stale-session recovery path the UI needs. Password-only accounts (an
+  // e-mail identity and nothing else) must pass the password check; every
+  // other account — OAuth-only or mixed — passes on the password (when an
+  // e-mail identity exists) OR on typed e-mail + fresh sign-in.
+  const providers = providersOf(user);
+  const hasEmailIdentity = providers.has("email");
+  const hasOAuthIdentity = [...providers].some((provider) => provider !== "email");
+  const passwordOnly = hasEmailIdentity && !hasOAuthIdentity;
+
+  let authed = false;
+  let stale = false;
+  if (passwordOnly) {
+    if (input.password) {
+      const checked = await checkPassword(user, input.password);
+      if (checked === null) {
+        return Response.json({ ok: false, reason: "unavailable" }, { status: 503 });
+      }
+      authed = checked;
     }
   } else {
-    const confirmed = input.confirmEmail?.trim().toLowerCase() ?? "";
-    if (!email || confirmed !== email) {
-      return Response.json({ ok: false, reason: "reauth_failed" }, { status: 401 });
+    if (hasEmailIdentity && input.password) {
+      authed = (await checkPassword(user, input.password)) === true;
     }
-    const lastSignIn = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : Number.NaN;
-    if (!Number.isFinite(lastSignIn) || Date.now() - lastSignIn > FRESH_LOGIN_WINDOW_MS) {
-      return Response.json({ ok: false, reason: "stale_session" }, { status: 403 });
+    if (!authed) {
+      const confirmed = input.confirmEmail?.trim().toLowerCase() ?? "";
+      if (confirmed === email) {
+        const lastSignIn = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : Number.NaN;
+        if (Number.isFinite(lastSignIn) && Date.now() - lastSignIn <= FRESH_LOGIN_WINDOW_MS) {
+          authed = true;
+        } else {
+          stale = true;
+        }
+      }
     }
+  }
+
+  if (stale && !authed) {
+    return Response.json({ ok: false, reason: "stale_session" }, { status: 403 });
+  }
+  if (!authed) {
+    // Only failed attempts count against the shared-IP quota, so a victim
+    // of someone else's guessing run can still delete with the right
+    // credentials from the same NAT address.
+    const ipVerdict = await ipFailureLimiter.checkAsync(rateLimitKey("account-delete-ip", clientIp(request.headers)));
+    if (!ipVerdict.ok) {
+      return Response.json(
+        { ok: false, reason: "rate_limited" },
+        { status: 429, headers: { "Retry-After": String(ipVerdict.retryAfterSeconds) } },
+      );
+    }
+    return Response.json({ ok: false, reason: "reauth_failed" }, { status: 401 });
   }
 
   const service = createServiceSupabase();

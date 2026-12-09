@@ -268,8 +268,10 @@ export function createFakeSupabase(
       let rows: unknown[] = base;
       if (inFilter) {
         const { col, vals } = inFilter;
+        // Strict like PostgREST: null/non-object rows (and rows whose column
+        // value is not in the list) never match — no fail-open.
         rows = rows.filter(
-          (row) => !row || typeof row !== "object" || vals.includes((row as Record<string, unknown>)[col]),
+          (row) => row !== null && typeof row === "object" && vals.includes((row as Record<string, unknown>)[col]),
         );
       }
       if (window) {

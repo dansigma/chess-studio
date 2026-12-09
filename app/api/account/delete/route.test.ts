@@ -40,6 +40,20 @@ function oauthUser(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** Google + e-mail identities: the e-mail one may have no usable password. */
+function mixedUser(overrides: Record<string, unknown> = {}) {
+  return {
+    id: userId,
+    email: "User@Test.com",
+    last_sign_in_at: new Date().toISOString(),
+    app_metadata: { providers: ["email", "google"] },
+    identities: [{ provider: "email" }, { provider: "google" }],
+    ...overrides,
+  };
+}
+
+const staleLogin = () => new Date(Date.now() - 60 * 60 * 1000).toISOString();
+
 function install(
   user: Record<string, unknown> | null,
   opts: {
@@ -214,4 +228,70 @@ test("rate-limits repeated re-auth failures from one user", async () => {
   const blocked = await POST(post({ password: "wrong" }, "https://app.test", ip));
   assert.equal(blocked.status, 429);
   assert.deepEqual(await blocked.json(), { ok: false, reason: "rate_limited" });
+});
+
+test("mixed Google + e-mail account passes on typed e-mail + fresh login when the password is wrong", async () => {
+  install(mixedUser());
+  const res = await POST(post({ password: "wrong", confirmEmail: "user@test.com" }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true });
+  assert.deepEqual(service.calls.deleteUserById, [{ id: userId }]);
+});
+
+test("mixed Google + e-mail account passes on password alone with a stale login", async () => {
+  install(mixedUser({ last_sign_in_at: staleLogin() }));
+  const res = await POST(post({ password: "correct horse" }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(service.calls.deleteUserById, [{ id: userId }]);
+});
+
+test("mixed Google + e-mail account with wrong password and stale login gets stale_session", async () => {
+  install(mixedUser({ last_sign_in_at: staleLogin() }));
+  const res = await POST(post({ password: "wrong", confirmEmail: "user@test.com" }));
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { ok: false, reason: "stale_session" });
+  assert.deepEqual(service.calls.deleteUserById, []);
+});
+
+test("mixed Google + e-mail account without a password passes on typed e-mail + fresh login", async () => {
+  install(mixedUser());
+  const res = await POST(post({ confirmEmail: "user@test.com" }));
+  assert.equal(res.status, 200);
+  assert.equal(verifyPassword.mock.callCount(), 0);
+  assert.deepEqual(service.calls.deleteUserById, [{ id: userId }]);
+});
+
+test("account without an e-mail address gets contact_support, not a generic re-auth failure", async () => {
+  install(emailUser({ email: null }));
+  const res = await POST(post({ password: "correct horse" }));
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { ok: false, reason: "contact_support" });
+  assert.equal(verifyPassword.mock.callCount(), 0);
+  assert.deepEqual(service.calls.deleteUserById, []);
+});
+
+test("IP failure quota blocks further failures from one IP but not a correct re-auth", async () => {
+  const ip = nextTestIp();
+  let blocked = false;
+  // Rotate users so only the shared-IP failure quota can trip; earlier
+  // tests in this file already spent some of it, so run until the 429.
+  for (let attempt = 0; attempt < 40 && !blocked; attempt += 1) {
+    userId = crypto.randomUUID();
+    install(emailUser());
+    const res = await POST(post({ password: "wrong" }, "https://app.test", ip));
+    if (res.status === 429) {
+      blocked = true;
+    } else {
+      assert.equal(res.status, 401, `attempt ${attempt + 1} should be a plain re-auth failure`);
+    }
+  }
+  assert.equal(blocked, true, "IP failure quota never tripped");
+
+  // A signed-in caller with the right password from the same IP still gets
+  // through: the IP quota counts failures only.
+  userId = crypto.randomUUID();
+  install(emailUser());
+  const res = await POST(post({ password: "correct horse" }, "https://app.test", ip));
+  assert.equal(res.status, 200);
+  assert.deepEqual(service.calls.deleteUserById, [{ id: userId }]);
 });
