@@ -27,6 +27,7 @@ const openPreparationLayout = mock.fn<typeof import("../../open-preparation-layo
 mock.module("../../open-preparation-layout", { namedExports: { openPreparationLayout } });
 
 const { LibraryView } = await import("../LibraryView");
+const { reportSampleLimit, sampleText } = await import("./report-data");
 const { useLibraryStore } = await import("../library-store");
 const { usePlayerReportsStore } = await import("../player-reports-store");
 const { useStudioStore } = await import("@/src/store/studio-store");
@@ -114,6 +115,8 @@ test("new report requires a colour, supports joining accounts and saves the sele
   assert.ok(screen.getByText("Choose a player"));
   click(/Ana Lichess/);
   assert.ok(await screen.findByText("As Black: 6 games · 2023–2024"));
+  // SIG-1755: the colour cards explain the analysed sample and its period.
+  assert.ok(await screen.findByText("Sample: 6 games · 2023–2024 (most recent games loaded, up to 500)"));
   assert.ok(screen.getByText("Score 50% · Performance 2,000"));
   assert.ok(screen.getByRole("button", { name: "Generate report" }).hasAttribute("disabled"));
   click("Add another account for this player");
@@ -140,6 +143,8 @@ test("report renders the fixture and opens the root, first move and both ranked 
   render(<LibraryView />);
   click("Round 5");
   assert.ok(await screen.findByText("Performance rating"));
+  // SIG-1755: the sample actually analysed, with its period, is stated.
+  assert.ok(screen.getByText("Sample: 6 games · 2023–2024 (most recent games loaded, up to 500)"));
   assert.ok(screen.getByText("50%"));
   assert.ok(screen.getByText("1…c5 (100%)"));
   assert.equal(screen.getAllByRole("img", { name: "2023: 1 game, 2024: 2 games" }).length, 2);
@@ -176,4 +181,43 @@ test("Prepare from the player view opens a new report or reuses the saved report
   click("Prepare");
   assert.ok(screen.getByRole("heading", { name: "Existing report" }));
   assert.ok(await screen.findByText("Performance rating"));
+});
+
+test("sample text states the analysed count, period and loading cap in both locales (SIG-1755)", () => {
+  const xdPlayer: PlayerHit = { ...PLAYER, id: "xadrez-digital:supi", source: "xadrez-digital", username: "supi" };
+  assert.equal(reportSampleLimit([xdPlayer], 500), 200);
+  assert.equal(reportSampleLimit([PLAYER, ACCOUNT], 500), 500);
+  assert.equal(reportSampleLimit([PLAYER, xdPlayer], 500), null);
+  assert.equal(reportSampleLimit([{ ...PLAYER, source: "studio" }], 500), null);
+  assert.equal(
+    sampleText("pt-br", { games: 99, firstYear: 2022, lastYear: 2026 }, 200),
+    "Amostra: 99 partidas · 2022–2026 (partidas mais recentes carregadas, até 200)",
+  );
+  assert.equal(
+    sampleText("en", { games: 101, firstYear: 2022, lastYear: 2026 }, 200),
+    "Sample: 101 games · 2022–2026 (most recent games loaded, up to 200)",
+  );
+  assert.equal(
+    sampleText("en", { games: 1, firstYear: 2026, lastYear: 2026 }, 200),
+    "Sample: 1 game · 2026 (most recent games loaded, up to 200)",
+  );
+  assert.equal(
+    sampleText("pt-br", { games: 6, firstYear: 2023, lastYear: 2024 }, null),
+    "Amostra: 6 partidas · 2023–2024",
+  );
+});
+
+test("the pt-BR report states the sample and keeps the best and worst lists on their own side of zero", async () => {
+  await signIn();
+  saved("Rodada 5");
+  useStudioStore.getState().setLocale("pt-br");
+  render(<LibraryView />);
+  click("Rodada 5");
+  assert.ok(await screen.findByText("Amostra: 6 partidas · 2023–2024 (partidas mais recentes carregadas, até 500)"));
+  const best = screen.getByRole("heading", { name: "Onde ele vai melhor" }).closest("section")!;
+  const worst = screen.getByRole("heading", { name: "Onde ele vai pior" }).closest("section")!;
+  assert.ok(within(best).getByRole("button", { name: /1\.d4 e6 2\.c4/ }));
+  assert.ok(within(worst).getByRole("button", { name: /1\.e4 c5 2\.Nf3/ }));
+  assert.equal(within(best).queryByRole("button", { name: /1\.e4 c5/ }), null);
+  assert.equal(within(worst).queryByRole("button", { name: /1\.d4 e6/ }), null);
 });

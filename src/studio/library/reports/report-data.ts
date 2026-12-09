@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tReport } from "@/src/i18n/player-report-strings";
+import type { PlayerHit } from "@/src/lib/player-types";
 import type { PlayerReport } from "@/src/lib/player-reports";
+import { XD_LINES_GAMES } from "@/src/lib/xd-database/players";
 import { buildPlayerReport, type PlayerReport as ReportData } from "@/src/lib/prep/player-report";
 import { oppositeSide } from "@/src/lib/prep/repertoire-coverage";
 import { useStudioStore } from "@/src/store/studio-store";
@@ -31,6 +33,35 @@ export function percent(locale: SiteLocale, value: number): string {
 export function yearRange(first: number | null, last: number | null): string {
   if (first === null || last === null) return "–";
   return first === last ? String(first) : `${first}–${last}`;
+}
+
+export type ReportSampleSummary = {
+  games: number;
+  firstYear: number | null;
+  lastYear: number | null;
+};
+
+/**
+ * SIG-1755: how many of the player's most recent games the loader can return
+ * before the report's own filters are applied, when that is known. Base
+ * Xadrez Digital lines come from the endpoint's newest-games cut; Lichess
+ * and Chess.com downloads stop at the report's game limit. Mixed or Studio
+ * accounts have no single cap to state.
+ */
+export function reportSampleLimit(accounts: readonly PlayerHit[], gameLimit: number): number | null {
+  if (accounts.length === 0) return null;
+  if (accounts.every((account) => account.source === "xadrez-digital")) return XD_LINES_GAMES;
+  if (accounts.every((account) => account.source === "lichess" || account.source === "chesscom")) return gameLimit;
+  return null;
+}
+
+/** The analysed sample size and period, taken from the games actually in the report. */
+export function sampleText(locale: SiteLocale, summary: ReportSampleSummary, limit: number | null): string {
+  const games = gameCount(locale, summary.games);
+  const period = yearRange(summary.firstYear, summary.lastYear);
+  return limit === null
+    ? tReport(locale, "sample", { games, period })
+    : tReport(locale, "sampleCapped", { games, period, limit: formatInteger(locale, limit) });
 }
 
 export function useReportData(
