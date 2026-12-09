@@ -8,6 +8,7 @@ import { CourseEditLink } from "./CourseEditLink";
 import { catalogCoursePercent } from "../catalog";
 import { courseSummaryText } from "../description";
 import { courseImageUrl } from "../media";
+import { CourseCoverImg } from "./CourseCoverImg";
 import { nextLineId } from "../next-line";
 import type { CatalogCourse, VariationProgress } from "../types";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -31,12 +32,19 @@ export function CourseCard({
   progress,
   ready,
   isAdmin = false,
+  priority = false,
 }: {
   course: CatalogCourse;
   locale: SiteLocale;
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   ready: boolean;
   isAdmin?: boolean;
+  /**
+   * SIG-1730: only the catalog's first (above-the-fold) card passes
+   * this — its cover gets eager loading + high fetch priority; every
+   * other card lazy-loads its responsive variants.
+   */
+  priority?: boolean;
 }) {
   const cover = courseImageUrl(course.coverUrl);
   const percent = catalogCoursePercent(course, progress as Record<string, VariationProgress>);
@@ -55,8 +63,12 @@ export function CourseCard({
     <article className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome hover:border-studio-border-strong">
       <div className="aspect-video bg-studio-hover">
         {cover ? (
-          // eslint-disable-next-line @next/next/no-img-element -- cover is an arbitrary user-supplied https URL; next/image would need a per-host remotePatterns allowlist
-          <img src={cover} alt="" className="h-full w-full object-cover" />
+          <CourseCoverImg
+            coverUrl={cover}
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            priority={priority}
+            className="h-full w-full object-cover"
+          />
         ) : (
           <CourseCoverFallback theme={course.theme} color={course.color} locale={locale} />
         )}

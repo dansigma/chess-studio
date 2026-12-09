@@ -3,6 +3,7 @@ import { BookOpen, Compass, Cpu, Puzzle, type LucideIcon } from "lucide-react";
 import { courseSummaryText } from "@/src/courses/description";
 import type { CatalogCourse } from "@/src/courses/types";
 import { courseImageUrl } from "@/src/courses/media";
+import { CourseCoverImg } from "@/src/courses/ui/CourseCoverImg";
 import { CourseCoverFallback } from "@/src/courses/ui/CourseCoverFallback";
 import { courseLinesLabel } from "@/src/courses/ui/CourseFacts";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -59,8 +60,13 @@ function LandingCourseCard({ course }: { course: CatalogCourse }) {
     <article className="flex flex-col overflow-hidden rounded-xl border border-studio-border bg-studio-chrome hover:border-studio-border-strong">
       <div className="aspect-video bg-studio-hover">
         {cover ? (
-          // eslint-disable-next-line @next/next/no-img-element -- cover is an arbitrary user-supplied https URL; next/image would need a per-host remotePatterns allowlist
-          <img src={cover} alt="" className="h-full w-full object-cover" />
+          // SIG-1730: landing cards sit below the fold — responsive
+          // variants, lazy-loaded, never preloaded.
+          <CourseCoverImg
+            coverUrl={cover}
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 320px"
+            className="h-full w-full object-cover"
+          />
         ) : (
           <CourseCoverFallback theme={course.theme} color={course.color} locale={LOCALE} />
         )}

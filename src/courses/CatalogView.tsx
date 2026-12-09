@@ -120,8 +120,9 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
               </button>
             </div>
           ) : null}
-          {!loading && !positionError && visible.map((course) => (
-            <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} isAdmin={isAdmin} />
+          {!loading && !positionError && visible.map((course, index) => (
+            // SIG-1730: only the first card's cover can be above the fold.
+            <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} isAdmin={isAdmin} priority={index === 0} />
           ))}
         </div>
       </main>

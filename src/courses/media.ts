@@ -41,6 +41,148 @@ export function uploadedCourseCoverPath(value: string | null | undefined): strin
   return COURSE_COVER_PATH_RE.test(trimmed) ? trimmed : null;
 }
 
+// SIG-1730: optimized variants of an uploaded cover live next to the
+// original in R2, with keys derived from its content hash —
+// `course-covers/<courseId>/<sha256>-w480.webp`, `-w960.webp`,
+// `-w480.avif`, `-w960.avif` and `-og.jpg` (the 1200×630 social image) —
+// so the stored `cover_url` never changes and no migration is needed.
+// Variants are generated in the admin's browser on upload (Canvas
+// encode, since sharp cannot run on Cloudflare Workers) and for
+// existing covers by scripts/backfill-course-cover-variants.mjs. They
+// are best-effort: the media route falls back to the original bytes
+// when a variant object is missing, and non-uploaded (external https)
+// covers simply render the original URL with no srcset.
+
+/** Widths (px) of the responsive WebP/AVIF variants of a cover. */
+export const COURSE_COVER_VARIANT_WIDTHS = [480, 960] as const;
+
+/** SIG-1730: the 1200×630 og:image variant of an uploaded cover. */
+export const COURSE_COVER_OG_WIDTH = 1200;
+export const COURSE_COVER_OG_HEIGHT = 630;
+
+/** R2 key of a responsive variant: `course-covers/<courseId>/<sha256>-w<480|960>.<webp|avif>`. */
+export const COURSE_COVER_VARIANT_KEY_RE = new RegExp(
+  `^course-covers/${COURSE_ID_PATTERN}/[0-9a-f]{64}-w(480|960)\\.(webp|avif)$`,
+);
+
+/** R2 key of the og:image variant: `course-covers/<courseId>/<sha256>-og.jpg`. */
+export const COURSE_COVER_OG_KEY_RE = new RegExp(
+  `^course-covers/${COURSE_ID_PATTERN}/[0-9a-f]{64}-og\\.jpg$`,
+);
+
+/** Any key the media route may serve: original, responsive variant or og image. */
+export const COURSE_COVER_MEDIA_KEY_RE = new RegExp(
+  `^course-covers/${COURSE_ID_PATTERN}/[0-9a-f]{64}(\\.(jpg|png|webp)|-w(480|960)\\.(webp|avif)|-og\\.jpg)$`,
+);
+
+export type UploadedCourseCover = {
+  courseId: string;
+  sha256: string;
+  extension: "jpg" | "png" | "webp";
+  /** The site-relative path of the original (`cover_url` shape). */
+  path: string;
+};
+
+/** SIG-1730: parts of an uploaded-cover path, else null (external covers have no variants). */
+export function uploadedCourseCoverParts(value: string | null | undefined): UploadedCourseCover | null {
+  const path = uploadedCourseCoverPath(value);
+  if (!path) {
+    return null;
+  }
+  const match = new RegExp(
+    `^/media/course-covers/(${COURSE_ID_PATTERN})/([0-9a-f]{64})\\.(jpg|png|webp)$`,
+  ).exec(path);
+  if (!match) {
+    return null;
+  }
+  return { courseId: match[1], sha256: match[2], extension: match[3] as UploadedCourseCover["extension"], path };
+}
+
+/** Site-relative path of a variant of an uploaded cover (`<sha>-w480.webp`, `<sha>-og.jpg`, …). */
+export function courseCoverVariantPath(
+  value: string | null | undefined,
+  suffix: string,
+): string | null {
+  const parts = uploadedCourseCoverParts(value);
+  if (!parts) {
+    return null;
+  }
+  return `/media/course-covers/${parts.courseId}/${parts.sha256}-${suffix}`;
+}
+
+/**
+ * SIG-1730: `srcset` of the `format` variants of an uploaded cover, or
+ * null for external covers (which keep rendering their original URL).
+ */
+export function courseCoverSrcSet(
+  value: string | null | undefined,
+  format: "webp" | "avif",
+): string | null {
+  const parts = uploadedCourseCoverParts(value);
+  if (!parts) {
+    return null;
+  }
+  return COURSE_COVER_VARIANT_WIDTHS.map(
+    (width) => `${courseCoverVariantPath(parts.path, `w${width}.${format}`)} ${width}w`,
+  ).join(", ");
+}
+
+/** SIG-1730: the 1200×630 og:image of an uploaded cover (object form for OG/Twitter tags). */
+export function courseCoverOgImage(
+  value: string | null | undefined,
+): { url: string; width: number; height: number; type: "image/jpeg" } | null {
+  const url = courseCoverVariantPath(value, "og.jpg");
+  if (!url) {
+    return null;
+  }
+  return { url, width: COURSE_COVER_OG_WIDTH, height: COURSE_COVER_OG_HEIGHT, type: "image/jpeg" };
+}
+
+/**
+ * SIG-1730: resize plan for a decoded cover — the variant widths strictly
+ * below the source width (never upscale) plus the center-crop source
+ * rectangle for the 1200×630 og:image.
+ */
+export function planCoverVariants(sourceWidth: number, sourceHeight: number): {
+  widths: number[];
+  ogSource: { sx: number; sy: number; sw: number; sh: number };
+} {
+  const widths = COURSE_COVER_VARIANT_WIDTHS.filter((width) => width < sourceWidth);
+  const targetAspect = COURSE_COVER_OG_WIDTH / COURSE_COVER_OG_HEIGHT;
+  let sw = sourceWidth;
+  let sh = sourceWidth / targetAspect;
+  if (sh > sourceHeight) {
+    sh = sourceHeight;
+    sw = sourceHeight * targetAspect;
+  }
+  sw = Math.floor(sw);
+  sh = Math.floor(sh);
+  return {
+    widths: [...widths],
+    ogSource: {
+      sx: Math.floor((sourceWidth - sw) / 2),
+      sy: Math.floor((sourceHeight - sh) / 2),
+      sw,
+      sh,
+    },
+  };
+}
+
+/** SIG-1730: true for AVIF bytes (ISO-BMFF `ftyp` box with an `avif`/`avis` brand). */
+export function isAvifBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 12) {
+    return false;
+  }
+  const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+  return (
+    bytes[4] === 0x66 && // f
+    bytes[5] === 0x74 && // t
+    bytes[6] === 0x79 && // y
+    bytes[7] === 0x70 && // p
+    (brand === "avif" || brand === "avis")
+  );
+}
+
 export function courseImageUrl(value: string | null | undefined): string | null {
   return uploadedCourseCoverPath(value) ?? httpsUrl(value)?.toString() ?? null;
 }

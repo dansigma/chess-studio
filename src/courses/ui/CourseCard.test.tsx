@@ -184,6 +184,33 @@ test("SIG-1684: a cover URL renders the img and no fallback", () => {
   }
 });
 
+// SIG-1730: the catalog's first card may be above the fold (eager +
+// high priority); all others lazy-load responsive variants.
+test("SIG-1730: priority card cover is eager/high; default card cover lazy-loads variants", () => {
+  const uploaded = `/media/course-covers/11111111-1111-4111-8111-111111111111/${"a".repeat(64)}.jpg`;
+  try {
+    const first = render(
+      <CourseCard course={course({ coverUrl: uploaded })} locale="en" progress={{}} ready priority />,
+    );
+    const priorityImg = first.container.querySelector("img");
+    assert.ok(priorityImg);
+    assert.equal(priorityImg.getAttribute("loading"), "eager");
+    assert.equal(priorityImg.getAttribute("fetchpriority"), "high");
+    assert.match(first.container.querySelector("source[type='image/webp']")?.getAttribute("srcset") ?? "", /-w480\.webp 480w/);
+    cleanup();
+
+    const { container } = render(
+      <CourseCard course={course({ coverUrl: uploaded })} locale="en" progress={{}} ready />,
+    );
+    const lazyImg = container.querySelector("img");
+    assert.ok(lazyImg);
+    assert.equal(lazyImg.getAttribute("loading"), "lazy");
+    assert.equal(lazyImg.getAttribute("fetchpriority"), null);
+  } finally {
+    cleanup();
+  }
+});
+
 test("SIG-1684: zero rows are hidden on the card, inside a collapsed Course numbers details", () => {
   try {
     render(
