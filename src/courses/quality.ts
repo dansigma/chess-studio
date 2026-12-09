@@ -1,4 +1,4 @@
-import { marksAreEmpty, type BoardMarks, type MarkColor } from "@/src/chess/marks";
+import { marksAreEmpty, stripMarkTokens, type BoardMarks, type MarkColor } from "@/src/chess/marks";
 import { sideFromFen } from "@/src/chess/move-notation";
 import { exportPgn, openablePgn, type ImportedGame } from "@/src/chess/pgn";
 import { pgnGameChunks } from "@/src/chess/pgn-clean";
@@ -32,7 +32,7 @@ export type QualityChange = QualityLine & {
   skipped?: boolean;
 };
 
-export type ChecklistWarning = "noComments" | "noStudent" | "duplicate" | "missingEco" | "longLine";
+export type ChecklistWarning = "noComments" | "noStudent" | "duplicate" | "missingEco" | "longLine" | "sidelineComments";
 
 export const LONG_LINE_STUDENT_MOVES = 40;
 
@@ -85,6 +85,31 @@ function* allMoves(nodes: readonly TreeNode[]): Generator<TreeNode> {
     yield node;
     yield* allMoves(node.children);
   }
+}
+
+function nodeCommentHasWords(node: TreeNode): boolean {
+  const text = `${node.commentBefore ?? ""} ${node.comment ?? ""}`;
+  return /[\p{L}\p{N}]/u.test(stripMarkTokens(text));
+}
+
+/**
+ * SIG-1718: whether any sideline (non-main-line node) carries author words.
+ * Since the sideline display fix those comments are shown as reading
+ * material in Learn/Review/static text, but they are never trained — the
+ * checklist warns so the author can split the sideline into its own
+ * trainable line when training is intended.
+ */
+export function hasSidelineCommentary(tree: GameTree): boolean {
+  const mainline = new Set<TreeNode>(flattenMainLine(tree));
+  const stack = [...tree.children];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (!mainline.has(node) && nodeCommentHasWords(node)) {
+      return true;
+    }
+    stack.push(...node.children);
+  }
+  return false;
 }
 
 function recolorMarks(marks: BoardMarks | undefined, color: MarkColor): number {
@@ -223,6 +248,11 @@ export function qualityChecklist(chapters: readonly CourseChapter[], color: Cour
     if (sequence && (sequences.get(sequence) ?? 0) > 1) warnings.push("duplicate");
     if (!(game && hasCustomStart(game.tree.startFen)) && !/^[A-E][0-9]{2}$/.test(game?.headers.ECO?.trim() ?? "")) warnings.push("missingEco");
     if (studentMoves > LONG_LINE_STUDENT_MOVES) warnings.push("longLine");
+    // SIG-1718: shown as reading, not trained (trainable lines only;
+    // informational lines are reading material by definition).
+    if (game && isTrainable(line.line) && hasSidelineCommentary(game.tree)) {
+      warnings.push("sidelineComments");
+    }
     return warnings.length ? [{ chapterId: line.chapterId, lineId: line.lineId, label: line.label, warnings }] : [];
   });
 }

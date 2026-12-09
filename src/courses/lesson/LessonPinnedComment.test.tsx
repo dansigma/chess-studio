@@ -82,6 +82,30 @@ test("the guide explains the move to play, with the single guidance line", () =>
   assert.match(guidance.className, /font-semibold/);
 });
 
+// SIG-1718: the viewed position's sidelines pin below the main comment.
+test("shows the viewed position's sidelines as reading text", () => {
+  const withSidelines: LessonFrame[] = frames.map((frame, i) =>
+    i === 0
+      ? { ...frame, sidelines: [[{ san: "d4", label: "1.", comment: "Alternative idea.", variations: [] }]] }
+      : frame);
+  const { getByText } = render(
+    <LessonPinnedComment locale="en" frames={withSidelines} reachedStep={3} viewStep={1} />,
+  );
+  assert.ok(getByText(/Alternative idea\./));
+  assert.ok(getByText(/1\. d4/));
+});
+
+test("Treinar hides sidelines too, until the summary opts in", () => {
+  const withSidelines: LessonFrame[] = frames.map((frame, i) =>
+    i === 0
+      ? { ...frame, sidelines: [[{ san: "d4", label: "1.", comment: "Alternative idea.", variations: [] }]] }
+      : frame);
+  const { queryByText } = render(
+    <LessonPinnedComment locale="en" frames={withSidelines} reachedStep={3} viewStep={1} showComments={false} />,
+  );
+  assert.equal(queryByText(/Alternative idea\./), null);
+});
+
 test("Treinar hides the comment but keeps the guidance line", () => {
   const { container, getByText, queryByText } = pinned({
     viewStep: 1,

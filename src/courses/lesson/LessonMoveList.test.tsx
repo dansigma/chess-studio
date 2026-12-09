@@ -103,6 +103,66 @@ test("past comments use the muted class and tokens are 13px semibold", () => {
   assert.match(token.className, /font-semibold/);
 });
 
+// SIG-1718: reached entries carry their sideline reading; the viewed set
+// is pinned above instead of repeated, unless Learn waits on the guide.
+const sidelineFrames: LessonFrame[] = [
+  {
+    ...frames[0],
+    sidelines: [[{ san: "d4", label: "1.", comment: "Alternative idea.", variations: [] }]],
+  },
+  {
+    ...frames[1],
+    sidelines: [[{ san: "c5", label: "1…", comment: "Sicilian sideline.", variations: [] }]],
+  },
+  frames[2],
+  frames[3],
+];
+
+test("reached entries show sideline commentary as muted reading text", () => {
+  const { queryByText } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={sidelineFrames}
+      reachedStep={2}
+      viewStep={2}
+      onSelect={() => {}}
+    />,
+  );
+  // Entry 1 (e4) is a past entry: its sideline reads in the list.
+  assert.ok(queryByText(/Alternative idea\./));
+  // Entry 2 (e5) is viewed: its sidelines live in the pinned block.
+  assert.equal(queryByText(/Sicilian sideline\./), null);
+});
+
+test("while Learn waits on the guide, the viewed entry keeps its sidelines in the list", () => {
+  const { queryByText } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={sidelineFrames}
+      reachedStep={1}
+      viewStep={1}
+      onSelect={() => {}}
+      guide="Attack e5"
+    />,
+  );
+  assert.ok(queryByText(/Alternative idea\./));
+});
+
+test("Treinar hides sideline commentary with the other author comments", () => {
+  const { queryByText } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={sidelineFrames}
+      reachedStep={2}
+      viewStep={2}
+      showComments={false}
+      onSelect={() => {}}
+    />,
+  );
+  assert.equal(queryByText(/Alternative idea\./), null);
+  assert.equal(queryByText(/Sicilian sideline\./), null);
+});
+
 test("while Learn waits on the guide, the viewed entry keeps its muted comment", () => {
   const { getByText } = render(
     <LessonMoveList

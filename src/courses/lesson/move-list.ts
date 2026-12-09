@@ -1,6 +1,6 @@
 // SIG-1371: pure model behind the lesson move list, driven by lesson frames.
 import { stripMarkTokens } from "@/src/chess/marks";
-import type { LessonFrame } from "../lesson.ts";
+import type { LessonFrame, LessonSidelineMove } from "../lesson.ts";
 
 export type MoveListEntry = {
   /** Frame index reached by this move (>= 1). */
@@ -13,6 +13,8 @@ export type MoveListEntry = {
   showNumber: boolean;
   /** Author comment with [%cal]/[%csl] tokens stripped. */
   comment: string;
+  /** SIG-1718: sidelines branching at the position before this move. */
+  sidelines: LessonSidelineMove[][];
   current: boolean;
 };
 
@@ -31,6 +33,12 @@ export type MoveListModel = {
 export type PinnedCommentModel = {
   label: string | null;
   comment: string;
+  /**
+   * SIG-1718: sidelines branching at the viewed position (before the viewed
+   * move, or before the first move at the start). Empty while a question is
+   * open (Learn guide / hidden comments), like the main comment.
+   */
+  sidelines: LessonSidelineMove[][];
 };
 
 function parseFen(fen: string): { color: "w" | "b"; fullmove: number } {
@@ -70,6 +78,9 @@ export function moveListModel(
       label: labelFor(before.color, before.fullmove),
       showNumber: before.color === "w" || i === 1 || previousComment !== "",
       comment: stripMarkTokens(frame.comment),
+      // SIG-1718: i <= limit <= reached, so frames[i - 1] is always before
+      // the frontier — the reached rule holds for entries by construction.
+      sidelines: frames[i - 1].sidelines ?? [],
       current: i === view,
     });
   }
@@ -111,6 +122,13 @@ export function pinnedCommentModel(
     showOpening?: boolean;
     /** Learn waiting only: explanation of the move to play (`guideComment`). */
     guide?: string;
+    /**
+     * SIG-1718: sideline reading follows the comments by default; the quiz
+     * summary passes true to read sidelines once no question is open.
+     */
+    showSidelines?: boolean;
+    /** SIG-1718: a finished session may read every sideline, reached or not. */
+    finished?: boolean;
   } = {},
 ): PinnedCommentModel {
   const showComments = opts.showComments ?? true;
@@ -118,29 +136,42 @@ export function pinnedCommentModel(
   const model = moveListModel(frames, reached, view);
   // Treinar hides every author comment, the Learn guide included.
   const guide = showComments ? opts.guide : undefined;
+  const showSidelines = (opts.showSidelines ?? showComments) && guide === undefined;
+  // SIG-1718: a frame's sidelines branch at the position before its move,
+  // so they may only be read once that move has been reached (k < reached)
+  // or the session is finished. At view 0 with nothing played yet (Test
+  // chapter), frames[0].sidelines would otherwise leak the alternatives
+  // for the question that is open.
+  const sidelineFrame = Math.max(view - 1, 0);
+  const sidelines = showSidelines && (opts.finished || sidelineFrame < reached)
+    ? (frames[sidelineFrame]?.sidelines ?? [])
+    : [];
   if (view <= 0) {
     // The opening wins at the start; without one, the first move's guide
     // explanation (Learn waiting) is the thing to pin instead.
     if (showOpening && model.opening) {
-      return { label: null, comment: model.opening };
+      return { label: null, comment: model.opening, sidelines };
     }
     if (guide !== undefined) {
       return {
         label: moveLabel(frames[0], frames[1]),
         comment: stripMarkTokens(guide),
+        sidelines,
       };
     }
-    return { label: null, comment: "" };
+    return { label: null, comment: "", sidelines };
   }
   if (guide !== undefined) {
     return {
       label: moveLabel(frames[view], frames[view + 1]),
       comment: stripMarkTokens(guide),
+      sidelines,
     };
   }
   const entry = model.entries.find((candidate) => candidate.step === view);
   return {
     label: entry ? `${entry.label} ${entry.san}` : null,
     comment: showComments ? (entry?.comment ?? "") : "",
+    sidelines,
   };
 }

@@ -176,6 +176,23 @@ test("a black student's move is asked after the opponent's first move", async ()
   await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
 });
 
+// SIG-1718: sideline commentary at the asked position reads after the
+// answer (missed pause), never while the question is open.
+test("sideline commentary shows after a missed answer, not while waiting", async () => {
+  const { answers, click, container } = setup(
+    courseWith("1. e4 e5 2. Nf3 (2. Bc4 {Italian sideline note.}) Nc6 *", "white"),
+    1,
+  );
+  await wait(650);
+  assert.equal(screen.queryByText(/Italian sideline note\./), null);
+  click("b1");
+  click("c3");
+  assert.ok(screen.getByText(/Italian sideline note\./));
+  assert.ok(container.querySelector("[data-lesson-sidelines]"));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  assert.deepEqual(answers, [false]);
+});
+
 test("SIG-1646: Play from here appears only after the move is answered", async () => {
   const { answers, click } = setup(courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"), 1);
   await wait(650);

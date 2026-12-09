@@ -148,6 +148,36 @@ test("an informational reading line with no moves does not block", () => {
   assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
 });
 
+// SIG-1718: sideline commentary in a trainable line is shown as reading,
+// not trained — warn (never block) so the author can split it into its own
+// line. Main-line comments and informational lines stay quiet.
+test("checklist warns about untrained sideline commentary without blocking", () => {
+  const chapters = course(
+    '[ECO "B12"]\n\n1. e4 {Main.} (1. d4 {Sideline words.}) e5 *',
+    '[ECO "B12"]\n\n1. d4 {Main only.} d5 *',
+    '[ECO "A04"]\n\n1. c4 {Main.} (1. e4 {[%cal Ge2e4]}) c5 *',
+  );
+  // Only lines with warnings appear: the main-line-only line and the
+  // mark-token-only sideline stay quiet.
+  assert.deepEqual(
+    qualityChecklist(chapters, "white").map(({ warnings }) => warnings),
+    [["sidelineComments"]],
+  );
+  assert.deepEqual(blockingQualityIssues(chapters, "white"), []);
+  // An informational (reading) line never warns about its sidelines.
+  const reading: CourseChapter[] = [{
+    id: "chapter",
+    title: "Chapter",
+    variations: [
+      { id: "r", title: "Reader", pgn: "1. e4 (1. d4 {Sideline words.}) e5 *", kind: "informational" },
+    ],
+  }];
+  assert.deepEqual(
+    qualityChecklist(reading, "white").map(({ warnings }) => warnings),
+    [["missingEco"]],
+  );
+});
+
 test("course-level warnings flag duplicate chapter titles and description equal to the title", () => {
   const chapter = (id: string, title: string): CourseChapter => ({ id, title, variations: [] });
   assert.deepEqual(

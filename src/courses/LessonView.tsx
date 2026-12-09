@@ -828,11 +828,16 @@ export function LessonView({
         pinned={
           activePanelTab === "lesson" ? (
             <LessonPinnedComment
+              locale={locale}
               frames={frames}
               reachedStep={session.reachedStep}
               viewStep={session.viewStep}
               showComments={session.mode === "learn" || isTest}
               showOpening={session.mode === "learn" || (isTest && finished)}
+              // SIG-1718: sideline reading in Learn and, once the quiz is
+              // finished, in the summary — never while a question is open.
+              showSidelines={session.mode === "learn" || isTest || finished}
+              finished={finished}
               guide={lessonGuide}
               guidance={guidance}
             />
@@ -935,6 +940,8 @@ export function LessonView({
             onSelect={go}
             showComments={session.mode === "learn" || isTest}
             showOpening={session.mode === "learn" || (isTest && finished)}
+            // SIG-1718: as in the pinned block above.
+            showSidelines={session.mode === "learn" || isTest || finished}
             guide={lessonGuide}
           />
           <LessonMoveStrip

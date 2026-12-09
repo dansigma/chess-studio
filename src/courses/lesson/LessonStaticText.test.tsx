@@ -28,6 +28,22 @@ describe("LessonStaticText (SIG-1714)", () => {
     assert.ok(html.includes("Develops the knight."), html);
   });
 
+  // SIG-1718: sideline commentary (opponent variation included) is part of
+  // the server-rendered lesson text, with continuations and nesting.
+  it("renders sideline variations with their comments", () => {
+    const pgn = "1. e4 e5 (1... c5 {Sicilian sideline.}) 2. Nf3 (2. Bc4 {Italian sideline.} Bc5 {Nested in the sideline.}) Nc6";
+    const frames = lessonFrames(importPgn(pgn).tree, "white");
+    const html = renderToString(
+      <LessonStaticText courseTitle="Course" chapterTitle="Chapter" title="Sidelines" frames={frames} />,
+    );
+    assert.ok(html.includes("c5"), html);
+    assert.ok(html.includes("Sicilian sideline."), html);
+    assert.ok(html.includes("Bc4"), html);
+    assert.ok(html.includes("Italian sideline."), html);
+    assert.ok(html.includes("Bc5"), html);
+    assert.ok(html.includes("Nested in the sideline."), html);
+  });
+
   it("renders only the title when the line has no moves or comments", () => {
     const frames = lessonFrames(importPgn("").tree, "white");
     const html = renderToString(
