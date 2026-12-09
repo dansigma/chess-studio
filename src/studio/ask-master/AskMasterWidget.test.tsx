@@ -128,6 +128,35 @@ test("streams plain paragraphs and bold, sends the active line, and keeps the co
   await act(async () => stream.close());
 });
 
+test("replaces the provisionally streamed draft with the verified answer", async (t) => {
+  const chess = new Chess();
+  const move = chess.move("d4");
+  const fen = chess.fen();
+  const board = initial.active();
+  useStudioStore.setState({
+    boards: [{ ...board, path: [1], tree: { ...board.tree, children: [
+      { id: "active", san: move.san, uci: "d2d4", fen, from: move.from, to: move.to, children: [] },
+    ] } }],
+  });
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  mockApi(t, () => new Response(new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } })));
+  open();
+  await screen.findByText("3 perguntas restantes hoje");
+  ask();
+  await screen.findByText("Escrevendo…");
+
+  const encoder = new TextEncoder();
+  await act(async () => stream.enqueue(encoder.encode("\0status:analyzing\nRascunho provisório.")));
+  assert.ok(screen.getByText("Rascunho provisório."));
+  await act(async () => {
+    stream.enqueue(encoder.encode("\0status:checking\n\0replace\nResposta verificada."));
+    stream.close();
+  });
+  await screen.findByText("Resposta verificada.");
+  assert.equal(screen.queryByText(/Rascunho/), null);
+  assert.doesNotMatch(screen.getByRole("log").textContent ?? "", /status:|replace/);
+});
+
 for (const [body, message] of [
   [{ error: "rate_limit" }, "Muitas perguntas seguidas. Aguarde um minuto."],
   [{ error: "quota", reason: "site_limit" }, "O Mestre atingiu o limite de hoje. Volte amanhã."],
