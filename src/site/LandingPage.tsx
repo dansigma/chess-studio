@@ -10,6 +10,7 @@ import { formatCourseDuration, formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { buttonClasses } from "@/src/studio/ui/Button";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
+import { SiteFooter } from "@/src/site/SiteFooter";
 
 // SIG-1713: the pt-BR landing page at `/`. Server-rendered static content
 // (no client hooks, no session read) so `/` stays indexable and ISR-cached;
@@ -44,9 +45,6 @@ const FEATURES: Array<{ icon: LucideIcon; title: string; text: string; href: str
     href: "/puzzles",
   },
 ];
-
-const FOOTER_LINK =
-  "inline-flex min-h-8 items-center hover:text-studio-fg hover:underline transition-colors duration-150";
 
 /** One published course on the landing: a lean server card (cover, title,
  * summary, fit) linking to the course page. The catalog `CourseCard`
@@ -175,14 +173,9 @@ export function LandingPage({ courses }: { courses: readonly CatalogCourse[] }) 
         ) : null}
       </main>
 
-      <footer className="flex justify-center gap-4 border-t border-studio-border px-4 py-2 text-caption text-studio-faint">
-        <Link href="/privacidade" className={FOOTER_LINK}>
-          Privacidade
-        </Link>
-        <Link href="/termos" className={FOOTER_LINK}>
-          Termos
-        </Link>
-      </footer>
+      {/* SIG-1743: the shared site footer (Courses, Puzzles, Studio,
+          Contact, Terms, Privacy) replaces the landing-only legal pair. */}
+      <SiteFooter />
     </div>
   );
 }

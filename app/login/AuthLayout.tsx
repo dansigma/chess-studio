@@ -2,21 +2,29 @@
 
 import type { ReactNode } from "react";
 import { tAuth, type AuthStringKey } from "@/src/i18n/auth-strings";
+import { SiteFooter } from "@/src/site/SiteFooter";
+import { SiteHeader } from "@/src/site/SiteHeader";
 import { useStudioStore } from "@/src/store/studio-store";
-import { BrandLockup } from "@/src/studio/ui/BrandLockup";
 
+// SIG-1743: the side panel lists the same benefits as the landing — free
+// courses, puzzles, engine analysis — instead of the old sync pitch.
 const FEATURE_KEYS: AuthStringKey[] = [
+  "auth.layout.featureCourses",
+  "auth.layout.featurePuzzles",
   "auth.layout.featureAnalysis",
-  "auth.layout.featureExplorer",
-  "auth.layout.featureSync",
 ];
 
 export function AuthLayout({ children }: { children: ReactNode }) {
   const locale = useStudioStore((state) => state.settings.locale);
   return (
-    <div className="flex min-h-screen bg-studio-bg text-studio-fg">
+    // SIG-1743: login wears the same site header/footer as every public
+    // page. The header carries the brand (full wordmark, like the
+    // landing), so the aside/mobile lockups that used to duplicate it
+    // are gone.
+    <div className="flex min-h-screen flex-col bg-studio-bg text-studio-fg">
+      <SiteHeader showFullBrand />
+      <div className="flex flex-1">
       <aside className="relative hidden w-[42%] max-w-xl flex-col justify-between overflow-hidden border-r border-studio-border bg-studio-chrome p-10 lg:flex">
-        <BrandLockup size="lg" />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-20 -top-20 grid grid-cols-8 opacity-[0.06] [mask-image:radial-gradient(circle_at_top_right,black,transparent_70%)]"
@@ -42,13 +50,10 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <p className="relative text-caption text-studio-faint">{tAuth(locale, "auth.layout.guestNote")}</p>
       </aside>
       <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-sm">
-          <div className="mb-8 lg:hidden">
-            <BrandLockup size="lg" />
-          </div>
-          {children}
-        </div>
+        <div className="w-full max-w-sm">{children}</div>
       </main>
+      </div>
+      <SiteFooter />
     </div>
   );
 }

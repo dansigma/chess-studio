@@ -10,6 +10,12 @@ test("login layout metadata is noindex, nofollow", () => {
   assert.deepEqual(metadata.robots, { index: false, follow: false });
 });
 
+// SIG-1743: /login carries its own title ("Entrar", through the root
+// template) instead of inheriting the generic site default.
+test("login layout metadata sets the Entrar title", () => {
+  assert.equal(metadata.title, "Entrar");
+});
+
 test("login layout renders children unchanged", () => {
   const child = createElement("main", null, "sign in");
   assert.equal(LoginLayout({ children: child }), child);

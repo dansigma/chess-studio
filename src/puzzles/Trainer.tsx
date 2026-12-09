@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { SiteHeader as CourseChrome } from "@/src/site/SiteHeader";
+import { SiteFooter } from "@/src/site/SiteFooter";
 import { tMistakes } from "@/src/i18n/mistakes-strings";
 import { tPuzzle } from "@/src/i18n/puzzle-strings";
 import { useStudioStore } from "@/src/store/studio-store";
@@ -112,7 +113,7 @@ export function PuzzleTrainer() {
     <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
       <CourseChrome />
       {session.loadError ? (
-        <main className="px-6 py-10 text-body text-studio-warning-fg">
+        <main className="flex-1 px-6 py-10 text-body text-studio-warning-fg">
           {tPuzzle(locale, "puzzle.trainer.loadError")}
         </main>
       ) : mode === "mistakes" && session.caughtUp && session.attempts.length === 0 && scoring.progress ? (
@@ -150,7 +151,7 @@ export function PuzzleTrainer() {
           </Link>
         </main>
       ) : !scoring.progress || !session.puzzle || !session.fen ? (
-        <main className="px-6 py-10 text-body text-studio-muted" role="status">
+        <main className="flex-1 px-6 py-10 text-body text-studio-muted" role="status">
           {tPuzzle(locale, "puzzle.trainer.loading")}
         </main>
       ) : (
@@ -181,6 +182,8 @@ export function PuzzleTrainer() {
         </div>
         </div>
       )}
+      {/* SIG-1743: the shared site footer closes the trainer shell too. */}
+      <SiteFooter />
     </div>
   );
 }

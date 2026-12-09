@@ -13,6 +13,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { newMoveCount, projectMoveProgress } from "./move-progress";
 import { lessonFrames } from "./lesson.ts";
 import { CourseChrome } from "./CourseChrome";
+import { SiteFooter } from "@/src/site/SiteFooter";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { CourseEditLink } from "./ui/CourseEditLink";
 import { CourseRatings } from "./ui/CourseRatings";
@@ -181,6 +182,8 @@ export function CourseView({
       <CourseChrome admin={admin} isAdmin={isAdmin} />
       {previewQueueHref ? <AdminPreviewBanner href={previewQueueHref} locale={locale} /> : null}
       <CourseBody {...body} />
+      {/* SIG-1743: course pages carry the shared site footer. */}
+      <SiteFooter />
     </div>
   );
 }
