@@ -1,0 +1,43 @@
+name: Post-deploy check
+
+# SIG-1765: bot-view smoke check against production (scripts/post-deploy-check.mjs).
+# Verifies status 200, <title>, canonical and lang on key URLs and fails
+# loudly otherwise. Runs manually (workflow_dispatch, e.g. right after a
+# Workers Builds deploy — wiring that hook automatically is a manual Ops
+# step, see README) and on a daily schedule as a dead-man's switch.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Base URL to check"
+        required: false
+        default: "https://xadrez.digital"
+  schedule:
+    - cron: "23 7 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: post-deploy-check
+  cancel-in-progress: false
+
+jobs:
+  post-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      # The check script only uses the Node standard library (fetch), so
+      # no npm install is needed and this job stays fast.
+      - name: Check production URLs
+        env:
+          POST_DEPLOY_BASE_URL: ${{ inputs.base_url || 'https://xadrez.digital' }}
+        run: node scripts/post-deploy-check.mjs
