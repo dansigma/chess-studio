@@ -170,6 +170,62 @@ test("active Rush hides Analyze in Studio, while ended Rush shows it", () => {
   screen.getByRole("button", { name: "Analyze in Studio" });
 });
 
+// SIG-1759: Streak has no hint and Rush has no solution; the rule is shown.
+test("streak disables Hint and shows the rule; rated keeps both buttons enabled", () => {
+  const view = render(
+    <PuzzlePanel
+      mode="streak"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ modeLabel: "Streak" })}
+      locale="en"
+    />,
+  );
+  const hint = screen.getByRole("button", { name: "Hint" }) as HTMLButtonElement;
+  assert.equal(hint.disabled, true);
+  assert.equal((screen.getByRole("button", { name: "Solution" }) as HTMLButtonElement).disabled, false);
+  assert.equal(screen.getByTestId("hint-unavailable-rule").textContent, "Hints are unavailable in Streak.");
+  assert.equal(screen.queryByTestId("solution-unavailable-rule"), null);
+
+  view.rerender(
+    <PuzzlePanel
+      mode="rated"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ modeLabel: "Rated" })}
+      locale="en"
+    />,
+  );
+  assert.equal((screen.getByRole("button", { name: "Hint" }) as HTMLButtonElement).disabled, false);
+  assert.equal(screen.queryByTestId("hint-unavailable-rule"), null);
+});
+
+test("rush disables Solution and shows the rule in both locales (SIG-1759)", () => {
+  const view = render(
+    <PuzzlePanel
+      mode="rush"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ modeLabel: "Rush", continueLabel: null })}
+      locale="en"
+    />,
+  );
+  assert.equal((screen.getByRole("button", { name: "Solution" }) as HTMLButtonElement).disabled, true);
+  assert.equal((screen.getByRole("button", { name: "Hint" }) as HTMLButtonElement).disabled, false);
+  assert.equal(screen.getByTestId("solution-unavailable-rule").textContent, "The solution is unavailable in Rush.");
+
+  view.rerender(
+    <PuzzlePanel
+      mode="rush"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ modeLabel: "Rush", continueLabel: null })}
+      locale="pt-br"
+    />,
+  );
+  assert.equal(screen.getByTestId("solution-unavailable-rule").textContent, "A solução não está disponível no Rush.");
+});
+
 test("mistakes mode renders X of Y queue progress and active phase/tier filter pill with clear link", () => {
   const view = render(
     <PuzzlePanel

@@ -4,11 +4,18 @@ import type { Puzzle } from "./types";
  * Positions to solve. `fen` is the side to move. `moves` is the main line in SAN:
  * the solver plays the first move and every other move after that; the replies in
  * between are played automatically.
+ *
+ * SIG-1759: `initialFen`/`lastMove` (UCI) optionally carry the position before
+ * the opponent's last move; the trainer starts there and animates that move
+ * (with the last-move highlight) before handing over the turn. Puzzles with no
+ * legal preceding move (queen-support, rook-skewer, rook-skewer-c) omit it.
  */
 export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "queen-corridor",
     fen: "7k/5Qpp/8/8/8/8/6PP/6K1 w - - 0 1",
+    initialFen: "6k1/5Qpp/8/8/8/8/6PP/6K1 b - - 0 1",
+    lastMove: "g8h8",
     moves: ["Qf8#"],
     rating: 750,
     themes: ["mate", "mateIn1", "middlegame"],
@@ -16,6 +23,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "back-rank-rook",
     fen: "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1",
+    initialFen: "7k/5ppp/8/8/8/8/5PPP/4R1K1 b - - 0 1",
+    lastMove: "h8g8",
     moves: ["Re8#"],
     rating: 800,
     themes: ["mate", "mateIn1", "backRank", "endgame"],
@@ -23,6 +32,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "hanging-bishop",
     fen: "4k3/8/4b3/8/8/8/4R3/4K3 w - - 0 1",
+    initialFen: "4k3/3b4/8/8/8/8/4R3/4K3 b - - 0 1",
+    lastMove: "d7e6",
     moves: ["Rxe6"],
     rating: 820,
     themes: ["pin", "endgame"],
@@ -30,6 +41,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "rook-roll",
     fen: "k7/8/1K6/8/8/8/8/7R w - - 0 1",
+    initialFen: "1k6/8/1K6/8/8/8/8/7R b - - 0 1",
+    lastMove: "b8a8",
     moves: ["Rh8#"],
     rating: 880,
     themes: ["mate", "mateIn1", "endgame"],
@@ -44,6 +57,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "promote-f",
     fen: "7k/5P2/6K1/8/8/8/8/8 w - - 0 1",
+    initialFen: "6k1/5P2/6K1/8/8/8/8/8 b - - 0 1",
+    lastMove: "g8h8",
     moves: ["f8=Q#"],
     rating: 960,
     themes: ["mate", "mateIn1", "promotion", "endgame"],
@@ -51,6 +66,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "promote-e",
     fen: "6k1/4P3/6K1/8/8/8/8/8 w - - 0 1",
+    initialFen: "7k/4P3/6K1/8/8/8/8/8 b - - 0 1",
+    lastMove: "h8g8",
     moves: ["e8=Q#"],
     rating: 980,
     themes: ["mate", "mateIn1", "promotion", "endgame"],
@@ -58,6 +75,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "pinned-queen",
     fen: "4k3/4q3/8/8/8/8/4R3/4K3 w - - 0 1",
+    initialFen: "3qk3/8/8/8/8/8/4R3/4K3 b - - 0 1",
+    lastMove: "d8e7",
     moves: ["Rxe7+"],
     rating: 1020,
     themes: ["pin", "endgame"],
@@ -65,6 +84,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "double-rook-back-rank",
     fen: "r5k1/5ppp/8/8/8/8/4RPPP/4R1K1 w - - 0 1",
+    initialFen: "1r4k1/5ppp/8/8/8/8/4RPPP/4R1K1 b - - 0 1",
+    lastMove: "b8a8",
     moves: ["Re8+", "Rxe8", "Rxe8#"],
     rating: 1080,
     themes: ["mate", "mateIn2", "backRank", "sacrifice", "attraction"],
@@ -72,6 +93,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "smothered-knight",
     fen: "5r1k/6pp/4Q2N/8/8/8/8/6K1 w - - 0 1",
+    initialFen: "4r2k/6pp/4Q2N/8/8/8/8/6K1 b - - 0 1",
+    lastMove: "e8f8",
     moves: ["Qg8+", "Rxg8", "Nf7#"],
     rating: 1120,
     themes: ["mate", "mateIn2", "sacrifice", "attraction", "middlegame"],
@@ -79,6 +102,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "queen-sac-back-rank",
     fen: "r5k1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1",
+    initialFen: "1r4k1/5ppp/8/8/8/8/4QPPP/4R1K1 b - - 0 1",
+    lastMove: "b8a8",
     moves: ["Qe8+", "Rxe8", "Rxe8#"],
     rating: 1180,
     themes: ["mate", "mateIn2", "backRank", "sacrifice", "attraction", "middlegame"],
@@ -86,6 +111,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "knight-fork-queen",
     fen: "4q1k1/8/8/8/4N3/8/8/6K1 w - - 0 1",
+    initialFen: "6k1/3q4/8/8/4N3/8/8/6K1 b - - 0 1",
+    lastMove: "d7e8",
     moves: ["Nf6+", "Kh8", "Nxe8"],
     rating: 1220,
     themes: ["fork", "middlegame"],
@@ -93,6 +120,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "knight-fork-queen-d7",
     fen: "6k1/3q4/8/8/4N3/8/8/6K1 w - - 0 1",
+    initialFen: "4q1k1/8/8/8/4N3/8/8/6K1 b - - 0 1",
+    lastMove: "e8d7",
     moves: ["Nf6+", "Kh8", "Nxd7"],
     rating: 1260,
     themes: ["fork", "middlegame"],
@@ -100,6 +129,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "knight-fork-black",
     fen: "6k1/8/8/4n3/8/8/8/4Q1K1 b - - 0 1",
+    initialFen: "6k1/8/8/4n3/8/8/3Q4/6K1 w - - 0 1",
+    lastMove: "d2e1",
     moves: ["Nf3+", "Kh1", "Nxe1"],
     rating: 1280,
     themes: ["fork", "endgame"],
@@ -121,6 +152,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "discovered-knight",
     fen: "4k3/8/5q2/8/4N3/8/8/4R1K1 w - - 0 1",
+    initialFen: "4k3/4q3/8/8/4N3/8/8/4R1K1 b - - 0 1",
+    lastMove: "e7f6",
     moves: ["Nxf6+"],
     rating: 1440,
     themes: ["discoveredAttack", "middlegame"],
@@ -128,6 +161,8 @@ export const PUZZLE_CATALOG: Puzzle[] = [
   {
     id: "discovered-bishop",
     fen: "4k3/8/2q5/8/4B3/8/8/4R1K1 w - - 0 1",
+    initialFen: "4k3/1q6/8/8/4B3/8/8/4R1K1 b - - 0 1",
+    lastMove: "b7c6",
     moves: ["Bxc6+"],
     rating: 1500,
     themes: ["discoveredAttack", "middlegame"],

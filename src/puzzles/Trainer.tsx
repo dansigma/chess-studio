@@ -13,7 +13,7 @@ import { usePreferencesStore } from "@/src/store/preferences-store";
 import { PuzzleBoard } from "./PuzzleBoard";
 import { MistakesFilterPill, PuzzlePanel, formatMistakeFilterLabel } from "./PuzzlePanel";
 import { parseDifficulty, type Difficulty } from "./difficulty";
-import { isPuzzleMode, isPuzzleTheme } from "./engine";
+import { hintAvailableForMode, isPuzzleMode, isPuzzleTheme } from "./engine";
 import { parseMistakeFilter } from "./mistake-puzzle";
 import {
   hasOpenDialog,
@@ -75,7 +75,8 @@ export function PuzzleTrainer() {
   const { continueLabel } = feedback;
   const ready = Boolean(scoring.progress && puzzle && fen && !loadError && !caughtUp && !exhausted);
   const canContinue = ready && status !== "playing" && !summaryVisible && Boolean(continueLabel);
-  const canPlayHint = ready && userTurn && !summaryVisible;
+  // SIG-1759: the `h` shortcut follows the same rule as the Hint button.
+  const canPlayHint = ready && userTurn && !summaryVisible && hintAvailableForMode(mode);
   const canScrubMoves = ready && canScrub;
 
   useEffect(() => {

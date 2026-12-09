@@ -27,6 +27,14 @@
 // name today's daily puzzle, and rushBest can grow by at most one per
 // scored attempt (see the sessionScore clamp in the write loop).
 //
+// SIG-1759: the opponent-move intro (`initialFen`/`lastMove`) is display
+// only — the trainer animates it, then plays from `fen`. This replay still
+// starts at `fen` with the solver moves, unchanged. The Streak/Rush
+// hint/solution limits are likewise consistent with scoring here: a Rush
+// solution claim arrives as an empty move list, which validateAttemptMoves
+// scores as failed (never better than a miss), and a `hinted` claim only
+// ever reduces XP through applyResult.
+//
 // Concurrency: the progress write is a compare-and-swap on `updated_at`
 // (insert-if-absent for the first row, PK-conflict retry across tabs).
 // A lost race re-reads and re-scores from the fresh row a few times

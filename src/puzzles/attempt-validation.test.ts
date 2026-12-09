@@ -208,6 +208,37 @@ test("server scoring matches client scoring for honest attempts in every mode", 
   }
 });
 
+// SIG-1759: the opponent-move intro is display-only. The server replay still
+// starts at the solver `fen`: the catalogued solver moves solve, and the
+// opponent's intro move submitted as a solver move never scores a solve.
+test("validateAttemptMoves is unchanged for puzzles with an opponent intro", () => {
+  const puzzle = PUZZLES.find((item) => item.lastMove !== null && item.uci.length === 3);
+  assert.ok(puzzle);
+  assert.deepEqual(validateAttemptMoves(puzzle, solverMoves(puzzle)), { kind: "solved" });
+  assert.notEqual(validateAttemptMoves(puzzle, [puzzle.lastMove?.uci ?? ""]).kind, "solved");
+});
+
+// SIG-1759: the Rush/Streak limits stay consistent with server scoring. A
+// Rush solution claim can only arrive as an empty move list (a give-up),
+// which scores as a failed attempt — never better than a miss. A Streak
+// hint claim never helps either: it only lowers the XP factor.
+test("a rush give-up scores as a miss server-side, and a streak hint claim only lowers XP", () => {
+  const puzzle = PUZZLES.find((item) => item.uci.length === 1 && !item.themes.includes("mate"));
+  assert.ok(puzzle);
+  const now = 1_700_000_000_000;
+  const rushOpts: AttemptOpts = { mode: "rush", ms: 1000, hinted: false, sessionScore: 0, now };
+  const gaveUp = serverAttempt(emptyProgress(), puzzle, [], rushOpts);
+  assert.equal(gaveUp.solved, 0);
+  assert.equal(gaveUp.failed, 1);
+  assert.equal(gaveUp.xp, 0);
+
+  const streakBase: AttemptOpts = { mode: "streak", ms: 1000, hinted: false, sessionScore: 1, now };
+  const clean = serverAttempt(emptyProgress(), puzzle, solverMoves(puzzle), streakBase);
+  const hinted = serverAttempt(emptyProgress(), puzzle, solverMoves(puzzle), { ...streakBase, hinted: true });
+  assert.ok(clean.xp > 0);
+  assert.ok(hinted.xp < clean.xp, "hinted streak solves earn less XP, never more");
+});
+
 test("server scoring ignores a client-claimed success the moves do not support", () => {
   const now = 1_700_000_000_000;
   const puzzle = PUZZLES.find((item) => item.uci.length === 1 && !item.themes.includes("mate"));

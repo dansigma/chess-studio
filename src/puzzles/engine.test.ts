@@ -13,10 +13,13 @@ import {
   isPromotionMove,
   judgeMove,
   levelFromXp,
+  hintAvailableForMode,
   materialFor,
   normalizeProgress,
+  playUci,
   rankedPuzzles,
   rate,
+  solutionAvailableForMode,
 } from "./engine.ts";
 import { puzzleGoal, puzzleMateGoal, puzzleThemeGoal, solvedPraise, squareAnchor } from "./feedback.ts";
 import { THEME_CARDS, type PuzzleTheme } from "./types.ts";
@@ -47,6 +50,61 @@ test("every puzzle is a legal line that ends with the solver", () => {
       assert.equal(puzzle.uci.length, 3, puzzle.id);
     }
   }
+});
+
+// SIG-1759: the starter catalog carries a legal opponent move for every
+// puzzle that has one; the three without any legal preceding move stay null.
+test("starter puzzles carry an opponent last move that lands on fen", () => {
+  const withIntro = PUZZLES.filter((puzzle) => puzzle.lastMove !== null);
+  assert.equal(withIntro.length, 15);
+  assert.deepEqual(
+    PUZZLES.filter((puzzle) => puzzle.lastMove === null).map((puzzle) => puzzle.id).sort(),
+    ["queen-support", "rook-skewer", "rook-skewer-c"],
+  );
+  for (const puzzle of withIntro) {
+    assert.ok(puzzle.initialFen, puzzle.id);
+    const landed = playUci(puzzle.initialFen as string, puzzle.lastMove?.uci ?? "");
+    assert.equal(
+      landed.fen.split(" ").slice(0, 4).join(" "),
+      puzzle.fen.split(" ").slice(0, 4).join(" "),
+      puzzle.id,
+    );
+    assert.equal(landed.from, puzzle.lastMove?.from, puzzle.id);
+    assert.equal(landed.to, puzzle.lastMove?.to, puzzle.id);
+  }
+});
+
+test("compilePuzzle derives lastMove and rejects inconsistent intros", () => {
+  const base = PUZZLE_CATALOG[0];
+  assert.ok(base.initialFen && base.lastMove);
+  const compiled = compilePuzzle(base);
+  assert.equal(compiled.initialFen, base.initialFen);
+  assert.equal(compiled.lastMove?.uci, base.lastMove);
+  assert.equal(compiled.lastMove?.from, base.lastMove.slice(0, 2));
+  assert.equal(compiled.lastMove?.to, base.lastMove.slice(2, 4));
+  assert.ok(compiled.lastMove?.san);
+
+  // A last move that lands elsewhere is a data error, not an animation.
+  assert.throws(() => compilePuzzle({ ...base, lastMove: "a7a6" }), /does not land|rejected/);
+  // Half an intro is a data error too.
+  assert.throws(() => compilePuzzle({ ...base, lastMove: undefined }), /both initialFen and lastMove/);
+  assert.throws(() => compilePuzzle({ ...base, initialFen: undefined }), /both initialFen and lastMove/);
+  // No intro at all still compiles (pre-SIG-1759 rows and catalogs).
+  const bare = compilePuzzle({ ...base, initialFen: undefined, lastMove: undefined });
+  assert.equal(bare.initialFen, null);
+  assert.equal(bare.lastMove, null);
+});
+
+// SIG-1759: the mode rule behind the trainer buttons.
+test("hints are unavailable in streak and solutions in rush only", () => {
+  assert.equal(hintAvailableForMode("streak"), false);
+  assert.equal(solutionAvailableForMode("rush"), false);
+  for (const mode of ["rated", "daily", "mistakes"] as const) {
+    assert.equal(hintAvailableForMode(mode), true, mode);
+    assert.equal(solutionAvailableForMode(mode), true, mode);
+  }
+  assert.equal(hintAvailableForMode("rush"), true);
+  assert.equal(solutionAvailableForMode("streak"), true);
 });
 
 test("theme cards each have a puzzle", () => {

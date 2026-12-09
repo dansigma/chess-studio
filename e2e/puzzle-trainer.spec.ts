@@ -123,6 +123,10 @@ function wrongMove(puzzle: ApiPuzzle): SquareMove {
 }
 
 async function clickMove(page: Page, move: SquareMove): Promise<void> {
+  // SIG-1759: input is inert until the opponent intro (when the puzzle has
+  // one) and each auto-reply land — the Hint/Solution row only renders on
+  // the solver's turn, so wait for it before clicking squares.
+  await expect(panel(page).getByRole("button", { name: "Hint" })).toBeVisible();
   await board(page).locator(`[data-square="${move.from}"]`).click();
   await board(page).locator(`[data-square="${move.to}"]`).click();
   if (move.promotion) {
@@ -282,6 +286,21 @@ test("puzzle trainer: a streak miss ends the run", async ({ page }) => {
   await expect(summary(page)).toContainText("0 in a row · best 0");
   await summary(page).getByRole("button", { name: "Next" }).click();
   await expect(summary(page).getByRole("button", { name: "Train again" })).toBeVisible();
+});
+
+// SIG-1759: Streak has no hint and Rush has no solution; the rule is shown.
+test("puzzle trainer: streak disables Hint and rush disables Solution, with the rule shown", async ({ page }) => {
+  await openTrainer(page, "streak");
+  const streakPanel = panel(page);
+  await expect(streakPanel).toContainText("Hints are unavailable in Streak.");
+  await expect(streakPanel.getByRole("button", { name: "Hint" })).toBeDisabled();
+  await expect(streakPanel.getByRole("button", { name: "Solution" })).toBeEnabled();
+
+  await openTrainer(page, "rush");
+  const rushPanel = panel(page);
+  await expect(rushPanel).toContainText("The solution is unavailable in Rush.");
+  await expect(rushPanel.getByRole("button", { name: "Solution" })).toBeDisabled();
+  await expect(rushPanel.getByRole("button", { name: "Hint" })).toBeEnabled();
 });
 
 test("puzzle trainer: the daily puzzle solves and offers no continue button", async ({ page }) => {
