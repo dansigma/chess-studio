@@ -160,7 +160,7 @@ begin
   values (
     s1::uuid,
     course_id::text,
-    '{"lines":{"l1":["e4"]},"moves":{"e4":{"reviewLevel":2,"lastReviewedAt":"2026-12-01T00:00:00Z"}}}'::jsonb
+    '{"lines":{"l1":["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4"]},"moves":{"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4":{"reviewLevel":2,"lastReviewedAt":"2026-12-01T00:00:00Z"}}}'::jsonb
   );
 
   perform pg_temp.as_role('authenticated', s1);

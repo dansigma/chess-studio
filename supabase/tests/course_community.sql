@@ -32,7 +32,7 @@ on conflict (id) do update set role = excluded.role;
 insert into public.courses (id, slug, title, summary, color, theme, chapters, access_tier, status, created_by)
 values
   ('16480000-0000-4000-8000-000000000101', 'sig-1648-free', 'Free', '', 'white', 'openings',
-   '[{"id":"ch1","title":"One","variations":[{"id":"l1","title":"Line 1","pgn":"1. e4 e5"},{"id":"l2","title":"Line 2","pgn":"1. d4 d5"}]},
+   '[{"id":"ch1","title":"One","variations":[{"id":"l1","title":"Line 1","pgn":"1. e4 e5 2. Nf3 Nc6 3. Bb5 a6"},{"id":"l2","title":"Line 2","pgn":"1. d4 d5"}]},
      {"id":"ch2","title":"Two","variations":[{"id":"l3","title":"Line 3","pgn":"1. c4 c5"}]}]',
    'free', 'published', '16480000-0000-4000-8000-000000000002'),
   ('16480000-0000-4000-8000-000000000102', 'sig-1648-premium', 'Premium', '', 'white', 'openings',
@@ -42,19 +42,22 @@ values
 insert into public.course_members (course_id, user_id, role)
 values ('16480000-0000-4000-8000-000000000101', '16480000-0000-4000-8000-000000000007', 'coauthor');
 
--- Per-move progress. Move "a" is missed by students 1-3 (3 students: reported),
--- move "b" by students 1-2 only (below the threshold: never reported).
--- Student 4 writes hostile JSON that must not break the aggregates.
+-- Per-move progress, keyed by the real student-move keys of the lines
+-- above (SIG-1732: `<fenKey before the move>:<uci>`). The e4 key is missed
+-- by students 1-3 (3 students: reported), the Nf3 key by students 1-2 only
+-- (below the threshold: never reported). Student 4 writes hostile JSON
+-- plus forged keys at review level 10, which must neither break the
+-- aggregates nor score on the leaderboard.
 insert into public.course_move_progress (user_id, course_key, data)
 values
   ('16480000-0000-4000-8000-000000000003', '16480000-0000-4000-8000-000000000101',
-   '{"lines":{"l1":["a","b"],"l3":["c"]},"moves":{"a":{"reviewLevel":2,"mistakeCount":2,"lastReviewedAt":"2020-01-01T00:00:00Z"},"b":{"reviewLevel":0,"mistakeCount":5,"lastReviewedAt":null},"c":{"reviewLevel":1,"mistakeCount":0,"lastReviewedAt":null}}}'),
+   '{"lines":{"l1":["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4","rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -:g1f3"],"l3":["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:c2c4"]},"moves":{"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4":{"reviewLevel":2,"mistakeCount":2,"lastReviewedAt":"2020-01-01T00:00:00Z"},"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -:g1f3":{"reviewLevel":0,"mistakeCount":5,"lastReviewedAt":null},"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:c2c4":{"reviewLevel":1,"mistakeCount":0,"lastReviewedAt":null}}}'),
   ('16480000-0000-4000-8000-000000000004', '16480000-0000-4000-8000-000000000101',
-   '{"lines":{"l1":["a","b"]},"moves":{"a":{"reviewLevel":1,"mistakeCount":3,"lastReviewedAt":null},"b":{"reviewLevel":0,"mistakeCount":1,"lastReviewedAt":null}}}'),
+   '{"lines":{"l1":["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4","rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -:g1f3"]},"moves":{"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4":{"reviewLevel":1,"mistakeCount":3,"lastReviewedAt":null},"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -:g1f3":{"reviewLevel":0,"mistakeCount":1,"lastReviewedAt":null}}}'),
   ('16480000-0000-4000-8000-000000000005', '16480000-0000-4000-8000-000000000101',
-   '{"lines":{"l1":["a"]},"moves":{"a":{"reviewLevel":0,"mistakeCount":1,"lastReviewedAt":null}}}'),
+   '{"lines":{"l1":["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4"]},"moves":{"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4":{"reviewLevel":0,"mistakeCount":1,"lastReviewedAt":null}}}'),
   ('16480000-0000-4000-8000-000000000006', '16480000-0000-4000-8000-000000000101',
-   '{"lines":{"l1":"nope","l2":["x",{"y":1}]},"moves":{"x":{"reviewLevel":"many","mistakeCount":"lots","lastReviewedAt":"not a date"},"[object Object]":5}}');
+   '{"lines":{"l1":["injected-1","injected-2","rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e5"],"l2":["x",{"y":1}]},"moves":{"injected-1":{"reviewLevel":10,"mistakeCount":0,"lastReviewedAt":null},"injected-2":{"reviewLevel":10,"mistakeCount":0,"lastReviewedAt":null},"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e5":{"reviewLevel":10,"mistakeCount":0,"lastReviewedAt":null},"x":{"reviewLevel":"many","mistakeCount":"lots","lastReviewedAt":"not a date"},"[object Object]":5}}');
 
 create or replace function pg_temp.as_role(role_name text, user_id text) returns void
 language plpgsql as $$
@@ -245,7 +248,7 @@ begin
   select count(*) into n from public.course_missed_moves(free_id, 'l1');
   if n <> 1 then raise exception 'expected 1 reported move (threshold 3), got %', n; end if;
   select * into rec from public.course_missed_moves(free_id, 'l1');
-  if rec.move_key <> 'a' or rec.students <> 3 or rec.mistakes <> 6 then
+  if rec.move_key <> 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4' or rec.students <> 3 or rec.mistakes <> 6 then
     raise exception 'unexpected aggregate: %', rec;
   end if;
   -- The result carries no user identifiers.
@@ -288,20 +291,25 @@ begin
   reset role;
 
   perform pg_temp.as_role('authenticated', s3); -- not a member, may still look
-  -- All time, whole course: s1 = (1+2)+(1+0)+(1+1) = 6; s2 = (1+1)+(1+0) = 3;
-  -- s4's hostile data scores only the well-formed "x" move (1 + 0) = 1.
+  -- All time, whole course: s1 = (1+2)+(1+0)+(1+1) = 6; s2 = (1+1)+(1+0) = 3.
+  -- SIG-1732: s4's forged keys (invented strings at review level 10, plus a
+  -- real start position with an invented move, all under the real line l1)
+  -- add no points, so s4 is not ranked at all.
   select count(*) into n from public.course_leaderboard(free_id, null, 'all');
-  if n <> 3 then raise exception 'expected 3 ranked members, got %', n; end if;
+  if n <> 2 then raise exception 'expected 2 ranked members, got %', n; end if;
+  if exists (select 1 from public.course_leaderboard(free_id, null, 'all') where nickname = 'Hostile') then
+    raise exception 'forged keys scored points';
+  end if;
   select * into rec from public.course_leaderboard(free_id, null, 'all') order by place limit 1;
   if rec.nickname <> 'Rook Fan' or rec.points <> 6 or rec.place <> 1 or rec.mine then
     raise exception 'unexpected leader: %', rec;
   end if;
-  -- Chapter 2 holds line l3 only: just s1 has move "c".
+  -- Chapter 2 holds line l3 only: just s1 has its c4 key.
   select count(*) into n from public.course_leaderboard(free_id, 'ch2', 'all');
   if n <> 1 then raise exception 'chapter board has % rows', n; end if;
   select * into rec from public.course_leaderboard(free_id, 'ch2', 'all');
   if rec.points <> 2 then raise exception 'unexpected chapter points: %', rec; end if;
-  -- Weekly board: only s1's move "a" was reviewed (in 2020, so outside the window).
+  -- Weekly board: only s1's e4 key was reviewed (in 2020, so outside the window).
   select count(*) into n from public.course_leaderboard(free_id, null, 'week');
   if n <> 0 then raise exception 'stale reviews counted in the weekly board'; end if;
   begin
@@ -322,6 +330,30 @@ begin
     raise exception 'opted-out student still ranked';
   end if;
   reset role;
+
+  -- SIG-1732: the replay derives a line's real keys exactly as the client
+  -- computes them (castling rights after O-O, the en-passant field when an
+  -- en-passant capture is legal).
+  if private.course_line_move_keys('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O Nf6 5. d3 O-O', 'white')
+      <> array[
+        'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4',
+        'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -:g1f3',
+        'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -:f1c4',
+        'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq -:e1g1',
+        'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w kq -:d2d3'
+      ]::text[] then
+    raise exception 'replay keys mismatch for the castling line: %',
+      private.course_line_move_keys('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O Nf6 5. d3 O-O', 'white');
+  end if;
+  if private.course_line_move_keys('1. e4 a6 2. e5 d5 3. exd6', 'white')
+      <> array[
+        'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -:e2e4',
+        'rnbqkbnr/1ppppppp/p7/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -:e4e5',
+        'rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6:e5d6'
+      ]::text[] then
+    raise exception 'replay keys mismatch for the en-passant line: %',
+      private.course_line_move_keys('1. e4 a6 2. e5 d5 3. exd6', 'white');
+  end if;
 end;
 $$;
 
