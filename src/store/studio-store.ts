@@ -271,6 +271,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       statusMessage: null,
       // SIG-1384: signing out drops any pending cut undo with the session.
       pendingCutUndo: null,
+      // SIG-1751: signing out drops any pending close undo with the session.
+      pendingCloseUndo: null,
       boardHistories: new Map(),
       aboutOpen: false,
       shortcutsOpen: false,

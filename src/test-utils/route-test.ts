@@ -117,6 +117,8 @@ export interface FakeTableConfig {
   selectRows?: unknown[] | null;
   /** Error returned by `update()` on this table. */
   updateError?: unknown;
+  /** Per-call errors consumed by successive `update()`s (falls back to `updateError` when drained). */
+  updateErrors?: unknown[];
   /** Rows returned by the terminal `select()` of an `update()` chain. */
   updatedRows?: unknown[];
   /** Error returned by `delete()` on this table. */
@@ -290,17 +292,23 @@ export function createFakeSupabase(
         },
         update: (row: unknown) => {
           calls.update.push({ table, row });
+          const tableConfig = options.tables?.[table];
+          const queuedErrors = tableConfig?.updateErrors;
+          const error =
+            queuedErrors && queuedErrors.length > 0
+              ? (queuedErrors.shift() ?? null)
+              : (tableConfig?.updateError ?? null);
           const updateChain: FakeUpdateChain = {
             select: async () => ({
               data: options.tables?.[table]?.updatedRows ?? [row],
-              error: options.tables?.[table]?.updateError ?? null,
+              error,
             }),
             eq: () => updateChain,
             is: () => updateChain,
             then: (onfulfilled, onrejected) =>
               Promise.resolve({
                 data: [row],
-                error: options.tables?.[table]?.updateError ?? null,
+                error,
               }).then(onfulfilled, onrejected),
           };
           return updateChain;

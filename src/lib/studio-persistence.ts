@@ -96,6 +96,50 @@ export async function markBoardClosedRecord(
   }
 }
 
+// SIG-1751: undoing a board close reopens its row. Closing never deletes the
+// row or its PGN (see above), so clearing `closed_at` fully restores the
+// remote board; the repertoire mark released by the close is put back too.
+// Resolves true when the row is reopened with the mark as requested (or there
+// was nothing to do). If another board took the mark inside the undo window
+// the unique index rejects the color (23505) — retry without it rather than
+// leaving the row closed, and resolve false so the caller can re-dirty the
+// local board and let the next autosave re-upsert the color once the mark
+// frees up. Any other error propagates as-is (see below).
+export async function markBoardReopenedRecord(
+  remoteId: string | null,
+  userId: string | null,
+  repertoireColor: BoardSession["repertoireColor"],
+): Promise<boolean> {
+  const supabase = createBrowserSupabase();
+  if (!supabase || !userId || !remoteId) {
+    return true;
+  }
+  const { error } = await supabase
+    .from("boards")
+    .update({ closed_at: null, repertoire_color: repertoireColor })
+    .eq("id", remoteId)
+    .eq("user_id", userId);
+  if (error) {
+    // Only the repertoire unique violation (23505 on
+    // boards_user_repertoire_color_uq) means another board took the mark in
+    // the undo window — retry without the color. Anything else (network,
+    // RLS, …) propagates as-is instead of being masked by a retry.
+    if (error.code !== "23505") {
+      throw error;
+    }
+    const retry = await supabase
+      .from("boards")
+      .update({ closed_at: null, repertoire_color: null })
+      .eq("id", remoteId)
+      .eq("user_id", userId);
+    if (retry.error) {
+      throw retry.error;
+    }
+    return false;
+  }
+  return true;
+}
+
 // SIG-1228: last user_settings row known to be on the server per user (written
 // by us or read on load). The settings effect fires on every settings change,
 // including fields with no user_settings column (sidebar width, explorer

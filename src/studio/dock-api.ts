@@ -683,6 +683,75 @@ export function closeBoardAndPanel(boardId: string, api: DockviewApi | null = do
   }
 }
 
+// SIG-1751: undoing a board close restores the store session (see
+// `undoCloseBoard`) and its dock panel. The restored panel is added into the
+// board group before the reseeded replacement panel (when the closed board
+// was the last one) is closed, so the group never empties and the grid keeps
+// its shape — the mirror of closeBoardAndPanel. A board closed while active
+// takes focus again; one closed in the background returns as an inactive tab
+// and the current active panel keeps focus.
+export function undoCloseBoardAndPanel(api: DockviewApi | null = dockApi): void {
+  const pending = useStudioStore.getState().pendingCloseUndo;
+  // No dock, no undo: the store session and the dock must move together, so
+  // never restore one without the other (the toast expiry dismisses instead).
+  if (!pending || !api) {
+    return;
+  }
+  const restoredId = pending.board.id;
+  const wasActive = pending.wasActive;
+  useStudioStore.getState().undoCloseBoard();
+  const state = useStudioStore.getState();
+  // Same " · N" disambiguation the live panels carry (reconcileBoardPanels).
+  const title =
+    dedupedBoardTitles(state.settings.locale, state.boards).get(restoredId) ??
+    boardTitle(state.settings.locale, pending.board.title);
+  const restoredPanelId = boardPanelId(restoredId);
+  const focusRestored = (): void => {
+    if (wasActive) {
+      api.getPanel(restoredPanelId)?.api.setActive();
+    } else {
+      api.getPanel(boardPanelId(state.activeBoardId))?.api.setActive();
+    }
+  };
+  try {
+    if (!api.getPanel(restoredPanelId)) {
+      const reseededPanel =
+        pending.reseededBoardId !== null ? api.getPanel(boardPanelId(pending.reseededBoardId)) : undefined;
+      const sibling = reseededPanel ?? firstBoardPanel(api);
+      api.addPanel({
+        id: restoredPanelId,
+        component: "board",
+        title,
+        params: { boardId: restoredId },
+        inactive: !wasActive,
+        position: sibling ? { referencePanel: sibling.id } : undefined,
+      });
+    }
+    if (pending.reseededBoardId !== null) {
+      closeBoardPanel(pending.reseededBoardId, api);
+    }
+    focusRestored();
+  } catch {
+    // The manual re-add was rejected (e.g. a duplicate-id race): let the
+    // generic open path guarantee the restored board a panel (still anchored
+    // on the reseeded panel, so the group survives), drop the reseeded
+    // replacement, then re-apply the focus rule.
+    try {
+      openBoardPanel(restoredId, title, api);
+    } catch {
+      return;
+    }
+    if (pending.reseededBoardId !== null) {
+      try {
+        closeBoardPanel(pending.reseededBoardId, api);
+      } catch {
+        // The dock is already misbehaving; the store session is restored.
+      }
+    }
+    focusRestored();
+  }
+}
+
 function addPlentyChessPanel(api: DockviewApi, inactive = false): void {
   const existing = api.getPanel("plentychess");
   if (existing) {

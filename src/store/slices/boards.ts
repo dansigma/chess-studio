@@ -26,7 +26,7 @@ import {
   scheduleReview,
   type DueRepertoireMove,
 } from "@/src/chess/repertoire";
-import { persistBoardClose } from "@/src/lib/close-board-persistence";
+import { persistBoardClose, persistBoardRestore } from "@/src/lib/close-board-persistence";
 import { pickOpponentReply, trainingAttempt, trainingColor, usesWeightedTraining } from "@/src/chess/training";
 import { sideFromFen } from "@/src/chess/move-notation";
 import { parseMovesFromText } from "@/src/chess/parse-moves";
@@ -48,6 +48,21 @@ import { emptyBoard, newId, nextActiveBoardId, withActive } from "./board-helper
 import { canStepBoardHistory, editBoard, stepBoardHistory } from "./board-history";
 import { selectActiveBoard } from "./selectors";
 import type { BoardSession, StudioState } from "./types";
+
+// SIG-1751: only a board holding moves or comments offers the close undo —
+// an untouched starting position (no children, no root comment) closes
+// silently as before. Node comments live on moves, so children cover them;
+// a comment alone can only sit on the root (`startComment`).
+function boardHasMovesOrComments(board: BoardSession): boolean {
+  return board.tree.children.length > 0 || Boolean(board.tree.startComment?.trim());
+}
+
+// SIG-1751: copy-on-write dirty flag for one board (see undoCloseBoard).
+export function withBoardMarkedDirty(boards: BoardSession[], boardId: string): BoardSession[] {
+  return boards.map((board) =>
+    board.id === boardId && !board.dirty ? { ...board, dirty: true } : board,
+  );
+}
 
 function playBoardMove(board: BoardSession, from: string, to: string, promotion?: string) {
   const chess = new Chess(getFenAt(board.tree, board.path));
@@ -256,6 +271,9 @@ export type BoardsSlice = Pick<
   | "sideToMove"
   | "newBoard"
   | "closeBoard"
+  | "undoCloseBoard"
+  | "dismissCloseUndo"
+  | "pendingCloseUndo"
   | "cloneBoard"
   | "setActiveBoard"
   | "makeUciMove"
@@ -307,6 +325,8 @@ export const initialBoardsState = {
   mistakeExercises: typeof window !== "undefined" ? readLocalExercises() : {},
   // SIG-1187: pending Forward continuation choice; null when no chooser open.
   variationChoice: null,
+  // SIG-1751: no board awaiting a close undo.
+  pendingCloseUndo: null,
 };
 
 export const createBoardsSlice: StateCreator<StudioState, [], [], BoardsSlice> = (
@@ -353,24 +373,125 @@ export const createBoardsSlice: StateCreator<StudioState, [], [], BoardsSlice> =
     if (get().retry.active) {
       get().exitRetry();
     }
-    const closed = get().boards.find((board) => board.id === (id ?? get().activeBoardId));
-    set((state) => {
-      const target = id ?? state.activeBoardId;
-      // SIG-915: closing the active tab focuses the previous tab (else next),
-      // like browser tabs. Non-active closes keep the current active id.
-      const neighbor =
-        state.activeBoardId === target
-          ? nextActiveBoardId(state.boards, target)
-          : state.activeBoardId;
-      let boards = state.boards.filter((board) => board.id !== target);
-      if (boards.length === 0) {
-        boards = [emptyBoard()];
-      }
-      const activeBoardId = neighbor ?? boards[0].id;
-      return { boards, activeBoardId, threat: null, training: false, trainingStart: null, trainingCatalogPositions: undefined, dueDrill: null, trainingMiss: null, drillDueOnly: false, variationChoice: null };
+    const before = get();
+    const target = id ?? before.activeBoardId;
+    const closedIndex = before.boards.findIndex((board) => board.id === target);
+    const closed = closedIndex >= 0 ? before.boards[closedIndex] : undefined;
+    // SIG-915: closing the active tab focuses the previous tab (else next),
+    // like browser tabs. Non-active closes keep the current active id.
+    const neighbor =
+      before.activeBoardId === target
+        ? nextActiveBoardId(before.boards, target)
+        : before.activeBoardId;
+    const remaining = before.boards.filter((board) => board.id !== target);
+    const reseeded = remaining.length === 0 ? emptyBoard() : null;
+    const boards = reseeded ? [reseeded] : remaining;
+    const activeBoardId = neighbor ?? boards[0].id;
+    // SIG-1751: a closed board with moves or comments stays undoable for the
+    // toast window; an empty close offers nothing (and supersedes any older
+    // pending undo, like a newer cut does). The close itself persists right
+    // away — SIG-1199 — so a reload cannot resurrect it; undo re-persists the
+    // restored list (see undoCloseBoard).
+    const pendingCloseUndo =
+      closed && boardHasMovesOrComments(closed)
+        ? {
+            board: closed,
+            index: closedIndex,
+            wasActive: before.activeBoardId === target,
+            reseededBoardId: reseeded?.id ?? null,
+          }
+        : closed
+          ? null
+          : undefined;
+    set({
+      boards,
+      activeBoardId,
+      threat: null,
+      training: false,
+      trainingStart: null,
+      trainingCatalogPositions: undefined,
+      dueDrill: null,
+      trainingMiss: null,
+      drillDueOnly: false,
+      variationChoice: null,
+      // A board-level close supersedes any pending cut undo for the toast.
+      ...(closed ? { pendingCutUndo: null } : {}),
+      ...(pendingCloseUndo !== undefined ? { pendingCloseUndo } : {}),
     });
     // SIG-1199: persist the close now; the shell's debounced saves lag behind.
     persistBoardClose(get(), closed);
+  },
+  undoCloseBoard: () => {
+    const pending = get().pendingCloseUndo;
+    if (!pending) {
+      return;
+    }
+    const state = get();
+    // Already back (restored by a hydrate, or a duplicate undo): drop the
+    // snapshot without touching the list.
+    const alreadyBack =
+      state.boards.some((board) => board.id === pending.board.id) ||
+      (pending.board.remoteId !== null &&
+        state.boards.some(
+          (board) => board.remoteId === pending.board.remoteId && board.id !== pending.board.id,
+        ));
+    if (alreadyBack) {
+      set({ pendingCloseUndo: null });
+      return;
+    }
+    // Drop the empty replacement seeded when the closed board was the last
+    // one, then put the board back at its old index.
+    const withoutReseeded = pending.reseededBoardId
+      ? state.boards.filter((board) => board.id !== pending.reseededBoardId)
+      : state.boards;
+    const insertAt = Math.min(pending.index, withoutReseeded.length);
+    const boards = [
+      ...withoutReseeded.slice(0, insertAt),
+      pending.board,
+      ...withoutReseeded.slice(insertAt),
+    ];
+    const activeBoardId = pending.wasActive
+      ? pending.board.id
+      : boards.some((board) => board.id === state.activeBoardId)
+        ? state.activeBoardId
+        : pending.board.id;
+    set({
+      boards,
+      activeBoardId,
+      threat: null,
+      training: false,
+      trainingStart: null,
+      trainingCatalogPositions: undefined,
+      dueDrill: null,
+      trainingMiss: null,
+      drillDueOnly: false,
+      variationChoice: null,
+      pendingCloseUndo: null,
+    });
+    // SIG-1751: mirroring persistBoardClose — rewrite the local snapshot with
+    // the board back in it and reopen its remote row, so a reload right after
+    // the undo cannot lose the restore either. When the reopen had to drop
+    // the repertoire color remotely (another board took the mark inside the
+    // undo window) or failed, re-dirty the restored board so the next
+    // autosave re-upserts it with its local color. A board edited or closed
+    // again since the undo stays as-is.
+    void persistBoardRestore(get(), pending.board).then((colorRestored) => {
+      if (colorRestored) {
+        return;
+      }
+      set((current) => {
+        const board = current.boards.find((item) => item.id === pending.board.id);
+        if (!board || board.dirty) {
+          return {};
+        }
+        return { boards: withBoardMarkedDirty(current.boards, board.id) };
+      });
+    });
+  },
+  dismissCloseUndo: () => {
+    if (get().pendingCloseUndo !== null) {
+      set({ pendingCloseUndo: null });
+    }
   },
   cloneBoard: () => {
     if (get().retry.active) {

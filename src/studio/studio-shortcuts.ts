@@ -21,6 +21,8 @@ export interface StudioShellShortcutDeps {
   save: () => void;
   saveAs: () => void;
   newBoard: () => void;
+  /** SIG-1751: Alt+Shift+W closes the active board (never Ctrl+Q — browsers quit on it). */
+  closeBoard: () => void;
   print: () => void;
   toggleLibrary: () => void;
   flip: () => void;
@@ -92,6 +94,18 @@ export function handleStudioShellKey(
   if (ctrl && key === "p") {
     event.preventDefault();
     deps.print();
+    return;
+  }
+  // SIG-1751: close the active board. The chord must dodge every browser's
+  // reserved set: Ctrl+Q and Ctrl+Shift+Q quit Firefox (the latter also signs
+  // out of ChromeOS), Ctrl+Shift+X is Firefox's, and Cmd+Option+W is Safari's
+  // "Close Other Tabs". Alt+Shift+W appears in none of the Chrome, Edge,
+  // Firefox or Safari shortcut lists. macOS remaps Option+W to "∑", so the
+  // physical code is accepted too; Ctrl/Cmd held alongside stays Safari's
+  // chord family and must not fire.
+  if (!ctrl && event.altKey && event.shiftKey && (key === "w" || event.code === "KeyW")) {
+    event.preventDefault();
+    deps.closeBoard();
     return;
   }
 

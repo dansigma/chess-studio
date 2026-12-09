@@ -45,6 +45,7 @@ function makeDeps() {
     save: 0,
     saveAs: 0,
     newBoard: 0,
+    closeBoard: 0,
     print: 0,
     toggleLibrary: 0,
     pasteMoves: 0,
@@ -61,6 +62,9 @@ function makeDeps() {
     },
     newBoard: () => {
       calls.newBoard += 1;
+    },
+    closeBoard: () => {
+      calls.closeBoard += 1;
     },
     print: () => {
       calls.print += 1;
@@ -316,6 +320,59 @@ test("E and M ignore editable targets and dialogs (SIG-1459)", () => {
   document.body.appendChild(dialog);
   handleStudioShellKey(makeKeyEvent("e"), deps);
   assert.equal(useStudioStore.getState().engineToggleRequest, before);
+});
+
+test("SIG-1751: Alt+Shift+W closes the board in studio view; the browser-quit chords never do", () => {
+  const { calls, deps } = makeDeps();
+
+  const closeEv = makeKeyEvent("W", { altKey: true, shiftKey: true });
+  handleStudioShellKey(closeEv, deps);
+  assert.equal(closeEv.defaultPrevented, true);
+  assert.equal(calls.closeBoard, 1);
+
+  // macOS remaps Option+Shift+W to "∑": the physical code still closes.
+  const macEv = makeKeyEvent("∑", { altKey: true, shiftKey: true, code: "KeyW" });
+  handleStudioShellKey(macEv, deps);
+  assert.equal(macEv.defaultPrevented, true);
+  assert.equal(calls.closeBoard, 2);
+
+  // Ctrl+Q / Ctrl+Shift+Q quit Firefox (and sign out of ChromeOS): fall through.
+  for (const ev of [
+    makeKeyEvent("q", { ctrlKey: true }),
+    makeKeyEvent("Q", { ctrlKey: true, shiftKey: true }),
+  ]) {
+    handleStudioShellKey(ev, deps);
+    assert.equal(ev.defaultPrevented, false, `${ev.key} must fall through untouched`);
+  }
+  assert.equal(calls.closeBoard, 2);
+
+  // Cmd/Ctrl held alongside is Safari's Option+Command+W family: never fire.
+  const safariEv = makeKeyEvent("W", { metaKey: true, altKey: true, shiftKey: true, code: "KeyW" });
+  handleStudioShellKey(safariEv, deps);
+  assert.equal(safariEv.defaultPrevented, false);
+  assert.equal(calls.closeBoard, 2);
+
+  // Studio-only, like Ctrl+P: library/live views keep the chord free.
+  for (const view of ["library", "live"] as const) {
+    seedBoard(view);
+    const ev = makeKeyEvent("W", { altKey: true, shiftKey: true });
+    handleStudioShellKey(ev, deps);
+    assert.equal(ev.defaultPrevented, false, `${view} view must not prevent Alt+Shift+W`);
+  }
+  assert.equal(calls.closeBoard, 2);
+});
+
+test("SIG-1751: a modal dialog blocks Alt+Shift+W like every other shortcut", () => {
+  const modal = document.createElement("div");
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  document.body.appendChild(modal);
+
+  const { calls, deps } = makeDeps();
+  const ev = makeKeyEvent("W", { altKey: true, shiftKey: true });
+  handleStudioShellKey(ev, deps);
+  assert.equal(ev.defaultPrevented, false);
+  assert.equal(calls.closeBoard, 0);
 });
 
 test("Ctrl+V pastes moves in studio view but keeps native paste in inputs", () => {
