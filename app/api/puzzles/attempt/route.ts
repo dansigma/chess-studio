@@ -14,6 +14,19 @@
 // mate detection both live in chess.js (engine.compilePuzzle/judgeMove).
 // SQL has no move generator, so an RPC could not check the move sequence;
 // it would have to trust a client-claimed success flag.
+//
+// Replay farming (SIG-1734 review): in rated/streak/rush modes an attempt
+// on a puzzle the account already attempted scores nothing — the stored
+// history (capped at 20 entries) and the puzzle_seen ledger (written here
+// on every scored attempt, so it cannot be evicted) are both checked, and
+// a repeat returns the stored progress unchanged with `replay: true`.
+// Daily keeps its own once-per-day rule in applyResult, and mistakes
+// practice re-shows puzzles by design, so both modes are exempt.
+//
+// Concurrency: the progress write is a compare-and-swap on `updated_at`
+// (insert-if-absent for the first row, PK-conflict retry across tabs).
+// A lost race re-reads and re-scores from the fresh row a few times
+// instead of overwriting the other writer.
 import { NextRequest, NextResponse } from "next/server";
 import { createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 import { tooManyRequests } from "@/src/lib/rate-limit-response";
@@ -36,6 +49,7 @@ const limiter = createRouteLimiter({ limit: 120, windowMs: 60_000, bindingName: 
 
 const PUZZLE_ID_RE = /^[a-zA-Z0-9-]{1,80}$/;
 const MAX_PLAYED_MOVES = 64;
+const MAX_WRITE_ATTEMPTS = 3;
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -52,6 +66,22 @@ function validTimeZone(value: unknown): string | undefined {
     return value;
   } catch {
     return undefined;
+  }
+}
+
+// Best-effort: the scored progress write already landed, so a seen-ledger
+// failure must not fail the attempt (the history half of the replay guard
+// still covers repeats until the ledger catches up on a later attempt).
+async function recordSeenAttempt(
+  service: NonNullable<ReturnType<typeof createServiceSupabase>>,
+  userId: string,
+  puzzleId: string,
+): Promise<void> {
+  const { error } = await service
+    .from("puzzle_seen")
+    .upsert({ user_id: userId, puzzle_id: puzzleId }, { onConflict: "user_id,puzzle_id", ignoreDuplicates: true });
+  if (error) {
+    console.warn("[puzzles/attempt] seen record failed", { error });
   }
 }
 
@@ -126,17 +156,7 @@ export async function POST(request: NextRequest) {
   if (validation.kind === "invalid") {
     return NextResponse.json({ error: "Invalid attempt moves." }, { status: 400 });
   }
-
-  const { data: row, error: readError } = await service
-    .from("puzzle_progress")
-    .select("data")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (readError) {
-    console.error("[puzzles/attempt] progress read failed", { error: readError });
-    return NextResponse.json({ error: "Puzzle attempts are unavailable right now." }, { status: 503 });
-  }
-  const progress = row ? normalizeProgress(row.data) : emptyProgress();
+  const success = validation.kind === "solved";
 
   const ms =
     typeof body.ms === "number" && Number.isFinite(body.ms) && body.ms >= 0 ? body.ms : null;
@@ -147,7 +167,7 @@ export async function POST(request: NextRequest) {
   const attempt: PuzzleModeAttempt = {
     id: puzzle.id,
     mode,
-    success: validation.kind === "solved",
+    success,
     puzzleRating: puzzle.rating,
     sessionScore,
     now: Date.now(),
@@ -158,20 +178,100 @@ export async function POST(request: NextRequest) {
     unrated: body.unrated === true,
     timeZone: validTimeZone(body.timeZone),
   };
-  const next = applyResult(progress, attempt);
-  if (next !== progress) {
-    const { error: writeError } = await service.from("puzzle_progress").upsert({
-      user_id: user.id,
-      data: JSON.parse(JSON.stringify(next)),
-      updated_at: new Date().toISOString(),
-    });
-    if (writeError) {
-      console.error("[puzzles/attempt] progress write failed", { error: writeError });
-      return NextResponse.json({ error: "Puzzle attempts are unavailable right now." }, { status: 503 });
+
+  // Replay guard (see header): rated/streak/rush attempts on an already
+  // attempted puzzle score nothing. The seen ledger is queried once here;
+  // the history half is re-checked against every retry's fresh row below.
+  const scoredMode = mode === "rated" || mode === "streak" || mode === "rush";
+  let seenBefore = false;
+  if (scoredMode) {
+    const { data: seenRow, error: seenError } = await service
+      .from("puzzle_seen")
+      .select("puzzle_id")
+      .eq("user_id", user.id)
+      .eq("puzzle_id", puzzle.id)
+      .maybeSingle();
+    if (seenError) {
+      console.warn("[puzzles/attempt] seen lookup failed; relying on history", { error: seenError });
+    } else {
+      seenBefore = seenRow !== null;
     }
   }
+
+  const unavailable = () =>
+    NextResponse.json({ error: "Puzzle attempts are unavailable right now." }, { status: 503 });
+
+  for (let writeAttempt = 0; writeAttempt < MAX_WRITE_ATTEMPTS; writeAttempt += 1) {
+    const { data: row, error: readError } = await service
+      .from("puzzle_progress")
+      .select("data, updated_at")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (readError) {
+      console.error("[puzzles/attempt] progress read failed", { error: readError });
+      return unavailable();
+    }
+    const progress = row ? normalizeProgress(row.data) : emptyProgress();
+
+    if (
+      scoredMode &&
+      (seenBefore ||
+        progress.history.some((entry) => entry.id === puzzle.id && entry.mode !== "daily"))
+    ) {
+      return NextResponse.json(
+        { progress, success, replay: true },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    attempt.now = Date.now();
+    const next = applyResult(progress, attempt);
+    if (next === progress) {
+      return NextResponse.json(
+        { progress, success, replay: false },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    const data = JSON.parse(JSON.stringify(next));
+    const updatedAt = new Date().toISOString();
+    if (row) {
+      const { data: updated, error: writeError } = await service
+        .from("puzzle_progress")
+        .update({ data, updated_at: updatedAt })
+        .eq("user_id", user.id)
+        .eq("updated_at", row.updated_at)
+        .select("user_id");
+      if (writeError) {
+        console.error("[puzzles/attempt] progress write failed", { error: writeError });
+        return unavailable();
+      }
+      if (!updated || updated.length === 0) {
+        continue;
+      }
+    } else {
+      const { error: insertError } = await service
+        .from("puzzle_progress")
+        .insert({ user_id: user.id, data, updated_at: updatedAt });
+      if (insertError) {
+        if (insertError.code !== "23505") {
+          console.error("[puzzles/attempt] progress insert failed", { error: insertError });
+          return unavailable();
+        }
+        continue;
+      }
+    }
+
+    if (scoredMode) {
+      await recordSeenAttempt(service, user.id, puzzle.id);
+    }
+    return NextResponse.json(
+      { progress: next, success, replay: false },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
   return NextResponse.json(
-    { progress: next, success: attempt.success },
-    { headers: { "Cache-Control": "no-store" } },
+    { error: "Progress changed concurrently; please retry." },
+    { status: 409 },
   );
 }

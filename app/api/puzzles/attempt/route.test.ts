@@ -2,8 +2,9 @@
 // against the puzzle solution and scores rating/XP server-side. Supabase
 // boundaries are mocked through holder objects (see src/test-utils/
 // route-test.ts): the cookie-session client supplies the user, the service
-// client is a fake puzzle_progress table, and puzzle-store serves one
-// table row while the built-in catalog stays real for the fallback path.
+// client fakes puzzle_progress (versioned rows for the optimistic-
+// concurrency write) and puzzle_seen, and puzzle-store serves one table
+// row while the built-in catalog stays real for the fallback path.
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { Chess } from "chess.js";
@@ -13,26 +14,90 @@ import { NextRequest } from "@/src/test-utils/stubs/next-server.ts";
 
 let userSeq = 0;
 
+type StoredRow = { data: unknown; updated_at: string };
+
 const holder: {
   user: { id: string } | null;
   serviceAvailable: boolean;
   rowById: Record<string, unknown>;
   rowError: boolean;
-  stored: { data: unknown } | null;
-} = { user: { id: "user-0" }, serviceAvailable: true, rowById: {}, rowError: false, stored: null };
+  stored: StoredRow | null;
+  seen: Set<string>;
+  seenError: boolean;
+  onUpdate: (() => void) | null;
+  onInsert: (() => void) | null;
+} = {
+  user: { id: "user-0" },
+  serviceAvailable: true,
+  rowById: {},
+  rowError: false,
+  stored: null,
+  seen: new Set(),
+  seenError: false,
+  onUpdate: null,
+  onInsert: null,
+};
 
-const fakeService = {
-  from: () => ({
-    select: () => ({
-      eq: () => ({
-        maybeSingle: async () => ({ data: holder.stored, error: null }),
+function storedRow(): { data: unknown; updated_at: string } | null {
+  return holder.stored ? { data: holder.stored.data, updated_at: holder.stored.updated_at } : null;
+}
+
+function selectChain(read: () => unknown): unknown {
+  return {
+    maybeSingle: async () => ({ data: read(), error: null }),
+    eq: () => selectChain(read),
+  };
+}
+
+const fakeProgressTable = {
+  select: () => selectChain(() => storedRow()),
+  update: (value: { data: unknown; updated_at: string }) => ({
+    eq: () => ({
+      eq: (column: string, expectedUpdatedAt: string) => ({
+        select: async () => {
+          assert.equal(column, "updated_at");
+          holder.onUpdate?.();
+          if (holder.stored && holder.stored.updated_at === expectedUpdatedAt) {
+            holder.stored = { data: value.data, updated_at: value.updated_at };
+            return { data: [{ user_id: "user" }], error: null };
+          }
+          return { data: [], error: null };
+        },
       }),
     }),
-    upsert: async (value: { data: unknown }) => {
-      holder.stored = { data: value.data };
-      return { error: null };
-    },
   }),
+  insert: async (value: { user_id: string; data: unknown; updated_at: string }) => {
+    holder.onInsert?.();
+    if (holder.stored) {
+      return { data: null, error: { code: "23505", message: "duplicate key value" } };
+    }
+    holder.stored = { data: value.data, updated_at: value.updated_at };
+    return { data: null, error: null };
+  },
+};
+
+const fakeSeenTable = {
+  select: () => ({
+    eq: () => ({
+      eq: (column: string, puzzleId: string) => ({
+        maybeSingle: async () => {
+          assert.equal(column, "puzzle_id");
+          return { data: holder.seen.has(puzzleId) ? { puzzle_id: puzzleId } : null, error: null };
+        },
+      }),
+    }),
+  }),
+  upsert: async (value: { user_id: string; puzzle_id: string }) => {
+    if (holder.seenError) {
+      return { data: null, error: { code: "42501", message: "permission denied" } };
+    }
+    holder.seen.add(value.puzzle_id);
+    return { data: null, error: null };
+  },
+};
+
+const fakeService = {
+  from: (table: string) => (table === "puzzle_seen" ? fakeSeenTable : fakeProgressTable),
 };
 
 mock.module("@/src/lib/supabase/server.ts", {
@@ -89,7 +154,11 @@ function reset(): void {
   holder.serviceAvailable = true;
   holder.rowById = {};
   holder.rowError = false;
-  holder.stored = { data: { rating: 1200, xp: 0, solved: 0, failed: 0 } };
+  holder.stored = { data: { rating: 1200, xp: 0, solved: 0, failed: 0 }, updated_at: "v1" };
+  holder.seen = new Set();
+  holder.seenError = false;
+  holder.onUpdate = null;
+  holder.onInsert = null;
 }
 
 async function postAttempt(body: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
@@ -146,10 +215,14 @@ test("a wrong move fails and drops the rating; a give-up fails too", async () =>
   assert.equal((wrong.json.progress as { rating: number }).rating, rate(1200, onePly!.rating, false));
   assert.equal((wrong.json.progress as { failed: number }).failed, 1);
 
+  // Fresh account state: the first attempt now counts as seen, so a second
+  // attempt on the same puzzle would be a replay (covered below).
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
   const gaveUp = await postAttempt(attemptBody({ moves: [] }));
   assert.equal(gaveUp.status, 200);
   assert.equal(gaveUp.json.success, false);
-  assert.equal((gaveUp.json.progress as { failed: number }).failed, 2);
+  assert.equal((gaveUp.json.progress as { failed: number }).failed, 1);
 });
 
 test("impossible move sequences are rejected and write nothing", async () => {
@@ -192,4 +265,124 @@ test("anonymous callers are rejected and a missing service client 503s", async (
   reset();
   holder.serviceAvailable = false;
   assert.equal((await postAttempt(attemptBody())).status, 503);
+});
+
+test("a repeat rated attempt on the same puzzle scores nothing (replay)", async () => {
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  const first = await postAttempt(attemptBody());
+  assert.equal(first.status, 200);
+  assert.equal(first.json.replay, false);
+  assert.ok(holder.seen.has(onePly!.id), "the route records the attempt in puzzle_seen");
+
+  const before = JSON.stringify(holder.stored);
+  const second = await postAttempt(attemptBody());
+  assert.equal(second.status, 200);
+  assert.equal(second.json.replay, true);
+  assert.equal(second.json.success, true, "the moves still solve; only the scoring is withheld");
+  assert.equal((second.json.progress as { rating: number }).rating, rate(1200, onePly!.rating, true));
+  assert.equal((second.json.progress as { solved: number }).solved, 1);
+  assert.equal(JSON.stringify(holder.stored), before, "a replay writes nothing");
+});
+
+test("the seen ledger blocks a replay even after the capped history evicts the id", async () => {
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  const first = await postAttempt(attemptBody());
+  assert.equal(first.status, 200);
+  // Simulate the 20-entry history cap evicting the first attempt.
+  (holder.stored!.data as { history: unknown[] }).history = [];
+
+  const before = JSON.stringify(holder.stored);
+  const second = await postAttempt(attemptBody());
+  assert.equal(second.json.replay, true);
+  assert.equal(JSON.stringify(holder.stored), before);
+});
+
+test("a pre-seeded seen row (honest client attempt) also blocks scoring", async () => {
+  reset();
+  holder.seen.add(onePly!.id);
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  const before = JSON.stringify(holder.stored);
+  const { status, json } = await postAttempt(attemptBody());
+  assert.equal(status, 200);
+  assert.equal(json.replay, true);
+  assert.equal((json.progress as { rating: number }).rating, 1200);
+  assert.equal(JSON.stringify(holder.stored), before);
+});
+
+test("daily and mistakes attempts are exempt from the replay guard", async () => {
+  reset();
+  holder.seen.add(onePly!.id);
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  const daily = await postAttempt(attemptBody({ mode: "daily" }));
+  assert.equal(daily.status, 200);
+  assert.equal(daily.json.replay, false);
+  assert.equal((daily.json.progress as { solved: number }).solved, 1);
+  assert.ok((daily.json.progress as { xp: number }).xp > 0);
+
+  reset();
+  holder.seen.add(onePly!.id);
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  const mistakes = await postAttempt(attemptBody({ mode: "mistakes" }));
+  assert.equal(mistakes.status, 200);
+  assert.equal(mistakes.json.replay, false);
+  assert.equal((mistakes.json.progress as { rating: number }).rating, 1200);
+  assert.equal(Object.keys((mistakes.json.progress as { days: object }).days).length, 1);
+});
+
+test("a failed seen-ledger write does not fail the scored attempt", async () => {
+  reset();
+  holder.seenError = true;
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  const { status, json } = await postAttempt(attemptBody());
+  assert.equal(status, 200);
+  assert.equal((json.progress as { rating: number }).rating, rate(1200, onePly!.rating, true));
+});
+
+test("a concurrent progress write is retried from the fresh row, not overwritten", async () => {
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  let conflicts = 0;
+  holder.onUpdate = () => {
+    conflicts += 1;
+    holder.onUpdate = null;
+    holder.stored = { data: { rating: 1300, xp: 50, solved: 9, failed: 0 }, updated_at: "v2" };
+  };
+  const { status, json } = await postAttempt(attemptBody());
+  assert.equal(status, 200);
+  assert.equal(conflicts, 1, "the version guard rejected the first write");
+  const progress = json.progress as { rating: number; solved: number; xp: number };
+  assert.equal(progress.rating, rate(1300, onePly!.rating, true), "scored on top of the concurrent row");
+  assert.equal(progress.solved, 10);
+});
+
+test("a first-row insert race retries against the row that appeared", async () => {
+  reset();
+  holder.stored = null;
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  holder.onInsert = () => {
+    holder.onInsert = null;
+    holder.stored = { data: { rating: 1400, xp: 10, solved: 3, failed: 0 }, updated_at: "v1" };
+  };
+  const { status, json } = await postAttempt(attemptBody());
+  assert.equal(status, 200);
+  const progress = json.progress as { rating: number; solved: number };
+  assert.equal(progress.rating, rate(1400, onePly!.rating, true));
+  assert.equal(progress.solved, 4);
+});
+
+test("persistent version conflicts give up with 409 after the retries", async () => {
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  let version = 1;
+  holder.onUpdate = () => {
+    version += 1;
+    if (holder.stored) {
+      holder.stored = { ...holder.stored, updated_at: `v${version}` };
+    }
+  };
+  const { status } = await postAttempt(attemptBody());
+  assert.equal(status, 409);
+  assert.ok(version > 1, "the route retried against fresh versions");
 });
