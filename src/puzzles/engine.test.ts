@@ -18,7 +18,7 @@ import {
   rankedPuzzles,
   rate,
 } from "./engine.ts";
-import { puzzleGoal, solvedPraise, squareAnchor } from "./feedback.ts";
+import { puzzleGoal, puzzleMateGoal, puzzleThemeGoal, solvedPraise, squareAnchor } from "./feedback.ts";
 import { THEME_CARDS, type PuzzleTheme } from "./types.ts";
 
 // Engine tests compile the catalog directly: `PUZZLES` lives in the
@@ -403,6 +403,18 @@ test("coach lines and the award anchor follow the side to move", () => {
   assert.match(solvedPraise(3, "en"), /1-2-3/);
   assert.match(puzzleGoal(["mateIn1", "mate"], "pt-br"), /Mate em um/);
   assert.match(solvedPraise(3, "pt-br"), /1-2-3/);
+  // SIG-1722: only a mate-in-N goal may prompt outside Themes mode, and the
+  // corrected pin/skewer/discovered texts make no false chess claim.
+  assert.equal(puzzleMateGoal(["fork", "mateIn2"], "en"), "Mate in two moves.");
+  assert.equal(puzzleMateGoal(["fork"], "en"), null);
+  assert.equal(puzzleMateGoal(["mate"], "pt-br"), null);
+  assert.equal(puzzleThemeGoal(["pin"], "pt-br"), "Uma peça está cravada. Aproveite a cravada.");
+  assert.equal(puzzleThemeGoal(["skewer"], "pt-br"), "Espeto: ataque a peça da frente e ganhe a de trás.");
+  assert.equal(puzzleThemeGoal(["discoveredAttack"], "pt-br"), "Saia do caminho e revele um ataque.");
+  assert.equal(puzzleThemeGoal(["middlegame"], "en"), null);
+  assert.doesNotMatch(puzzleGoal(["pin"], "en"), /Win it/);
+  assert.doesNotMatch(puzzleGoal(["skewer"], "en"), /king/i);
+  assert.doesNotMatch(puzzleGoal(["discoveredAttack"], "en"), /check/i);
   const white = squareAnchor("a1", "white");
   const black = squareAnchor("a1", "black");
   assert.ok(white && black);

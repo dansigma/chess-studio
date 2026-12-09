@@ -112,7 +112,8 @@ export function PuzzlePanel({
     userTurn,
   } = session;
   const router = useRouter();
-  const { level, modeLabel, continueLabel, bubbleTitle, bubbleBody, solverMoves, solverIndex, runStreak } = feedback;
+  const { level, modeLabel, continueLabel, bubbleTitle, bubbleBody, themeReveal, solverMoves, solverIndex, runStreak } =
+    feedback;
   const filterText = mode === "mistakes" ? formatMistakeFilterLabel(locale, mistakeFilter) : "";
 
   const summary = useMemo(
@@ -152,7 +153,8 @@ export function PuzzlePanel({
             {level.level}
           </span>
           {modeLabel}
-          {theme ? ` · ${tPuzzle(locale, THEME_LABEL_KEYS[theme])}` : ""}
+          {/* SIG-1722: the chosen theme is named only in Themes mode (rated). */}
+          {mode === "rated" && theme ? ` · ${tPuzzle(locale, THEME_LABEL_KEYS[theme])}` : ""}
         </h1>
         <div className="flex items-center gap-2">
           {mode === "rush" ? (
@@ -226,7 +228,13 @@ export function PuzzlePanel({
         {/* SIG-1248: only the result block is live; the score and level stay outside so they are not re-announced. */}
         <div className="rounded-xl bg-studio-hover px-4 py-3" aria-live="polite">
           <p className="text-body font-semibold text-studio-fg">{bubbleTitle}</p>
-          <p className="mt-1 text-body text-studio-muted">{bubbleBody}</p>
+          {bubbleBody ? <p className="mt-1 text-body text-studio-muted">{bubbleBody}</p> : null}
+          {/* SIG-1722: the theme goal is revealed only after the attempt ends. */}
+          {themeReveal ? (
+            <p className="mt-1 text-body text-studio-muted" data-testid="puzzle-theme-reveal">
+              {themeReveal}
+            </p>
+          ) : null}
           {solverMoves > 1 && status === "playing" && !sessionOver ? (
             <p className="mt-1 text-body text-studio-muted">
               {tPuzzle(locale, "puzzle.panel.moveCounter", {

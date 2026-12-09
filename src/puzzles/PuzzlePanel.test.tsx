@@ -84,6 +84,7 @@ function makeFeedback(overrides: Partial<PuzzleFeedback> = {}): PuzzleFeedback {
     level: { level: 1, into: 24, span: 100, toNext: 76 },
     bubbleTitle: "Solved",
     bubbleBody: "Great stuff!",
+    themeReveal: null,
     squareStyles: {},
     arrows: [],
     ...overrides,
@@ -117,6 +118,32 @@ test("post-attempt CTAs render primary Continue above secondary Analyze in Studi
     buttons.indexOf(nextButton) < buttons.indexOf(analyzeButton),
     "Next puzzle must appear above Analyze in Studio",
   );
+});
+
+test("panel renders the theme reveal only when feedback carries one after the attempt (SIG-1722)", () => {
+  const view = render(
+    <PuzzlePanel
+      mode="rated"
+      theme={null}
+      session={makeSession({ status: "playing", userTurn: true })}
+      feedback={makeFeedback({ bubbleTitle: "White to move", bubbleBody: "", themeReveal: null })}
+      locale="en"
+    />,
+  );
+  assert.equal(screen.queryByTestId("puzzle-theme-reveal"), null);
+  // An empty bubble body renders no empty paragraph (only the title remains).
+  assert.equal(view.container.querySelectorAll('[aria-live="polite"] p').length, 1);
+
+  view.rerender(
+    <PuzzlePanel
+      mode="rated"
+      theme={null}
+      session={makeSession({ status: "solved" })}
+      feedback={makeFeedback({ themeReveal: "Mate in one move." })}
+      locale="en"
+    />,
+  );
+  assert.equal(screen.getByTestId("puzzle-theme-reveal").textContent, "Mate in one move.");
 });
 
 test("active Rush hides Analyze in Studio, while ended Rush shows it", () => {
