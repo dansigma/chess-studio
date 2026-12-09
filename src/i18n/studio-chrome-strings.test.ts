@@ -30,6 +30,19 @@ test("studio chrome interpolated strings render whole sentences with vars", () =
   );
 });
 
+test("SIG-1752: clipboard source name and dock aria/announcement strings localize", () => {
+  assert.equal(tStudioChrome("en", "chrome.file.clipboardSource"), "Clipboard");
+  assert.equal(tStudioChrome("pt-br", "chrome.file.clipboardSource"), "Área de transferência");
+  assert.equal(tStudioChrome("en", "chrome.dock.closeTab", { title: "Engine" }), "Close tab Engine");
+  assert.equal(tStudioChrome("pt-br", "chrome.dock.closeTab", { title: "Engine" }), "Fechar a aba Engine");
+  assert.equal(tStudioChrome("en", "chrome.dock.closeTabPlain"), "Close tab");
+  assert.equal(tStudioChrome("pt-br", "chrome.dock.closeTabPlain"), "Fechar aba");
+  assert.equal(tStudioChrome("en", "chrome.dock.panelOpened", { title: "Engine" }), "Engine opened");
+  assert.equal(tStudioChrome("pt-br", "chrome.dock.panelOpened", { title: "Engine" }), "Painel aberto: Engine");
+  assert.equal(tStudioChrome("en", "chrome.dock.panelClosed", { title: "Engine" }), "Engine closed");
+  assert.equal(tStudioChrome("pt-br", "chrome.dock.panelClosed", { title: "Engine" }), "Painel fechado: Engine");
+});
+
 test("dialog hint 'Esc to close' is translated", () => {
   assert.equal(tStudioChrome("en", "chrome.dialog.toClose"), "to close");
   assert.equal(tStudioChrome("pt-br", "chrome.dialog.toClose"), "para fechar");

@@ -1,9 +1,8 @@
 "use client";
 
 import { applyGroupMinimums } from "./dock-constraints";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
-  DockviewDefaultTab,
   DockviewReact,
   themeVisualStudio,
   type DockviewApi,
@@ -62,6 +61,7 @@ import {
   explorerTitleForSource,
   firstBoardPanel,
   openBoardPanel,
+  dockviewMessages,
   ensureExplorerTab,
   ensureMigratedExplorerTab,
   ensurePlayerPanels,
@@ -77,6 +77,7 @@ import {
 } from "./dock-api";
 import { explorerGamesTitle } from "@/src/lib/explorer-types";
 import { tPanels } from "@/src/i18n/studio-panel-strings.ts";
+import { tStudioChrome } from "@/src/i18n/studio-chrome-strings.ts";
 import {
   currentDockLayoutEpoch,
   DOCK_LAYOUT_VERSION,
@@ -121,26 +122,153 @@ const TAB_ICONS: Record<string, LucideIcon> = {
   "player-games": Users,
 };
 
-function StudioTab(props: IDockviewPanelHeaderProps) {
+/** SIG-1752: same glyphs dockview's default tab renders, so the restyled
+ * `.dv-default-tab*` CSS in globals.css keeps applying unchanged. */
+function DockTabCloseGlyph() {
+  return (
+    <svg height={11} width={11} viewBox="0 0 28 28" aria-hidden="true" focusable={false} className="dv-svg">
+      <path d="M2.1 27.3L0 25.2L11.55 13.65L0 2.1L2.1 0L13.65 11.55L25.2 0L27.3 2.1L15.75 13.65L27.3 25.2L25.2 27.3L13.65 15.75L2.1 27.3Z" />
+    </svg>
+  );
+}
+
+function DockTabPinGlyph() {
+  return (
+    <svg height={11} width={11} viewBox="0 0 24 24" aria-hidden="true" focusable={false} className="dv-svg">
+      <path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H6c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z" />
+    </svg>
+  );
+}
+
+function useDockPanelTitle(api: IDockviewPanelHeaderProps["api"]): string | undefined {
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      const disposable = api.onDidTitleChange(onStoreChange);
+      return () => disposable.dispose();
+    },
+    () => api.title,
+    () => api.title,
+  );
+}
+
+function useDockPanelPinned(api: IDockviewPanelHeaderProps["api"]): boolean {
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      const disposable = api.onDidChangePinned(onStoreChange);
+      return () => disposable.dispose();
+    },
+    () => api.isPinned,
+    () => api.isPinned,
+  );
+}
+
+type StudioTabProps = IDockviewPanelHeaderProps & {
+  hideClose?: boolean;
+  closeActionOverride?: () => void;
+  onPointerDown?: React.PointerEventHandler<HTMLDivElement>;
+  onPointerUp?: React.PointerEventHandler<HTMLDivElement>;
+  onPointerLeave?: React.PointerEventHandler<HTMLDivElement>;
+};
+
+/**
+ * SIG-1752: dockview's React default tab hardcodes the close button's
+ * accessible name ("Close tab"), so the tab is rendered here with the same
+ * DOM/classes (title subscription, pinned marker, middle-click close) and a
+ * localized close label from `chrome.dock.closeTab*`. The live-region
+ * announcements are localized separately via the `messages` option
+ * (`dockviewMessages` in dock-api.ts).
+ */
+export function StudioTab(props: StudioTabProps) {
+  const { api, containerApi, hideClose, closeActionOverride, onPointerDown, onPointerUp, onPointerLeave } = props;
+  const locale = useStudioStore((state) => state.settings.locale);
+  const title = useDockPanelTitle(api);
+  const isPinned = useDockPanelPinned(api);
   // SIG-907: board panels are `board:<boardId>`; match by prefix.
   // SIG-908: same for `explorer:<uid>` panels.
-  const boardId = boardIdFromPanelId(props.api.id);
-  let Icon: LucideIcon | undefined = TAB_ICONS[props.api.id];
+  const boardId = boardIdFromPanelId(api.id);
+  let Icon: LucideIcon | undefined = TAB_ICONS[api.id];
   if (!Icon && boardId) {
     Icon = ChessboardIcon;
-  } else if (!Icon && isExplorerPanelId(props.api.id)) {
+  } else if (!Icon && isExplorerPanelId(api.id)) {
     Icon = BookOpen;
-  } else if (!Icon && isPlayerPanelId(props.api.id)) {
+  } else if (!Icon && isPlayerPanelId(api.id)) {
     Icon = UserSearch;
   }
-  if (!Icon && isPlayerGamesPanelId(props.api.id)) Icon = Users;
+  if (!Icon && isPlayerGamesPanelId(api.id)) Icon = Users;
   // SIG-1542: board tabs close through closeBoardAndPanel so the last board's
   // replacement takes its group before the old panel (and group) is removed.
-  const closeActionOverride = boardId ? () => closeBoardAndPanel(boardId, props.containerApi) : undefined;
+  const closeTab = useCallback(() => {
+    if (closeActionOverride) {
+      closeActionOverride();
+    } else if (boardId) {
+      closeBoardAndPanel(boardId, containerApi);
+    } else {
+      api.close();
+    }
+  }, [api, boardId, closeActionOverride, containerApi]);
+  const onClose = useCallback(
+    (event: React.SyntheticEvent) => {
+      event.preventDefault();
+      closeTab();
+    },
+    [closeTab],
+  );
+  const isMiddleMouseButton = useRef(false);
+  const handlePointerDown = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      isMiddleMouseButton.current = event.button === 1;
+      onPointerDown?.(event);
+    },
+    [onPointerDown],
+  );
+  const handlePointerUp = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (isMiddleMouseButton.current && event.button === 1 && !hideClose) {
+        isMiddleMouseButton.current = false;
+        onClose(event);
+      }
+      onPointerUp?.(event);
+    },
+    [hideClose, onClose, onPointerUp],
+  );
+  const handlePointerLeave = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      isMiddleMouseButton.current = false;
+      onPointerLeave?.(event);
+    },
+    [onPointerLeave],
+  );
+  const closeLabel = title
+    ? tStudioChrome(locale, "chrome.dock.closeTab", { title })
+    : tStudioChrome(locale, "chrome.dock.closeTabPlain");
   return (
     <div className="flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
       {Icon ? <Icon aria-hidden="true" className="dv-tab-context-icon ml-0.5 shrink-0 transition-opacity" size={13} /> : null}
-      <DockviewDefaultTab {...props} closeActionOverride={closeActionOverride} />
+      <div
+        data-testid="dockview-dv-default-tab"
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerLeave}
+        className="dv-default-tab"
+      >
+        {isPinned ? (
+          <div className="dv-tab-pin">
+            <DockTabPinGlyph />
+          </div>
+        ) : null}
+        <span className="dv-default-tab-content">{title}</span>
+        {!hideClose ? (
+          <button
+            type="button"
+            className="dv-default-tab-action"
+            aria-label={closeLabel}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={onClose}
+          >
+            <DockTabCloseGlyph />
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -281,6 +409,8 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
     state.boards.map((board) => `${board.id}:${board.title}`).join("|"),
   );
   const layoutNonce = useStudioStore((state) => state.layoutNonce);
+  // SIG-1752: dockview live-region announcements in the current locale.
+  const dockMessages = useMemo(() => dockviewMessages(locale), [locale]);
   const playerKey = useStudioStore((state) => state.playerProfile?.id ?? null);
   const playerProfile = useStudioStore((state) => state.playerProfile);
   const playerName = playerProfile?.displayName ?? null;
@@ -769,6 +899,7 @@ export function StudioDock({ visible = true }: { visible?: boolean } = {}) {
         theme={studioTheme}
         components={components}
         defaultTabComponent={StudioTab}
+        messages={dockMessages}
         rightHeaderActionsComponent={GroupHeaderActions}
         onReady={onReady}
       />
