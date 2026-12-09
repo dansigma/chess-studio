@@ -56,19 +56,26 @@ const OWN_DOMAIN = "xadrez.digital";
 
 /**
  * Whether a Site header value names a third party: anything other than our
- * own domain (with/without www, protocol, port or path) and other than
- * "Studio", which our own export writes (see exportPgn). Placeholders
- * ("", "?", "-") name nobody.
+ * own domain (with/without www, protocol, userinfo, port or path) and
+ * other than "Studio", which our own export writes (see exportPgn).
+ * Placeholders ("", "?", "-") name nobody.
  */
 export function isThirdPartySite(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed || trimmed === "?" || trimmed === "-") return false;
   if (trimmed.toLowerCase() === "studio") return false;
-  const host = trimmed
+  // Strip scheme, then any "userinfo@" authority prefix (up to the last "@"
+  // before the first path/query/fragment delimiter) BEFORE splitting the
+  // host — otherwise "https://user:pass@xadrez.digital/..." would split at
+  // the credentials' ":" and misread "user" as the host.
+  const authority = trimmed
     .toLowerCase()
     .replace(/^\/+/, "")
     .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
-    .split(/[\s/?#:]/)[0]
+    .split(/[\s/?#]/)[0];
+  const hostPort = authority.includes("@") ? authority.slice(authority.lastIndexOf("@") + 1) : authority;
+  const host = hostPort
+    .split(":")[0]
     .replace(/\.$/, "")
     .replace(/^www\./, "");
   return host !== OWN_DOMAIN && !host.endsWith(`.${OWN_DOMAIN}`);

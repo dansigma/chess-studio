@@ -83,6 +83,7 @@ describe("pgnSiteHeader / hasThirdPartySite (SIG-1717)", () => {
       "lichess.org/training/abc",
       "xadrez.digital.evil.com",
       "notxadrez.digital",
+      "https://user:pass@chessly.com/x",
     ]) {
       assert.equal(isThirdPartySite(site), true, site);
       assert.equal(hasThirdPartySite(`[Site "${site}"]\n\n1. e4 *`), true, site);
@@ -92,6 +93,8 @@ describe("pgnSiteHeader / hasThirdPartySite (SIG-1717)", () => {
       "www.xadrez.digital",
       "https://xadrez.digital/courses/alapin",
       "http://www.xadrez.digital:443/cursos",
+      "https://user:pass@xadrez.digital/curso",
+      "user@xadrez.digital",
       "app.xadrez.digital",
       "XADREZ.DIGITAL",
       "Studio",

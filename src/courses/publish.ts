@@ -878,9 +878,11 @@ export async function approveCourse(
       )
     : null;
   // SIG-1717: approval publishes, so the CAS update below also writes the
-  // chapters stripped of source PGN headers. The review hash above was
-  // computed on the ORIGINAL content and stays the guard unchanged —
-  // stripping is display-only header removal, not a content change.
+  // chapters stripped of source PGN headers. The review hash guards the
+  // submitted version (computed on the ORIGINAL content above) and is
+  // cleared by that same update; approval therefore intentionally persists
+  // chapters that differ from the fingerprinted version only by the
+  // removed source headers.
   const chaptersJson: Json = stripSourceHeadersFromChapters(quality.chapters);
   const now = new Date().toISOString();
   if (from === "in_review") {
