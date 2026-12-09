@@ -189,7 +189,6 @@ export function ReviewPanel() {
     if (!running || setupMode) {
       return;
     }
-    setEtaNow(Date.now());
     const timer = window.setInterval(() => setEtaNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, [running, setupMode]);

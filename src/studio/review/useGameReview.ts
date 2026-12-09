@@ -464,7 +464,7 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
     start,
     cancel,
     resumable,
-    partialDone: scored,
+    partialDone,
     partialTotal,
     resume,
     previewRows,
