@@ -147,9 +147,13 @@ export function createAskMasterStore() {
         // A stream that fails mid-answer (including an unfinished upstream
         // stream in verify mode) leaves only provisional partial text on
         // screen; discard it and show the error state instead of presenting
-        // the truncated draft as the answer (SIG-1725).
-        set({ messages: submitted });
-        status = "unavailable";
+        // the truncated draft as the answer (SIG-1725). When the request was
+        // aborted on purpose (close/loadConversation/reset), the store may
+        // already hold a newer conversation — leave its messages alone.
+        if (!request.signal.aborted) {
+          set({ messages: submitted });
+          status = "unavailable";
+        }
       } finally {
         if (answerRequest === request) {
           answerRequest = undefined;

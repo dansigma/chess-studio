@@ -184,6 +184,62 @@ test("discards the provisional draft and shows the error state when the stream f
   assert.equal(screen.queryByText(/Rascunho parcial/), null);
 });
 
+test("loading a conversation mid-answer is not overwritten when the aborted stream rejects", async (t) => {
+  const chess = new Chess();
+  const startFen = chess.fen();
+  const { from, to, san } = chess.move("Nf3");
+  const fen = chess.fen();
+  const board = initial.active();
+  useStudioStore.setState({ boards: [{
+    ...board, title: "Minha partida", path: [0],
+    tree: { startFen, children: [{ id: "move", from, to, san, uci: from + to, fen, children: [] }] },
+  }] });
+  const rows = [{
+    id: crypto.randomUUID(), positionKey: bookKey(fen).toString(), updatedAt: "2026-11-23T19:15:00Z",
+    gameTitle: "Partida de ontem", firstQuestion: "Por que Nf3?", messageCount: 2, model: "modelo",
+  }];
+  const messages = [
+    { role: "user", text: "Por que Nf3?" },
+    { role: "assistant", text: "Para desenvolver o cavalo." },
+  ];
+  let firstSignal: AbortSignal | null | undefined;
+  let firstStream!: ReadableStreamDefaultController<Uint8Array>;
+  const endpoint = "/api/ask-master/conversations";
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url === "/api/ask-master/quota") return Response.json({ questionsLeft: 3 });
+    if (url === endpoint) return Response.json({ conversations: rows });
+    if (url === `${endpoint}?id=${rows[0].id}`) return Response.json({ ...rows[0], messages });
+    assert.equal(url, "/api/ask-master");
+    firstSignal = init.signal;
+    return new Response(new ReadableStream<Uint8Array>({ start(controller) { firstStream = controller; } }));
+  });
+  open({ isMobile: true });
+  await screen.findByText("3 perguntas restantes hoje");
+  ask("Pergunta em andamento");
+  await waitFor(() => assert.ok(firstStream));
+  const encoder = new TextEncoder();
+  await act(async () => firstStream.enqueue(encoder.encode("\0status:analyzing\nRascunho em andamento.")));
+  assert.ok(screen.getByText("Rascunho em andamento."));
+
+  fireEvent.click(screen.getByRole("button", { name: /^Histórico/ }));
+  const panel = screen.getByRole("tabpanel", { name: "Nesta partida" });
+  fireEvent.click(await within(panel).findByRole("button", { name: "Abrir" }));
+  await within(await screen.findByRole("log")).findByText("Para desenvolver o cavalo.");
+  assert.ok(firstSignal?.aborted);
+
+  // The aborted fetch rejects its pending read; the catch must not restore
+  // the previous conversation's submitted messages over the loaded one.
+  await act(async () => {
+    firstStream.error(new Error("aborted"));
+    await Promise.resolve();
+  });
+  assert.ok(screen.getByText("Para desenvolver o cavalo."));
+  assert.ok(screen.getByText("Por que Nf3?"));
+  assert.equal(screen.queryByText("Pergunta em andamento"), null);
+  assert.equal(screen.queryByText(/Rascunho em andamento/), null);
+  assert.equal(screen.queryByText(/indisponível/), null);
+});
+
 for (const [body, message] of [
   [{ error: "rate_limit" }, "Muitas perguntas seguidas. Aguarde um minuto."],
   [{ error: "quota", reason: "site_limit" }, "O Mestre atingiu o limite de hoje. Volte amanhã."],
