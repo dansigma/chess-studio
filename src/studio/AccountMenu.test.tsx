@@ -178,3 +178,32 @@ test("sign-out clears again a Library save that lands after the first clear", as
 
   assert.equal(snapshotAtRedirect, undefined);
 });
+
+test("sign-out still runs the server sign-out when the Studio reset rejects", async (t) => {
+  t.after(teardownDom);
+  const { useStudioStore } = await import("@/src/store/studio-store");
+  const { usePreferencesStore } = await import("@/src/store/preferences-store");
+  const { signOutEverywhere } = await import("./AccountMenu");
+  const calls: string[] = [];
+  onBrowserSignOut = () => {
+    calls.push("browser");
+  };
+  onServerSignOut = () => {
+    calls.push("server");
+  };
+  useStudioStore.setState({ user: { id: "reset-fails-account", email: null } });
+  usePreferencesStore.getState().setUser({ id: "reset-fails-account", email: null });
+  const originalSetUser = useStudioStore.getState().setUser;
+  useStudioStore.setState({
+    setUser: async () => {
+      throw new Error("session reset failed");
+    },
+  });
+  try {
+    await signOutEverywhere();
+  } finally {
+    useStudioStore.setState({ setUser: originalSetUser });
+  }
+  assert.deepEqual(calls, ["browser", "server"]);
+  assert.equal(usePreferencesStore.getState().user, null);
+});

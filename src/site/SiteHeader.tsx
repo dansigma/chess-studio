@@ -15,7 +15,6 @@ import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { toUserInfo } from "@/src/lib/auth/user-info";
 import { canAuthorCourses, isAdmin as isAdminRole, type Role } from "@/src/lib/auth/roles";
 import {
-  applyRemotePreferences,
   applyRemoteSettings,
   mergeStoredSettings,
   usePreferencesStore,
@@ -29,6 +28,17 @@ import {
 // pattern) rather than `next/dynamic`, which the node:test stub renders as
 // nothing — the manual import is testable end-to-end.
 type SiteHeaderSettingsProps = { open: boolean; onClose: () => void };
+
+// Single in-flight/resolved load shared by every header instance: double
+// clicks or several headers on one page cannot start duplicate chunk loads
+// (or resolve twice and remount the host). Cleared on failure so a later
+// click retries.
+let settingsHostPromise: Promise<ComponentType<SiteHeaderSettingsProps>> | null = null;
+
+function loadSettingsHost(): Promise<ComponentType<SiteHeaderSettingsProps>> {
+  settingsHostPromise ??= import("./SiteHeaderSettings").then((mod) => mod.SiteHeaderSettings);
+  return settingsHostPromise;
+}
 
 const ADMIN_LINK =
   "shrink-0 rounded-md px-2 py-1 text-studio-accent-text hover:bg-studio-hover-strong transition-colors duration-150";
@@ -61,9 +71,12 @@ export function SiteHeader({
   function openSettings() {
     setSettingsOpen(true);
     if (!SettingsHost) {
-      void import("./SiteHeaderSettings")
-        .then((mod) => setSettingsHost(() => mod.SiteHeaderSettings))
-        .catch(() => undefined);
+      void loadSettingsHost()
+        .then((Host) => setSettingsHost(() => Host))
+        .catch(() => {
+          settingsHostPromise = null;
+          setSettingsOpen(false);
+        });
     }
   }
 
@@ -82,16 +95,16 @@ export function SiteHeader({
         // SIG-1729: remote settings load lazily (signed-in visits only).
         // They merge into the persisted record (read back via
         // hydrateLocalSettings when the Studio store later loads) and into
-        // preferences (locale/colour scheme), and — when the Studio store
-        // is already loaded on this page — into its in-memory settings via
-        // the preferences-store registry, so a later persist from Studio
-        // cannot write stale values back over the remote ones.
+        // preferences (locale/colour scheme — `mergeStoredSettings` syncs
+        // both in-memory), and — when the Studio store is already loaded on
+        // this page — into its in-memory settings via the
+        // preferences-store registry, so a later persist from Studio cannot
+        // write stale values back over the remote ones.
         try {
           const { loadRemoteSettingsForUser } = await import("@/src/lib/studio-persistence");
           const remote = await loadRemoteSettingsForUser(current.id).catch(() => null);
           if (!cancel && remote) {
             mergeStoredSettings(remote as unknown as Record<string, unknown>);
-            applyRemotePreferences(remote);
             applyRemoteSettings(remote);
           }
         } catch {

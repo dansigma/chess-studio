@@ -4,8 +4,8 @@ import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import {
   DEFAULT_PREFERENCES,
   SETTINGS_KEY,
-  applyRemotePreferences,
   applyRemoteSettings,
+  mergeStoredSettings,
   usePreferencesStore,
 } from "./preferences-store.ts";
 import { hydrateLocalSettingsOnce, useStudioStore } from "./studio-store.ts";
@@ -16,9 +16,19 @@ after(async () => {
   await teardownDom();
 });
 
+function resetPreferences(): void {
+  usePreferencesStore.setState({
+    ...DEFAULT_PREFERENCES,
+    user: null,
+    hydrated: false,
+    localeExplicit: false,
+    colorSchemeExplicit: false,
+  });
+}
+
 beforeEach(() => {
   window.localStorage.clear();
-  usePreferencesStore.setState({ ...DEFAULT_PREFERENCES, user: null, hydrated: false });
+  resetPreferences();
   actResetStudio();
 });
 
@@ -28,7 +38,7 @@ function actResetStudio(): void {
     settings: { ...DEFAULT_SETTINGS, locale: "pt-br", colorScheme: "dark" },
   });
   // The bridge mirrors the reset back into preferences; re-pin both sides.
-  usePreferencesStore.setState({ ...DEFAULT_PREFERENCES, user: null, hydrated: false });
+  resetPreferences();
 }
 
 test("Studio settings changes mirror into the preferences store", () => {
@@ -74,10 +84,12 @@ test("applyRemoteSettings hydrates the already-loaded Studio store (registry cas
   assert.equal(usePreferencesStore.getState().locale, "en");
 });
 
-test("applyRemotePreferences colour scheme reaches preferences and the loaded Studio store", () => {
-  applyRemotePreferences({ colorScheme: "light" });
+test("mergeStoredSettings colour scheme/locale reach preferences and the loaded Studio store", () => {
+  mergeStoredSettings({ colorScheme: "light", locale: "en" });
   assert.equal(usePreferencesStore.getState().colorScheme, "light");
+  assert.equal(usePreferencesStore.getState().locale, "en");
   assert.equal(useStudioStore.getState().settings.colorScheme, "light");
+  assert.equal(useStudioStore.getState().settings.locale, "en");
 });
 
 test("hydrateLocalSettingsOnce loads the persisted record once, preferences winning for locale/colour", () => {

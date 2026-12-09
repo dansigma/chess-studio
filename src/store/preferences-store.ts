@@ -59,6 +59,16 @@ export function mergeStoredSettings(patch: Record<string, unknown>): void {
   if (typeof window === "undefined") {
     return;
   }
+  // SIG-1729 (review): a patch carrying locale/colour scheme (the remote
+  // settings row) also updates the in-memory preferences immediately, so
+  // <html lang>/theme follow without a reload — not just the record the
+  // next load will read.
+  if (isSiteLocale(patch.locale)) {
+    usePreferencesStore.getState().setLocale(patch.locale);
+  }
+  if (isColorScheme(patch.colorScheme)) {
+    usePreferencesStore.getState().setColorScheme(patch.colorScheme);
+  }
   const defined: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(patch)) {
     if (value !== undefined) {
@@ -103,6 +113,11 @@ function sameUser(a: UserInfo | null, b: UserInfo | null): boolean {
 export type PreferencesState = StoredPreferences & {
   user: UserInfo | null;
   hydrated: boolean;
+  // SIG-1729 (review): an explicit set (bridge echo, remote merge, UI
+  // action) before the root syncs hydrate must not be overwritten by the
+  // stored record — hydration only fills fields nobody has set yet.
+  localeExplicit: boolean;
+  colorSchemeExplicit: boolean;
   setLocale: (locale: SiteLocale) => void;
   setColorScheme: (colorScheme: ColorScheme) => void;
   setUser: (user: UserInfo | null) => void;
@@ -111,20 +126,24 @@ export type PreferencesState = StoredPreferences & {
 
 // Setters are in-memory only: persistence stays with the existing writers
 // (the Studio/SiteHeader persist effects write the full settings record, and
-// `mergeStoredSettings` writes partial patches such as a remote locale).
+// `mergeStoredSettings` writes partial patches such as a remote row).
 export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   ...DEFAULT_PREFERENCES,
   user: null,
   hydrated: false,
+  localeExplicit: false,
+  colorSchemeExplicit: false,
   setLocale: (locale) => {
-    if (get().locale !== locale) {
-      set({ locale });
-    }
+    set((state) =>
+      state.locale === locale && state.localeExplicit ? {} : { locale, localeExplicit: true },
+    );
   },
   setColorScheme: (colorScheme) => {
-    if (get().colorScheme !== colorScheme) {
-      set({ colorScheme });
-    }
+    set((state) =>
+      state.colorScheme === colorScheme && state.colorSchemeExplicit
+        ? {}
+        : { colorScheme, colorSchemeExplicit: true },
+    );
   },
   setUser: (user) => {
     if (!sameUser(get().user, user)) {
@@ -132,10 +151,16 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     }
   },
   hydratePreferences: () => {
-    if (get().hydrated) {
+    const state = get();
+    if (state.hydrated) {
       return;
     }
-    set({ ...readStoredPreferences(), hydrated: true });
+    const stored = readStoredPreferences();
+    set({
+      locale: state.localeExplicit ? state.locale : stored.locale,
+      colorScheme: state.colorSchemeExplicit ? state.colorScheme : stored.colorScheme,
+      hydrated: true,
+    });
   },
 }));
 
@@ -164,17 +189,3 @@ export function applyRemoteSettings(remote: Partial<StudioSettings>): boolean {
   return true;
 }
 
-/**
- * Apply the preference fields of a remote settings row (locale, colour
- * scheme) to this store. Colour scheme has no remote column today, so it is
- * normally absent; handling it here keeps the header correct if the row
- * gains one, and the bridge mirrors both fields into a loaded Studio store.
- */
-export function applyRemotePreferences(remote: Partial<StudioSettings>): void {
-  if (isSiteLocale(remote.locale)) {
-    usePreferencesStore.getState().setLocale(remote.locale);
-  }
-  if (isColorScheme(remote.colorScheme)) {
-    usePreferencesStore.getState().setColorScheme(remote.colorScheme);
-  }
-}

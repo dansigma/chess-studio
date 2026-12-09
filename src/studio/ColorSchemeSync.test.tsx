@@ -14,7 +14,13 @@ after(async () => {
 beforeEach(() => {
   cleanup();
   window.localStorage.clear();
-  usePreferencesStore.setState({ ...DEFAULT_PREFERENCES, user: null, hydrated: false });
+  usePreferencesStore.setState({
+    ...DEFAULT_PREFERENCES,
+    user: null,
+    hydrated: false,
+    localeExplicit: false,
+    colorSchemeExplicit: false,
+  });
   document.documentElement.lang = "pt-BR";
   delete document.documentElement.dataset.colorScheme;
   document.documentElement.classList.remove("dark");

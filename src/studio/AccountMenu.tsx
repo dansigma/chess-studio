@@ -37,8 +37,11 @@ export async function signOutEverywhere(): Promise<void> {
     await createBrowserSupabase()?.auth.signOut();
   } finally {
     // The reset clears the Library again; finish it before the redirect.
+    // A reset failure must never skip the server sign-out below.
     try {
       await resetStudioUser?.(null);
+    } catch {
+      // Session reset failed (e.g. storage); sign out anyway.
     } finally {
       usePreferencesStore.getState().setUser(null);
     }

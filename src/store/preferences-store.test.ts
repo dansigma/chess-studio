@@ -4,7 +4,6 @@ import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import {
   DEFAULT_PREFERENCES,
   SETTINGS_KEY,
-  applyRemotePreferences,
   applyRemoteSettings,
   mergeStoredSettings,
   readStoredPreferences,
@@ -20,7 +19,13 @@ after(async () => {
 beforeEach(() => {
   window.localStorage.clear();
   registerRemoteSettingsApplier(null);
-  usePreferencesStore.setState({ ...DEFAULT_PREFERENCES, user: null, hydrated: false });
+  usePreferencesStore.setState({
+    ...DEFAULT_PREFERENCES,
+    user: null,
+    hydrated: false,
+    localeExplicit: false,
+    colorSchemeExplicit: false,
+  });
 });
 
 test("readStoredPreferences defaults to pt-BR/dark with nothing saved", () => {
@@ -108,11 +113,23 @@ test("applyRemoteSettings dispatches to the registered applier and reports true"
   assert.equal(applyRemoteSettings({ boardTheme: "green" }), false);
 });
 
-test("applyRemotePreferences applies locale and colour scheme, ignoring invalid values", () => {
-  applyRemotePreferences({ locale: "en", colorScheme: "light" });
+test("mergeStoredSettings also updates in-memory preferences (locale and colour scheme)", () => {
+  mergeStoredSettings({ locale: "en", colorScheme: "light" });
   assert.equal(usePreferencesStore.getState().locale, "en");
   assert.equal(usePreferencesStore.getState().colorScheme, "light");
-  applyRemotePreferences({ locale: "klingon" as never, colorScheme: "sepia" as never });
+  mergeStoredSettings({ locale: "klingon", colorScheme: "sepia" });
   assert.equal(usePreferencesStore.getState().locale, "en");
   assert.equal(usePreferencesStore.getState().colorScheme, "light");
+});
+
+test("hydratePreferences does not overwrite a field explicitly set before hydration", () => {
+  window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ locale: "en", colorScheme: "light" }));
+  // Explicit set before the root syncs hydrate (bridge/remote race): the
+  // locale must survive, while the untouched colour scheme still fills
+  // from storage.
+  usePreferencesStore.getState().setLocale("pt-br");
+  usePreferencesStore.getState().hydratePreferences();
+  assert.equal(usePreferencesStore.getState().locale, "pt-br");
+  assert.equal(usePreferencesStore.getState().colorScheme, "light");
+  assert.equal(usePreferencesStore.getState().hydrated, true);
 });

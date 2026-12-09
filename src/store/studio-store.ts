@@ -392,7 +392,7 @@ usePreferencesStore.subscribe((prefs, previous) => {
         studioUser.email === prefs.user.email &&
         (studioUser.displayName ?? null) === (prefs.user.displayName ?? null));
     if (!unchanged) {
-      void useStudioStore.getState().setUser(prefs.user);
+      void useStudioStore.getState().setUser(prefs.user)?.catch(() => undefined);
     }
   }
 });
