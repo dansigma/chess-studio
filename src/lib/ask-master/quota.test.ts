@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askMasterLimits, consumeQuestion, questionsLeft } from "./quota";
+import { askMasterLimits, consumeQuestion, questionsLeft, refundQuestion } from "./quota";
 
 const defaults = { userLimit: 5, siteLimit: 100 };
 const limits = { userId: "11111111-1111-1111-1111-111111111111", ...defaults };
@@ -70,6 +70,32 @@ test("questionsLeft reads today's own count, clamps to zero, and fails closed", 
   assert.equal(await questionsLeft(client, "caller", 5), 5);
   error = { message: "database error" };
   assert.equal(await questionsLeft(client, "caller", 5), 0);
+});
+
+test("refundQuestion returns the database outcome for the reserved day", async () => {
+  for (const outcome of [true, false]) {
+    const client = {
+      rpc: async (name: string, args: unknown) => {
+        assert.equal(name, "refund_ask_master_question");
+        assert.deepEqual(args, { p_user_id: "11111111-1111-1111-1111-111111111111", p_day: "2026-12-08" });
+        return { data: outcome, error: null };
+      },
+    } as unknown as Parameters<typeof refundQuestion>[0];
+    assert.equal(await refundQuestion(client, { userId: "11111111-1111-1111-1111-111111111111", day: "2026-12-08" }), outcome);
+  }
+});
+
+test("refundQuestion reports database and transport failures without throwing", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const failing = {
+    rpc: async () => ({ data: true, error: { message: "database error" } }),
+  } as unknown as Parameters<typeof refundQuestion>[0];
+  assert.equal(await refundQuestion(failing, { userId: "u", day: "2026-12-08" }), false);
+  const throwing = {
+    rpc: async () => { throw new Error("network error"); },
+  } as unknown as Parameters<typeof refundQuestion>[0];
+  assert.equal(await refundQuestion(throwing, { userId: "u", day: "2026-12-08" }), false);
+  assert.equal(log.mock.callCount(), 2);
 });
 
 test("askMasterLimits uses defaults for missing and invalid values", () => {
