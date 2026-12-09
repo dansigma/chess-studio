@@ -21,22 +21,27 @@ export function InviteResult({ token, userEmail }: { token: string; userEmail: s
   const locale = usePreferencesStore((state) => state.locale);
   const [state, formAction, pending] = useActionState(acceptCoachInviteAction.bind(null, token), INITIAL_STATE);
   const [switching, setSwitching] = useState(false);
+  const [switchFailed, setSwitchFailed] = useState(false);
 
   // SIG-1760: `email_mismatch` means the signed-in account is not the
-  // invited one. Sign out (the shared server action validates the invite
-  // `next` and redirects to login on the sign-up tab), then the visitor
-  // returns to this same invite with the other account.
+  // invited one. Switch account through the exact normal sign-out flow
+  // (`signOutEverywhere`: Library/session cleanup, browser + server
+  // sign-out, preferences reset), extended with the invite `next` so the
+  // visitor lands back on login for this same invite. Imported lazily so
+  // this public page does not load the Studio chunk until sign-out.
   async function switchAccount() {
     if (switching) return;
     setSwitching(true);
-    usePreferencesStore.getState().setUser(null);
+    setSwitchFailed(false);
     try {
-      const { signOut } = await import("@/app/login/actions");
-      await signOut(`/coach-invite/${token}`);
+      const { signOutEverywhere } = await import("@/src/studio/AccountMenu");
+      await signOutEverywhere(`/coach-invite/${token}`);
     } catch {
-      // A failed sign-out must not strand the visitor: re-enable the button
-      // so they can retry (a successful redirect navigates away instead).
+      // A failed sign-out must not strand the visitor: say so and
+      // re-enable the button so they can retry (a successful redirect
+      // navigates away instead).
       setSwitching(false);
+      setSwitchFailed(true);
     }
   }
 
@@ -71,16 +76,26 @@ export function InviteResult({ token, userEmail }: { token: string; userEmail: s
           {tAdminUsers(locale, coachInviteAcceptKey(state.code))}
         </p>
         {state.code === "email_mismatch" ? (
-          <div className="mt-5 flex flex-wrap items-center gap-4">
-            <Button type="button" variant="primary" disabled={switching} onClick={() => void switchAccount()}>
-              {switching
-                ? tAdminUsers(locale, "coach.invite.signingOut")
-                : tAdminUsers(locale, "coach.invite.switchAccount")}
-            </Button>
-            <Link href="/" className="text-body text-studio-accent-text hover:underline">
-              {tAdminUsers(locale, "coach.invite.home")}
-            </Link>
-          </div>
+          <>
+            {switchFailed ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-lg border border-studio-danger/30 bg-studio-danger/10 px-3 py-2 text-body text-studio-danger"
+              >
+                {tAdminUsers(locale, "coach.invite.switchAccountFailed")}
+              </p>
+            ) : null}
+            <div className="mt-5 flex flex-wrap items-center gap-4">
+              <Button type="button" variant="primary" disabled={switching} onClick={() => void switchAccount()}>
+                {switching
+                  ? tAdminUsers(locale, "coach.invite.signingOut")
+                  : tAdminUsers(locale, "coach.invite.switchAccount")}
+              </Button>
+              <Link href="/" className="text-body text-studio-accent-text hover:underline">
+                {tAdminUsers(locale, "coach.invite.home")}
+              </Link>
+            </div>
+          </>
         ) : (
           <div className="mt-5 flex flex-wrap items-center gap-4">
             <Link href="/" className="text-body text-studio-accent-text hover:underline">

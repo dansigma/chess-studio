@@ -3,12 +3,12 @@ import test, { mock } from "node:test";
 import { teardownDom } from "../test-utils/dom.ts";
 
 let onBrowserSignOut: () => unknown;
-let onServerSignOut: () => void;
+let onServerSignOut: (next?: string) => void;
 mock.module("@/src/lib/supabase/client", {
   namedExports: { createBrowserSupabase: () => ({ auth: { signOut: async () => onBrowserSignOut() } }) },
 });
 mock.module("next/navigation", { namedExports: { useRouter: () => ({}) } });
-mock.module("@/app/login/actions", { namedExports: { signOut: async () => onServerSignOut() } });
+mock.module("@/app/login/actions", { namedExports: { signOut: async (next?: string) => onServerSignOut(next) } });
 
 test("sign-out commits the Library deletion before redirecting and invalidates older saves", async (t) => {
   t.after(teardownDom);
@@ -205,5 +205,37 @@ test("sign-out still runs the server sign-out when the Studio reset rejects", as
     useStudioStore.setState({ setUser: originalSetUser });
   }
   assert.deepEqual(calls, ["browser", "server"]);
+  assert.equal(usePreferencesStore.getState().user, null);
+});
+
+// SIG-1760: switch-account goes through this same flow (Library clear,
+// browser sign-out, Studio + preferences reset), so the previous account's
+// local data cannot leak into the next one; the invite `next` is forwarded
+// untouched to the shared server sign-out for its validated redirect.
+test("SIG-1760: sign-out with a next runs the normal cleanup and forwards the next to the server sign-out", async (t) => {
+  t.after(teardownDom);
+  const { useStudioStore } = await import("@/src/store/studio-store");
+  const { usePreferencesStore } = await import("@/src/store/preferences-store");
+  const { signOutEverywhere } = await import("./AccountMenu");
+  const calls: string[] = [];
+  let serverNext: string | undefined;
+  let userAtServer: unknown;
+  onBrowserSignOut = () => {
+    calls.push("browser");
+  };
+  onServerSignOut = (next) => {
+    calls.push("server");
+    serverNext = next;
+    userAtServer = usePreferencesStore.getState().user;
+  };
+  useStudioStore.setState({ user: { id: "switch-from-account", email: null } });
+  usePreferencesStore.getState().setUser({ id: "switch-from-account", email: null });
+
+  await signOutEverywhere("/coach-invite/tok-switch");
+
+  assert.deepEqual(calls, ["browser", "server"]);
+  assert.equal(serverNext, "/coach-invite/tok-switch");
+  // The preferences user is already cleared when the server redirect runs.
+  assert.equal(userAtServer, null);
   assert.equal(usePreferencesStore.getState().user, null);
 });

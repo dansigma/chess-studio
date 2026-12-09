@@ -17,8 +17,12 @@ import { MenuDivider as Divider, MenuItem as Item, MenuSurface } from "./ui/Menu
  * (SiteHeader) do not load it until the user actually signs out; on Studio
  * surfaces the chunk is already loaded and this resolves immediately. The
  * preferences user is cleared either way so decoupled chrome reacts at once.
+ * SIG-1760: an optional validated `next` is forwarded to the shared server
+ * sign-out so switch-account flows (coach invite) run this exact cleanup
+ * and then land back on the login page for that return path; without one
+ * the server action's plain `/login` redirect applies, as before.
  */
-export async function signOutEverywhere(): Promise<void> {
+export async function signOutEverywhere(next?: string): Promise<void> {
   let clearSessionFiles: (() => Promise<void>) | undefined;
   let resetStudioUser: ((user: UserInfo | null) => unknown) | undefined;
   try {
@@ -47,7 +51,7 @@ export async function signOutEverywhere(): Promise<void> {
       usePreferencesStore.getState().setUser(null);
     }
     const { signOut } = await import("@/app/login/actions");
-    await signOut();
+    await signOut(next);
   }
 }
 

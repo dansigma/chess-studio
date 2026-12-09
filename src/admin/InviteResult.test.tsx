@@ -10,7 +10,11 @@ const actionCtl: {
   handler?: (token: string) => Promise<AcceptInviteActionState>;
 } = { calls: [] };
 
-const signOutCtl: { calls: Array<string | undefined> } = { calls: [] };
+const switchCtl: {
+  calls: Array<string | undefined>;
+  browserCalls: number;
+  handler?: (next?: string) => Promise<void>;
+} = { calls: [], browserCalls: 0 };
 
 mock.module("@/app/coach-invite/[token]/actions.ts", {
   namedExports: {
@@ -24,12 +28,30 @@ mock.module("@/app/coach-invite/[token]/actions.ts", {
   },
 });
 
-// SIG-1760: the switch-account button dynamically imports the shared
-// sign-out action; record the `next` it is asked to preserve.
+// SIG-1760: switch-account dynamically imports the real normal sign-out
+// flow (`signOutEverywhere` in AccountMenu.tsx — mocking a .tsx module does
+// not intercept under node's mock loader, and the real flow is the point:
+// Library/session cleanup, browser sign-out, server sign-out). Mock only
+// its infra edges and record the browser + server calls it makes.
+mock.module("@/src/lib/supabase/client", {
+  namedExports: {
+    createBrowserSupabase: () => ({
+      auth: {
+        signOut: async () => {
+          switchCtl.browserCalls += 1;
+          return { error: null };
+        },
+      },
+    }),
+  },
+});
 mock.module("@/app/login/actions", {
   namedExports: {
     signOut: async (next?: string) => {
-      signOutCtl.calls.push(next);
+      switchCtl.calls.push(next);
+      if (switchCtl.handler) {
+        return switchCtl.handler(next);
+      }
     },
   },
 });
@@ -143,7 +165,8 @@ test("submitting form renders error codes with role='alert'", async () => {
 
 test("SIG-1760: email_mismatch offers switch-account that signs out back to the same invite (EN)", async () => {
   actionCtl.calls = [];
-  signOutCtl.calls = [];
+  switchCtl.calls = [];
+  switchCtl.browserCalls = 0;
   actionCtl.handler = async () => ({ status: "done", code: "email_mismatch" });
   act(() => {
     usePreferencesStore.getState().setLocale("en");
@@ -160,10 +183,15 @@ test("SIG-1760: email_mismatch offers switch-account that signs out back to the 
     const home = screen.getByRole("link", { name: "Back to home" });
     assert.equal(home.getAttribute("href"), "/");
 
+    // The real `signOutEverywhere` flow runs: browser sign-out, preferences
+    // user cleared, then the server sign-out with the invite `next`.
+    usePreferencesStore.getState().setUser({ id: "previous-account", email: "previous@example.com" });
     fireEvent.click(screen.getByRole("button", { name: "Sign out and sign in with another email" }));
     await waitFor(() => {
-      assert.deepEqual(signOutCtl.calls, ["/coach-invite/tok-mismatch"]);
+      assert.deepEqual(switchCtl.calls, ["/coach-invite/tok-mismatch"]);
     });
+    assert.equal(switchCtl.browserCalls, 1);
+    assert.equal(usePreferencesStore.getState().user, null);
   } finally {
     cleanup();
   }
@@ -171,7 +199,8 @@ test("SIG-1760: email_mismatch offers switch-account that signs out back to the 
 
 test("SIG-1760: email_mismatch switch-account label in PT-BR", async () => {
   actionCtl.calls = [];
-  signOutCtl.calls = [];
+  switchCtl.calls = [];
+  switchCtl.browserCalls = 0;
   actionCtl.handler = async () => ({ status: "done", code: "email_mismatch" });
   act(() => {
     usePreferencesStore.getState().setLocale("pt-br");
@@ -197,7 +226,8 @@ test("SIG-1760: email_mismatch switch-account label in PT-BR", async () => {
 
 test("SIG-1760: invalid invite links home and to login in EN, expired invite in PT-BR", async () => {
   actionCtl.calls = [];
-  signOutCtl.calls = [];
+  switchCtl.calls = [];
+  switchCtl.browserCalls = 0;
   actionCtl.handler = async () => ({ status: "done", code: "invalid" });
   act(() => {
     usePreferencesStore.getState().setLocale("en");
@@ -216,7 +246,7 @@ test("SIG-1760: invalid invite links home and to login in EN, expired invite in 
     const login = screen.getByRole("link", { name: "Sign in" });
     assert.equal(login.getAttribute("href"), "/login");
     assert.equal(screen.queryByRole("button", { name: "Sign out and sign in with another email" }), null);
-    assert.deepEqual(signOutCtl.calls, []);
+    assert.deepEqual(switchCtl.calls, []);
   } finally {
     cleanup();
   }
@@ -240,6 +270,64 @@ test("SIG-1760: invalid invite links home and to login in EN, expired invite in 
     const login = screen.getByRole("link", { name: "Entrar" });
     assert.equal(login.getAttribute("href"), "/login");
   } finally {
+    act(() => {
+      usePreferencesStore.getState().setLocale("en");
+    });
+    cleanup();
+  }
+});
+
+test("SIG-1760: a failed switch-account sign-out shows the localized error and re-enables the button (EN + PT-BR)", async () => {
+  actionCtl.calls = [];
+  switchCtl.calls = [];
+  switchCtl.browserCalls = 0;
+  switchCtl.handler = async () => {
+    throw new Error("sign-out failed");
+  };
+  actionCtl.handler = async () => ({ status: "done", code: "email_mismatch" });
+  act(() => {
+    usePreferencesStore.getState().setLocale("en");
+  });
+
+  try {
+    const { container } = render(<InviteResult token="tok-switch-fail" userEmail="coach@example.com" />);
+    const form = container.querySelector("form");
+    assert.ok(form);
+    fireEvent.submit(form);
+
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Sign out and sign in with another email" }));
+
+    assert.ok(await screen.findByText("Could not sign out. Try again."));
+    const button = screen.getByRole("button", { name: "Sign out and sign in with another email" });
+    assert.equal((button as HTMLButtonElement).disabled, false);
+    assert.equal(switchCtl.browserCalls, 1);
+    assert.deepEqual(switchCtl.calls, ["/coach-invite/tok-switch-fail"]);
+  } finally {
+    cleanup();
+  }
+
+  switchCtl.calls = [];
+  switchCtl.browserCalls = 0;
+  act(() => {
+    usePreferencesStore.getState().setLocale("pt-br");
+  });
+
+  try {
+    const { container } = render(<InviteResult token="tok-switch-fail-pt" userEmail="coach@example.com" />);
+    const form = container.querySelector("form");
+    assert.ok(form);
+    fireEvent.submit(form);
+
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Sair e entrar com outro e-mail" }));
+
+    assert.ok(await screen.findByText("Não foi possível sair. Tente novamente."));
+    const button = screen.getByRole("button", { name: "Sair e entrar com outro e-mail" });
+    assert.equal((button as HTMLButtonElement).disabled, false);
+    assert.deepEqual(switchCtl.calls, ["/coach-invite/tok-switch-fail-pt"]);
+  } finally {
+    switchCtl.handler = undefined;
     act(() => {
       usePreferencesStore.getState().setLocale("en");
     });
