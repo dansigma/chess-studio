@@ -53,6 +53,13 @@ test("validateAttemptMoves rejects impossible sequences without scoring them", (
   assert.equal(validateAttemptMoves(puzzle, [puzzle.uci[0]!, puzzle.uci[0]!]).kind, "invalid");
 });
 
+test("validateAttemptMoves returns invalid instead of throwing on an unplayable solution reply", () => {
+  const puzzle = PUZZLES.find((item) => item.uci.length === 3);
+  assert.ok(puzzle);
+  const broken: CompiledPuzzle = { ...puzzle, uci: [puzzle.uci[0]!, "e2e9", puzzle.uci[2]!] };
+  assert.equal(validateAttemptMoves(broken, [puzzle.uci[0]!]).kind, "invalid");
+});
+
 // Qf8# is the catalogued solution; Qg7# and Qh7# mate too and the trainer
 // accepts any mate for mate-themed puzzles — the server must agree.
 test("validateAttemptMoves accepts alternative mates like the trainer", () => {

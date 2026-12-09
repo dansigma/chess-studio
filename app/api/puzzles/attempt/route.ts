@@ -23,6 +23,10 @@
 // Daily keeps its own once-per-day rule in applyResult, and mistakes
 // practice re-shows puzzles by design, so both modes are exempt.
 //
+// Mode/session claims are not trusted either (review): a daily claim must
+// name today's daily puzzle, and rushBest can grow by at most one per
+// scored attempt (see the sessionScore clamp in the write loop).
+//
 // Concurrency: the progress write is a compare-and-swap on `updated_at`
 // (insert-if-absent for the first row, PK-conflict retry across tabs).
 // A lost race re-reads and re-scores from the fresh row a few times
@@ -30,11 +34,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
 import { tooManyRequests } from "@/src/lib/rate-limit-response";
+import { readCapped, UpstreamPayloadTooLargeError } from "@/src/lib/read-capped";
 import { createServiceSupabase } from "@/src/lib/supabase/admin";
 import { createServerSupabase } from "@/src/lib/supabase/server";
 import {
   applyResult,
   compilePuzzle,
+  dailyPuzzle,
   emptyProgress,
   isPuzzleMode,
   normalizeProgress,
@@ -50,6 +56,9 @@ const limiter = createRouteLimiter({ limit: 120, windowMs: 60_000, bindingName: 
 const PUZZLE_ID_RE = /^[a-zA-Z0-9-]{1,80}$/;
 const MAX_PLAYED_MOVES = 64;
 const MAX_WRITE_ATTEMPTS = 3;
+// An attempt body is a puzzle id, a mode, at most 64 short UCI strings and
+// a few scalars — anything near this cap is not an attempt.
+const MAX_REQUEST_BYTES = 8 * 1024;
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -120,7 +129,15 @@ export async function POST(request: NextRequest) {
     return tooManyRequests(verdict);
   }
 
-  const body = record(await request.json().catch(() => null));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readCapped(request, MAX_REQUEST_BYTES));
+  } catch (error) {
+    return error instanceof UpstreamPayloadTooLargeError
+      ? NextResponse.json({ error: "Attempt body too large." }, { status: 413 })
+      : NextResponse.json({ error: "Invalid attempt." }, { status: 400 });
+  }
+  const body = record(parsed);
   if (!body) {
     return NextResponse.json({ error: "Invalid attempt." }, { status: 400 });
   }
@@ -152,6 +169,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // SIG-1734 review: `mode` is client-supplied, so a daily claim must name
+  // today's actual daily puzzle (same selection the trainer uses), or any
+  // puzzle could be scored as the daily. Other modes need no puzzle/mode
+  // correspondence: rated/streak/rush give at most a rated attempt's
+  // rating/XP, and mistakes awards no rating/XP at all.
+  if (mode === "daily") {
+    const expected = dailyPuzzle(PUZZLES, Date.now());
+    if (!expected || expected.id !== puzzle.id) {
+      return NextResponse.json({ error: "Puzzle is not today's daily." }, { status: 400 });
+    }
+  }
+
   const validation = validateAttemptMoves(puzzle, moves as string[]);
   if (validation.kind === "invalid") {
     return NextResponse.json({ error: "Invalid attempt moves." }, { status: 400 });
@@ -160,7 +189,7 @@ export async function POST(request: NextRequest) {
 
   const ms =
     typeof body.ms === "number" && Number.isFinite(body.ms) && body.ms >= 0 ? body.ms : null;
-  const sessionScore =
+  const clientSessionScore =
     typeof body.sessionScore === "number" && Number.isFinite(body.sessionScore)
       ? Math.min(10_000, Math.max(0, Math.round(body.sessionScore)))
       : 0;
@@ -169,7 +198,7 @@ export async function POST(request: NextRequest) {
     mode,
     success,
     puzzleRating: puzzle.rating,
-    sessionScore,
+    sessionScore: clientSessionScore,
     now: Date.now(),
     themes: puzzle.themes,
     ms,
@@ -225,6 +254,16 @@ export async function POST(request: NextRequest) {
     }
 
     attempt.now = Date.now();
+    // SIG-1734 review: sessionScore is client-supplied and applyResult
+    // feeds it straight into rushBest, so one rush attempt could claim an
+    // arbitrary record. Cap its growth to what one more solved puzzle in
+    // the session can honestly add over the stored record — honest
+    // sequential scoring tracks the claim exactly (each scored solve
+    // raises the stored record by at most one), while a forged claim
+    // moves the record by one attempt's worth. Streak records need no
+    // such guard: bestStreak derives from the server-side streak counter.
+    attempt.sessionScore =
+      mode === "rush" ? Math.min(clientSessionScore, progress.rushBest + 1) : clientSessionScore;
     const next = applyResult(progress, attempt);
     if (next === progress) {
       return NextResponse.json(

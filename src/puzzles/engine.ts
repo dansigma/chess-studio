@@ -275,7 +275,15 @@ export function validateAttemptMoves(
     if (judged.mate || ply === puzzle.uci.length - 1) {
       return { kind: "solved" };
     }
-    fen = playUci(judged.fen, puzzle.uci[ply + 1] ?? "").fen;
+    try {
+      fen = playUci(judged.fen, puzzle.uci[ply + 1] ?? "").fen;
+    } catch {
+      // A truncated/malformed solution line (missing or illegal opponent
+      // reply) is an impossible sequence, never a crash: compilePuzzle
+      // guarantees well-formed lines, but this pure validator must not
+      // throw on any input it is handed.
+      return { kind: "invalid", reason: "solution reply is not playable" };
+    }
   }
   return { kind: "failed" };
 }

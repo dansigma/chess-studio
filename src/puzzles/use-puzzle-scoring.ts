@@ -135,19 +135,23 @@ export function usePuzzleScoring(mode: PuzzleMode, unrated = false) {
           sessionScore,
           timeZone: browserTimeZone(),
         };
-        serverChain.current = serverChain.current.then(async () => {
+        const adoptServerProgress = async () => {
           const serverProgress = await submitPuzzleAttempt(payload);
           if (!serverProgress || attemptSeq.current !== seq) {
             return;
           }
-          const serverGained = serverProgress.xp - prevXp;
           progressRef.current = serverProgress;
           setProgress(serverProgress);
           setDelta(serverProgress.rating - prevRating);
-          setGained(serverGained);
-          setSessionXp((total) => total - xpGained + serverGained);
+          setGained(serverProgress.xp - prevXp);
           void saveProgress(serverProgress);
-        });
+        };
+        // SIG-1734 review: a rejected link must never stall later
+        // submissions, and adoption replaces persistent totals only — the
+        // optimistic session XP counter is left as-is (identical numbers
+        // in honest play, and reconciling it against a server total that
+        // may include other tabs' attempts only drifts).
+        serverChain.current = serverChain.current.then(adoptServerProgress).catch(() => undefined);
       }
       return xp;
     },

@@ -9,7 +9,8 @@ import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { Chess } from "chess.js";
 import { PUZZLE_CATALOG } from "@/src/puzzles/catalog.ts";
-import { compilePuzzle, rate, type CompiledPuzzle } from "@/src/puzzles/engine.ts";
+import { PUZZLES as SERVER_PUZZLES } from "@/src/puzzles/puzzle-data.ts";
+import { compilePuzzle, dailyPuzzle, rate, type CompiledPuzzle } from "@/src/puzzles/engine.ts";
 import { NextRequest } from "@/src/test-utils/stubs/next-server.ts";
 
 let userSeq = 0;
@@ -313,9 +314,14 @@ test("a pre-seeded seen row (honest client attempt) also blocks scoring", async 
 
 test("daily and mistakes attempts are exempt from the replay guard", async () => {
   reset();
-  holder.seen.add(onePly!.id);
-  holder.rowById = { [onePly!.id]: rawOnePly };
-  const daily = await postAttempt(attemptBody({ mode: "daily" }));
+  // The trainer's daily pool is the server catalog (puzzle-data), not the
+  // smaller client fallback catalog — compute the expected daily over it.
+  const dailyExpected = dailyPuzzle(SERVER_PUZZLES, Date.now());
+  assert.ok(dailyExpected);
+  holder.seen.add(dailyExpected!.id);
+  const daily = await postAttempt(
+    attemptBody({ mode: "daily", puzzleId: dailyExpected!.id, moves: solverMoves(dailyExpected!) }),
+  );
   assert.equal(daily.status, 200);
   assert.equal(daily.json.replay, false);
   assert.equal((daily.json.progress as { solved: number }).solved, 1);
@@ -370,6 +376,49 @@ test("a first-row insert race retries against the row that appeared", async () =
   const progress = json.progress as { rating: number; solved: number };
   assert.equal(progress.rating, rate(1400, onePly!.rating, true));
   assert.equal(progress.solved, 4);
+});
+
+test("a daily claim on a non-daily puzzle is rejected", async () => {
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  const dailyExpected = dailyPuzzle(SERVER_PUZZLES, Date.now());
+  assert.ok(dailyExpected);
+  if (onePly!.id === dailyExpected!.id) {
+    // Today's daily happens to be the fixture puzzle; use any other puzzle
+    // as the mismatched daily claim instead.
+    const other = PUZZLES.find((puzzle) => puzzle.id !== dailyExpected!.id);
+    assert.ok(other);
+    const mismatch = await postAttempt(
+      attemptBody({ mode: "daily", puzzleId: other!.id, moves: solverMoves(other!) }),
+    );
+    assert.equal(mismatch.status, 400);
+    return;
+  }
+  const { status } = await postAttempt(attemptBody({ mode: "daily" }));
+  assert.equal(status, 400);
+  assert.equal((holder.stored!.data as { solved?: number }).solved, 0, "nothing was scored");
+});
+
+test("a forged rush sessionScore moves rushBest by at most one per attempt", async () => {
+  reset();
+  holder.rowById = { [onePly!.id]: rawOnePly };
+  const first = await postAttempt(attemptBody({ mode: "rush", sessionScore: 10_000 }));
+  assert.equal(first.status, 200);
+  assert.equal((first.json.progress as { rushBest: number }).rushBest, 1);
+
+  const other = PUZZLES.find((puzzle) => puzzle.id !== onePly!.id);
+  assert.ok(other);
+  const second = await postAttempt(
+    attemptBody({ mode: "rush", puzzleId: other!.id, moves: solverMoves(other!), sessionScore: 10_000 }),
+  );
+  assert.equal(second.status, 200);
+  assert.equal((second.json.progress as { rushBest: number }).rushBest, 2);
+});
+
+test("an oversized body is rejected with 413", async () => {
+  reset();
+  const { status } = await postAttempt(attemptBody({ pad: "x".repeat(16 * 1024) }));
+  assert.equal(status, 413);
 });
 
 test("persistent version conflicts give up with 409 after the retries", async () => {

@@ -236,7 +236,19 @@ export async function submitPuzzleAttempt(
     if (!payload || typeof payload !== "object" || !("progress" in payload)) {
       return null;
     }
-    const progress = normalizeProgress((payload as { progress: unknown }).progress);
+    // SIG-1734 review: a 200 with a malformed progress must never replace
+    // local progress — normalizeProgress would turn garbage into an empty
+    // progress and adopting it would wipe the user's totals. Require a
+    // real object carrying a finite rating (the route always sends one).
+    const candidate = (payload as { progress: unknown }).progress;
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+      return null;
+    }
+    const rating = (candidate as { rating?: unknown }).rating;
+    if (typeof rating !== "number" || !Number.isFinite(rating)) {
+      return null;
+    }
+    const progress = normalizeProgress(candidate);
     puzzleOnAccount = true;
     return progress;
   } catch {

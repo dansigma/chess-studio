@@ -389,6 +389,15 @@ describe("SIG-1734 submitPuzzleAttempt", () => {
       () => new Response(JSON.stringify({ nope: true }), { status: 200 }),
     );
     assert.equal(await submitPuzzleAttempt(attempt, badShape.impl), null);
+    // SIG-1734 review: a 200 with malformed progress must not be adopted —
+    // normalizeProgress would turn it into an empty progress and wipe the
+    // user's totals.
+    for (const progress of [null, "nope", { rating: "high" }, { xp: 10 }]) {
+      const malformed = fakeFetch(
+        () => new Response(JSON.stringify({ progress }), { status: 200 }),
+      );
+      assert.equal(await submitPuzzleAttempt(attempt, malformed.impl), null, JSON.stringify(progress));
+    }
     const offline = fakeFetch(() => {
       throw new Error("offline");
     });
