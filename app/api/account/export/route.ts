@@ -27,9 +27,16 @@ class ExportTooLargeError extends Error {
   }
 }
 
-// Every table whose rows are keyed by the account holder. `column` is the
-// ownership column: `user_id` everywhere except profiles (PK `id`),
-// shared_boards (`owner_id`) and course_comment_reports (`reporter_id`).
+// Every table whose rows are keyed by the account holder AND that the
+// caller's session can read with select("*") (table-level SELECT, or
+// column grants covering every column — supabase/tests/
+// account_export_grants.sql guards this list). `column` is the ownership
+// column: `user_id` everywhere except profiles (PK `id`), shared_boards
+// (`owner_id`) and course_comment_reports (`reporter_id`).
+// course_comments and course_study_events are NOT here: authenticated has
+// no table-level SELECT on them in production (column-scoped / insert-only
+// grants), so select("*") would error the whole export; they are read
+// through the service client below, filtered by the caller's user id.
 // Deliberately excluded (see PR): game_positions / my_game_positions are
 // derived position indexes rebuildable from the exported games' PGN;
 // course_content mirrors courses.chapters (exported via authored courses);
@@ -55,10 +62,8 @@ const OWN_TABLES: ReadonlyArray<{ table: string; column: string }> = [
   { table: "course_move_progress", column: "user_id" },
   { table: "course_enrollments", column: "user_id" },
   { table: "course_ratings", column: "user_id" },
-  { table: "course_comments", column: "user_id" },
   { table: "course_comment_reports", column: "reporter_id" },
   { table: "course_leaderboard_members", column: "user_id" },
-  { table: "course_study_events", column: "user_id" },
   { table: "course_beta_feedback", column: "user_id" },
   { table: "course_members", column: "user_id" },
   { table: "subscriptions", column: "user_id" },
@@ -193,25 +198,34 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const client = supabase as unknown as LooseClient;
-    // Approximate running size (JSON text length per page); the exact
-    // byte check before responding remains the backstop.
-    let approxBytes = JSON.stringify(payload.account).length;
+    // Approximate running size in UTF-8 bytes (encoded length per page);
+    // the exact byte check before responding remains the backstop.
+    const encoder = new TextEncoder();
+    let approxBytes = encoder.encode(JSON.stringify(payload.account)).length;
     const trackPage = (rows: readonly unknown[]) => {
       if (rows.length === 0) {
         return;
       }
-      approxBytes += JSON.stringify(rows).length + 16;
+      approxBytes += encoder.encode(JSON.stringify(rows)).length + 16;
       if (approxBytes > MAX_EXPORT_BYTES) {
         throw new ExportTooLargeError();
       }
     };
     for (const { table, column } of OWN_TABLES) {
-      payload[table] = await fetchAllRows(
-        client,
-        table,
-        (query) => query.eq(column, user.id).order(column),
-        trackPage,
-      );
+      try {
+        payload[table] = await fetchAllRows(
+          client,
+          table,
+          (query) => query.eq(column, user.id).order(column),
+          trackPage,
+        );
+      } catch (error) {
+        if (error instanceof ExportTooLargeError) {
+          throw error;
+        }
+        console.error(`[account-export] fetch failed for table ${table}`, error);
+        throw error;
+      }
     }
     // Games hang off the user's databases (games.database_id), not a user
     // column; shared databases (user_id null) are not the caller's to export.
@@ -220,30 +234,43 @@ export async function POST(request: Request): Promise<Response> {
     const games: unknown[] = [];
     for (let start = 0; start < databaseIds.length; start += GAMES_ID_CHUNK) {
       const chunk = databaseIds.slice(start, start + GAMES_ID_CHUNK);
-      const rows = await fetchAllRows(
-        client,
-        "games",
-        (query) => query.in("database_id", chunk).order("database_id"),
-        trackPage,
-      );
-      games.push(...rows);
+      try {
+        const rows = await fetchAllRows(
+          client,
+          "games",
+          (query) => query.in("database_id", chunk).order("database_id"),
+          trackPage,
+        );
+        games.push(...rows);
+      } catch (error) {
+        if (error instanceof ExportTooLargeError) {
+          throw error;
+        }
+        console.error("[account-export] fetch failed for table games", error);
+        throw error;
+      }
     }
     payload.games = games;
   } catch (error) {
     if (error instanceof ExportTooLargeError) {
       return Response.json({ ok: false, reason: "too_large" }, { status: 413 });
     }
-    console.error("[account-export] own-table fetch failed", error);
+    // Per-table failures are already logged with the table name above.
     return Response.json({ ok: false, reason: "error" }, { status: 500 });
   }
 
-  // Deny-all tables a client cannot read under RLS. The service client is
-  // given only equality filters on this user's id / own e-mail, so it can
-  // never return another user's rows. Best-effort: failures degrade to
-  // null + a note instead of failing the whole export.
+  // Tables the caller's session cannot SELECT * from: the deny-all audit/
+  // allowlist tables, plus course_comments / course_study_events, where
+  // authenticated has only column-scoped or insert-only grants (no
+  // table-level SELECT), so a user-client select("*") errors. The service
+  // client is given only equality filters on this user's id / own e-mail,
+  // so it can never return another user's rows. Best-effort: failures
+  // degrade to null + a note instead of failing the whole export.
   const service = createServiceSupabase() as unknown as LooseClient | null;
   const email = user.email?.trim().toLowerCase() ?? null;
   const serviceTables: ReadonlyArray<{ key: string; table: string; column: string; value: string | null }> = [
+    { key: "course_comments", table: "course_comments", column: "user_id", value: user.id },
+    { key: "course_study_events", table: "course_study_events", column: "user_id", value: user.id },
     { key: "role_changes", table: "role_changes", column: "user_id", value: user.id },
     { key: "coach_invites", table: "coach_invites", column: "email", value: email },
     { key: "course_admins", table: "course_admins", column: "email", value: email },

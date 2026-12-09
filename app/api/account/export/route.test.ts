@@ -169,6 +169,29 @@ test("POST rate-limits the 6th export from one user", async () => {
   assert.ok(Number(blocked.headers.get("retry-after")) > 0);
 });
 
+test("course_comments and course_study_events are read via the service client, not the user session", async () => {
+  // In production authenticated has no table-level SELECT on these two, so
+  // a user-session select("*") errors; the route must not even try.
+  install(makeUser(), {
+    course_comments: { selectError: { message: "permission denied for table course_comments" } },
+    course_study_events: { selectError: { message: "permission denied for table course_study_events" } },
+  });
+  state.service = createFakeSupabase({
+    tables: {
+      course_comments: { selectRows: [{ id: "c1", user_id: userId, body: "hi" }] },
+      course_study_events: { selectRows: [{ id: 7, user_id: userId }] },
+    },
+  });
+
+  const res = await POST(post());
+  assert.equal(res.status, 200);
+  const payload = (await res.json()) as Record<string, unknown>;
+  assert.deepEqual(payload.course_comments, [{ id: "c1", user_id: userId, body: "hi" }]);
+  assert.deepEqual(payload.course_study_events, [{ id: 7, user_id: userId }]);
+  assert.equal(server.calls.from.includes("course_comments"), false);
+  assert.equal(server.calls.from.includes("course_study_events"), false);
+});
+
 test("games are fetched in 100-database chunks", async () => {
   const databases = Array.from({ length: 250 }, (_, i) => ({ id: `db-${i}`, user_id: userId }));
   const games = Array.from({ length: 250 }, (_, i) => ({ id: `g-${i}`, database_id: `db-${i}` }));
