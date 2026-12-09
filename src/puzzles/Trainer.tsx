@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { SiteHeader as CourseChrome } from "@/src/site/SiteHeader";
 import { SiteFooter } from "@/src/site/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { tMistakes } from "@/src/i18n/mistakes-strings";
 import { tPuzzle } from "@/src/i18n/puzzle-strings";
 import { useStudioStore } from "@/src/store/studio-store";
@@ -65,6 +66,7 @@ export function PuzzleTrainer() {
     caughtUp,
     exhausted,
     summaryVisible,
+    sessionStart,
     status,
     userTurn,
     canScrub,
@@ -117,12 +119,13 @@ export function PuzzleTrainer() {
     <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
       <CourseChrome />
       {session.loadError ? (
-        <main className="flex-1 px-6 py-10 text-body text-studio-warning-fg">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 px-6 py-10 text-body text-studio-warning-fg outline-none">
+          <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
           {tPuzzle(locale, "puzzle.trainer.loadError")}
         </main>
       ) : mode === "mistakes" && session.caughtUp && session.attempts.length === 0 && scoring.progress ? (
         // SIG-1097: empty queue renders the caught-up state, not the spinner.
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 outline-none">
           {filterText ? (
             <div className="mb-3">
               <MistakesFilterPill locale={locale} filterText={filterText} />
@@ -136,33 +139,40 @@ export function PuzzleTrainer() {
               ? tMistakes(locale, "mistakes.trainer.caughtUp.nextDue", { date: session.nextDue })
               : tMistakes(locale, "mistakes.trainer.caughtUp.body")}
           </p>
-          <Link href="/puzzles" className="mt-4 inline-block text-body text-studio-accent-text">
+          <Link href="/puzzles" className="mt-4 inline-flex min-h-6 items-center text-body text-studio-accent-text">
             {tMistakes(locale, "mistakes.trainer.caughtUp.back")}
           </Link>
         </main>
       ) : session.exhausted && session.attempts.length === 0 && scoring.progress ? (
         // SIG-1179: every puzzle in the widened pool is seen — show the empty
         // state instead of re-serving a seen puzzle.
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 outline-none">
           <h1 className="text-2xl font-semibold text-studio-fg">
             {tPuzzle(locale, "puzzle.trainer.exhausted.title")}
           </h1>
           <p className="mt-2 text-body text-studio-muted">
             {tPuzzle(locale, "puzzle.trainer.exhausted.body")}
           </p>
-          <Link href="/puzzles" className="mt-4 inline-block text-body text-studio-accent-text">
+          <Link href="/puzzles" className="mt-4 inline-flex min-h-6 items-center text-body text-studio-accent-text">
             {tPuzzle(locale, "puzzle.trainer.exhausted.back")}
           </Link>
         </main>
       ) : !scoring.progress || !session.puzzle || !session.fen ? (
-        <main className="flex-1 px-6 py-10 text-body text-studio-muted" role="status">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 px-6 py-10 text-body text-studio-muted outline-none" role="status">
+          <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
           {tPuzzle(locale, "puzzle.trainer.loading")}
         </main>
       ) : (
         // SIG-1248: on lg+ this region is a size container; the board is
         // min(available height, available width - panel - gap, 880px) and the
         // panel takes exactly that height. Below lg the layout stays stacked.
-        <div className="flex min-h-0 w-full flex-1 flex-col px-4 py-3 lg:items-center lg:justify-center lg:px-8 lg:py-6 lg:[container-type:size]">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 w-full flex-1 flex-col px-4 py-3 outline-none lg:items-center lg:justify-center lg:px-8 lg:py-6 lg:[container-type:size]">
+        {/* SIG-1745 review: PuzzlePanel's h1 is replaced by SessionSummary
+            (h2-headed) in the summary state, so supply the page h1 there —
+            and only there, so the playing state keeps exactly one h1. */}
+        {summaryVisible && sessionStart ? (
+          <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
+        ) : null}
         <div className="grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:h-[var(--board)] lg:w-auto lg:flex-none lg:grid-cols-[var(--board)_24rem] lg:grid-rows-1 lg:gap-6 lg:[--board:min(100cqh,calc(100cqw_-_25.5rem),880px)]">
           <PuzzleBoard
             session={session}
@@ -184,7 +194,7 @@ export function PuzzleTrainer() {
             onToggleSound={togglePuzzleSound}
           />
         </div>
-        </div>
+        </main>
       )}
       {/* SIG-1743: the shared site footer closes the trainer shell too;
           hidden below lg in this h-dvh shell so phones keep the board. */}

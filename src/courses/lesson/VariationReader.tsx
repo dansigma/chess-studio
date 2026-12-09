@@ -17,6 +17,7 @@ import { LessonActionsMenu } from "./LessonActionsMenu";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import type { LessonVideo } from "./LessonVideoPanel";
 import { StudyLayout } from "./StudyLayout";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { courseMoveNavLabels, StudyTransport } from "./StudyTransport";
 import { lessonShortcut } from "./model";
 
@@ -63,6 +64,9 @@ export function VariationReader({
   const moveList = { locale, frames, reachedStep: last, viewStep: step, onSelect: setStep };
   return (
     <>
+      {/* SIG-1745: the reader bar + board/panel are the page's one <main>
+          (the bar inside it is not a second banner landmark). */}
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       {/* SIG-1699: one line, like the lesson header; secondary actions in "⋯". */}
       <header className="relative z-20 flex h-10 shrink-0 items-center gap-2 border-b border-studio-border bg-studio-chrome px-2 sm:h-11 sm:px-3">
         <Link
@@ -74,7 +78,7 @@ export function VariationReader({
           <ArrowLeft size={16} aria-hidden="true" />
         </Link>
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Link href={courseHref} className="hidden min-w-0 shrink-[3] truncate text-caption text-studio-muted hover:text-studio-fg md:block">{courseTitle}</Link>
+          <Link href={courseHref} className="hidden min-h-6 min-w-0 shrink-[3] items-center truncate text-caption text-studio-muted hover:text-studio-fg md:inline-flex">{courseTitle}</Link>
           <span aria-hidden className="hidden shrink-0 text-caption text-studio-faint md:inline">/</span>
           <h1 className="min-w-12 shrink truncate text-body font-semibold text-studio-fg">{title}</h1>
           <span className="inline-flex shrink-0 items-center gap-1 text-caption text-studio-muted"><BookOpen size={14} aria-hidden="true" />{tCourse(locale, "course.variation.reader")}</span>
@@ -141,6 +145,7 @@ export function VariationReader({
         <LessonMoveList {...moveList} />
         <LessonMoveStrip {...moveList} />
       </StudyLayout>
+      </main>
       {showShortcuts ? <ShortcutsDialog locale={locale} onClose={() => setShowShortcuts(false)} /> : null}
     </>
   );

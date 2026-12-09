@@ -32,13 +32,17 @@ test("a visitor can read a shared board and keep an independent guest copy", asy
   // SIG-1724: readable comments/variations, clickable notation, arrow keys.
   await expect(page.getByText("Prep notes")).toBeVisible();
   await expect(page.getByText("Control the centre")).toBeVisible();
-  await expect(page.getByRole("button", { name: "d4" })).toBeVisible();
+  // SIG-1745: board pieces are buttons named e.g. "black pawn on e5", so
+  // move tokens must be matched exactly (the e4 token keeps the anchored
+  // regex — its name carries the $1 suffix, and piece names never start
+  // with the square, so the anchor stays unambiguous).
+  await expect(page.getByRole("button", { name: "d4", exact: true })).toBeVisible();
 
   const e4 = page.getByRole("button", { name: /^e4/ });
   await e4.click();
   await expect(e4).toHaveAttribute("aria-current", "step");
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("button", { name: "e5" })).toHaveAttribute("aria-current", "step");
+  await expect(page.getByRole("button", { name: "e5", exact: true })).toHaveAttribute("aria-current", "step");
   await page.keyboard.press("ArrowLeft");
   await expect(e4).toHaveAttribute("aria-current", "step");
 

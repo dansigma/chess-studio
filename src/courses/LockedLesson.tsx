@@ -6,6 +6,7 @@ import { tCourseAccess } from "@/src/i18n/course-access-strings";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import { buttonClasses } from "@/src/studio/ui/Button";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import type { Course } from "./types";
 
 // SIG-1119: shown when the database refused course_content for this course
@@ -14,7 +15,7 @@ import type { Course } from "./types";
 export function LockedLesson({ course, courseHref, variationTitle }: { course: Course; courseHref?: string; variationTitle?: string }) {
   const locale = usePreferencesStore((state) => state.locale);
   return (
-    <div className="mx-auto max-w-3xl px-6 py-10">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-3xl px-6 py-10 outline-none">
       {/* SIG-1714: the locked lesson still carries its title (and only its
           title) in the server HTML — never prose or moves. */}
       {variationTitle ? (
@@ -48,6 +49,6 @@ export function LockedLesson({ course, courseHref, variationTitle }: { course: C
             </section>
           ))}
       </div>
-    </div>
+    </main>
   );
 }

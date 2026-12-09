@@ -161,6 +161,20 @@ test("signed out: renders section links, Settings button and Sign in trigger in 
   assert.ok(screen.getByRole("button", { name: "Entrar" }));
 });
 
+// SIG-1745: the skip link is the header's first link, targeting
+// #main-content, in the current locale (en from the synced settings).
+test("renders the skip-to-content link first, targeting #main-content", async () => {
+  const { container } = render(<SiteHeader admin={false} isAdmin={false} />);
+  const skip = await screen.findByRole("link", { name: "Skip to content" });
+  assert.equal(skip.getAttribute("href"), "#main-content");
+  const header = container.querySelector("header");
+  assert.equal(header?.querySelector("a"), skip, "skip link is the first link in the header");
+  act(() => {
+    useStudioStore.getState().setLocale("pt-br");
+  });
+  assert.ok(await screen.findByRole("link", { name: "Ir para o conteúdo" }));
+});
+
 test("defers prefetch for Studio/Puzzles nav links until intent (SIG-1728)", () => {
   render(<SiteHeader admin={false} isAdmin={false} />);
 

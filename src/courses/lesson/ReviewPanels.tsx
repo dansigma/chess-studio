@@ -5,6 +5,7 @@ import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { Dumbbell, GraduationCap, RotateCcw } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { Button, buttonClasses } from "@/src/studio/ui/Button";
@@ -147,11 +148,11 @@ export function ReviewHeader({
   controls?: ReactNode;
 }) {
   return (
-    <header className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-2">
+    <div data-review-header="" className="shrink-0 border-b border-studio-border bg-studio-chrome px-4 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1">
           <p className="truncate text-caption text-studio-muted">
-            <Link href={withStudyFilter(`/courses/${courseSlug}`, filter)} className="hover:text-studio-fg">
+            <Link href={withStudyFilter(`/courses/${courseSlug}`, filter)} className="inline-flex min-h-6 items-center hover:text-studio-fg">
               {courseTitle}
             </Link>
           </p>
@@ -211,7 +212,7 @@ export function ReviewHeader({
           })}
         </ol>
       </div>
-    </header>
+    </div>
   );
 }
 
@@ -241,7 +242,7 @@ export function ReviewSummary({
   now?: Date;
 }) {
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto px-4 py-6">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-4 py-6 outline-none">
       <div className="mx-auto w-full max-w-3xl">
         <h2 className="text-title font-semibold text-studio-fg">
           {tCourse(locale, "course.review.summary.heading")}
@@ -320,7 +321,7 @@ export function ReviewEmptyState({
   hasStudyLines?: boolean;
 }) {
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 py-10">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto w-full max-w-3xl px-6 py-10 outline-none">
       <h1 className="text-title font-semibold text-studio-fg">
         {tCourse(locale, "course.review.title")}
       </h1>

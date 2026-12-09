@@ -11,6 +11,7 @@ import { usePreferencesStore } from "@/src/store/preferences-store";
 import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { chapterIndex } from "../chapter-param";
 import { CourseChrome } from "../CourseChrome";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { LockedLesson } from "../LockedLesson";
 import { nextStudyLine, type NextStudyLine } from "../next-line";
 import { firstDueDate } from "../progress";
@@ -129,7 +130,7 @@ export function ReviewSession({
       return (
         <div className="min-h-full bg-studio-bg">
           <CourseChrome admin={admin} isAdmin={isAdmin} />
-          <main role="alert" className="mx-auto max-w-5xl px-4 py-10">
+          <main id={MAIN_CONTENT_ID} tabIndex={-1} role="alert" className="mx-auto max-w-5xl px-4 py-10 outline-none">
             <p className="text-body text-studio-fg">
               {tCourse(locale, "course.lesson.loadError")}
             </p>
@@ -243,30 +244,38 @@ export function ReviewSession({
     setFocusBoard(false);
   }
 
-  return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
-      <CourseChrome admin={admin} isAdmin={isAdmin} />
-      <ReviewHeader
-        locale={locale}
-        courseSlug={course.slug}
-        courseTitle={course.title}
-        filter={filter}
-        lineTitle={summary ? undefined : current?.move.variationTitle}
-        chapterTitle={summary ? undefined : current?.move.chapterTitle}
-        position={summary ? total : Math.min(session.resolved + 1, total)}
-        total={total}
-        completed={session.resolved}
-        controls={filterControls}
-      />
-      {notice ? (
-        <p
-          role="alert"
-          className="border-b border-studio-border bg-studio-chrome px-4 py-2 text-center text-caption text-studio-warning-fg"
-        >
-          {notice}
-        </p>
-      ) : null}
-      {summary ? (
+  const noticeBanner = notice ? (
+    <p
+      role="alert"
+      className="border-b border-studio-border bg-studio-chrome px-4 py-2 text-center text-caption text-studio-warning-fg"
+    >
+      {notice}
+    </p>
+  ) : null;
+  const reviewBar = (
+    <ReviewHeader
+      locale={locale}
+      courseSlug={course.slug}
+      courseTitle={course.title}
+      filter={filter}
+      lineTitle={summary ? undefined : current?.move.variationTitle}
+      chapterTitle={summary ? undefined : current?.move.chapterTitle}
+      position={summary ? total : Math.min(session.resolved + 1, total)}
+      total={total}
+      completed={session.resolved}
+      controls={filterControls}
+    />
+  );
+
+  // SIG-1745: the playing phase has no <main> of its own (ReviewMove is a
+  // StudyLayout), so the bar + move sit inside the page's one <main>; the
+  // summary phase keeps ReviewSummary's own <main> instead.
+  if (summary) {
+    return (
+      <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
+        <CourseChrome admin={admin} isAdmin={isAdmin} />
+        {reviewBar}
+        {noticeBanner}
         <ReviewSummary
           locale={locale}
           courseSlug={course.slug}
@@ -280,7 +289,16 @@ export function ReviewSession({
             againDue.length > 0 ? restartSession : undefined
           }
         />
-      ) : (
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
+      <CourseChrome admin={admin} isAdmin={isAdmin} />
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        {reviewBar}
+        {noticeBanner}
         <ReviewMove
           key={`${queueKey}:${session.index}`}
           locale={locale}
@@ -289,7 +307,7 @@ export function ReviewSession({
           autoFocusBoard={focusBoard}
           onAnswer={answer}
         />
-      )}
+      </main>
     </div>
   );
 }
@@ -307,9 +325,11 @@ function ReviewSkeleton({
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
       <main
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
         role="status"
         aria-label={tCourse(locale, "course.lesson.loadingAria")}
-        className="mx-auto grid max-w-5xl gap-6 px-4 py-6 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]"
+        className="mx-auto grid max-w-5xl gap-6 px-4 py-6 outline-none lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]"
       >
         <Skeleton className="aspect-square w-full" />
         <div className="space-y-3">

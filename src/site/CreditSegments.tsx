@@ -13,7 +13,7 @@ export function CreditSegments({ segments, linkClassName }: { segments: CreditSe
           <a
             key={index}
             href={segment.href}
-            className={linkClassName ?? "underline underline-offset-2 hover:text-studio-fg"}
+            className={linkClassName ?? "inline-block min-h-6 min-w-6 underline underline-offset-2 hover:text-studio-fg"}
             {...(external || segment.href.startsWith("/engine/") || segment.href.startsWith("/book/")
               ? { target: "_blank", rel: "noopener noreferrer" }
               : {})}

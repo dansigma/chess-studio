@@ -85,9 +85,9 @@ export function LineCard({
         >
           {count(number)}
         </span>
-        <Link href={lineHref} data-line-open className="min-w-0 flex-1 text-body text-studio-fg hover:underline">
+        <Link href={lineHref} data-line-open className="flex min-h-6 min-w-0 flex-1 items-center text-body text-studio-fg hover:underline">
           <span className="sr-only">{tCourse(locale, "course.line.order", { n: count(number) })}</span>
-          <span className="block truncate">{variation.title}</span>
+          <span className="block min-w-0 truncate">{variation.title}</span>
         </Link>
         {action === "learn" ? (
           <Link

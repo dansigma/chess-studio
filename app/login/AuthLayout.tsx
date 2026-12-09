@@ -5,6 +5,7 @@ import { tAuth, type AuthStringKey } from "@/src/i18n/auth-strings";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { SiteHeader } from "@/src/site/SiteHeader";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 
 // SIG-1743: the side panel lists the same benefits as the landing — free
 // courses, puzzles, engine analysis — instead of the old sync pitch.
@@ -37,7 +38,9 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           ))}
         </div>
         <div className="relative">
-          <h2 className="text-2xl font-semibold tracking-tight">{tAuth(locale, "auth.layout.tagline")}</h2>
+          {/* SIG-1745: the tagline precedes the form's <h1> in the DOM, so
+              it is a paragraph, not a heading (heading order on /login). */}
+          <p className="text-2xl font-semibold tracking-tight">{tAuth(locale, "auth.layout.tagline")}</p>
           <ul className="mt-5 space-y-2.5 text-body text-studio-muted">
             {FEATURE_KEYS.map((feature) => (
               <li key={feature} className="flex items-center gap-2.5">
@@ -49,7 +52,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </div>
         <p className="relative text-caption text-studio-faint">{tAuth(locale, "auth.layout.guestNote")}</p>
       </aside>
-      <main className="flex flex-1 items-center justify-center px-4 py-10">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-10 outline-none">
         <div className="w-full max-w-sm">{children}</div>
       </main>
       </div>

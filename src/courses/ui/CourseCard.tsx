@@ -103,7 +103,7 @@ export function CourseCard({
         </div>
         {factRows.length ? (
           <details className="group mt-3 border-t border-studio-border pt-2 text-caption text-studio-muted">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
               <span>{tCourse(locale, "course.stats.heading")}</span>
               <ChevronDown size={14} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
             </summary>
@@ -119,7 +119,7 @@ export function CourseCard({
         ) : null}
         {course.chapterIndex?.length ? (
           <details className="group mt-3 border-t border-studio-border pt-2 text-caption text-studio-muted">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
               <span>{tCourse(locale, "course.index.heading")}</span>
               <ChevronDown size={14} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
             </summary>

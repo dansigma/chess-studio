@@ -53,6 +53,7 @@ import { LockedLesson } from "./LockedLesson";
 import { LineCommunity } from "./community/LineCommunity";
 import { CourseChrome } from "./CourseChrome";
 import { SiteFooter } from "@/src/site/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { StudyBoard } from "./ui/StudyBoard";
 import { LessonHeader } from "./lesson/LessonHeader";
@@ -525,7 +526,7 @@ export function LessonView({
       <div className="min-h-full bg-studio-bg">
         <CourseChrome admin={admin} isAdmin={isAdmin} />
         {previewBanner}
-        <main className="px-6 py-10 text-studio-muted">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="px-6 py-10 text-studio-muted outline-none">
           {tCourse(locale, "course.lesson.notFound")}
         </main>
         <SiteFooter />
@@ -551,7 +552,7 @@ export function LessonView({
         <CourseChrome admin={admin} isAdmin={isAdmin} />
         {previewBanner}
         {content.status === "error" ? (
-          <main className="mx-auto max-w-5xl px-4 py-10" role="alert">
+          <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-5xl px-4 py-10 outline-none" role="alert">
             <p className="text-body text-studio-fg">
               {tCourse(locale, "course.lesson.loadError")}
             </p>
@@ -585,7 +586,7 @@ export function LessonView({
         <div className="min-h-full bg-studio-bg">
           <CourseChrome admin={admin} isAdmin={isAdmin} />
           {previewBanner}
-          <main>
+          <main id={MAIN_CONTENT_ID} tabIndex={-1} className="outline-none">
             <LessonStaticText
               courseTitle={loaded.course.title}
               chapterTitle={loaded.chapter.title}
@@ -705,6 +706,9 @@ export function LessonView({
     <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
       <CourseChrome admin={admin} isAdmin={isAdmin} />
       {previewBanner}
+      {/* SIG-1745: one <main> for the lesson (the header bar inside it is
+          not a second banner landmark); the site header above is the banner. */}
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       <LessonHeader
         locale={locale}
         courseSlug={loaded.course.slug}
@@ -1044,6 +1048,7 @@ export function LessonView({
           </div>
         ) : null}
       </StudyLayout>
+      </main>
       {/* SIG-1743 review: h-dvh shell — footer from lg up only. */}
       <SiteFooter hideBelowLg />
       {showShortcuts ? (
@@ -1087,9 +1092,11 @@ function LessonSkeleton({ label }: { label: string }) {
   // SIG-1699/1704: mirrors StudyLayout (board track `1fr`, default 420px panel capped at 45vw).
   return (
     <main
+      id={MAIN_CONTENT_ID}
+      tabIndex={-1}
       role="status"
       aria-label={label}
-      className="mx-auto grid w-full max-w-[1480px] gap-3 px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_min(420px,45vw)] lg:gap-6 lg:px-6"
+      className="mx-auto grid w-full max-w-[1480px] gap-3 px-3 pb-3 pt-4 outline-none lg:grid-cols-[minmax(0,1fr)_min(420px,45vw)] lg:gap-6 lg:px-6"
     >
       <Skeleton className="aspect-square w-full max-w-[min(calc(100vw-24px),46dvh)] justify-self-center lg:max-w-[780px] lg:justify-self-end" />
       <div className="space-y-3">

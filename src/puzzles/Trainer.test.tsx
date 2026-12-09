@@ -126,6 +126,15 @@ beforeEach(() => {
   });
 });
 
+// SIG-1745 review: the trainer <main> always carries exactly one h1 —
+// visually hidden while loading (PuzzlePanel's h1 is not rendered yet).
+test("loading state has exactly one visually hidden h1", () => {
+  render(<PuzzleTrainer />);
+  const h1s = screen.getAllByRole("heading", { level: 1 });
+  assert.equal(h1s.length, 1);
+  assert.match(h1s[0]!.className, /sr-only/);
+});
+
 // SIG-1743 review: the trainer is an h-dvh shell, so its site footer only
 // renders from lg up — on phones the board keeps the full height.
 test("site footer is hidden below lg in the trainer shell", () => {

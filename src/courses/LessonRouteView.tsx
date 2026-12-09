@@ -8,6 +8,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { CourseChrome } from "./CourseChrome";
 import { SiteFooter } from "@/src/site/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { DRILL_MOVE_PARAM } from "./difficult-moves";
 import { lineStudentColor } from "./student-side";
 import { lessonFrames, moveMatches, studentMoveCandidates, type LessonFrame } from "./lesson";
@@ -43,7 +44,7 @@ function MoveDrill({ course, variationId, moveKey, initialContent }: Props & { m
   return (
     <div className="min-h-full bg-studio-bg">
       <CourseChrome />
-      <main className="mx-auto max-w-xl px-4 py-6">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-xl px-4 py-6 outline-none">
         <h1 className="text-title font-semibold text-studio-fg">{line?.title ?? course.title}</h1>
         <Link href={lineHref} className="text-body text-studio-accent-text hover:underline">
           {tCourse(locale, "course.difficult.openLine")}

@@ -11,6 +11,7 @@ import { buttonClasses } from "@/src/studio/ui/Button";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import type { LandingCourseCardData } from "@/src/site/landing-course-labels";
 import { SiteFooter } from "@/src/site/SiteFooter";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 
 // SIG-1713: the landing page at `/`, mounted by `app/page.tsx` under the
 // site header and ISR-cached. SIG-1744: copy follows the saved locale
@@ -143,7 +144,7 @@ export function LandingPage({
   const locale = usePreferencesStore((state) => state.locale);
   return (
     <div className="min-h-screen bg-studio-bg text-studio-fg">
-      <main>
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="outline-none">
         <section className="mx-auto max-w-5xl px-4 pt-12 pb-10 sm:px-6 sm:pt-16">
           <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">
             {tSiteChrome(locale, "site.landing.heroTitle")}
@@ -200,7 +201,7 @@ export function LandingPage({
                 <h2 id="landing-courses-heading" className="text-2xl font-semibold tracking-tight">
                   {tSiteChrome(locale, "site.landing.publishedCourses")}
                 </h2>
-                <Link href="/courses" className="text-body text-studio-accent-text hover:underline">
+                <Link href="/courses" className="inline-flex min-h-6 items-center text-body text-studio-accent-text hover:underline">
                   {tSiteChrome(locale, "site.landing.viewAllCourses")}
                 </Link>
               </div>

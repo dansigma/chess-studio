@@ -15,6 +15,7 @@ import { COURSE_EDIT_MESSAGE, clearCourseStudyImport, writeCourseStudyImport } f
 import type { CourseLineStudioEdit } from "./line-editor";
 import { ChapterDraft } from "./ChapterDraft";
 import { CourseChrome } from "./CourseChrome";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { AdminTabPanel, AdminTabs } from "./AdminTabs";
 import { TrashPanel } from "./TrashPanel";
 import { chapterPgnText, coursePgnText, pgnFileName } from "./export-pgn";
@@ -528,7 +529,7 @@ export function AdminView({
     return (
       <div className="min-h-full bg-studio-bg">
         <CourseChrome />
-        <main className="mx-auto max-w-lg px-6 py-12">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-lg px-6 py-12 outline-none">
           <h1 className="text-xl font-semibold text-studio-fg">
             {tCourseAdmin(locale, "course.admin.gated.heading")}
           </h1>
@@ -575,7 +576,7 @@ export function AdminView({
     return (
       <div className="min-h-full bg-studio-bg">
         <CourseChrome admin isAdmin={isAdmin} />
-        <main data-admin-view="list" className="mx-auto grid max-w-6xl min-w-0 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-8 sm:px-6">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} data-admin-view="list" className="mx-auto grid max-w-6xl min-w-0 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-8 outline-none sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-xl font-semibold text-studio-fg">
               {tCourseAdmin(locale, "course.admin.list.heading")}
@@ -640,7 +641,7 @@ export function AdminView({
   return (
     <div className="min-h-full bg-studio-bg">
       <CourseChrome admin isAdmin={isAdmin} />
-      <main data-admin-view="editor" className="mx-auto grid max-w-6xl min-w-0 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-8 sm:px-6">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} data-admin-view="editor" className="mx-auto grid max-w-6xl min-w-0 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-8 outline-none sm:px-6">
         <Link
           href="/courses/admin"
           data-admin-back

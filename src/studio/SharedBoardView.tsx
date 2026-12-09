@@ -19,6 +19,7 @@ import { writeCourseStudyImport } from "@/src/chess/share-board";
 import { getFenAt, getNodeAt, goBack, goEnd, goForward, type Path } from "@/src/chess/tree";
 import { sharedBoardPlayerNames, type SharedBoardSnapshot } from "@/src/lib/shared-board-snapshot";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
+import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import { useStudioStore } from "@/src/store/studio-store";
 import { StudyBoard } from "@/src/courses/ui/StudyBoard";
@@ -108,7 +109,7 @@ export function SharedBoardView({
 
   if (view.kind === "loading") {
     return (
-      <main className="mx-auto max-w-5xl p-6">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-5xl p-6 outline-none">
         <p role="status" aria-busy="true">{tStudioChrome(locale, "chrome.shared.loading")}</p>
       </main>
     );
@@ -117,7 +118,7 @@ export function SharedBoardView({
   if (!snapshot || !game) {
     const unavailable = view.kind === "unavailable";
     return (
-      <main className="mx-auto max-w-3xl px-6 py-10">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-3xl px-6 py-10 outline-none">
         <p role="status" className="text-xl font-semibold">
           {tStudioChrome(locale, unavailable ? "chrome.shared.unavailable" : "chrome.shared.viewFailed")}
         </p>
@@ -178,7 +179,7 @@ export function SharedBoardView({
   }
 
   return (
-    <main className="mx-auto max-w-5xl p-4 sm:p-6">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-5xl p-4 outline-none sm:p-6">
       <header className="mb-5 flex flex-wrap items-center gap-4">
         <div className="min-w-0 grow">
           <h1 className="break-words text-2xl font-semibold">{snapshot.title}</h1>

@@ -67,7 +67,7 @@ export function LessonPinnedComment({
       className="flex min-h-0 flex-1 flex-col border-b border-studio-border bg-studio-elevated px-4 py-3"
     >
       {/* SIG-1720: only the comments scroll; the guidance below never does. */}
-      <div data-lesson-pinned-scroll="" className="min-h-0 overflow-y-auto">
+      <div data-lesson-pinned-scroll="" tabIndex={0} className="min-h-0 overflow-y-auto">
         {model.lastPlayed ? (
           <div data-lesson-last-played="" className="mb-3 lg:hidden">
             <p className="text-caption text-studio-muted">{model.lastPlayed.label}</p>

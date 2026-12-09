@@ -153,7 +153,7 @@ function LoginForm() {
               mode === "signin" ? (
                 <button
                   type="button"
-                  className="text-dense font-normal text-studio-accent-text hover:underline"
+                  className="inline-flex min-h-6 items-center text-dense font-normal text-studio-accent-text hover:underline"
                   onClick={() => switchMode("reset")}
                 >
                   {tAuth(locale, "auth.field.forgotPassword")}
@@ -197,11 +197,11 @@ function LoginForm() {
 
       <p className="mt-4 text-caption text-studio-faint">
         {tAuth(locale, "auth.consent.prefix")}{" "}
-        <Link href="/termos" className="text-studio-muted hover:text-studio-fg hover:underline">
+        <Link href="/termos" className="inline-block min-h-6 min-w-6 text-studio-muted underline underline-offset-2 hover:text-studio-fg">
           {tAuth(locale, "auth.consent.terms")}
         </Link>{" "}
         {tAuth(locale, "auth.consent.middle")}{" "}
-        <Link href="/privacidade" className="text-studio-muted hover:text-studio-fg hover:underline">
+        <Link href="/privacidade" className="inline-block min-h-6 min-w-6 text-studio-muted underline underline-offset-2 hover:text-studio-fg">
           {tAuth(locale, "auth.consent.privacy")}
         </Link>
         .
@@ -209,14 +209,14 @@ function LoginForm() {
 
       <div className="mt-6 flex items-center justify-between text-dense">
         {mode === "reset" ? (
-          <button type="button" className="text-studio-muted hover:text-studio-fg" onClick={() => switchMode("signin")}>
+          <button type="button" className="inline-flex min-h-6 items-center text-studio-muted hover:text-studio-fg" onClick={() => switchMode("signin")}>
             {tAuth(locale, "auth.backToSignin")}
           </button>
         ) : (
           <span />
         )}
         {/* SIG-1728: the guest Studio link prefetches on intent only. */}
-        <HoverPrefetchLink href="/studio" className="text-studio-muted hover:text-studio-fg">
+        <HoverPrefetchLink href="/studio" className="inline-flex min-h-6 items-center text-studio-muted hover:text-studio-fg">
           {tAuth(locale, "auth.guest")}
         </HoverPrefetchLink>
       </div>

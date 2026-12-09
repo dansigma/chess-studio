@@ -43,6 +43,23 @@ test("the move bar, flip and shortcuts sit under the board, outside the panel", 
   assert.ok(row.querySelector("[role=separator][aria-orientation=vertical]"));
 });
 
+// SIG-1745: the reader bar + board/panel form the page's one <main>
+// (the skip-link target); the bar's <header> inside it is not a banner.
+test("wraps the reader bar and board in the single main landmark", () => {
+  const { container } = renderReader();
+  const mains = container.querySelectorAll("main");
+  assert.equal(mains.length, 1);
+  assert.equal(mains[0]?.getAttribute("id"), "main-content");
+  assert.equal(mains[0]?.getAttribute("tabindex"), "-1");
+  assert.ok(mains[0]?.querySelector("header"), "reader bar header sits inside main");
+  // No <header> outside main => no banner landmark in the reader itself
+  // (aria-query counts every <header>, axe only counts banners).
+  const headersOutsideMain = [...container.querySelectorAll("header")].filter(
+    (el) => !mains[0]?.contains(el),
+  );
+  assert.equal(headersOutsideMain.length, 0);
+});
+
 test("the panel has no header row: the reader has no step counter", () => {
   const { container } = renderReader();
   assert.equal(container.querySelector("[data-panel-header]"), null);

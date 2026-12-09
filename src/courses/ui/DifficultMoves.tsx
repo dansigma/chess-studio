@@ -41,7 +41,7 @@ export function DifficultMoves({ courses, progress, locale }: {
   if (!moves.length) return null;
   return (
     <details className="my-4 rounded-xl border border-studio-border bg-studio-chrome p-4">
-      <summary className="cursor-pointer text-body font-medium text-studio-fg">{tCourse(locale, "course.difficult.heading")}</summary>
+      <summary className="flex min-h-6 cursor-pointer items-center text-body font-medium text-studio-fg">{tCourse(locale, "course.difficult.heading")}</summary>
       <ol className="mt-2 max-h-80 space-y-1 overflow-y-auto">
         {moves.map(({ course, lineId, key, mistakes }) => (
           <li key={JSON.stringify([course.id, key])}>
