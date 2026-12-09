@@ -13,6 +13,7 @@ import { Button } from "@/src/studio/ui/Button";
 import { Badge } from "@/src/studio/ui/Controls";
 import type { Difficulty } from "./difficulty";
 import type { MistakeFilter } from "./mistake-puzzle";
+import { hintAvailableForMode, solutionAvailableForMode } from "./engine";
 import { THEME_LABEL_KEYS, type PuzzleMode, type PuzzleTheme } from "./types";
 import { RUSH_STRIKES, clock, type PuzzleSession } from "./use-puzzle-session";
 import type { PuzzleFeedback } from "./use-puzzle-feedback";
@@ -258,15 +259,31 @@ export function PuzzlePanel({
 
       <div className="flex flex-col gap-2 border-t border-studio-border p-3">
         {userTurn ? (
-          <div className="flex gap-2">
-            <Button
-              className="flex-1"
-              onClick={() => setHintLevel((current) => Math.min(2, current + 1))}
-              disabled={hintLevel >= 2}
-            >
-              {tPuzzle(locale, "puzzle.panel.hint")}
-            </Button>
-            <Button onClick={giveUp}>{tPuzzle(locale, "puzzle.panel.solution")}</Button>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex gap-2">
+              <Button
+                className="flex-1"
+                onClick={() => setHintLevel((current) => Math.min(2, current + 1))}
+                disabled={hintLevel >= 2 || !hintAvailableForMode(mode)}
+              >
+                {tPuzzle(locale, "puzzle.panel.hint")}
+              </Button>
+              <Button onClick={giveUp} disabled={!solutionAvailableForMode(mode)}>
+                {tPuzzle(locale, "puzzle.panel.solution")}
+              </Button>
+            </div>
+            {/* SIG-1759: the mode rule is shown, not just enforced — a disabled
+                button alone does not say why. */}
+            {!hintAvailableForMode(mode) ? (
+              <p className="text-caption text-studio-muted" data-testid="hint-unavailable-rule">
+                {tPuzzle(locale, "puzzle.panel.hintUnavailableStreak")}
+              </p>
+            ) : null}
+            {!solutionAvailableForMode(mode) ? (
+              <p className="text-caption text-studio-muted" data-testid="solution-unavailable-rule">
+                {tPuzzle(locale, "puzzle.panel.solutionUnavailableRush")}
+              </p>
+            ) : null}
           </div>
         ) : null}
         {status !== "playing" && continueLabel && !exhausted ? (
