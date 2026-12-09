@@ -28,6 +28,32 @@ export function loginModeFromParam(value: unknown): LoginMode {
 }
 
 /**
+ * SIG-1760: true only for a validated single-token coach-invite return path
+ * (`/coach-invite/<token>`). The value still goes through `safeAuthNext`, so
+ * off-allowlist lookalikes (`/coach-invitex`, `//evil/…`) never qualify, and
+ * only the boolean leaves this helper — the raw token is never echoed into
+ * the login page.
+ */
+export function isCoachInviteNext(value: unknown): boolean {
+  const safe = safeAuthNext(value, "");
+  if (!safe) return false;
+  const path = safe.split("?")[0];
+  return /^\/coach-invite\/[^/?#]+$/.test(path);
+}
+
+/**
+ * SIG-1760: the login tab to open first. An explicit `mode` param wins
+ * (`signup`/`signin`); with no explicit mode, a coach-invite `next` opens on
+ * sign-up (a new invitee needs an account), and every other `next` keeps
+ * the sign-in default.
+ */
+export function initialLoginMode(nextValue: unknown, modeValue: unknown): LoginMode {
+  if (modeValue === "signup" || modeValue === "signin") return modeValue;
+  if (isCoachInviteNext(nextValue)) return "signup";
+  return loginModeFromParam(modeValue);
+}
+
+/**
  * SIG-1721: one shared builder for login/sign-up links. `next` is validated
  * through the same allowlist the login flow applies on submit, so a link
  * built from the current page can never smuggle an off-site target; a

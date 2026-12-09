@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { loginHref, loginModeFromParam, safeAuthNext } from "./redirect-path.ts";
+import { initialLoginMode, isCoachInviteNext, loginHref, loginModeFromParam, safeAuthNext } from "./redirect-path.ts";
 
 describe("safeAuthNext", () => {
   it("accepts exact allowlisted prefixes", () => {
@@ -115,6 +115,49 @@ describe("loginHref", () => {
     assert.equal(loginHref("/"), "/login");
     assert.equal(loginHref("//evil.example/courses"), "/login");
     assert.equal(loginHref("https://evil.example/courses"), "/login");
+  });
+});
+
+describe("isCoachInviteNext", () => {
+  it("accepts only a validated single-token coach-invite path", () => {
+    assert.equal(isCoachInviteNext("/coach-invite/abc123"), true);
+    assert.equal(isCoachInviteNext("/coach-invite/abc123?x=1"), true);
+  });
+
+  it("rejects other nexts and invite lookalikes", () => {
+    assert.equal(isCoachInviteNext("/studio"), false);
+    assert.equal(isCoachInviteNext("/courses"), false);
+    assert.equal(isCoachInviteNext("/coach-invite"), false);
+    assert.equal(isCoachInviteNext("/coach-invite/"), false);
+    assert.equal(isCoachInviteNext("/coach-invite/a/b"), false);
+    assert.equal(isCoachInviteNext("/coach-invitex/abc123"), false);
+    assert.equal(isCoachInviteNext("/coach-invite@evil"), false);
+    assert.equal(isCoachInviteNext("//evil.example/coach-invite/abc123"), false);
+    assert.equal(isCoachInviteNext("https://evil.example/coach-invite/abc123"), false);
+    assert.equal(isCoachInviteNext(""), false);
+    assert.equal(isCoachInviteNext(null), false);
+    assert.equal(isCoachInviteNext(undefined), false);
+    assert.equal(isCoachInviteNext(42), false);
+  });
+});
+
+describe("initialLoginMode", () => {
+  it("opens on sign-up for an invite next with no explicit mode", () => {
+    assert.equal(initialLoginMode("/coach-invite/abc123", null), "signup");
+    assert.equal(initialLoginMode("/coach-invite/abc123", undefined), "signup");
+    assert.equal(initialLoginMode("/coach-invite/abc123", "reset"), "signup");
+  });
+
+  it("lets an explicit mode param win over the invite default", () => {
+    assert.equal(initialLoginMode("/coach-invite/abc123", "signin"), "signin");
+    assert.equal(initialLoginMode("/coach-invite/abc123", "signup"), "signup");
+  });
+
+  it("keeps the sign-in default for non-invite nexts without a mode", () => {
+    assert.equal(initialLoginMode("/studio", null), "signin");
+    assert.equal(initialLoginMode("/courses", "signup"), "signup");
+    assert.equal(initialLoginMode("//evil.example/coach-invite/abc123", null), "signin");
+    assert.equal(initialLoginMode(null, null), "signin");
   });
 });
 

@@ -327,6 +327,40 @@ test("signOut signs out then redirects to /login", async () => {
   assert.equal(redirectUrl(thrown), "/login");
 });
 
+test("SIG-1760: signOut with a coach-invite next returns to login on the sign-up tab", async () => {
+  const fake = serverWithAuth({ signOut: async () => ({ error: null }) });
+  withRequest();
+  const thrown = await signOut("/coach-invite/tok-123").then(
+    () => null,
+    (error: unknown) => error,
+  );
+  assert.deepEqual(
+    fake.authCalls.map((call) => call.method),
+    ["signOut"],
+  );
+  assert.equal(redirectUrl(thrown), "/login?next=%2Fcoach-invite%2Ftok-123&mode=signup");
+});
+
+test("SIG-1760: signOut keeps a non-invite next without forcing sign-up mode", async () => {
+  serverWithAuth({ signOut: async () => ({ error: null }) });
+  withRequest();
+  const thrown = await signOut("/studio").then(
+    () => null,
+    (error: unknown) => error,
+  );
+  assert.equal(redirectUrl(thrown), "/login?next=%2Fstudio");
+});
+
+test("SIG-1760: signOut drops a rejected next instead of redirecting off-site", async () => {
+  serverWithAuth({ signOut: async () => ({ error: null }) });
+  withRequest();
+  const thrown = await signOut("//evil.example/coach-invite/tok-123").then(
+    () => null,
+    (error: unknown) => error,
+  );
+  assert.equal(redirectUrl(thrown), "/login");
+});
+
 test("production: reset without NEXT_PUBLIC_SITE_URL fails closed and does not call Supabase", async () => {
   const originalEnv = process.env.NODE_ENV;
   const originalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;

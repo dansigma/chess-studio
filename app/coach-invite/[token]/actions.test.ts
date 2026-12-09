@@ -81,7 +81,8 @@ test("unauthenticated caller redirects to login with next and never calls accept
     thrown = error;
   }
 
-  assert.equal(redirectUrl(thrown), "/login?next=%2Fcoach-invite%2Ftok-123");
+  // SIG-1760: the invite return path reopens on the sign-up tab.
+  assert.equal(redirectUrl(thrown), "/login?next=%2Fcoach-invite%2Ftok-123&mode=signup");
   assert.equal(inviteState.calls.length, 0);
 });
 

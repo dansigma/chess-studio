@@ -61,6 +61,7 @@ export const AUTH_STRING_KEYS = [
   "auth.signupConfirm.signin",
   "auth.signupConfirm.forgotPassword",
   "auth.message.signupGoogleHint",
+  "auth.coachInvite.banner",
   "auth.error.enterPassword",
   "auth.error.passwordTooShort",
   "auth.hint.passwordRequirement",
@@ -134,6 +135,9 @@ const EN: Record<AuthStringKey, string> = {
   "auth.signupConfirm.signin": "Sign in",
   "auth.signupConfirm.forgotPassword": "Forgot password",
   "auth.message.signupGoogleHint": "If you created your account with Google, use Sign in with Google.",
+  // SIG-1760: generic invite wording — the login page never resolves the
+  // inviting coach's name from the token, so no personal data is echoed.
+  "auth.coachInvite.banner": "You've been invited by a coach — create your account or sign in",
   "auth.error.enterPassword": "Enter a password.",
   "auth.error.passwordTooShort": "Password must be at least {min} characters.",
   "auth.hint.passwordRequirement": "At least {min} characters",
@@ -200,6 +204,9 @@ const PT_BR: Record<AuthStringKey, string> = {
   "auth.signupConfirm.signin": "Entrar",
   "auth.signupConfirm.forgotPassword": "Esqueceu a senha",
   "auth.message.signupGoogleHint": "Se você criou a conta com o Google, use Entrar com Google.",
+  // SIG-1760: texto genérico do convite — a página de entrada nunca resolve o
+  // nome de quem convidou a partir do token, então nenhum dado é ecoado.
+  "auth.coachInvite.banner": "Você foi convidado por um treinador — crie sua conta ou entre",
   "auth.error.enterPassword": "Informe uma senha.",
   "auth.error.passwordTooShort": "A senha deve ter pelo menos {min} caracteres.",
   "auth.hint.passwordRequirement": "Pelo menos {min} caracteres",

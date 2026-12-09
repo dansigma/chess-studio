@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { acceptCoachInviteAction, type AcceptInviteActionState } from "@/app/coach-invite/[token]/actions";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { Button } from "@/src/studio/ui/Button";
 import { Panel } from "@/src/studio/ui/Panel";
-import { coachInviteAcceptKey } from "./rules";
+import { coachInviteAcceptKey, isCoachInviteDeadEndCode } from "./rules";
 import { tAdminUsers } from "./strings";
 
 const INITIAL_STATE: AcceptInviteActionState = { status: "idle" };
@@ -14,9 +14,31 @@ const INITIAL_STATE: AcceptInviteActionState = { status: "idle" };
 // SIG-1064 / SIG-1396: coach invite confirmation and accept result. GET only
 // renders the confirmation card; acceptance runs through the Server Action on
 // form submit so link scanners cannot consume the single-use token.
+// SIG-1760: this is a public page, so the locale comes from the light
+// preferences store (the Studio store mirrors into it while loaded) instead
+// of pulling the full Studio store in just to translate.
 export function InviteResult({ token, userEmail }: { token: string; userEmail: string }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [state, formAction, pending] = useActionState(acceptCoachInviteAction.bind(null, token), INITIAL_STATE);
+  const [switching, setSwitching] = useState(false);
+
+  // SIG-1760: `email_mismatch` means the signed-in account is not the
+  // invited one. Sign out (the shared server action validates the invite
+  // `next` and redirects to login on the sign-up tab), then the visitor
+  // returns to this same invite with the other account.
+  async function switchAccount() {
+    if (switching) return;
+    setSwitching(true);
+    usePreferencesStore.getState().setUser(null);
+    try {
+      const { signOut } = await import("@/app/login/actions");
+      await signOut(`/coach-invite/${token}`);
+    } catch {
+      // A failed sign-out must not strand the visitor: re-enable the button
+      // so they can retry (a successful redirect navigates away instead).
+      setSwitching(false);
+    }
+  }
 
   if (state.status === "done") {
     if (state.code === "accepted") {
@@ -48,6 +70,29 @@ export function InviteResult({ token, userEmail }: { token: string; userEmail: s
         >
           {tAdminUsers(locale, coachInviteAcceptKey(state.code))}
         </p>
+        {state.code === "email_mismatch" ? (
+          <div className="mt-5 flex flex-wrap items-center gap-4">
+            <Button type="button" variant="primary" disabled={switching} onClick={() => void switchAccount()}>
+              {switching
+                ? tAdminUsers(locale, "coach.invite.signingOut")
+                : tAdminUsers(locale, "coach.invite.switchAccount")}
+            </Button>
+            <Link href="/" className="text-body text-studio-accent-text hover:underline">
+              {tAdminUsers(locale, "coach.invite.home")}
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-5 flex flex-wrap items-center gap-4">
+            <Link href="/" className="text-body text-studio-accent-text hover:underline">
+              {tAdminUsers(locale, "coach.invite.home")}
+            </Link>
+            {isCoachInviteDeadEndCode(state.code) ? (
+              <Link href="/login" className="text-body text-studio-accent-text hover:underline">
+                {tAdminUsers(locale, "coach.invite.login")}
+              </Link>
+            ) : null}
+          </div>
+        )}
       </Panel>
     );
   }
