@@ -97,6 +97,7 @@ function makeFeedback(overrides: Partial<PuzzleFeedback> = {}): PuzzleFeedback {
     level: { level: 1, into: 0, span: 100, toNext: 100 },
     bubbleTitle: "White to move",
     bubbleBody: "Find the best move.",
+    themeReveal: null,
     squareStyles: {},
     arrows: [],
     ...overrides,

@@ -6,7 +6,7 @@ import { MARK_HEX } from "@/src/chess/marks";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tPuzzle } from "@/src/i18n/puzzle-strings";
 import { levelFromXp, type CompiledPuzzle } from "./engine";
-import { puzzleGoal, solvedPraise } from "./feedback";
+import { puzzleGoal, puzzleMateGoal, puzzleThemeGoal, solvedPraise } from "./feedback";
 import type { PuzzleMode, PuzzleTheme } from "./types";
 import type { Miss, PuzzleSession, Status } from "./use-puzzle-session";
 
@@ -62,6 +62,7 @@ export function bubbleCopy({
   hintLevel,
   userTurn,
   themes,
+  chosenTheme = null,
   runStreak,
   sessionSolved,
   sideToMove,
@@ -76,11 +77,15 @@ export function bubbleCopy({
   hintLevel: number;
   userTurn: boolean;
   themes: readonly PuzzleTheme[] | null;
+  /** SIG-1722: the theme the user picked in Themes mode, if any. Themes
+   * sessions are rated sessions with a chosen theme (dashboard cards link
+   * `mode=rated&theme=…`); only then may the theme be the prompt. */
+  chosenTheme?: PuzzleTheme | null;
   runStreak: number;
   sessionSolved: number;
   sideToMove: string;
   locale: SiteLocale;
-}): { title: string; body: string } {
+}): { title: string; body: string; themeReveal: string | null } {
   const title =
     sessionOver && mode === "rush" && secondsLeft === 0
       ? tPuzzle(locale, "puzzle.feedback.timeUp")
@@ -107,11 +112,16 @@ export function bubbleCopy({
               : hintLevel === 1 && userTurn
                 ? tPuzzle(locale, "puzzle.feedback.pieceHighlighted")
                 : userTurn
-                  ? themes
-                    ? puzzleGoal(themes, locale)
-                    : tPuzzle(locale, "puzzle.feedback.findBest")
+                  ? // SIG-1722: outside Themes mode the prompt is only the side
+                    // to move (the title) plus at most a mate-in-N goal; the
+                    // theme goal surfaces after the attempt (themeReveal).
+                    mode === "rated" && chosenTheme
+                    ? puzzleGoal([chosenTheme], locale)
+                    : (puzzleMateGoal(themes ?? [], locale) ?? "")
                   : tPuzzle(locale, "puzzle.feedback.bestMoveKeepGoing");
-  return { title, body };
+  const themeReveal =
+    status !== "playing" && themes && themes.length > 0 ? puzzleThemeGoal(themes, locale) : null;
+  return { title, body, themeReveal };
 }
 
 export function destinationSquares(fen: string, selected: string | null, userTurn: boolean): string[] {
@@ -205,10 +215,13 @@ export function usePuzzleFeedback({
   mode,
   session,
   locale,
+  chosenTheme = null,
 }: {
   mode: PuzzleMode;
   session: PuzzleSession;
   locale: SiteLocale;
+  /** SIG-1722: theme picked in Themes mode; null outside it. */
+  chosenTheme?: PuzzleTheme | null;
 }) {
   const {
     puzzle,
@@ -239,7 +252,7 @@ export function usePuzzleFeedback({
   const sideToMove = tPuzzle(locale, orientation === "black" ? "puzzle.side.black" : "puzzle.side.white");
   const runStreak = mode === "rush" ? sessionSolved : (progress?.streak ?? 0);
   const level = levelFromXp(progress?.xp ?? 0);
-  const { title: bubbleTitle, body: bubbleBody } = bubbleCopy({
+  const { title: bubbleTitle, body: bubbleBody, themeReveal } = bubbleCopy({
     mode,
     sessionOver,
     secondsLeft,
@@ -249,6 +262,7 @@ export function usePuzzleFeedback({
     hintLevel,
     userTurn,
     themes: puzzle ? puzzle.themes : null,
+    chosenTheme,
     runStreak,
     sessionSolved,
     sideToMove,
@@ -281,6 +295,7 @@ export function usePuzzleFeedback({
     level,
     bubbleTitle,
     bubbleBody,
+    themeReveal,
     squareStyles,
     arrows,
   };

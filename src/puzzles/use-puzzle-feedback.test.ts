@@ -142,9 +142,127 @@ test("bubbleCopy body follows the session state", () => {
   assert.equal(bubbleCopy({ ...base, status: "failed" }).body, "Look at the marked move.");
   assert.equal(bubbleCopy({ ...base, status: "playing", hintLevel: 2 }).body, "The move is marked.");
   assert.equal(bubbleCopy({ ...base, status: "playing", hintLevel: 1 }).body, "The piece to move is highlighted.");
-  assert.equal(bubbleCopy({ ...base, status: "playing", themes: ["fork"] }).body, "One move attacks two pieces. Find the fork.");
-  assert.equal(bubbleCopy({ ...base, status: "playing" }).body, "Find the best move.");
+  // SIG-1722: without a chosen Themes theme the prompt gives no theme away.
+  assert.equal(bubbleCopy({ ...base, status: "playing", themes: ["fork"] }).body, "");
+  assert.equal(bubbleCopy({ ...base, status: "playing" }).body, "");
   assert.equal(bubbleCopy({ ...base, status: "playing", userTurn: false }).body, "Best move. Keep going.");
+});
+
+test("bubbleCopy prompt hides the theme outside Themes mode and reveals it after the attempt (SIG-1722)", () => {
+  const base = {
+    secondsLeft: 0,
+    sessionOver: false,
+    reveal: false,
+    miss: null,
+    hintLevel: 0,
+    userTurn: true,
+    runStreak: 1,
+    sessionSolved: 0,
+    sideToMove: "White",
+    locale: "en" as const,
+  };
+  // Rated/streak/rush: only the side to move (title), at most a mate-in-N goal.
+  for (const mode of ["rated", "streak", "rush"] as const) {
+    const playing = bubbleCopy({ ...base, mode, status: "playing", themes: ["fork"] });
+    assert.equal(playing.title, "White to move");
+    assert.equal(playing.body, "");
+    assert.equal(playing.themeReveal, null);
+  }
+  assert.equal(
+    bubbleCopy({ ...base, mode: "rated", status: "playing", themes: ["mateIn2", "mate"] }).body,
+    "Mate in two moves.",
+  );
+  // A chosen theme does not unlock the prompt outside rated Themes sessions.
+  assert.equal(
+    bubbleCopy({ ...base, mode: "streak", status: "playing", themes: ["fork"], chosenTheme: "fork" }).body,
+    "",
+  );
+  // Themes mode: the chosen theme is the prompt while playing.
+  const themed = bubbleCopy({
+    ...base,
+    mode: "rated",
+    status: "playing",
+    themes: ["fork", "middlegame"],
+    chosenTheme: "fork",
+  });
+  assert.equal(themed.body, "One move attacks two pieces. Find the fork.");
+  assert.equal(themed.themeReveal, null);
+  // After the attempt the theme goal is revealed; praise/best-move bodies stay.
+  const solved = bubbleCopy({ ...base, mode: "rated", status: "solved", themes: ["fork"] });
+  assert.equal(solved.body, "Great stuff!");
+  assert.equal(solved.themeReveal, "One move attacks two pieces. Find the fork.");
+  const failed = bubbleCopy({ ...base, mode: "rush", status: "failed", themes: ["promotion"] });
+  assert.equal(failed.themeReveal, "Promote the pawn.");
+  // Themes without a goal reveal nothing.
+  assert.equal(bubbleCopy({ ...base, mode: "rated", status: "solved", themes: ["middlegame"] }).themeReveal, null);
+});
+
+test("bubbleCopy corrected theme goals render in Themes mode (SIG-1722)", () => {
+  const base = {
+    mode: "rated" as const,
+    secondsLeft: 0,
+    sessionOver: false,
+    reveal: false,
+    miss: null,
+    hintLevel: 0,
+    userTurn: true,
+    runStreak: 1,
+    sessionSolved: 0,
+    sideToMove: "White",
+    locale: "en" as const,
+  };
+  assert.equal(
+    bubbleCopy({ ...base, status: "playing", themes: ["pin"], chosenTheme: "pin" }).body,
+    "A piece is pinned. Exploit the pin.",
+  );
+  assert.equal(
+    bubbleCopy({ ...base, status: "playing", themes: ["skewer"], chosenTheme: "skewer" }).body,
+    "One piece is skewered. Win the piece behind it.",
+  );
+  assert.equal(
+    bubbleCopy({ ...base, status: "playing", themes: ["discoveredAttack"], chosenTheme: "discoveredAttack" }).body,
+    "Step aside and uncover an attack.",
+  );
+});
+
+test("bubbleCopy renders Portuguese prompts and reveals without the corrected-away claims (SIG-1722)", () => {
+  const base = {
+    mode: "rated" as const,
+    secondsLeft: 0,
+    sessionOver: false,
+    reveal: false,
+    miss: null,
+    hintLevel: 0,
+    userTurn: true,
+    runStreak: 1,
+    sessionSolved: 0,
+    sideToMove: "Pretas",
+    locale: "pt-br" as const,
+  };
+  const playing = bubbleCopy({ ...base, status: "playing", themes: ["fork"] });
+  assert.equal(playing.title, "Pretas a jogar");
+  assert.equal(playing.body, "");
+  assert.equal(playing.themeReveal, null);
+  assert.equal(
+    bubbleCopy({ ...base, status: "solved", themes: ["fork"] }).themeReveal,
+    "Um lance ataca duas peças. Ache o garfo.",
+  );
+  assert.equal(
+    bubbleCopy({ ...base, status: "playing", themes: ["pin"], chosenTheme: "pin" }).body,
+    "Uma peça está cravada. Explore a cravada.",
+  );
+  assert.equal(
+    bubbleCopy({ ...base, status: "playing", themes: ["skewer"], chosenTheme: "skewer" }).body,
+    "Uma peça está espetada. Ganhe a peça atrás dela.",
+  );
+  assert.equal(
+    bubbleCopy({ ...base, status: "playing", themes: ["discoveredAttack"], chosenTheme: "discoveredAttack" }).body,
+    "Saia do caminho e revele um ataque.",
+  );
+  assert.equal(
+    bubbleCopy({ ...base, status: "playing", themes: ["mateIn1"] }).body,
+    "Mate em um lance.",
+  );
 });
 
 test("bubbleCopy announces the rush tally when the run is over", () => {
