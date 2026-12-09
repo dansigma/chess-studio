@@ -471,6 +471,30 @@ test("still answers when the question save fails, without attempting the answer 
   assert.equal(quotaRpc.mock.calls.some(({ arguments: [name] }) => name === "refund_ask_master_question"), false);
 });
 
+test("refuses a new conversation at the SIG-1733 cap with a typed 429 and refunds the question", async (t) => {
+  let upstreamCalls = 0;
+  mockFetch(t, () => {
+    upstreamCalls++;
+    return new Response(delta("Answer") + "data: [DONE]\n\n");
+  });
+  const rpc = mock.fn(async (name: string) =>
+    name === "save_ask_master_question"
+      ? { data: undefined, error: { code: "P0001", message: "quota_ask_master_conversations" } }
+      : { data: true, error: null });
+  state.server = { auth: { getUser: auth }, rpc };
+  const response = await post(JSON.stringify({ ...input, fen }));
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), { error: "quota", reason: "conversation_limit" });
+  // No generation happens and the reservation is refunded: not charged.
+  assert.equal(upstreamCalls, 0);
+  assert.equal(rpc.mock.callCount(), 1);
+  const refunds = quotaRpc.mock.calls.filter(({ arguments: [name] }) => name === "refund_ask_master_question");
+  assert.equal(refunds.length, 1);
+  assert.deepEqual(refunds[0].arguments, ["refund_ask_master_question", {
+    p_user_id: userId, p_day: new Date().toISOString().slice(0, 10),
+  }]);
+});
+
 test("saves with the board FEN the widget sends inside context", async (t) => {
   const saved: Array<{ name: string; args: Record<string, unknown> }> = [];
   const rpc = mock.fn(async (name: string, args: Record<string, unknown>) => {

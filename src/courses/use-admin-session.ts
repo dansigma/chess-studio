@@ -4,7 +4,7 @@ import { DEFAULT_CATALOG_FIELDS } from "./catalog-fields";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { tCourseAdmin, type CourseAdminMessage } from "@/src/i18n/course-admin-strings";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { findPublishedConflict, isCourseId, isCourseTheme } from "./catalog";
 import { currentUserRole, listAdminCourses, saveCourseDraft } from "./publish";
 import {
@@ -25,7 +25,7 @@ import type { Course } from "./types";
  */
 export function useAdminSession() {
   const router = useRouter();
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [role, setRole] = useState<Role | null>(null);
   const [loadingCourses, setLoadingCourses] = useState(true);

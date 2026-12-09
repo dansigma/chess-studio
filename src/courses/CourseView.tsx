@@ -38,7 +38,7 @@ import type { Course, CourseVariation, VariationProgress } from "./types";
 import { useCourseContent } from "./use-course-content";
 import { useProjectedCourseProgress } from "./use-course-progress";
 import { useCourseData } from "./use-courses";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 
 export function CourseView({
   course,
@@ -49,7 +49,7 @@ export function CourseView({
   previewBasePath?: string;
   previewQueueHref?: string;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const { progress, moveProgress, admin, isAdmin, ready, signedIn, userId, source, refreshProgress } = useCourseData();
   const isPreview = Boolean(previewBasePath || previewQueueHref);
   const courseHref = previewBasePath ?? `/courses/${course.slug}`;

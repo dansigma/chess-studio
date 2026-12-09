@@ -2,9 +2,9 @@
 
 import type { ReactNode } from "react";
 import { tAuth, type AuthStringKey } from "@/src/i18n/auth-strings";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { SiteHeader } from "@/src/site/SiteHeader";
-import { useStudioStore } from "@/src/store/studio-store";
 
 // SIG-1743: the side panel lists the same benefits as the landing — free
 // courses, puzzles, engine analysis — instead of the old sync pitch.
@@ -15,7 +15,7 @@ const FEATURE_KEYS: AuthStringKey[] = [
 ];
 
 export function AuthLayout({ children }: { children: ReactNode }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   return (
     // SIG-1743: login wears the same site header/footer as every public
     // page. The header carries the brand (full wordmark, like the

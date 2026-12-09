@@ -9,7 +9,7 @@ import { MIN_PASSWORD_LENGTH, passwordRequirementHint } from "@/src/lib/auth/pas
 import { safeAuthNext } from "@/src/lib/auth/redirect-path";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { Button } from "@/src/studio/ui/Button";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { submitAuth, type AuthFormState } from "./actions";
 import { GoogleIcon } from "./GoogleIcon";
 import { AuthField, AuthLayout, AuthMessage, authInputClass } from "./AuthLayout";
@@ -37,7 +37,7 @@ function authText(
 }
 
 function LoginForm() {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const searchParams = useSearchParams();
   const next = searchParams.get("next") ?? "";
   const authError = searchParams.get("error") === "auth";

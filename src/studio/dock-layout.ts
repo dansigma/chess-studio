@@ -54,7 +54,12 @@ function isAllowedPanelId(id: string): boolean {
   return STUDIO_PANELS.has(id) || isBoardPanelId(id) || isExplorerPanelId(id) || isPlayerPanelId(id) || isPlayerGamesPanelId(id) || id === "player-explorer";
 }
 
-export const DOCK_LAYOUT_VERSION = "board-tabs-1";
+export const DOCK_LAYOUT_VERSION = "board-tabs-2";
+// SIG-1746: layouts saved before the Explorer tab joined the default layout
+// carry this version. sanitizeDockLayout accepts it and re-stamps to the
+// current version, so existing users' saved layouts keep loading
+// (migration) instead of being dropped like unknown versions.
+export const PREVIOUS_DOCK_LAYOUT_VERSION = "board-tabs-1";
 export const DOCK_LAYOUT_STORAGE_KEY = "studio-clone-dock-layout";
 
 export type SanitizedDock = {
@@ -66,6 +71,14 @@ export type SanitizedDock = {
 export type DockLayoutSnapshot = {
   version: typeof DOCK_LAYOUT_VERSION;
   dock: SanitizedDock;
+  /**
+   * SIG-1746 (OCR): set by sanitizeDockLayout when the input carried the
+   * previous version, so restore paths can run the one-time Explorer upgrade
+   * for that specific restored layout instead of relying on a global flag
+   * that unrelated preset applies may already have set. Dropped next time
+   * the snapshot is sanitized from its persisted (current-version) form.
+   */
+  migratedFrom?: typeof PREVIOUS_DOCK_LAYOUT_VERSION;
 };
 
 // SIG-1316: built-in layout presets. Each one is a seed function in dock-api
@@ -276,7 +289,13 @@ export function sanitizeDockLayout(
   raw: unknown,
   knownBoardIds?: ReadonlySet<string>,
 ): DockLayoutSnapshot | null {
-  if (!isRecord(raw) || raw.version !== DOCK_LAYOUT_VERSION || !isRecord(raw.dock)) {
+  // SIG-1746: accept the previous version and migrate it (the return below
+  // always stamps DOCK_LAYOUT_VERSION); any other version is rejected.
+  if (
+    !isRecord(raw) ||
+    (raw.version !== DOCK_LAYOUT_VERSION && raw.version !== PREVIOUS_DOCK_LAYOUT_VERSION) ||
+    !isRecord(raw.dock)
+  ) {
     return null;
   }
   const dock = raw.dock;
@@ -389,7 +408,11 @@ export function sanitizeDockLayout(
   } else {
     delete next.edgeGroups;
   }
-  return { version: DOCK_LAYOUT_VERSION, dock: next };
+  const snapshot: DockLayoutSnapshot = { version: DOCK_LAYOUT_VERSION, dock: next };
+  if (raw.version === PREVIOUS_DOCK_LAYOUT_VERSION) {
+    snapshot.migratedFrom = PREVIOUS_DOCK_LAYOUT_VERSION;
+  }
+  return snapshot;
 }
 
 export function currentDockLayoutEpoch(): number {
@@ -485,7 +508,13 @@ export function remapBoardPanels(
     renames.set(id, `board:${boardIds[index]}`);
   });
   const renamed = renameBoardIds({ version: snapshot.version, dock }, renames);
-  return sanitizeDockLayout(renamed, new Set(boardIds));
+  const result = sanitizeDockLayout(renamed, new Set(boardIds));
+  // SIG-1746 (OCR): preserve the migration marker across the remap's
+  // re-sanitize (its input already carries the current version).
+  if (result && snapshot.migratedFrom) {
+    result.migratedFrom = snapshot.migratedFrom;
+  }
+  return result;
 }
 
 // Existing users' saved layouts may predate the Review/Insights/My Stats/
@@ -510,6 +539,33 @@ export function markPanelsEnsured(): void {
   }
   try {
     window.localStorage.setItem(PANELS_ENSURED_KEY, "1");
+  } catch {
+    // Without storage the ensure pass simply repeats.
+  }
+}
+
+// SIG-1746: same one-time pattern for the Explorer tab. Restored pre-1746
+// layouts gain the Explorer once; a fresh seed, an applied preset or a saved
+// layout marks this so the panel the user left out (e.g. Minimal) stays out.
+const EXPLORER_TAB_ENSURED_KEY = "studio-clone-dock-explorer-tab-ensured";
+
+export function explorerTabEnsured(): boolean {
+  if (typeof window === "undefined") {
+    return true;
+  }
+  try {
+    return window.localStorage.getItem(EXPLORER_TAB_ENSURED_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+export function markExplorerTabEnsured(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(EXPLORER_TAB_ENSURED_KEY, "1");
   } catch {
     // Without storage the ensure pass simply repeats.
   }

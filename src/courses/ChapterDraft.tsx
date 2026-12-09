@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, Copy, GripVertical, Trash2 } from "lucide-react
 import { formatInteger } from "@/src/i18n/format";
 import { tCourseAdmin } from "@/src/i18n/course-admin-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { IconButton, Button } from "@/src/studio/ui/Button";
 import { ChapterPgnImport } from "./ChapterPgnImport";
 import type { LineSort } from "./bulk-lines";
@@ -243,7 +243,7 @@ export function ChapterDraft({
   onDuplicateVariation: (variationId: string) => void;
   onRemoveVariation: (variationId: string) => void;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [collapsed, setCollapsed] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [settingUp, setSettingUp] = useState(false);

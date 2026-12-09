@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatInteger } from "@/src/i18n/format";
 import { tCourseAdmin } from "@/src/i18n/course-admin-strings";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
+import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { Button, buttonClasses } from "@/src/studio/ui/Button";
 import { Dialog } from "@/src/studio/ui/Dialog";
 import { AdminCourseTable, STATUS_BADGE_KEY } from "./AdminCourseTable";
@@ -102,7 +103,8 @@ export function AdminView({
   startNew?: boolean;
 }) {
   const router = useRouter();
-  const locale = useStudioStore((state) => state.settings.locale);
+  useHydrateLocalSettingsOnce();
+  const locale = usePreferencesStore((state) => state.locale);
   const {
     allowed,
     role,

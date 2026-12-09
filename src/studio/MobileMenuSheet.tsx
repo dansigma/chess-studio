@@ -10,6 +10,7 @@ import { FileMenuItems } from "./MenuBarFileMenu";
 import { EditMenuItems } from "./MenuBarEditMenu";
 import { ViewMenuItems } from "./MenuBarViewMenu";
 import { tMobile } from "@/src/i18n/mobile-strings.ts";
+import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
 import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import { selectDirtyCount, useStudioStore } from "@/src/store/studio-store";
 import { MenuDivider as Divider, MenuItem as Item } from "./ui/Menu";
@@ -61,7 +62,7 @@ export function MobileMenuSheet({
         {user?.email ? (
           <div className="space-y-2">
             <div className="text-sm">
-              <AccountIdentity dirtyCount={dirtyCount} />
+              <AccountIdentity user={user} locale={locale} dirtyCount={dirtyCount} />
             </div>
             <AccountSection />
             <button
@@ -72,7 +73,7 @@ export function MobileMenuSheet({
               }}
               className="flex min-h-[44px] w-full items-center justify-center rounded-md border border-studio-border px-3 text-sm font-medium text-studio-danger hover:bg-studio-hover-strong"
             >
-              {tStudioChrome(locale, "chrome.account.signOut")}
+              {tSiteChrome(locale, "site.account.signOut")}
             </button>
           </div>
         ) : (
@@ -81,7 +82,7 @@ export function MobileMenuSheet({
             onClick={onClose}
             className="flex min-h-[44px] w-full items-center justify-center rounded-md border border-studio-border bg-studio-panel px-3 text-sm font-medium text-studio-fg hover:bg-studio-hover-strong"
           >
-            {tStudioChrome(locale, "chrome.account.signIn")}
+            {tSiteChrome(locale, "site.account.signIn")}
           </Link>
         )}
       </div>

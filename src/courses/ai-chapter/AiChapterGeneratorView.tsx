@@ -60,7 +60,7 @@ import {
   type AiChapterPipelineStage,
   type AiChapterWorkspace,
 } from "@/src/lib/courses/ai-chapter/workspace";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { Button } from "@/src/studio/ui/Button";
 import { Dialog } from "@/src/studio/ui/Dialog";
 import { AiChapterPreview } from "./AiChapterPreview";
@@ -207,7 +207,7 @@ export function AiChapterGeneratorView({
   saveCourseDraftFn?: typeof saveCourseDraft;
   fetchFn?: typeof fetch;
 }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [courses, setCourses] = useState<Course[]>(initialCourses);
 
   const defaultExistingId = pickInitialCourseId(initialCourses, initialCourseId, initialWorkspace);

@@ -19,7 +19,7 @@ import { exportPgn } from "@/src/chess/pgn";
 import { isBoardTheme } from "@/src/chess/board-themes";
 import { isPieceSet } from "@/src/chess/piece-sets";
 import { isSiteLocale } from "@/src/i18n/locale";
-import { SETTINGS_KEY } from "@/src/store/slices/settings";
+import { SETTINGS_KEY } from "@/src/store/preferences-store";
 import type { BoardSession, StudioSettings } from "@/src/store/slices/types";
 
 // SIG-917: store-free remote persistence helpers. Parameterized by explicit

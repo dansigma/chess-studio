@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import CoursesNotFound from "@/app/courses/not-found";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { COURSE_SELECT_FIELDS, toCourse } from "./catalog";
 import { BetaFeedbackBox } from "./BetaFeedbackBox";
 import { CourseView } from "./CourseView";
@@ -23,7 +23,7 @@ type State = { status: "loading" } | { status: "missing" } | { status: "ready"; 
  */
 export function ArchivedCourseFallback({ slug, variationId }: { slug: string; variationId?: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
-  const locale = useStudioStore((store) => store.settings.locale);
+  const locale = usePreferencesStore((store) => store.locale);
 
   useEffect(() => {
     let cancelled = false;

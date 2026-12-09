@@ -25,14 +25,6 @@ test("my games activity title is translated", () => {
 
 test("studio chrome interpolated strings render whole sentences with vars", () => {
   assert.equal(
-    tStudioChrome("en", "chrome.account.waitingToSync.other", { count: 3 }),
-    "3 boards waiting to sync",
-  );
-  assert.equal(
-    tStudioChrome("pt-br", "chrome.account.waitingToSync.other", { count: 3 }),
-    "3 tabuleiros aguardando sincronização",
-  );
-  assert.equal(
     tStudioChrome("pt-br", "chrome.menu.aboutSite", { site: "Chess Studio" }),
     "Sobre Chess Studio",
   );

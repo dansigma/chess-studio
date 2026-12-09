@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { tCourseAccess } from "@/src/i18n/course-access-strings";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
@@ -12,7 +12,7 @@ import type { Course } from "./types";
 // (locked means the query succeeded with no row). The site is free, so this
 // is a neutral message plus a link back to the course, never a paywall.
 export function LockedLesson({ course, courseHref, variationTitle }: { course: Course; courseHref?: string; variationTitle?: string }) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
       {/* SIG-1714: the locked lesson still carries its title (and only its

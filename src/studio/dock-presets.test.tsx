@@ -2,7 +2,8 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { createDockview, type DockviewApi } from "dockview-core";
-import { DOCK_PRESET_SEEDS, ensurePlayerPanels, openExplorerPanel, openPlayerPanel, updatePlayerPanel, reconcileBoardPanels, registerStudioDock, seedEssentialLayout } from "./dock-api.ts";
+import { DOCK_PRESET_SEEDS, ensureExplorerTab, ensureMigratedExplorerTab, ensurePlayerPanels, openExplorerPanel, openExplorerTab, openPlayerPanel, openStudioPanel, updatePlayerPanel, reconcileBoardPanels, registerStudioDock, seedEssentialLayout } from "./dock-api.ts";
+import { applyGroupMinimums } from "./dock-constraints.ts";
 import { getNodeAt } from "@/src/chess/tree";
 import { openPreparationLayout } from "./open-preparation-layout";
 import { emptyBoard, selectActiveBoard, useStudioStore } from "../store/studio-store.ts";
@@ -67,12 +68,12 @@ function seeded(preset: (typeof DOCK_PRESET_IDS)[number]): { api: DockviewApi; s
   return { api, snapshot };
 }
 
-test("essential seed: board over engine with notation right, no extra panels", () => {
+test("essential seed: board over engine, notation right with the explorer as an inactive tab (SIG-1746)", () => {
   const { snapshot } = seeded("essential");
-  assert.deepEqual(Object.keys(snapshot.dock.panels).sort(), ["board:b1", "engine", "notation"]);
+  assert.deepEqual(Object.keys(snapshot.dock.panels).sort(), ["board:b1", "engine", "explorer", "notation"]);
   assert.deepEqual(shape((snapshot.dock.grid as { root: unknown }).root), [
     ["board:b1*", "engine*"],
-    "notation*",
+    "notation*,explorer",
   ] as unknown);
 });
 
@@ -268,6 +269,211 @@ test("player pairs use distinct groups and reuse panels, including a comparison 
     assert.ok(api.getPanel(comparison.id));
     assert.equal(api.panels.length, count + 2);
     assert.equal(companion.api.getParameters().color, "black");
+  } finally {
+    registerStudioDock(null);
+    useStudioStore.setState(initial);
+    api.dispose();
+  }
+});
+
+test("SIG-1746: opening a panel from View adds it as a tab in an existing group, keeping the board group", () => {
+  const { api } = seeded("essential");
+  const initial = useStudioStore.getState();
+  registerStudioDock(api);
+  try {
+    const boardGroup = api.getPanel("board:b1")?.group.id;
+    const notationGroup = api.getPanel("notation")?.group.id;
+    assert.ok(boardGroup && notationGroup);
+    assert.equal(api.groups.length, 3);
+
+    // Explorer closed, then reopened: a tab in Notation's group, no new column.
+    api.getPanel("explorer")?.api.close();
+    assert.equal(api.getPanel("explorer"), undefined);
+    openStudioPanel("explorer");
+    const explorer = api.getPanel("explorer");
+    assert.ok(explorer);
+    assert.equal(explorer.group.id, notationGroup);
+    assert.equal(api.getPanel("board:b1")?.group.id, boardGroup);
+    assert.equal(api.groups.length, 3);
+
+    // A database panel reopened tabs into the same group too.
+    openStudioPanel("games");
+    assert.equal(api.getPanel("games")?.group.id, notationGroup);
+    assert.equal(api.groups.length, 3);
+
+    // Engine closed (its group goes away), reopened: tabs with Notation
+    // instead of splitting below the board and shrinking it.
+    api.getPanel("engine")?.api.close();
+    assert.equal(api.groups.length, 2);
+    openStudioPanel("engine");
+    assert.equal(api.getPanel("engine")?.group.id, notationGroup);
+    assert.equal(api.getPanel("board:b1")?.group.id, boardGroup);
+    assert.equal(api.groups.length, 2);
+  } finally {
+    registerStudioDock(null);
+    useStudioStore.setState(initial);
+    api.dispose();
+  }
+});
+
+test("SIG-1746: the View-menu Explorer reveals a tab instead of splitting a column", () => {
+  const { api } = seeded("minimal");
+  const initial = useStudioStore.getState();
+  registerStudioDock(api);
+  try {
+    assert.equal(api.getPanel("explorer"), undefined);
+    assert.equal(api.groups.length, 2);
+    openExplorerTab();
+    const explorer = api.getPanel("explorer");
+    assert.ok(explorer);
+    assert.equal(explorer.group.id, api.getPanel("engine")?.group.id);
+    assert.equal(api.groups.length, 2);
+
+    // Revealing again activates the same panel; no duplicate tabs pile up.
+    openExplorerTab();
+    assert.equal(api.panels.filter((panel) => panel.id === "explorer").length, 1);
+    assert.equal(api.panels.filter((panel) => panel.id.startsWith("explorer:")).length, 0);
+    assert.equal(api.groups.length, 2);
+  } finally {
+    registerStudioDock(null);
+    useStudioStore.setState(initial);
+    api.dispose();
+  }
+});
+
+test("SIG-1746: ensureExplorerTab upgrades an old layout once, as an inactive tab", () => {
+  const { api } = seeded("minimal");
+  try {
+    ensureExplorerTab(api);
+    const explorer = api.getPanel("explorer");
+    assert.ok(explorer);
+    assert.equal(explorer.group.id, api.getPanel("engine")?.group.id);
+    // Inactive: the group's active panel is unchanged and no view is stolen.
+    assert.equal(api.activePanel?.id, "engine");
+    ensureExplorerTab(api);
+    assert.equal(api.panels.filter((panel) => panel.id === "explorer").length, 1);
+    assert.equal(api.groups.length, 2);
+  } finally {
+    api.dispose();
+  }
+});
+
+test("SIG-1746 (OCR): restoring a migrated legacy snapshot adds the Explorer tab; a native one does not", () => {
+  const { api: minimalApi, snapshot: native } = seeded("minimal");
+  const migrated = sanitizeDockLayout({ version: "board-tabs-1", dock: minimalApi.toJSON() });
+  assert.ok(migrated);
+  assert.equal(migrated.migratedFrom, "board-tabs-1");
+  assert.equal(native.migratedFrom, undefined);
+  minimalApi.dispose();
+
+  // The upgrade is tied to the snapshot marker, so it runs even when the
+  // global ensured flag was already set by an unrelated preset apply.
+  const upgraded = makeApi();
+  DOCK_PRESET_SEEDS.minimal(upgraded, "Board", "b1");
+  try {
+    assert.equal(upgraded.getPanel("explorer"), undefined);
+    ensureMigratedExplorerTab(upgraded, migrated);
+    const explorer = upgraded.getPanel("explorer");
+    assert.ok(explorer);
+    assert.equal(explorer.group.id, upgraded.getPanel("engine")?.group.id);
+    assert.equal(upgraded.activePanel?.id, "engine");
+  } finally {
+    upgraded.dispose();
+  }
+
+  const plain = makeApi();
+  DOCK_PRESET_SEEDS.minimal(plain, "Board", "b1");
+  try {
+    ensureMigratedExplorerTab(plain, native);
+    assert.equal(plain.getPanel("explorer"), undefined);
+  } finally {
+    plain.dispose();
+  }
+});
+
+test("SIG-1746 (OCR): in a board-only layout the Engine splits below the board, other panels right", () => {
+  const { api } = seeded("minimal");
+  const initial = useStudioStore.getState();
+  registerStudioDock(api);
+  try {
+    // Close every non-board panel, leaving a board-only layout.
+    for (const panel of [...api.panels]) {
+      if (!panel.id.startsWith("board:")) {
+        panel.api.close();
+      }
+    }
+    assert.equal(api.panels.length, 1);
+
+    openStudioPanel("engine");
+    const below = sanitizeDockLayout({ version: DOCK_LAYOUT_VERSION, dock: api.toJSON() });
+    assert.ok(below);
+    // Below the board: a nested (vertical) branch holding board over engine
+    // at the old 220px height, instead of a wide right-hand column.
+    const belowRoot = (below.dock.grid as { root: { data: Array<{ type: string; data: Array<{ size: number; data: { views: string[] } }> }> } }).root;
+    assert.equal(belowRoot.data.length, 1);
+    assert.equal(belowRoot.data[0]?.type, "branch");
+    assert.deepEqual(belowRoot.data[0]?.data.map((leaf) => leaf.data.views), [["board:b1"], ["engine"]]);
+    assert.equal(belowRoot.data[0]?.data[1]?.size, 220);
+
+    for (const panel of [...api.panels]) {
+      if (!panel.id.startsWith("board:")) {
+        panel.api.close();
+      }
+    }
+    openStudioPanel("notation");
+    const right = sanitizeDockLayout({ version: DOCK_LAYOUT_VERSION, dock: api.toJSON() });
+    assert.ok(right);
+    // Right of the board: direct leaves under the horizontal root branch.
+    const rightRoot = (right.dock.grid as { root: { data: Array<{ type: string; size: number; data: { views: string[] } }> } }).root;
+    assert.equal(rightRoot.data.length, 2);
+    assert.deepEqual(rightRoot.data.map((leaf) => leaf.data.views), [["board:b1"], ["notation"]]);
+    assert.equal(rightRoot.data[1]?.size, 460);
+  } finally {
+    registerStudioDock(null);
+    useStudioStore.setState(initial);
+    api.dispose();
+  }
+});
+
+test("SIG-1746 (OCR): group minimums re-scale when the dock is relaid out at a new width", () => {
+  const { api } = seeded("essential");
+  try {
+    const groupApi = api.getPanel("notation")?.group.api as unknown as {
+      setConstraints: (constraints: { minimumWidth?: number; minimumHeight?: number }) => void;
+    };
+    assert.ok(groupApi);
+    const calls: Array<{ minimumWidth?: number; minimumHeight?: number }> = [];
+    const original = groupApi.setConstraints.bind(groupApi);
+    groupApi.setConstraints = (constraints) => {
+      calls.push(constraints);
+      original.call(groupApi, constraints);
+    };
+
+    // 1200px dock: full floors (Notation's group also holds the Explorer,
+    // so its floor is the explorer's 300px).
+    applyGroupMinimums(api);
+    assert.ok(calls.some((call) => call.minimumWidth === 300), JSON.stringify(calls));
+
+    // Pure container resize (no panel changes): relayout + re-apply scales
+    // the floors down instead of leaving the 1200px values in place.
+    calls.length = 0;
+    api.layout(600, 800);
+    applyGroupMinimums(api);
+    assert.ok(calls.some((call) => call.minimumWidth === 180), JSON.stringify(calls));
+  } finally {
+    api.dispose();
+  }
+});
+
+test("SIG-1746: the explicit explorer duplicate still splits side by side", () => {
+  const { api } = seeded("essential");
+  const initial = useStudioStore.getState();
+  registerStudioDock(api);
+  try {
+    openExplorerPanel("masters", "dup1");
+    const duplicate = api.getPanel("explorer:dup1");
+    assert.ok(duplicate);
+    assert.notEqual(duplicate.group.id, api.getPanel("explorer")?.group.id);
   } finally {
     registerStudioDock(null);
     useStudioStore.setState(initial);

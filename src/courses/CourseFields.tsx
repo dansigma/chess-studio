@@ -11,7 +11,7 @@ import type { LocatedError } from "./validate-draft";
 import { locateError } from "./validate-draft";
 import { COURSE_LEVELS, validateCatalogFields } from "./catalog-fields";
 import { digitsOnly, eloInputText, hmFromMinutes, minutesFromHm, parseEloInput } from "./duration-input";
-import { useStudioStore } from "@/src/store/studio-store";
+import { usePreferencesStore } from "@/src/store/preferences-store";
 import { COURSE_THEMES } from "./types";
 import { CourseSummary } from "./CourseSummary";
 
@@ -21,7 +21,7 @@ const DescriptionField = dynamic(() => import("./DescriptionField").then((m) => 
 });
 
 function DescriptionFieldPlaceholder() {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   return (
     <div className="mt-1 min-h-36 rounded-lg border border-studio-border bg-studio-chrome px-3 py-2 text-body text-studio-faint">
       {tCourseAdmin(locale, "course.admin.description.loading")}
@@ -42,7 +42,7 @@ type FieldsProps = {
 
 /** Informações tab: address, title, theme, pieces and author. */
 export function CourseInfoFields({ draft, setDraft, readOnly = false, error }: FieldsProps) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   return (
     <>
       <label className="block text-caption text-studio-muted">
@@ -159,7 +159,7 @@ const NUMBER_INPUT_CLASS =
 
 /** SIG-1364: level, Elo range, language and estimated duration. */
 function CatalogFields({ draft, setDraft, readOnly, error }: FieldsProps) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const [eloTouched, setEloTouched] = useState(false);
   const [lastMinutes, setLastMinutes] = useState(draft.durationMinutes);
   const [hm, setHm] = useState(() => hmFromMinutes(draft.durationMinutes));
@@ -290,7 +290,7 @@ function CatalogFields({ draft, setDraft, readOnly, error }: FieldsProps) {
 
 /** Descrição tab: the rich-text course description. */
 export function CourseDescriptionField({ draft, setDraft, readOnly = false, error }: FieldsProps) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   const invalid = error?.field === "summary";
   return (
     <div
@@ -320,7 +320,7 @@ export function CourseDescriptionField({ draft, setDraft, readOnly = false, erro
 
 /** Mídia tab: cover image (link or upload, SIG-1695) and intro video. */
 export function CourseMediaFields({ draft, setDraft, readOnly = false, error, saved = false }: FieldsProps) {
-  const locale = useStudioStore((state) => state.settings.locale);
+  const locale = usePreferencesStore((state) => state.locale);
   return (
     <>
       <MediaLinkField

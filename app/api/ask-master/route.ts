@@ -3,7 +3,7 @@ import { auditAnswer, extractClaims, replayAnswerPosition, stripCopiedExampleRun
 import { findCopiedExampleRun } from "@/src/lib/courses/ai-chapter/comments-checker";
 import { loadCourseCommentExamples, selectStyleExamplesForPosition } from "@/src/lib/courses/ai-chapter/style-examples";
 import { isSiteLocale } from "@/src/i18n/locale";
-import { citationSource, CONVERSATION_ID, conversationPositionKey, saveConversationAnswer, saveConversationQuestion } from "@/src/lib/ask-master/conversations";
+import { citationSource, CONVERSATION_ID, conversationPositionKey, isConversationQuotaError, saveConversationAnswer, saveConversationQuestion } from "@/src/lib/ask-master/conversations";
 import { DEFAULT_ASK_MASTER_LEVEL, isAskMasterLevel } from "@/src/lib/ask-master/level";
 import { isAskMasterIntent } from "@/src/lib/ask-master/intent";
 import { buildMessages, type PromptInput } from "@/src/lib/ask-master/prompt";
@@ -114,6 +114,15 @@ export async function POST(request: Request): Promise<Response> {
       });
       persisted = true;
     } catch (error) {
+      // SIG-1733: at the saved-conversation cap a new conversation cannot be
+      // persisted. Refuse before generation with the typed quota reason the
+      // widget maps to a localized notice, and refund the reservation so
+      // the question is not charged. Other save failures keep the SIG-1725
+      // behavior below (answer delivered to a connected client only).
+      if (isConversationQuotaError(error)) {
+        await refundQuestion(service, { userId, day: quotaDay });
+        return Response.json({ error: "quota", reason: "conversation_limit" }, { status: 429 });
+      }
       console.error("ask-master: question save failed", error instanceof Error ? error.message : error);
     }
   }

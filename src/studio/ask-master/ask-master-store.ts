@@ -16,7 +16,7 @@ export type AnswerSource = AnswerPosition & {
 type Message =
   | { role: "user"; text: string; createdAt?: number }
   | { role: "assistant"; text: string; createdAt?: number; source?: AnswerSource };
-type ChatError = "rateLimit" | "userLimit" | "siteLimit" | "unavailable" | "signInPrompt";
+type ChatError = "rateLimit" | "userLimit" | "siteLimit" | "conversationLimit" | "unavailable" | "signInPrompt";
 type ChatStatus = "idle" | "analyzing" | "answering" | "checking" | ChatError;
 
 export const MAX_QUESTION_LENGTH = 1000;
@@ -43,6 +43,9 @@ async function responseError(response: Response): Promise<ChatError> {
     if (body?.error === "rate_limit") return "rateLimit";
     if (body?.error === "quota" && body.reason === "user_limit") return "userLimit";
     if (body?.error === "quota" && body.reason === "site_limit") return "siteLimit";
+    // SIG-1733: the saved-conversation cap refuses only new conversations;
+    // the daily question quota stands, so this must not zero questionsLeft.
+    if (body?.error === "quota" && body.reason === "conversation_limit") return "conversationLimit";
   }
   return "unavailable";
 }
