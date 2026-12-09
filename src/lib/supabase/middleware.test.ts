@@ -44,8 +44,8 @@ class FakeNextRequest {
   nextUrl: URL;
   cookies = cookieStore();
 
-  constructor(path: string) {
-    const url = new URL(`http://localhost:3000${path}`);
+  constructor(path: string, origin = "http://localhost:3000") {
+    const url = new URL(`${origin}${path}`);
     // The real `nextUrl` is a NextURL with `clone()`; a plain URL plus a
     // `clone()` shim is all `updateSession` needs.
     this.nextUrl = Object.assign(url, {
@@ -103,6 +103,22 @@ test("sig-1038 /courses/adminx is not a gate path", async () => {
   const response = await updateSession(makeRequest("/courses/adminx"));
   assert.equal(createCalls.length, 0, "no Supabase client for /courses/adminx");
   assert.equal(response.status, 200);
+});
+
+test("SIG-1740 session cookie is not Secure on http://localhost dev", async () => {
+  createCalls.length = 0;
+  await updateSession(makeRequest("/courses/admin"));
+  assert.equal(createCalls.length, 1);
+  const options = (createCalls[0][2] as { cookieOptions?: unknown }).cookieOptions;
+  assert.deepEqual(options, { secure: false, httpOnly: false, sameSite: "lax", path: "/" });
+});
+
+test("SIG-1740 session cookie is Secure on https", async () => {
+  createCalls.length = 0;
+  await updateSession(new FakeNextRequest("/courses/admin", "https://xadrez.digital"));
+  assert.equal(createCalls.length, 1);
+  const options = (createCalls[0][2] as { cookieOptions?: unknown }).cookieOptions;
+  assert.deepEqual(options, { secure: true, httpOnly: false, sameSite: "lax", path: "/" });
 });
 
 test("sig-1038 /courses/admin creates a client and redirects anonymous users", async () => {
