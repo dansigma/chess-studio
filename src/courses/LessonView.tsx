@@ -188,11 +188,13 @@ export function LessonView({
   const currentLessonKey = `${course.slug}/${variationId}`;
   if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded && !informational) {
     setLessonKey(currentLessonKey);
-    const mode = isTest ? "train" : lessonModeFromUrl();
     const saved = effectiveProgress[variationId];
     const steps = newMoveSteps(frames, saved?.studentMoves);
     const firstNewStep = steps.values().next().value;
     const allKnown = steps.size === 0 && frames.some((frame) => frame.move?.student);
+    // SIG-1757: a fully known line is training material, not new learning —
+    // reopening it starts in Treinar instead of "Aprender · 0 lances novos".
+    const mode: LessonMode = isTest || allKnown ? "train" : lessonModeFromUrl();
     setSession(
       lessonSessionReducer(INITIAL_LESSON_SESSION, {
         type: "open",
@@ -711,7 +713,10 @@ export function LessonView({
         chapterTitle={loaded.chapter.title}
         lineTitle={loaded.variation.title}
         mode={session.mode}
-        newMoveCount={session.newSteps?.size}
+        // SIG-1757: `newSteps` is the snapshot of new moves at open and stays
+        // Train's question set after Learn completes, when those moves are no
+        // longer new — the count belongs to Aprender only.
+        newMoveCount={session.mode === "learn" ? session.newSteps?.size : undefined}
         onPlayWholeLine={canPlayWholeLine ? () => startMode(session.mode, true) : undefined}
         quiz={quiz && quiz.total > 0 ? { ...quiz, color: studentColor } : undefined}
         deferQuizHref={quiz ? backHref : undefined}

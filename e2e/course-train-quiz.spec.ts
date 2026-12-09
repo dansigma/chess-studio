@@ -52,6 +52,8 @@ test("Learn starts the quiz and a missed move comes back before results", async 
     await play("g1", "f3");
 
     await expect(mode).toHaveText("Quiz 1/2 – White to play");
+    // SIG-1757: Learn just completed, so its moves are no longer new in Train.
+    await expect(page.getByText("2 new moves in this line")).toHaveCount(0);
     await expect(page).toHaveURL(/\?modo=treinar$/);
     await expect(page.getByRole("link", { name: "Not now" })).toHaveAttribute("href", coursePath);
     await play("d2", "d4");
