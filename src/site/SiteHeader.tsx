@@ -47,11 +47,18 @@ export function SiteHeader({
   admin: adminProp,
   isAdmin: isAdminProp,
   reviewCount: reviewCountProp,
+  showFullBrand = false,
 }: {
   admin?: boolean;
   isAdmin?: boolean;
   /** Admin-only count badge. When omitted, admins fetch it client-side. */
   reviewCount?: number;
+  /**
+   * SIG-1743: keep the "Xadrez Digital" wordmark visible on small screens
+   * too (the compact lockup hides it below `sm`). The landing (and the
+   * login shell, via AuthLayout) opt in; other pages keep icon-only.
+   */
+  showFullBrand?: boolean;
 }) {
   const pathname = usePathname();
   // SIG-1729: locale/user come from the small preferences store (mirrored
@@ -200,7 +207,7 @@ export function SiteHeader({
         href="/"
         className="relative z-20 -ml-1.5 shrink-0 rounded-md px-1.5 py-1 transition-colors duration-150 hover:bg-studio-hover-strong hover:text-studio-fg"
       >
-        <BrandLockup compact />
+        <BrandLockup compact={!showFullBrand} />
       </Link>
       <nav className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto sm:gap-1 whitespace-nowrap text-body [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {siteSections(locale).map((section) => {

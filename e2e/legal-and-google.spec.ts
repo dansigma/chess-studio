@@ -27,6 +27,29 @@ test("/privacidade and /termos render", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Termos de Uso");
 });
 
+// SIG-1743: legal pages wear the same site header/footer as every public
+// page — nav with Entrar instead of the former text-only header, and the
+// six-link footer ending the page.
+test("legal pages use the site header and footer", async ({ page }) => {
+  await page.goto("/privacidade");
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: "Courses" })).toHaveAttribute("href", "/courses");
+  await expect(header.getByRole("link", { name: "Puzzles" })).toHaveAttribute("href", "/puzzles");
+  await expect(header.getByRole("link", { name: "Studio" })).toHaveAttribute("href", "/studio");
+  await expect(header.getByRole("button", { name: "Sign in" })).toBeVisible();
+
+  const footer = page.getByRole("contentinfo");
+  const footerLinks = footer.getByRole("link");
+  await expect(footerLinks).toHaveCount(6);
+  await expect(footerLinks.nth(0)).toHaveText("Courses");
+  await expect(footerLinks.nth(1)).toHaveText("Puzzles");
+  await expect(footerLinks.nth(2)).toHaveText("Studio");
+  await expect(footerLinks.nth(3)).toHaveText("Contact");
+  await expect(footerLinks.nth(3)).toHaveAttribute("href", "mailto:contato@xadrez.digital");
+  await expect(footerLinks.nth(4)).toHaveText("Terms");
+  await expect(footerLinks.nth(5)).toHaveText("Privacy");
+});
+
 test("/privacy and /terms redirect to the Portuguese routes", async ({ page }) => {
   await page.goto("/privacy");
   await expect(page).toHaveURL(/\/privacidade$/);
@@ -36,6 +59,18 @@ test("/privacy and /terms redirect to the Portuguese routes", async ({ page }) =
 
 test("login shows the legal consent line and, when Supabase is configured, the Google button", async ({ page }) => {
   await page.goto("/login");
+  // SIG-1743: /login has its own title, the site header/footer, and a side
+  // panel listing the landing benefits (free courses, puzzles, analysis).
+  await expect(page).toHaveTitle("Entrar · Xadrez Digital");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Courses" })).toBeVisible();
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Contact" })).toHaveAttribute(
+    "href",
+    "mailto:contato@xadrez.digital",
+  );
+  await expect(page.getByText("Free courses with explanations next to the board")).toBeVisible();
+  await expect(page.getByText("Tactics puzzles to train your calculation")).toBeVisible();
+  await expect(page.getByText("Engine analysis studio, right in the browser")).toBeVisible();
+  await expect(page.getByText("Repertoires, notes and boards synced to your account")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Terms of Use" })).toHaveAttribute("href", "/termos");
   await expect(page.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacidade");
 

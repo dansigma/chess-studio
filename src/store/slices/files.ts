@@ -497,7 +497,7 @@ export const createFilesSlice: StateCreator<StudioState, [], [], FilesSlice> = (
     if (user) {
       void persistRemoteFolder(folder, user.id).then((saveError) => {
         if (saveError) {
-          set({ statusMessage: saveError });
+          set({ statusMessage: localizedSaveError(saveError, get().settings.locale) });
         }
       });
     }
@@ -524,7 +524,7 @@ export const createFilesSlice: StateCreator<StudioState, [], [], FilesSlice> = (
     if (user && updatedFolder) {
       void persistRemoteFolder(updatedFolder, user.id).then((saveError) => {
         if (saveError) {
-          set({ statusMessage: saveError });
+          set({ statusMessage: localizedSaveError(saveError, get().settings.locale) });
         }
       });
     }
@@ -576,7 +576,7 @@ export const createFilesSlice: StateCreator<StudioState, [], [], FilesSlice> = (
     if (user && movedFolder) {
       void persistRemoteFolder(movedFolder, user.id).then((saveError) => {
         if (saveError) {
-          set({ statusMessage: saveError });
+          set({ statusMessage: localizedSaveError(saveError, get().settings.locale) });
         }
       });
     }

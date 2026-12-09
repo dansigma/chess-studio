@@ -367,6 +367,20 @@ test("partial admin prop still hydrates isAdmin client-side", async () => {
   assert.ok(await screen.findByLabelText("3 courses waiting for review"));
 });
 
+test("brand wordmark is icon-only on mobile by default, but stays visible with showFullBrand (SIG-1743)", () => {
+  const { rerender } = render(<SiteHeader admin={false} isAdmin={false} />);
+  const brand = () => {
+    const logo = screen.getByRole("link", { name: /Xadrez Digital/ });
+    // The wordmark span (the outer lockup span also contains its text).
+    return Array.from(logo.querySelectorAll("span")).find((span) => span.className.includes("font-semibold"));
+  };
+  assert.ok(brand()?.className.includes("max-sm:sr-only"));
+
+  rerender(<SiteHeader admin={false} isAdmin={false} showFullBrand />);
+  assert.ok(brand());
+  assert.ok(!brand()?.className.includes("sr-only"));
+});
+
 test("header keeps a single 48px non-wrapping row with internal nav scrolling for 390px viewports", () => {
   render(<SiteHeader admin isAdmin reviewCount={2} />);
   const header = screen.getByRole("banner");

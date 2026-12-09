@@ -51,6 +51,7 @@ import { LessonStaticText } from "./lesson/LessonStaticText";
 import { LockedLesson } from "./LockedLesson";
 import { LineCommunity } from "./community/LineCommunity";
 import { CourseChrome } from "./CourseChrome";
+import { SiteFooter } from "@/src/site/SiteFooter";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { StudyBoard } from "./ui/StudyBoard";
 import { LessonHeader } from "./lesson/LessonHeader";
@@ -524,6 +525,7 @@ export function LessonView({
         <main className="px-6 py-10 text-studio-muted">
           {tCourse(locale, "course.lesson.notFound")}
         </main>
+        <SiteFooter />
       </div>
     );
   }
@@ -537,6 +539,7 @@ export function LessonView({
           <CourseChrome admin={admin} isAdmin={isAdmin} />
           {previewBanner}
           <LockedLesson course={course} courseHref={courseHref || undefined} variationTitle={loaded.variation.title} />
+          <SiteFooter />
         </div>
       );
     }
@@ -562,6 +565,7 @@ export function LessonView({
             label={tCourse(locale, "course.lesson.loadingAria")}
           />
         )}
+        <SiteFooter />
       </div>
     );
   }
@@ -586,6 +590,7 @@ export function LessonView({
               frames={frames}
             />
           </main>
+          <SiteFooter />
         </div>
       );
     }
@@ -594,6 +599,7 @@ export function LessonView({
         <CourseChrome admin={admin} isAdmin={isAdmin} />
         {previewBanner}
         <LessonSkeleton label={tCourse(locale, "course.lesson.loadingAria")} />
+        <SiteFooter />
       </div>
     );
   }
@@ -618,6 +624,9 @@ export function LessonView({
           watched={lessonVideos.watched}
           onWatched={lessonVideos.onWatched}
         />
+        {/* SIG-1743: shared site footer on lesson pages, reader included;
+            hidden below lg in this h-dvh shell so phones keep the board. */}
+        <SiteFooter hideBelowLg />
       </div>
     );
   }
@@ -1028,6 +1037,8 @@ export function LessonView({
           </div>
         ) : null}
       </StudyLayout>
+      {/* SIG-1743 review: h-dvh shell — footer from lg up only. */}
+      <SiteFooter hideBelowLg />
       {showShortcuts ? (
         <ShortcutsDialog
           locale={locale}

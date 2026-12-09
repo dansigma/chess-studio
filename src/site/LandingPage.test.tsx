@@ -50,6 +50,13 @@ test("renders the pt-BR hero with the Studio CTA and courses/puzzles links", () 
     assert.equal(screen.getByRole("link", { name: "Treinar puzzles" }).getAttribute("href"), "/puzzles");
     assert.equal(screen.getByRole("link", { name: "Privacidade" }).getAttribute("href"), "/privacidade");
     assert.equal(screen.getByRole("link", { name: "Termos" }).getAttribute("href"), "/termos");
+    // SIG-1743: the shared footer replaces the landing-only legal pair.
+    assert.equal(screen.getByRole("link", { name: "Cursos" }).getAttribute("href"), "/courses");
+    assert.equal(screen.getByRole("link", { name: "Exercícios" }).getAttribute("href"), "/puzzles");
+    assert.equal(
+      screen.getByRole("link", { name: "Contato" }).getAttribute("href"),
+      "mailto:contato@xadrez.digital",
+    );
   } finally {
     cleanup();
   }
@@ -61,9 +68,10 @@ test("defers prefetch for Studio/Puzzles links (SIG-1728) but not for Courses li
     const studioLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/studio");
     const puzzleLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/puzzles");
     const courseLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/courses");
-    // Hero CTA + two feature cards for Studio; hero CTA + feature card for Puzzles.
-    assert.equal(studioLinks.length, 3);
-    assert.equal(puzzleLinks.length, 2);
+    // Hero CTA + two feature cards + shared footer for Studio; hero CTA +
+    // feature card + shared footer for Puzzles (SIG-1743).
+    assert.equal(studioLinks.length, 4);
+    assert.equal(puzzleLinks.length, 3);
     assert.ok(courseLinks.length >= 2);
     for (const link of [...studioLinks, ...puzzleLinks]) {
       assert.equal(link.getAttribute("data-prefetch"), "false", `link to ${link.getAttribute("href")}`);

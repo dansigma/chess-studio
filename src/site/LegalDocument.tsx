@@ -2,7 +2,8 @@ import Link from "next/link";
 import { LEGAL_DRAFT_BANNER, LEGAL_DRAFT_BANNER_TEXT, type LegalText } from "@/src/lib/legal/config";
 import { creditRows } from "@/src/lib/legal/credits";
 import { CreditSegments } from "@/src/site/CreditSegments";
-import { SITE_NAME } from "@/src/site/sections";
+import { SiteFooter } from "@/src/site/SiteFooter";
+import { SiteHeader } from "@/src/site/SiteHeader";
 
 /**
  * Static server component. Both language versions are rendered on the same page (PT-BR first,
@@ -12,11 +13,9 @@ import { SITE_NAME } from "@/src/site/sections";
 export function LegalDocument({ pt, en }: { pt: LegalText; en: LegalText }) {
   return (
     <div className="min-h-screen bg-studio-bg text-studio-fg">
-      <header className="flex h-12 items-center border-b border-studio-border bg-studio-chrome px-4">
-        <Link href="/" className="text-body font-semibold">
-          {SITE_NAME}
-        </Link>
-      </header>
+      {/* SIG-1743: legal pages wear the same site header/footer as every
+          public page instead of their former text-only header. */}
+      <SiteHeader />
       {LEGAL_DRAFT_BANNER ? (
         <p
           role="note"
@@ -44,6 +43,7 @@ export function LegalDocument({ pt, en }: { pt: LegalText; en: LegalText }) {
         <hr className="my-12 border-studio-border" />
         <Version text={en} id="en" />
       </main>
+      <SiteFooter />
     </div>
   );
 }

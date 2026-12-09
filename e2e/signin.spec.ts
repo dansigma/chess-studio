@@ -26,6 +26,8 @@ test("sign-in redirects away from /login", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email", { exact: true }).fill(process.env.E2E_TEST_USER!);
   await page.getByLabel("Password", { exact: true }).fill(process.env.E2E_TEST_PASSWORD!);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // SIG-1743: the site header now sits above the form with its own
+  // "Sign in" trigger — scope the submit button to <main>.
+  await page.locator("main").getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
 });

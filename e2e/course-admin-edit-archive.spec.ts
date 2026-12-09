@@ -12,7 +12,8 @@ async function signIn(page: Page, email: string, password: string, baseURL?: str
   await page.goto(baseURL ? new URL("/login", baseURL).href : "/login");
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.locator('input[type="password"]').fill(password);
-  await page.getByRole("button", { name: /^(Sign in|Entrar)$/ }).click();
+  // SIG-1743: the site header's own sign-in trigger lives outside <main>.
+  await page.locator("main").getByRole("button", { name: /^(Sign in|Entrar)$/ }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
 }
 

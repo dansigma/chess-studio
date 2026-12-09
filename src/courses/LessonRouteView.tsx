@@ -7,6 +7,7 @@ import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { CourseChrome } from "./CourseChrome";
+import { SiteFooter } from "@/src/site/SiteFooter";
 import { DRILL_MOVE_PARAM } from "./difficult-moves";
 import { lineStudentColor } from "./student-side";
 import { lessonFrames, moveMatches, studentMoveCandidates, type LessonFrame } from "./lesson";
@@ -51,6 +52,7 @@ function MoveDrill({ course, variationId, moveKey, initialContent }: Props & { m
           step < 0 ? <p className="mt-4 text-body text-studio-muted">{tCourse(locale, "course.difficult.unavailable")}</p> :
           <DrillBoard key={moveKey} frame={frames[step]} correctFen={frames[step + 1].fen} orientation={lineStudentColor(course.color, frames[0].fen)} locale={locale} />}
       </main>
+      <SiteFooter />
     </div>
   );
 }
