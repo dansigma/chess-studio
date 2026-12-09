@@ -1,5 +1,5 @@
 import "server-only";
-import { answerStatus } from "./answer-status";
+import { answerReplaceFrame, answerStatus } from "./answer-status";
 import type { ChatMessage } from "./prompt";
 
 export type ProviderConfig = { baseUrl: string; apiKey: string; model: string; options?: Record<string, unknown> };
@@ -95,14 +95,48 @@ async function* textDeltas(body: ReadableStream<Uint8Array>): AsyncGenerator<str
   return finished;
 }
 
+/**
+ * How far into `draft` may be streamed provisionally: everything except a
+ * trailing `<claims>…` block (stripped before delivery) and a suffix that
+ * could still grow into that opening tag.
+ */
+function provisionalSafeEnd(draft: string): number {
+  const claims = draft.indexOf("<claims>");
+  if (claims !== -1) return claims;
+  const tag = "<claims>";
+  const longest = Math.min(tag.length - 1, draft.length);
+  for (let length = longest; length > 0; length--) {
+    if (draft.endsWith(tag.slice(0, length))) return draft.length - length;
+  }
+  return draft.length;
+}
+
 export async function streamChat(
   config: ProviderConfig,
-  { conversationId, messages, signal, verify, onComplete }: {
+  { conversationId, messages, signal, verify, onComplete, onFailure, continueAfterCancel = false, logTiming = true, background }: {
     conversationId: string;
     messages: ChatMessage[];
     signal: AbortSignal;
     verify?: (text: string, signal: AbortSignal, info: { elapsedMs: number }) => Promise<string>;
     onComplete?: (text: string) => Promise<void>;
+    /**
+     * Called exactly once when no complete answer is delivered (failure,
+     * empty or unfinished answer, or a save that failed after the client
+     * left), so the caller can undo the quota reservation. Never called
+     * when the answer reached the client or was saved to history.
+     */
+    onFailure?: () => Promise<unknown> | void;
+    /**
+     * Keep generating after the client disconnects (stream cancel) instead
+     * of aborting upstream. The caller registers `background` with the
+     * platform's waitUntil so the work outlives the response; delivery then
+     * means "saved via onComplete".
+     */
+    continueAfterCancel?: boolean;
+    /** Log time-to-first-token and total latency once per call (SIG-1725). */
+    logTiming?: boolean;
+    /** Receives the generation task promise, which never rejects. */
+    background?: (task: Promise<unknown>) => void;
   },
   fetchProvider: typeof fetch = fetch,
 ): Promise<Response> {
@@ -117,6 +151,28 @@ export async function streamChat(
   // Set once the HTTP error detail below has been logged, so the outer catch
   // does not log the same failure again without it.
   let httpErrorLogged = false;
+  let firstTokenAt: number | null = null;
+  let timingLogged = false;
+  const logTimingLine = (ok: boolean) => {
+    if (!logTiming || timingLogged) return;
+    timingLogged = true;
+    console.info(
+      "ask-master: timing",
+      `conversationId=${conversationId} model=${config.model} ` +
+      `ttftMs=${firstTokenAt === null ? "null" : firstTokenAt - startedAt} ` +
+      `totalMs=${Date.now() - startedAt} ok=${ok}`,
+    );
+  };
+  let failureNotified = false;
+  const notifyFailure = async () => {
+    if (failureNotified) return;
+    failureNotified = true;
+    try {
+      await onFailure?.();
+    } catch {
+      console.error("ask-master: failure hook failed");
+    }
+  };
   try {
     const response = await fetchProvider(providerCompletionsUrl(config.baseUrl), {
       method: "POST",
@@ -153,10 +209,14 @@ export async function streamChat(
     const requestSignal = AbortSignal.any([signal, upstream.signal]);
     let keepAlive: ReturnType<typeof setInterval> | undefined;
     let lastStatus = answerStatus.analyzing;
+    let clientGone = false;
+    let cancelAborted = false;
     const stopKeepAlive = () => clearInterval(keepAlive);
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
 
-    return new Response(new ReadableStream<Uint8Array>({
+    const stream = new ReadableStream<Uint8Array>({
       start(controller) {
+        streamController = controller;
         if (!verify) return;
         controller.enqueue(encoder.encode(answerStatus.analyzing));
         // Unknown or repeated status frames are ignored by the client; they only
@@ -169,55 +229,132 @@ export async function streamChat(
           }
         }, 10_000);
       },
-      async pull(controller) {
-        try {
-          const chunks = first ? [first.value as string] : [];
-          // Some proxies close the stream without [DONE] or finish_reason. The
-          // answer is still shown, but only a properly finished one is saved.
-          let finished = false;
-          while (true) {
-            const next = await deltas.next();
-            if (next.done) {
-              finished = next.value;
-              if (!finished) console.error("ask-master: provider stream ended without a finish signal");
-              break;
-            }
-            chunks.push(next.value);
-          }
-          upstreamSignal.throwIfAborted();
-
-          let answer = chunks.join("");
-          if (!answer.trim()) throw new Error("Upstream returned no answer");
-          if (verify) {
-            lastStatus = answerStatus.checking;
-            controller.enqueue(encoder.encode(lastStatus));
-            answer = await verify(answer, requestSignal, { elapsedMs: Date.now() - startedAt });
-          }
-          stopKeepAlive();
-          requestSignal.throwIfAborted();
-          if (finished && onComplete && answer.trim()) {
-            try {
-              await onComplete(answer);
-            } catch {
-              console.error("Ask the Master conversation save failed");
-            }
-          }
-          requestSignal.throwIfAborted();
-          controller.enqueue(encoder.encode(answer));
-          controller.close();
-        } catch (cause) {
-          stopKeepAlive();
-          console.error("ask-master: provider stream failed", cause instanceof Error ? cause.message : cause);
+      cancel() {
+        clientGone = true;
+        stopKeepAlive();
+        // Default: the caller went away, so stop spending on the answer.
+        // With continueAfterCancel the generation task keeps running (the
+        // route registered it with waitUntil) and delivers via onComplete.
+        if (!continueAfterCancel) {
+          cancelAborted = true;
           upstream.abort();
-          controller.error(new Error("Upstream stream failed"));
         }
       },
-      async cancel() {
+    });
+
+    // Generation runs as its own task, not from ReadableStream pull(): pull
+    // stops being called once the client disconnects, but the answer must
+    // still finish (and be saved) in that case (SIG-1725).
+    const task = (async () => {
+      const send = (chunk: string) => {
+        if (clientGone || !chunk) return;
+        try {
+          streamController?.enqueue(encoder.encode(chunk));
+        } catch {
+          clientGone = true;
+          stopKeepAlive();
+        }
+      };
+      try {
+        let draft = "";
+        let emitted = "";
+        const handleDelta = (delta: string) => {
+          firstTokenAt ??= Date.now();
+          draft += delta;
+          if (verify) {
+            // Stream the draft as generated, holding back only the claims
+            // tail. If verification changes the text, the replace frame
+            // below swaps it for the verified answer before delivery ends.
+            const end = provisionalSafeEnd(draft);
+            if (end > emitted.length) {
+              send(draft.slice(emitted.length, end));
+              emitted = draft.slice(0, end);
+            }
+          } else {
+            send(delta);
+            emitted = draft;
+          }
+        };
+        if (first && !first.done) handleDelta(first.value as string);
+        let finished = false;
+        for (;;) {
+          const next = await deltas.next();
+          if (next.done) {
+            finished = next.value;
+            break;
+          }
+          handleDelta(next.value);
+        }
+        // Some proxies close the stream without [DONE] or finish_reason. The
+        // answer is still shown, but only a properly finished one is saved.
+        if (!finished) console.error("ask-master: provider stream ended without a finish signal");
+        upstreamSignal.throwIfAborted();
+
+        let answer = draft;
+        if (!answer.trim()) throw new Error("Upstream returned no answer");
+        if (verify) {
+          lastStatus = answerStatus.checking;
+          send(lastStatus);
+          answer = await verify(answer, requestSignal, { elapsedMs: Date.now() - startedAt });
+        }
         stopKeepAlive();
+        requestSignal.throwIfAborted();
+
+        let saved = false;
+        if (finished && onComplete && answer.trim()) {
+          try {
+            await onComplete(answer);
+            saved = true;
+          } catch {
+            console.error("Ask the Master conversation save failed");
+          }
+        }
+        requestSignal.throwIfAborted();
+
+        // Deliver the final text to a connected client: in verify mode that
+        // is a replace frame when verification changed the streamed draft;
+        // otherwise the deltas already sent are the answer.
+        if (!clientGone) {
+          if (verify && answer !== emitted) {
+            send(answerReplaceFrame);
+            send(answer);
+          }
+          try {
+            streamController?.close();
+          } catch {
+            // Already closed by a racing cancel.
+          }
+        }
+        const delivered = Boolean(finished && answer.trim() && (saved || !clientGone));
+        logTimingLine(delivered);
+        if (!delivered) await notifyFailure();
+      } catch (cause) {
+        stopKeepAlive();
+        // A deliberate client cancel aborted upstream itself; that is not a
+        // provider failure worth logging as one.
+        if (!cancelAborted) {
+          console.error("ask-master: provider stream failed", cause instanceof Error ? cause.message : cause);
+        }
         upstream.abort();
-        await deltas.return(false).catch(() => {});
-      },
-    }), {
+        if (!clientGone) {
+          try {
+            streamController?.error(new Error("Upstream stream failed"));
+          } catch {
+            // Already closed.
+          }
+        }
+        logTimingLine(false);
+        await notifyFailure();
+      }
+    })();
+    if (background) {
+      try {
+        background(task);
+      } catch {
+        // Registration is best-effort; the task already runs on its own.
+      }
+    }
+    return new Response(stream, {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-store",
@@ -229,6 +366,8 @@ export async function streamChat(
     }
     clearTimeout(firstByte);
     upstream.abort();
+    logTimingLine(false);
+    await notifyFailure();
     return Response.json({ error: "upstream" }, { status: 503 });
   }
 }
