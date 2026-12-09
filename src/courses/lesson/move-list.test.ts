@@ -130,6 +130,24 @@ test("sidelines ride on entries and pin at the viewed position", () => {
   assert.equal(summary.comment, "");
 });
 
+// SIG-1718 (review fix): at view 0 with nothing played yet — a Test
+// chapter asking move 1 — frames[0].sidelines must not leak. They appear
+// once move 1 is reached, or when the session is finished.
+test("pinned sidelines stay hidden until the branching move is reached", () => {
+  const sidelines = [[{ san: "d4", label: "1.", comment: "Alt.", variations: [] }]];
+  const withSidelines: LessonFrame[] = frames.map((item, i) =>
+    i === 0 ? { ...item, sidelines } : item);
+  const testChapter = { showComments: true, showSidelines: true };
+  assert.deepEqual(pinnedCommentModel(withSidelines, 0, 0, testChapter).sidelines, []);
+  assert.deepEqual(pinnedCommentModel(withSidelines, 1, 0, testChapter).sidelines, sidelines);
+  assert.deepEqual(
+    pinnedCommentModel(withSidelines, 0, 0, { ...testChapter, finished: true }).sidelines,
+    sidelines,
+  );
+  // Entries never leak either: nothing is reached, so there are no entries.
+  assert.deepEqual(moveListModel(withSidelines, 0, 0).entries, []);
+});
+
 test("clampViewStep never goes past the reached step", () => {
   assert.equal(clampViewStep(5, 2), 2);
   assert.equal(clampViewStep(-1, 2), 0);

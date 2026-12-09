@@ -24,6 +24,7 @@ export function LessonPinnedComment({
   showComments = true,
   showOpening = showComments,
   showSidelines = showComments,
+  finished = false,
   guide,
   guidance,
 }: {
@@ -37,6 +38,8 @@ export function LessonPinnedComment({
   showOpening?: boolean;
   /** SIG-1718: sideline reading; follows `showComments` unless overridden. */
   showSidelines?: boolean;
+  /** SIG-1718: finished sessions may read sidelines ahead of the frontier. */
+  finished?: boolean;
   /** Learn waiting only: explanation of the move to play. */
   guide?: string;
   /** The guidance line while the student must play; null otherwise. */
@@ -47,6 +50,7 @@ export function LessonPinnedComment({
     showOpening,
     guide,
     showSidelines,
+    finished,
   });
   if (!model.comment && !guidance && !model.sidelines.length) {
     return null;

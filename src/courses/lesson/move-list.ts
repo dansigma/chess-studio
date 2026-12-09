@@ -78,6 +78,8 @@ export function moveListModel(
       label: labelFor(before.color, before.fullmove),
       showNumber: before.color === "w" || i === 1 || previousComment !== "",
       comment: stripMarkTokens(frame.comment),
+      // SIG-1718: i <= limit <= reached, so frames[i - 1] is always before
+      // the frontier — the reached rule holds for entries by construction.
       sidelines: frames[i - 1].sidelines ?? [],
       current: i === view,
     });
@@ -125,6 +127,8 @@ export function pinnedCommentModel(
      * summary passes true to read sidelines once no question is open.
      */
     showSidelines?: boolean;
+    /** SIG-1718: a finished session may read every sideline, reached or not. */
+    finished?: boolean;
   } = {},
 ): PinnedCommentModel {
   const showComments = opts.showComments ?? true;
@@ -133,8 +137,14 @@ export function pinnedCommentModel(
   // Treinar hides every author comment, the Learn guide included.
   const guide = showComments ? opts.guide : undefined;
   const showSidelines = (opts.showSidelines ?? showComments) && guide === undefined;
-  const sidelines = showSidelines
-    ? (frames[Math.max(view - 1, 0)]?.sidelines ?? [])
+  // SIG-1718: a frame's sidelines branch at the position before its move,
+  // so they may only be read once that move has been reached (k < reached)
+  // or the session is finished. At view 0 with nothing played yet (Test
+  // chapter), frames[0].sidelines would otherwise leak the alternatives
+  // for the question that is open.
+  const sidelineFrame = Math.max(view - 1, 0);
+  const sidelines = showSidelines && (opts.finished || sidelineFrame < reached)
+    ? (frames[sidelineFrame]?.sidelines ?? [])
     : [];
   if (view <= 0) {
     // The opening wins at the start; without one, the first move's guide

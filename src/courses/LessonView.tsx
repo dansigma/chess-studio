@@ -837,6 +837,7 @@ export function LessonView({
               // SIG-1718: sideline reading in Learn and, once the quiz is
               // finished, in the summary — never while a question is open.
               showSidelines={session.mode === "learn" || isTest || finished}
+              finished={finished}
               guide={lessonGuide}
               guidance={guidance}
             />
