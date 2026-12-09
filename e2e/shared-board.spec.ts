@@ -20,23 +20,46 @@ const pgn = '{Prep notes} 1. e4 $1 {Control the centre} (1. d4 d5) e5 *';
 test("a visitor can read a shared board and keep an independent guest copy", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   let revoked = false;
-  await page.route(`**/api/shared-boards/view/${token}`, (route) =>
-    revoked ? route.fulfill({ status: 404 }) : route.fulfill({ json: { title, pgn, orientation: "black" } }));
+  let viewCalls = 0;
+  await page.route(`**/api/shared-boards/view/${token}`, (route) => {
+    viewCalls += 1;
+    return revoked ? route.fulfill({ status: 404 }) : route.fulfill({ json: { title, pgn, orientation: "black" } });
+  });
   await page.goto(`/shared/${token}`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.locator("#shared-board-board")).toBeVisible();
-  await expect(page.getByText(/1\. e4 .*Control the centre/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Open in my Studio" }).click();
+  // SIG-1724: readable comments/variations, clickable notation, arrow keys.
+  await expect(page.getByText("Prep notes")).toBeVisible();
+  await expect(page.getByText("Control the centre")).toBeVisible();
+  await expect(page.getByRole("button", { name: "d4" })).toBeVisible();
+
+  const e4 = page.getByRole("button", { name: /^e4/ });
+  await e4.click();
+  await expect(e4).toHaveAttribute("aria-current", "step");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("button", { name: "e5" })).toHaveAttribute("aria-current", "step");
+  await page.keyboard.press("ArrowLeft");
+  await expect(e4).toHaveAttribute("aria-current", "step");
+
+  await page.getByRole("button", { name: "Open in Studio for free" }).click();
   await expect(page).toHaveURL(/\/studio$/);
   await expect(page.getByRole("tab", { name: title, exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("studio-clone-guest-boards")))
     .toContain(title);
 
   revoked = true;
+  viewCalls = 0;
   await page.goto(`/shared/${token}`);
   await expect(page.getByRole("status")).toHaveText("This link is no longer available");
-  await page.goto("/studio");
+  // SIG-1724: a dead link is terminal — the viewer must not keep retrying.
+  await page.waitForTimeout(750);
+  expect(viewCalls).toBe(1);
+
+  // The branded dead-end links back into the Studio, and the guest copy is
+  // still there (revoking the link never touches local boards).
+  await page.getByRole("link", { name: "Open the Studio" }).click();
+  await expect(page).toHaveURL(/\/studio$/);
   await expect(page.getByRole("tab", { name: title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "Copy PGN", exact: true }).click();
