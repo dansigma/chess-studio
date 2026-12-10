@@ -434,6 +434,125 @@ test("runEventLinkJob fetches missing online_players before writing links, renam
   assert.equal(operations[0].usernames.includes("mrlion3000"), false);
 });
 
+test("runEventLinkJob never writes opted-out accounts, including a renamed player_id match", async () => {
+  const operations = [];
+  const db = {
+    async fetchOptouts() {
+      // e_marra's fetched profile has player_id 1000 + "e_marra".length = 1007:
+      // opted out under an old username, recognised here by player_id.
+      return [{ source: "chesscom", username: "some_old_name", player_id: 1007 }];
+    },
+    async fetchExistingFideIds() {
+      return new Set([2106990, 2100001, 2900001, 2000123]);
+    },
+    async fetchExistingLinks() {
+      return new Map();
+    },
+    async fetchExistingPlayerUsernames() {
+      return new Set(["mrlion3000"]);
+    },
+    async upsertPlayers(rows) {
+      operations.push({ type: "upsertPlayers", usernames: rows.map((r) => r.username) });
+    },
+    async upsertLinks(links) {
+      operations.push({ type: "upsertLinks", links });
+    },
+    async applyRenames(renames, repointFrom, currentUsername) {
+      operations.push({ type: "applyRenames", renames, repointFrom, currentUsername });
+    },
+    async enqueuePlayers(usernames) {
+      operations.push({ type: "enqueuePlayers", usernames });
+    },
+  };
+
+  const fetchFn = async (url) => {
+    if (url.endsWith("/events/v1/api/index/2025-2026-titled-tuesday-grand-prix")) {
+      return new Response(
+        JSON.stringify({
+          index: { slug: "2025-2026-titled-tuesday-grand-prix" },
+          rooms: [{ slug: "2026-titled-tuesday-blitz-february-17", startAt: "2026-02-17T13:55:00.000Z" }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/events/v1/api/room/2026-titled-tuesday-blitz-february-17")) {
+      return new Response(JSON.stringify(ROOM_FIXTURE), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (url.endsWith("/pub/player/slowdgehammer") || url.endsWith("/pub/player/slowdgehammer/tournaments")) {
+      return new Response("Not Found", { status: 404 });
+    }
+    if (url.endsWith("/pub/player/mrlion3000/tournaments")) {
+      return new Response(
+        JSON.stringify({
+          finished: [
+            { "@id": "https://api.chess.com/pub/tournament/titled-tuesday-blitz-february-17-2026-6221393" },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/pub/tournament/titled-tuesday-blitz-february-17-2026-6221393")) {
+      return new Response(
+        JSON.stringify({
+          rounds: ["https://api.chess.com/pub/tournament/titled-tuesday-blitz-february-17-2026-6221393/1"],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/pub/tournament/titled-tuesday-blitz-february-17-2026-6221393/1")) {
+      return new Response(
+        JSON.stringify({
+          groups: ["https://api.chess.com/pub/tournament/titled-tuesday-blitz-february-17-2026-6221393/1/1"],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    if (url.endsWith("/pub/tournament/titled-tuesday-blitz-february-17-2026-6221393/1/1")) {
+      return new Response(JSON.stringify({ games: PUBAPI_GAMES_FIXTURE }), {
+        status: 200,
+        headers: { "content-type": "application/json" } },
+      );
+    }
+    const playerMatch = url.match(/\/pub\/player\/([^/]+)$/);
+    if (playerMatch) {
+      const uname = decodeURIComponent(playerMatch[1]);
+      return new Response(
+        JSON.stringify({
+          username: uname === "e_marra" ? "E_Marra" : uname,
+          player_id: 1000 + uname.length,
+          name: uname,
+          country: "https://api.chess.com/pub/country/BR",
+          last_online: 1771344000,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
+    throw new Error(`Unexpected fetch URL in test: ${url}`);
+  };
+
+  const { summary, plan } = await runEventLinkJob({
+    options: parseEventLinkArgs(["--index", "2025-2026-titled-tuesday-grand-prix"]),
+    db,
+    fetchFn,
+    delayMs: 0,
+    now: () => "2026-12-01T00:00:00.000Z",
+    log: () => {},
+  });
+
+  assert.equal(summary.linksUpserted, 4);
+  assert.equal(summary.renamesUpserted, 0);
+
+  const types = operations.map((op) => op.type);
+  assert.deepEqual(types, ["upsertPlayers", "upsertLinks", "enqueuePlayers"]);
+  assert.equal(operations[0].usernames.includes("e_marra"), false);
+  assert.equal(operations[0].usernames.includes("iassenpelev"), true);
+  assert.equal(plan.linksToUpsert.some((l) => l.username === "e_marra"), false);
+  assert.equal(plan.queueUsernames.includes("e_marra"), false);
+});
+
 test("findMatchingTournamentUrls handles padded days and two tournaments on one date", async () => {
   const { findMatchingTournamentUrls } = await import("./chesscom-events.mjs");
   const urls = findMatchingTournamentUrls(

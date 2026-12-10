@@ -346,3 +346,58 @@ test("runBroadcastLinksJob --dry-run does not write to database", async () => {
   assert.equal(res.summary.queued, 0);
   assert.equal(res.summary.queuedPlanned, 1);
 });
+
+test("runBroadcastLinksJob never writes profiles, links, or queue rows for opted-out accounts", async () => {
+  const upsertedPlayers = [];
+  const upsertedLinks = [];
+  const queuedRows = [];
+
+  const db = {
+    async fetchOptouts() {
+      return [{ source: "lichess", username: "dey2580", player_id: null }];
+    },
+    async fetchExistingFideIds() {
+      return new Set([3801934]);
+    },
+    async fetchExistingOnlineUsernames() {
+      return new Set(); // dey2580 would need a profile fetch if not opted out
+    },
+    async upsertOnlinePlayers(rows) {
+      upsertedPlayers.push(...rows);
+    },
+    async fetchExistingLinks() {
+      return new Map();
+    },
+    async upsertLinks(links) {
+      upsertedLinks.push(...links);
+    },
+    async enqueuePlayers(rows) {
+      queuedRows.push(...rows);
+    },
+  };
+
+  const res = await runBroadcastLinksJob({
+    options: parseBroadcastArgs(["--file", "local.pgn"]),
+    db,
+    fetchFn: async () =>
+      new Response(
+        JSON.stringify({
+          id: "MvbntDrV",
+          players: { white: { user: { id: "dey2580", name: "dey2580" } } },
+        }),
+        { status: 200 },
+      ),
+    sleep: async () => {},
+    log: () => {},
+    openFileLines: async function* () {
+      yield* TWO_GAME_PGN;
+    },
+  });
+
+  assert.deepEqual(upsertedPlayers, []);
+  assert.deepEqual(upsertedLinks, []);
+  assert.deepEqual(queuedRows, []);
+  assert.equal(res.summary.optedOutSkipped, 1);
+  assert.equal(res.summary.linksWritten, 0);
+  assert.equal(res.summary.queued, 0);
+});

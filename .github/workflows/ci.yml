@@ -325,6 +325,11 @@ jobs:
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           -v ON_ERROR_STOP=1 -f supabase/tests/fide_links.sql
 
+      - name: Verify online player opt-outs
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/online_player_optouts.sql
+
       - name: Verify per-user quotas and course keys
         run: >
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"

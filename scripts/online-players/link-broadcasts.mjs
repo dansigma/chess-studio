@@ -12,7 +12,9 @@ import {
   QUEUE_UPSERT_BATCH_SIZE,
   USER_AGENT,
   fetchWithRetry,
+  filterOptedOut,
   lichessUserToRow,
+  loadOptouts,
 } from "./lib.mjs";
 import {
   LICHESS_BROADCAST_LIST_URL,
@@ -90,6 +92,30 @@ export function parseBroadcastArgs(argv) {
 
 export function createBroadcastDb(supabase) {
   return {
+    async fetchOptouts() {
+      const rows = [];
+      const pageSize = 1000;
+      let offset = 0;
+
+      while (true) {
+        const { data, error } = await supabase
+          .from("online_player_optouts")
+          .select("source, username, player_id")
+          .order("source", { ascending: true })
+          .order("username", { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (error) {
+          throw new Error(`fetchOptouts: ${error.message}`);
+        }
+        if (!data || data.length === 0) break;
+
+        rows.push(...data);
+        if (data.length < pageSize) break;
+        offset += pageSize;
+      }
+
+      return rows;
+    },
     async fetchExistingFideIds(fideIds) {
       const existing = new Set();
       for (let i = 0; i < fideIds.length; i += DB_BATCH_SIZE) {
@@ -302,6 +328,7 @@ export async function runBroadcastLinksJob({
   openZstdLines = zstdLines,
   now = () => new Date(),
 }) {
+  const optouts = await loadOptouts(db);
   const allRecords = [];
   let totalGames = 0;
   let lichessGames = 0;
@@ -348,7 +375,11 @@ export async function runBroadcastLinksJob({
     grouped.candidates.length > 0
       ? await db.fetchExistingFideIds([...new Set(grouped.candidates.map((c) => c.fideId))])
       : new Set();
-  const { validCandidates, missingFideIds } = partitionByExistingFide(grouped.candidates, existingFideIds);
+  const { validCandidates: allValidCandidates, missingFideIds } = partitionByExistingFide(
+    grouped.candidates,
+    existingFideIds,
+  );
+  const validCandidates = filterOptedOut(allValidCandidates, optouts);
 
   const candidateUsernames = validCandidates.map((c) => c.username);
   const existingOnlineUsernames =
@@ -360,7 +391,7 @@ export async function runBroadcastLinksJob({
   if (missingOnlineUsernames.length > 0) {
     const nowIso = now().toISOString();
     const fetched = await fetchLichessUsers(missingOnlineUsernames, { fetchFn, sleep, log, nowIso });
-    fetchedOnlineRows = fetched.activeRows;
+    fetchedOnlineRows = filterOptedOut(fetched.activeRows, optouts);
     closedOrMissingAccounts = fetched.closedOrMissing;
     if (!options.dryRun && fetchedOnlineRows.length > 0) {
       await db.upsertOnlinePlayers(fetchedOnlineRows);
@@ -375,6 +406,8 @@ export async function runBroadcastLinksJob({
       ? await db.fetchExistingLinks(linkableCandidates.map((c) => c.username))
       : new Map();
   const plan = planBroadcastLinks(linkableCandidates, existingLinks);
+  plan.linksToUpsert = filterOptedOut(plan.linksToUpsert, optouts);
+  plan.rowsToQueue = filterOptedOut(plan.rowsToQueue, optouts);
 
   if (!options.dryRun) {
     if (plan.linksToUpsert.length > 0) {
@@ -392,6 +425,7 @@ export async function runBroadcastLinksJob({
     anonymousSkipped: grouped.anonymousSkipped,
     missingGames: grouped.missingGames,
     candidates: grouped.candidates.length,
+    optedOutSkipped: allValidCandidates.length - validCandidates.length,
     conflicts: grouped.conflicts.length,
     missingFideIds: missingFideIds.length,
     fetchedProfiles: fetchedOnlineRows.length,

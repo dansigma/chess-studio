@@ -2,28 +2,37 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   CHESSCOM_TITLED_CODES,
+  buildOptoutSet,
   buildRenamePlan,
   chesscomProfileToRow,
   drainQueue,
+  filterOptedOut,
+  isOptedOut,
   isProfileFresh,
   lichessUserToRow,
   parseArgs,
   parseRetryAfterSeconds,
   runSeedJob,
+  seedLinkedAccounts,
+  seedTitledPlayers,
 } from "./lib.mjs";
 import { main } from "./seed.mjs";
 
-function makeFakeDb({ players = [], queue = [], renames = [], linkedAccounts = [] } = {}) {
+function makeFakeDb({ players = [], queue = [], renames = [], linkedAccounts = [], optouts = [] } = {}) {
   const state = {
     players: new Map(players.map((p) => [`${p.source}:${p.username}`, { ...p }])),
     queue: new Map(queue.map((q) => [`${q.source}:${q.username}`, { ...q }])),
     renames: new Map(renames.map((r) => [`${r.source}:${r.old_username}`, { ...r }])),
     linkedAccounts: linkedAccounts.map((a) => ({ ...a })),
+    optouts: optouts.map((o) => ({ ...o })),
     writes: 0,
   };
 
   return {
     state,
+    async fetchOptouts() {
+      return state.optouts.map((o) => ({ ...o }));
+    },
     async enqueueTitled(rows) {
       state.writes += 1;
       for (const row of rows) {
@@ -603,4 +612,110 @@ test("runSeedJob without --only enqueues linked accounts before draining the que
   assert.equal(db.state.players.has("lichess:edumarra"), true);
   assert.equal(db.state.players.has("chesscom:e_marra"), true);
   assert.equal(db.state.queue.size, 0);
+});
+
+test("filterOptedOut skips by (source, username) and by player_id under a new username", () => {
+  const optouts = buildOptoutSet([
+    { source: "chesscom", username: "Old_Name", player_id: 42 },
+    { source: "lichess", username: "someone", player_id: null },
+  ]);
+
+  const rows = [
+    // New Chess.com username, same opted-out player_id (rename sharing player_id).
+    { source: "chesscom", username: "new_name", player_id: 42 },
+    // Same username, different case.
+    { source: "chesscom", username: "OLD_NAME", player_id: 99 },
+    // Rename row touching the opted-out username.
+    { source: "chesscom", old_username: "old_name", current_username: "other", player_id: null },
+    // FIDE link row for the opted-out Lichess account.
+    { source: "lichess", username: "Someone", fide_id: 123 },
+    // Kept rows: player_id matches another source only, and an unrelated row.
+    { source: "lichess", username: "old_name", player_id: 42 },
+    { source: "chesscom", username: "kept_user", player_id: 7 },
+  ];
+
+  assert.deepEqual(filterOptedOut(rows, optouts), [rows[4], rows[5]]);
+  assert.equal(isOptedOut(rows[0], optouts), true);
+  assert.equal(isOptedOut(rows[5], optouts), false);
+  // Raw rows are accepted too; empty/null opt-outs keep everything.
+  assert.deepEqual(filterOptedOut(rows, [{ source: "chesscom", username: "kept_user", player_id: null }]).length, 5);
+  assert.equal(filterOptedOut(rows, null).length, rows.length);
+  assert.equal(filterOptedOut(rows, buildOptoutSet([])).length, rows.length);
+});
+
+test("drainQueue never upserts opted-out accounts (by username or player_id) and clears their queue rows", async () => {
+  const db = makeFakeDb({
+    optouts: [
+      { source: "chesscom", username: "opted_user", player_id: 111 },
+      { source: "chesscom", username: "previous_name", player_id: 4242 },
+      { source: "lichess", username: "opted_lichess", player_id: null },
+    ],
+    queue: [
+      { source: "chesscom", username: "opted_user", reason: "search" },
+      { source: "chesscom", username: "renamed_user", reason: "search" },
+      { source: "lichess", username: "opted_lichess", reason: "search" },
+      { source: "lichess", username: "kept_lichess", reason: "search" },
+    ],
+  });
+
+  const fetchedUrls = [];
+  const fetchFn = async (url) => {
+    fetchedUrls.push(url);
+    if (url === "https://lichess.org/api/users") {
+      return jsonResponse([
+        { id: "opted_lichess", username: "Opted_Lichess", profile: { realName: "Opted Person" } },
+        { id: "kept_lichess", username: "Kept_Lichess", profile: { realName: "Kept Person" } },
+      ]);
+    }
+    if (url.endsWith("/renamed_user")) {
+      return jsonResponse({ username: "renamed_user", player_id: 4242, name: "Opted Person" });
+    }
+    return jsonResponse({}, 404);
+  };
+
+  const stats = await drainQueue({
+    fetchFn,
+    db,
+    sleep: async () => {},
+    nowFn: () => new Date("2026-12-01T12:00:00.000Z"),
+    log: () => {},
+  });
+
+  assert.equal(db.state.players.has("chesscom:opted_user"), false);
+  assert.equal(db.state.players.has("chesscom:renamed_user"), false);
+  assert.equal(db.state.players.has("lichess:opted_lichess"), false);
+  assert.equal(db.state.players.get("lichess:kept_lichess")?.name, "Kept Person");
+  assert.equal(db.state.queue.size, 0);
+  assert.equal(fetchedUrls.includes("https://api.chess.com/pub/player/opted_user"), false);
+  assert.equal(stats.skippedOptedOut, 3);
+  assert.equal(stats.upserted, 1);
+});
+
+test("seed enqueue steps skip opted-out accounts", async () => {
+  const db = makeFakeDb({
+    optouts: [
+      { source: "chesscom", username: "opted_user", player_id: 111 },
+      { source: "lichess", username: "opted_lichess", player_id: null },
+    ],
+    linkedAccounts: [
+      { source: "lichess", username: "Opted_Lichess" },
+      { source: "lichess", username: "kept_lichess" },
+    ],
+  });
+
+  const titled = await seedTitledPlayers({
+    fetchFn: async (url) =>
+      jsonResponse({ players: url.endsWith("/GM") ? ["opted_user", "kept_user"] : [] }),
+    db,
+    sleep: async () => {},
+    log: () => {},
+  });
+  assert.equal(titled.enqueued, 1);
+  assert.equal(db.state.queue.has("chesscom:opted_user"), false);
+  assert.equal(db.state.queue.get("chesscom:kept_user")?.reason, "titled");
+
+  const linked = await seedLinkedAccounts({ db, log: () => {} });
+  assert.equal(linked.enqueued, 1);
+  assert.equal(db.state.queue.has("lichess:opted_lichess"), false);
+  assert.equal(db.state.queue.get("lichess:kept_lichess")?.reason, "linked");
 });

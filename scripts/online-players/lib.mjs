@@ -263,6 +263,102 @@ export function buildRenamePlan(newRow, samePlayerIdRows) {
   return { renamesToUpsert, repointFromUsernames };
 }
 
+/**
+ * Builds the in-memory opt-out set from `online_player_optouts` rows:
+ * `(source, username)` keys plus source-scoped `player_id`s, so a Chess.com
+ * account that reappears under a new username is still skipped.
+ */
+export function buildOptoutSet(rows = []) {
+  const keys = new Set();
+  const playerIds = new Set();
+  const usernames = new Set();
+  for (const row of rows ?? []) {
+    const source = trimToNull(row?.source)?.toLowerCase();
+    const username = trimToNull(row?.username)?.toLowerCase();
+    if (source && username) {
+      keys.add(`${source}:${username}`);
+    }
+    if (username) {
+      usernames.add(username);
+    }
+    const playerId = row?.player_id;
+    if (source && playerId != null && Number.isFinite(Number(playerId))) {
+      playerIds.add(`${source}:${Number(playerId)}`);
+    }
+  }
+  return { keys, playerIds, usernames };
+}
+
+function normalizeOptouts(optouts) {
+  if (optouts == null) {
+    return buildOptoutSet([]);
+  }
+  if (Array.isArray(optouts)) {
+    return buildOptoutSet(optouts);
+  }
+  if (optouts.keys instanceof Set && optouts.playerIds instanceof Set) {
+    return optouts;
+  }
+  return buildOptoutSet([]);
+}
+
+/**
+ * Loads the opt-out set once from `db.fetchOptouts()` when the db factory
+ * provides it; a db without that method (e.g. test fakes) means no opt-outs.
+ */
+export async function loadOptouts(db) {
+  if (typeof db?.fetchOptouts !== "function") {
+    return buildOptoutSet([]);
+  }
+  return buildOptoutSet(await db.fetchOptouts());
+}
+
+export function isOptedOut(row, optouts) {
+  if (!row) {
+    return false;
+  }
+  const set = normalizeOptouts(optouts);
+  if (set.keys.size === 0 && set.playerIds.size === 0) {
+    return false;
+  }
+  const source = trimToNull(row.source)?.toLowerCase();
+  const candidates = [row.username, row.old_username, row.current_username, row.currentUsername, row.sourceUsername]
+    .filter((value) => typeof value === "string" && value.trim() !== "")
+    .map((value) => value.trim().toLowerCase());
+
+  if (row.player_id != null && source && set.playerIds.has(`${source}:${Number(row.player_id)}`)) {
+    return true;
+  }
+  for (const username of candidates) {
+    if (source) {
+      if (set.keys.has(`${source}:${username}`)) {
+        return true;
+      }
+    } else if (set.usernames.has(username)) {
+      // Bare-username rows (broadcast candidates, event queue usernames):
+      // the calling script fixes the source, so match the username alone.
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Pure filter: drops every row whose (source, username) or player_id is
+ * opted out. Accepts a built opt-out set (see `buildOptoutSet` /
+ * `loadOptouts`) or raw opt-out rows.
+ */
+export function filterOptedOut(rows, optouts) {
+  if (!rows) {
+    return rows;
+  }
+  const set = normalizeOptouts(optouts);
+  if (set.keys.size === 0 && set.playerIds.size === 0) {
+    return [...rows];
+  }
+  return rows.filter((row) => !isOptedOut(row, set));
+}
+
 export function parseArgs(argv) {
   const options = {
     only: null,
@@ -322,7 +418,9 @@ export async function seedTitledPlayers({
   limit = null,
   log = console.log,
   retryOptions = {},
+  optouts,
 }) {
+  const optoutSet = optouts === undefined ? await loadOptouts(db) : normalizeOptouts(optouts);
   const seen = new Set();
   const rows = [];
 
@@ -362,16 +460,21 @@ export async function seedTitledPlayers({
     log(`--limit ${limit} reached: titled lists after the current one were not read`);
   }
 
-  if (dryRun) {
-    log(`[dry-run] would enqueue ${rows.length} titled chesscom usernames`);
-    return { enqueued: rows.length };
+  const keptRows = filterOptedOut(rows, optoutSet);
+  if (keptRows.length !== rows.length) {
+    log(`Skipped ${rows.length - keptRows.length} opted-out titled chesscom usernames`);
   }
 
-  for (let i = 0; i < rows.length; i += QUEUE_UPSERT_BATCH_SIZE) {
-    await db.enqueueTitled(rows.slice(i, i + QUEUE_UPSERT_BATCH_SIZE));
+  if (dryRun) {
+    log(`[dry-run] would enqueue ${keptRows.length} titled chesscom usernames`);
+    return { enqueued: keptRows.length };
   }
-  log(`Enqueued ${rows.length} titled chesscom usernames`);
-  return { enqueued: rows.length };
+
+  for (let i = 0; i < keptRows.length; i += QUEUE_UPSERT_BATCH_SIZE) {
+    await db.enqueueTitled(keptRows.slice(i, i + QUEUE_UPSERT_BATCH_SIZE));
+  }
+  log(`Enqueued ${keptRows.length} titled chesscom usernames`);
+  return { enqueued: keptRows.length };
 }
 
 export async function seedLinkedAccounts({
@@ -379,7 +482,9 @@ export async function seedLinkedAccounts({
   dryRun = false,
   limit = null,
   log = console.log,
+  optouts,
 }) {
+  const optoutSet = optouts === undefined ? await loadOptouts(db) : normalizeOptouts(optouts);
   const accounts = await db.fetchLinkedAccounts();
   const seen = new Set();
   const rows = [];
@@ -404,16 +509,21 @@ export async function seedLinkedAccounts({
     }
   }
 
-  if (dryRun) {
-    log(`[dry-run] would enqueue ${rows.length} linked accounts`);
-    return { enqueued: rows.length };
+  const keptRows = filterOptedOut(rows, optoutSet);
+  if (keptRows.length !== rows.length) {
+    log(`Skipped ${rows.length - keptRows.length} opted-out linked accounts`);
   }
 
-  for (let i = 0; i < rows.length; i += QUEUE_UPSERT_BATCH_SIZE) {
-    await db.enqueueLinked(rows.slice(i, i + QUEUE_UPSERT_BATCH_SIZE));
+  if (dryRun) {
+    log(`[dry-run] would enqueue ${keptRows.length} linked accounts`);
+    return { enqueued: keptRows.length };
   }
-  log(`Enqueued ${rows.length} linked accounts`);
-  return { enqueued: rows.length };
+
+  for (let i = 0; i < keptRows.length; i += QUEUE_UPSERT_BATCH_SIZE) {
+    await db.enqueueLinked(keptRows.slice(i, i + QUEUE_UPSERT_BATCH_SIZE));
+  }
+  log(`Enqueued ${keptRows.length} linked accounts`);
+  return { enqueued: keptRows.length };
 }
 
 async function processChesscomItem({
@@ -426,7 +536,17 @@ async function processChesscomItem({
   nowIso,
   log,
   retryOptions,
+  optouts,
 }) {
+  if (isOptedOut({ source: "chesscom", username }, optouts)) {
+    if (dryRun) {
+      log(`[dry-run] would skip opted-out chesscom:${username}`);
+    } else {
+      await db.deleteQueueRows("chesscom", [username]);
+    }
+    return { upserted: 0, unavailable: 0, renames: 0, skippedOptedOut: 1 };
+  }
+
   const url = `https://api.chess.com/pub/player/${encodeURIComponent(username)}`;
   const response = await fetchWithRetry(
     fetchFn,
@@ -457,6 +577,17 @@ async function processChesscomItem({
 
   const profile = await response.json();
   const row = chesscomProfileToRow(profile, username, nowIso);
+
+  // A renamed account under a new username still matches by player_id.
+  if (isOptedOut(row, optouts)) {
+    if (dryRun) {
+      log(`[dry-run] would skip opted-out chesscom:${row.username}`);
+    } else {
+      await db.deleteQueueRows("chesscom", [username]);
+    }
+    return { upserted: 0, unavailable: 0, renames: 0, skippedOptedOut: 1 };
+  }
+
   let renamesCount = 0;
 
   if (dryRun) {
@@ -500,6 +631,7 @@ async function processLichessBatch({
   nowIso,
   log,
   retryOptions,
+  optouts,
 }) {
   const response = await fetchWithRetry(
     fetchFn,
@@ -528,6 +660,7 @@ async function processLichessBatch({
 
   const rowsToUpsert = [];
   const unavailableExisting = [];
+  let skippedOptedOut = 0;
 
   for (const username of usernames) {
     const user = byId.get(username);
@@ -538,10 +671,19 @@ async function processLichessBatch({
       continue;
     }
     const row = lichessUserToRow(user, nowIso);
-    if (row) {
+    if (row && !isOptedOut(row, optouts)) {
       rowsToUpsert.push(row);
+    } else if (row) {
+      skippedOptedOut += 1;
     }
   }
+
+  const keptUnavailable = unavailableExisting.filter(
+    (username) => !isOptedOut({ source: "lichess", username }, optouts),
+  );
+  skippedOptedOut += unavailableExisting.length - keptUnavailable.length;
+  unavailableExisting.length = 0;
+  unavailableExisting.push(...keptUnavailable);
 
   if (dryRun) {
     if (rowsToUpsert.length > 0) {
@@ -551,7 +693,11 @@ async function processLichessBatch({
       log(`[dry-run] would mark unavailable lichess:${username}`);
     }
     log(`[dry-run] would delete ${usernames.length} lichess queue rows`);
-    return { upserted: rowsToUpsert.length, unavailable: unavailableExisting.length };
+    return {
+      upserted: rowsToUpsert.length,
+      unavailable: unavailableExisting.length,
+      skippedOptedOut,
+    };
   }
 
   if (rowsToUpsert.length > 0) {
@@ -562,7 +708,11 @@ async function processLichessBatch({
   }
   await db.deleteQueueRows("lichess", usernames);
 
-  return { upserted: rowsToUpsert.length, unavailable: unavailableExisting.length };
+  return {
+    upserted: rowsToUpsert.length,
+    unavailable: unavailableExisting.length,
+    skippedOptedOut,
+  };
 }
 
 export async function drainQueue({
@@ -575,10 +725,13 @@ export async function drainQueue({
   nowFn = () => new Date(),
   log = console.log,
   retryOptions = {},
+  optouts,
 }) {
+  const optoutSet = optouts === undefined ? await loadOptouts(db) : normalizeOptouts(optouts);
   const stats = {
     processed: 0,
     skippedFresh: 0,
+    skippedOptedOut: 0,
     upserted: 0,
     unavailable: 0,
     renames: 0,
@@ -648,9 +801,11 @@ export async function drainQueue({
               nowIso,
               log,
               retryOptions,
+              optouts: optoutSet,
             });
             stats.upserted += res.upserted;
             stats.unavailable += res.unavailable;
+            stats.skippedOptedOut += res.skippedOptedOut ?? 0;
           } catch (error) {
             stats.errors += toFetch.length;
             log(`Error processing lichess batch (${toFetch.length} users): ${error.message}`);
@@ -674,10 +829,12 @@ export async function drainQueue({
               nowIso,
               log,
               retryOptions,
+              optouts: optoutSet,
             });
             stats.upserted += res.upserted;
             stats.unavailable += res.unavailable;
             stats.renames += res.renames;
+            stats.skippedOptedOut += res.skippedOptedOut ?? 0;
           } catch (error) {
             stats.errors += 1;
             log(`Error processing chesscom:${username}: ${error.message}`);
@@ -701,6 +858,8 @@ export async function runSeedJob({
   retryOptions = {},
 }) {
   const result = { titled: null, linked: null, queue: null };
+  // Loaded once per run and shared by every phase below.
+  const optoutSet = await loadOptouts(db);
 
   if (options.only === null || options.only === "titled") {
     result.titled = await seedTitledPlayers({
@@ -711,6 +870,7 @@ export async function runSeedJob({
       limit: options.only === "titled" ? options.limit : null,
       log,
       retryOptions,
+      optouts: optoutSet,
     });
   }
 
@@ -720,6 +880,7 @@ export async function runSeedJob({
       dryRun: options.dryRun,
       limit: options.only === "linked" ? options.limit : null,
       log,
+      optouts: optoutSet,
     });
   }
 
@@ -734,6 +895,7 @@ export async function runSeedJob({
       nowFn,
       log,
       retryOptions,
+      optouts: optoutSet,
     });
   }
 

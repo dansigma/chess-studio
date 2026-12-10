@@ -1116,6 +1116,26 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["player_reports"]["Insert"]>;
         Relationships: [];
       };
+      // SIG-1768: deny-all RLS; service role only. Opt-out list for the online
+      // players index; optout_online_player is the only writer.
+      online_player_optouts: {
+        Row: {
+          source: "chesscom" | "lichess";
+          username: string;
+          player_id: number | null;
+          reason: string | null;
+          created_at: string;
+        };
+        Insert: {
+          source: "chesscom" | "lichess";
+          username: string;
+          player_id?: number | null;
+          reason?: string | null;
+          created_at?: string;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -1394,6 +1414,11 @@ export type Database = {
       queue_online_players: {
         Args: { p_source: string; p_usernames: string[]; p_reason: string };
         Returns: number;
+      };
+      // SIG-1768: opt-out removal from the online players index (service role only).
+      optout_online_player: {
+        Args: { p_source: string; p_username: string; p_reason?: string | null };
+        Returns: undefined;
       };
     };
     Enums: Record<string, never>;
