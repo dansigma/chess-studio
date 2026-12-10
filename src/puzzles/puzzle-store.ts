@@ -23,6 +23,51 @@ export interface PuzzleTableQuery {
 
 let warnedCompileFailure = false;
 let warnedEmptyTable = false;
+let warnedBadIntro = false;
+
+function warnBadIntroOnce(id: string): void {
+  if (warnedBadIntro) {
+    return;
+  }
+  warnedBadIntro = true;
+  console.warn(
+    `[puzzles] row ${id} carries a bad initialFen/lastMove pair; serving it without the intro animation`,
+  );
+}
+
+function isIntroError(error: unknown): boolean {
+  return error instanceof Error && (error.message.includes("initialFen") || error.message.includes("lastMove"));
+}
+
+/**
+ * SIG-1759: `compilePuzzle` is strict about the optional intro (both fields,
+ * legal UCI, landing exactly on `fen`) because the built-in catalog is
+ * developer data. Table rows are served data instead: a bad pair drops the
+ * intro animation but must never break the puzzle, so validate here and
+ * strip a bad pair before compiling. Non-intro errors pass through untouched
+ * (the caller still skips/falls back for a genuinely broken row).
+ */
+function withValidIntro(puzzle: Puzzle): Puzzle {
+  if (puzzle.initialFen === undefined && puzzle.lastMove === undefined) {
+    return puzzle;
+  }
+  try {
+    compilePuzzle(puzzle);
+    return puzzle;
+  } catch (error) {
+    if (!isIntroError(error)) {
+      return puzzle;
+    }
+    warnBadIntroOnce(puzzle.id);
+    return {
+      id: puzzle.id,
+      fen: puzzle.fen,
+      moves: puzzle.moves,
+      rating: puzzle.rating,
+      themes: puzzle.themes,
+    };
+  }
+}
 
 function warnEmptyTableOnce(): void {
   if (warnedEmptyTable) {
@@ -133,11 +178,11 @@ function compileRows(
     moves: string[];
     rating: number;
     themes: string[];
-    // SIG-1759: carried only when the row source provides them (the puzzles
-    // table has no such columns yet — see the PR follow-up); compilePuzzle
-    // validates the pair before anything animates.
-    initial_fen?: string;
-    last_move?: string;
+    // SIG-1759: null on rows the backfill has not covered yet (and on
+    // sources predating the columns); mapped to `undefined` so the puzzle
+    // compiles exactly as before, animation skipped.
+    initial_fen?: string | null;
+    last_move?: string | null;
   }>,
 ): CompiledPuzzle[] {
   const compiled: CompiledPuzzle[] = [];
@@ -149,15 +194,17 @@ function compileRows(
     }
     try {
       compiled.push(
-        compilePuzzle({
-          id: row.id,
-          fen: row.fen,
-          moves: row.moves,
-          rating: row.rating,
-          themes,
-          initialFen: row.initial_fen,
-          lastMove: row.last_move,
-        }),
+        compilePuzzle(
+          withValidIntro({
+            id: row.id,
+            fen: row.fen,
+            moves: row.moves,
+            rating: row.rating,
+            themes,
+            initialFen: row.initial_fen ?? undefined,
+            lastMove: row.last_move ?? undefined,
+          }),
+        ),
       );
     } catch {
       warnCompileOnce(`skipping row ${row.id} that failed to compile`);
@@ -178,7 +225,7 @@ export async function fetchPuzzleRowById(id: string): Promise<Puzzle | null> {
   }
   const { data, error } = await supabase
     .from("puzzles")
-    .select("id,fen,moves,rating,themes,popularity,nb_plays")
+    .select("id,fen,moves,rating,themes,popularity,nb_plays,initial_fen,last_move")
     .eq("id", id)
     .maybeSingle();
   if (error) {
@@ -191,11 +238,20 @@ export async function fetchPuzzleRowById(id: string): Promise<Puzzle | null> {
   if (themes.length === 0) {
     return null;
   }
-  return {
+  // SIG-1759: null (pre-backfill rows) maps to `undefined` — no animation,
+  // exactly the pre-column behaviour. A bad pair is stripped the same way.
+  const puzzle: Puzzle = {
     id: data.id,
     fen: data.fen,
     moves: data.moves,
     rating: data.rating,
     themes,
   };
+  if (data.initial_fen != null) {
+    puzzle.initialFen = data.initial_fen;
+  }
+  if (data.last_move != null) {
+    puzzle.lastMove = data.last_move;
+  }
+  return withValidIntro(puzzle);
 }

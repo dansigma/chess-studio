@@ -11,6 +11,9 @@ type Row = {
   themes: string[];
   popularity: number | null;
   nb_plays: number | null;
+  // SIG-1759: absent on pre-column rows/mocks, null on un-backfilled rows.
+  initial_fen?: string | null;
+  last_move?: string | null;
 };
 
 const holder: {
@@ -237,6 +240,46 @@ test("queryPuzzleTable with unseen falls back to puzzles_window on RPC error", a
   holder.authedRpcImpl = null;
 });
 
+test("queryPuzzleTable compiles the SIG-1759 intro when the row carries one", async () => {
+  const base = PUZZLE_CATALOG[0]!;
+  assert.ok(base.initialFen && base.lastMove);
+  holder.rpcImpl = async () => ({
+    data: [{ ...GOOD_ROW, initial_fen: base.initialFen, last_move: base.lastMove }],
+    error: null,
+  });
+  const result = await queryPuzzleTable({});
+  assert.equal(result?.length, 1);
+  assert.equal(result?.[0]?.initialFen, base.initialFen);
+  assert.equal(result?.[0]?.lastMove?.uci, base.lastMove);
+});
+
+test("queryPuzzleTable serves a row with a bad intro pair without the animation", async () => {
+  const base = PUZZLE_CATALOG[0]!;
+  assert.ok(base.initialFen);
+  // SIG-1759: f7f6 is legal from initialFen but does not land on fen — the
+  // row must still be served, just without the intro.
+  holder.rpcImpl = async () => ({
+    data: [{ ...GOOD_ROW, initial_fen: base.initialFen, last_move: "f7f6" }],
+    error: null,
+  });
+  const result = await queryPuzzleTable({});
+  assert.equal(result?.length, 1);
+  assert.equal(result?.[0]?.id, GOOD_ROW.id);
+  assert.equal(result?.[0]?.initialFen, null);
+  assert.equal(result?.[0]?.lastMove, null);
+});
+
+test("queryPuzzleTable treats null intro columns as no intro", async () => {
+  holder.rpcImpl = async () => ({
+    data: [{ ...GOOD_ROW, initial_fen: null, last_move: null }],
+    error: null,
+  });
+  const result = await queryPuzzleTable({});
+  assert.equal(result?.length, 1);
+  assert.equal(result?.[0]?.initialFen, null);
+  assert.equal(result?.[0]?.lastMove, null);
+});
+
 test("fetchPuzzleRowById returns the row, null on miss, and throws on DB error", async () => {
   holder.fromImpl = () => eqChain({ data: GOOD_ROW, error: null });
   assert.deepEqual(await fetchPuzzleRowById(GOOD_ROW.id), {
@@ -250,4 +293,41 @@ test("fetchPuzzleRowById returns the row, null on miss, and throws on DB error",
   assert.equal(await fetchPuzzleRowById("missing"), null);
   holder.fromImpl = () => eqChain({ data: null, error: new Error("db down") });
   await assert.rejects(() => fetchPuzzleRowById(GOOD_ROW.id), /db down/);
+});
+
+// SIG-1759: the single-row lookup must select the intro columns and pass
+// them through (null -> absent), and strip a pair that does not land on fen
+// instead of breaking the lookup.
+test("fetchPuzzleRowById selects and passes initialFen/lastMove, stripping a bad pair", async () => {
+  const base = PUZZLE_CATALOG[0]!;
+  assert.ok(base.initialFen && base.lastMove);
+  let selected = "";
+  const capturing = (data: unknown) => () => ({
+    select: (cols: string) => {
+      selected = cols;
+      return {
+        eq: () => ({
+          maybeSingle: async () => ({ data, error: null }),
+        }),
+      };
+    },
+  });
+
+  holder.fromImpl = capturing({ ...GOOD_ROW, initial_fen: base.initialFen, last_move: base.lastMove });
+  const withIntro = await fetchPuzzleRowById(GOOD_ROW.id);
+  assert.ok(selected.includes("initial_fen"), `select must include initial_fen (got ${selected})`);
+  assert.ok(selected.includes("last_move"), `select must include last_move (got ${selected})`);
+  assert.equal(withIntro?.initialFen, base.initialFen);
+  assert.equal(withIntro?.lastMove, base.lastMove);
+
+  holder.fromImpl = capturing({ ...GOOD_ROW, initial_fen: null, last_move: null });
+  const bare = await fetchPuzzleRowById(GOOD_ROW.id);
+  assert.equal(bare?.initialFen, undefined);
+  assert.equal(bare?.lastMove, undefined);
+
+  holder.fromImpl = capturing({ ...GOOD_ROW, initial_fen: base.initialFen, last_move: "f7f6" });
+  const stripped = await fetchPuzzleRowById(GOOD_ROW.id);
+  assert.equal(stripped?.id, GOOD_ROW.id);
+  assert.equal(stripped?.initialFen, undefined);
+  assert.equal(stripped?.lastMove, undefined);
 });
