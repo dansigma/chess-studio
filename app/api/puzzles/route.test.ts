@@ -1,6 +1,5 @@
 // Tests for the puzzles API route: single-item lookup, query validation,
-// pagination/envelope/sample behavior, and rate limiting
-// (see `.artifacts/plans/issue-932.md` Phase 3).
+// pagination/envelope/sample behavior, and rate limiting.
 // SIG-1102: table-first coverage via a mocked `puzzle-store` holder.
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";

@@ -1,6 +1,5 @@
 // Tests for the players/games API route: source/username validation,
-// upstream pass-through with cache headers, error mapping, and rate limiting
-// (see `.artifacts/plans/issue-932.md` Phase 3).
+// upstream pass-through with cache headers, error mapping, and rate limiting.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

@@ -1,6 +1,5 @@
 // Tests for the login server actions: reset/signup/signin flows, error
-// mapping, rate limiting, `finishSignIn` handoff, and safe-`next` redirects
-// (see `.artifacts/plans/issue-932.md` Phase 2).
+// mapping, rate limiting, `finishSignIn` handoff, and safe-`next` redirects.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

@@ -1,6 +1,5 @@
 // Tests for the masters-pgn API route: id validation, embedded book hits,
-// Lichess upstream fallback, and rate limiting
-// (see `.artifacts/plans/issue-932.md` Phase 3).
+// Lichess upstream fallback, and rate limiting.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

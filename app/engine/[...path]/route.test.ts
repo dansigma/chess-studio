@@ -1,6 +1,5 @@
 // Tests for the engine R2 route: unconfigured bucket, missing objects, wasm
-// serving with isolation headers, and non-wasm content types
-// (see `.artifacts/plans/issue-932.md` Phase 4).
+// serving with isolation headers, and non-wasm content types.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeEngineBucket, setCloudflareEnv } from "@/src/test-utils/route-test.ts";

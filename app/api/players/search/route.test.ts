@@ -1,6 +1,6 @@
 // Tests for the players/search API route: query validation, partial/failed
 // sources, the short result cache, error fallback, and rate limiting
-// (SIG-1086; originally see `.artifacts/plans/issue-932.md` Phase 3).
+// (SIG-1086).
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

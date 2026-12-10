@@ -1,5 +1,4 @@
-// Shared fakes for `node --test` route suites (see
-// `.artifacts/plans/issue-932.md` Phase 1).
+// Shared fakes for `node --test` route suites.
 //
 // Two rules keep suites isolated despite module-level limiter/cache state in
 // the routes:
