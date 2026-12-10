@@ -17,8 +17,14 @@ create table public.online_player_optouts (
 
 alter table public.online_player_optouts enable row level security;
 
--- Service role only: no client access at all (no policies).
+-- Service role only: no client access at all. The explicit deny-all policy
+-- also satisfies the CI RLS contract (every public table needs a policy).
 revoke all on public.online_player_optouts from public, anon, authenticated;
+
+create policy "online_player_optouts_no_client_access" on public.online_player_optouts
+  for all to anon, authenticated
+  using (false)
+  with check (false);
 
 create or replace function public.optout_online_player(
   p_source text,
