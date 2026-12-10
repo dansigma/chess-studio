@@ -298,3 +298,29 @@ test("private note succeeds even without a public display name", async () => {
   assert.deepEqual(await res.json(), { ok: true, held: false });
   assert.equal(insertComment.mock.callCount(), 1);
 });
+
+test("public comment moderation request asks OpenRouter for zero data retention", async (t) => {
+  let capturedBody: string | undefined;
+  mockFetch(t, (url, init) => {
+    if (url === OPENROUTER_DECISIONS_URL) {
+      capturedBody = String(init?.body);
+      return jsonResponse({
+        model: "microsoft/microsoft-decision-1",
+        answers: {
+          moderacao: {
+            type: "choice",
+            choice: "ok",
+            probabilities: { ok: 0.99, spam: 0, ofensivo: 0.01, fora_do_assunto: 0 },
+          },
+        },
+      });
+    }
+    return null;
+  });
+
+  const res = await post();
+  assert.equal(res.status, 200);
+  assert.ok(capturedBody, "expected an OpenRouter request body");
+  const body = JSON.parse(capturedBody);
+  assert.deepEqual(body.provider, { zdr: true });
+});
