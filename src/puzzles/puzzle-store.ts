@@ -31,41 +31,47 @@ function warnBadIntroOnce(id: string): void {
   }
   warnedBadIntro = true;
   console.warn(
-    `[puzzles] row ${id} carries a bad initialFen/lastMove pair; serving it without the intro animation`,
+    `[puzzles] row ${id} carries a bad initialFen/lastMove pair; serving it without the intro animation ` +
+      "(further bad pairs are not logged)",
   );
 }
 
-function isIntroError(error: unknown): boolean {
-  return error instanceof Error && (error.message.includes("initialFen") || error.message.includes("lastMove"));
+function withoutIntro(puzzle: Puzzle): Puzzle {
+  return { id: puzzle.id, fen: puzzle.fen, moves: puzzle.moves, rating: puzzle.rating, themes: puzzle.themes };
 }
 
 /**
  * SIG-1759: `compilePuzzle` is strict about the optional intro (both fields,
  * legal UCI, landing exactly on `fen`) because the built-in catalog is
  * developer data. Table rows are served data instead: a bad pair drops the
- * intro animation but must never break the puzzle, so validate here and
- * strip a bad pair before compiling. Non-intro errors pass through untouched
- * (the caller still skips/falls back for a genuinely broken row).
+ * intro animation but must never break the puzzle. So when a row with an
+ * intro fails to compile, retry without it; if that compiles, the intro was
+ * the problem and the puzzle is served without the animation. A row that
+ * still fails is genuinely broken and the error propagates. No error-message
+ * matching, and rows compile once on the happy path.
  */
+function compileServedPuzzle(puzzle: Puzzle): CompiledPuzzle {
+  try {
+    return compilePuzzle(puzzle);
+  } catch (error) {
+    if (puzzle.initialFen === undefined && puzzle.lastMove === undefined) {
+      throw error;
+    }
+    const compiled = compilePuzzle(withoutIntro(puzzle));
+    warnBadIntroOnce(puzzle.id);
+    return compiled;
+  }
+}
+
+/** The raw-`Puzzle` form of {@link compileServedPuzzle}: a bad pair is stripped. */
 function withValidIntro(puzzle: Puzzle): Puzzle {
   if (puzzle.initialFen === undefined && puzzle.lastMove === undefined) {
     return puzzle;
   }
   try {
-    compilePuzzle(puzzle);
+    return compileServedPuzzle(puzzle).initialFen === null ? withoutIntro(puzzle) : puzzle;
+  } catch {
     return puzzle;
-  } catch (error) {
-    if (!isIntroError(error)) {
-      return puzzle;
-    }
-    warnBadIntroOnce(puzzle.id);
-    return {
-      id: puzzle.id,
-      fen: puzzle.fen,
-      moves: puzzle.moves,
-      rating: puzzle.rating,
-      themes: puzzle.themes,
-    };
   }
 }
 
@@ -194,17 +200,15 @@ function compileRows(
     }
     try {
       compiled.push(
-        compilePuzzle(
-          withValidIntro({
-            id: row.id,
-            fen: row.fen,
-            moves: row.moves,
-            rating: row.rating,
-            themes,
-            initialFen: row.initial_fen ?? undefined,
-            lastMove: row.last_move ?? undefined,
-          }),
-        ),
+        compileServedPuzzle({
+          id: row.id,
+          fen: row.fen,
+          moves: row.moves,
+          rating: row.rating,
+          themes,
+          initialFen: row.initial_fen ?? undefined,
+          lastMove: row.last_move ?? undefined,
+        }),
       );
     } catch {
       warnCompileOnce(`skipping row ${row.id} that failed to compile`);

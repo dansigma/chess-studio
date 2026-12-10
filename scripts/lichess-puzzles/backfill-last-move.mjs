@@ -30,6 +30,7 @@
 
 import { createReadStream, createWriteStream } from "node:fs";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 import { Chess } from "chess.js";
 import { splitCsvLine } from "./build-subset.mjs";
 
@@ -73,6 +74,9 @@ export function toOutputRow(id, initialFen, lastMove) {
  * `{ kind: "mismatched", reason }`. Throws nothing.
  */
 export function matchIntro(record, storedFen) {
+  if (!storedFen) {
+    return { kind: "mismatched", reason: "empty stored FEN in the id,fen export" };
+  }
   const lastMove = (record.Moves ?? "").split(" ").filter(Boolean)[0] ?? "";
   if (!UCI_RE.test(lastMove)) {
     return { kind: "mismatched", reason: `bad first move ${lastMove}` };
@@ -150,12 +154,29 @@ export async function backfillLastMove(lichessPath, idFenPath, outputPath) {
   let mismatched = 0;
 
   const writer = createWriteStream(outputPath, "utf8");
-  writer.write(`${OUTPUT_HEADER}\n`);
+  // Surface write errors (disk full, bad path) as soon as they happen, not
+  // after the whole dump has been read.
+  let writeError = null;
+  writer.on("error", (err) => {
+    writeError = err;
+  });
+  const write = async (text) => {
+    if (writeError) {
+      throw writeError;
+    }
+    if (!writer.write(text)) {
+      await new Promise((resolve, reject) => {
+        writer.once("drain", resolve);
+        writer.once("error", reject);
+      });
+    }
+  };
+  await write(`${OUTPUT_HEADER}\n`);
   let header;
   try {
     header = await readCsvRecords(
       lichessPath,
-      (record) => {
+      async (record) => {
         const id = record.PuzzleId;
         if (!id || !remaining.has(id)) {
           return;
@@ -164,7 +185,7 @@ export async function backfillLastMove(lichessPath, idFenPath, outputPath) {
         const outcome = matchIntro(record, stored.get(id) ?? "");
         if (outcome.kind === "matched") {
           matched += 1;
-          writer.write(`${toOutputRow(id, outcome.initialFen, outcome.lastMove)}\n`);
+          await write(`${toOutputRow(id, outcome.initialFen, outcome.lastMove)}\n`);
         } else {
           mismatched += 1;
         }
@@ -176,8 +197,12 @@ export async function backfillLastMove(lichessPath, idFenPath, outputPath) {
     throw err;
   }
   await new Promise((resolve, reject) => {
-    writer.on("finish", resolve);
-    writer.on("error", reject);
+    if (writeError) {
+      reject(writeError);
+      return;
+    }
+    writer.once("finish", resolve);
+    writer.once("error", reject);
     writer.end();
   });
   if (header === null) {
@@ -209,7 +234,7 @@ function main(argv) {
 
 const invokedAsScript =
   process.argv[1] !== undefined &&
-  import.meta.url === new URL(`file://${process.argv[1]}`).href;
+  import.meta.url === pathToFileURL(process.argv[1]).href;
 if (invokedAsScript) {
   main(process.argv.slice(2));
 }

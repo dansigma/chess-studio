@@ -42,6 +42,12 @@ describe("matchIntro", () => {
     assert.equal(matchIntro({ FEN: START, Moves: "e2e9 e7e5" }, stored).kind, "mismatched");
     assert.equal(matchIntro({ FEN: START, Moves: "" }, stored).kind, "mismatched");
   });
+
+  it("reports an empty stored FEN explicitly instead of a generic landing miss", () => {
+    const outcome = matchIntro({ FEN: START, Moves: "e2e4 e7e5" }, "");
+    assert.equal(outcome.kind, "mismatched");
+    assert.match(outcome.reason, /empty stored FEN/);
+  });
 });
 
 describe("backfillLastMove on the fixture", () => {
