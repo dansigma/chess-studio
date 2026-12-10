@@ -318,6 +318,55 @@ describe("sig-1102 puzzles_window migration", () => {
   });
 });
 
+describe("sig-1759 puzzles last-move migration", () => {
+  const sig1759 = readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../supabase/migrations/20261209180000_sig1759_puzzles_last_move.sql",
+    ),
+    "utf8",
+  );
+
+  it("adds nullable initial_fen/last_move columns set together, with a UCI format check", () => {
+    assert.ok(sig1759.includes("add column if not exists initial_fen text"), "missing initial_fen column");
+    assert.ok(sig1759.includes("add column if not exists last_move text"), "missing last_move column");
+    assert.ok(sig1759.includes("puzzles_intro_pair"), "missing both-or-neither pair check");
+    assert.ok(
+      sig1759.includes("(initial_fen is null) = (last_move is null)"),
+      "pair check must require both null or both set",
+    );
+    assert.ok(sig1759.includes("puzzles_last_move_uci"), "missing last_move format check");
+    assert.ok(
+      sig1759.includes("last_move ~ '^[a-h][1-8][a-h][1-8][qrbn]?$'"),
+      "last_move must be a UCI move",
+    );
+  });
+
+  it("recreates both sampling functions over the extended table without touching RLS or grants", () => {
+    assert.ok(sig1759.includes("create or replace function public.puzzles_window("), "missing puzzles_window");
+    assert.ok(sig1759.includes("create or replace function public.puzzles_unseen("), "missing puzzles_unseen");
+    assert.equal(
+      sig1759.split("returns setof public.puzzles").length - 1,
+      2,
+      "both functions must return the full table row (including the new columns)",
+    );
+    assert.ok(!sig1759.includes("create policy"), "must not add policies to the public read-only table");
+    assert.ok(!sig1759.includes("enable row level security"), "must not reconfigure RLS");
+    assert.ok(
+      !/grant\s+(?!execute\b)\w+.*on public\.puzzles/.test(sig1759),
+      "table grants must stay select-only (unchanged)",
+    );
+    assert.ok(
+      sig1759.includes("grant execute on function public.puzzles_window(int, int, text, int, bigint, text[])"),
+      "puzzles_window execute grant re-asserted",
+    );
+    assert.ok(
+      sig1759.includes("grant execute on function public.puzzles_unseen(int, int, text, int, bigint, text[])"),
+      "puzzles_unseen execute grant re-asserted",
+    );
+  });
+});
+
 describe("sig-1179 puzzle_seen migration", () => {
   const sig1179 = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261031000000_puzzle_seen.sql"),

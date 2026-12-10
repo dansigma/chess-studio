@@ -23,6 +23,57 @@ export interface PuzzleTableQuery {
 
 let warnedCompileFailure = false;
 let warnedEmptyTable = false;
+let warnedBadIntro = false;
+
+function warnBadIntroOnce(id: string): void {
+  if (warnedBadIntro) {
+    return;
+  }
+  warnedBadIntro = true;
+  console.warn(
+    `[puzzles] row ${id} carries a bad initialFen/lastMove pair; serving it without the intro animation ` +
+      "(further bad pairs are not logged)",
+  );
+}
+
+function withoutIntro(puzzle: Puzzle): Puzzle {
+  return { id: puzzle.id, fen: puzzle.fen, moves: puzzle.moves, rating: puzzle.rating, themes: puzzle.themes };
+}
+
+/**
+ * SIG-1759: `compilePuzzle` is strict about the optional intro (both fields,
+ * legal UCI, landing exactly on `fen`) because the built-in catalog is
+ * developer data. Table rows are served data instead: a bad pair drops the
+ * intro animation but must never break the puzzle. So when a row with an
+ * intro fails to compile, retry without it; if that compiles, the intro was
+ * the problem and the puzzle is served without the animation. A row that
+ * still fails is genuinely broken and the error propagates. No error-message
+ * matching, and rows compile once on the happy path.
+ */
+function compileServedPuzzle(puzzle: Puzzle): CompiledPuzzle {
+  try {
+    return compilePuzzle(puzzle);
+  } catch (error) {
+    if (puzzle.initialFen === undefined && puzzle.lastMove === undefined) {
+      throw error;
+    }
+    const compiled = compilePuzzle(withoutIntro(puzzle));
+    warnBadIntroOnce(puzzle.id);
+    return compiled;
+  }
+}
+
+/** The raw-`Puzzle` form of {@link compileServedPuzzle}: a bad pair is stripped. */
+function withValidIntro(puzzle: Puzzle): Puzzle {
+  if (puzzle.initialFen === undefined && puzzle.lastMove === undefined) {
+    return puzzle;
+  }
+  try {
+    return compileServedPuzzle(puzzle).initialFen === null ? withoutIntro(puzzle) : puzzle;
+  } catch {
+    return puzzle;
+  }
+}
 
 function warnEmptyTableOnce(): void {
   if (warnedEmptyTable) {
@@ -133,11 +184,11 @@ function compileRows(
     moves: string[];
     rating: number;
     themes: string[];
-    // SIG-1759: carried only when the row source provides them (the puzzles
-    // table has no such columns yet — see the PR follow-up); compilePuzzle
-    // validates the pair before anything animates.
-    initial_fen?: string;
-    last_move?: string;
+    // SIG-1759: null on rows the backfill has not covered yet (and on
+    // sources predating the columns); mapped to `undefined` so the puzzle
+    // compiles exactly as before, animation skipped.
+    initial_fen?: string | null;
+    last_move?: string | null;
   }>,
 ): CompiledPuzzle[] {
   const compiled: CompiledPuzzle[] = [];
@@ -149,14 +200,14 @@ function compileRows(
     }
     try {
       compiled.push(
-        compilePuzzle({
+        compileServedPuzzle({
           id: row.id,
           fen: row.fen,
           moves: row.moves,
           rating: row.rating,
           themes,
-          initialFen: row.initial_fen,
-          lastMove: row.last_move,
+          initialFen: row.initial_fen ?? undefined,
+          lastMove: row.last_move ?? undefined,
         }),
       );
     } catch {
@@ -178,7 +229,7 @@ export async function fetchPuzzleRowById(id: string): Promise<Puzzle | null> {
   }
   const { data, error } = await supabase
     .from("puzzles")
-    .select("id,fen,moves,rating,themes,popularity,nb_plays")
+    .select("id,fen,moves,rating,themes,popularity,nb_plays,initial_fen,last_move")
     .eq("id", id)
     .maybeSingle();
   if (error) {
@@ -191,11 +242,20 @@ export async function fetchPuzzleRowById(id: string): Promise<Puzzle | null> {
   if (themes.length === 0) {
     return null;
   }
-  return {
+  // SIG-1759: null (pre-backfill rows) maps to `undefined` — no animation,
+  // exactly the pre-column behaviour. A bad pair is stripped the same way.
+  const puzzle: Puzzle = {
     id: data.id,
     fen: data.fen,
     moves: data.moves,
     rating: data.rating,
     themes,
   };
+  if (data.initial_fen != null) {
+    puzzle.initialFen = data.initial_fen;
+  }
+  if (data.last_move != null) {
+    puzzle.lastMove = data.last_move;
+  }
+  return withValidIntro(puzzle);
 }

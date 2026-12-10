@@ -185,7 +185,7 @@ The trainer's large puzzle pool comes from the [Lichess open database](https://d
 node scripts/lichess-puzzles/build-subset.mjs lichess_db_puzzle.csv puzzles-subset.csv --size 60000
 
 # 2. Load into the database (after SIG-1102 is deployed)
-\copy public.puzzles(id,fen,moves,rating,themes,popularity,nb_plays) from 'puzzles-subset.csv' csv header
+\copy public.puzzles(id,fen,moves,rating,themes,popularity,nb_plays,initial_fen,last_move) from 'puzzles-subset.csv' csv header
 ```
 
 Only Lichess theme tags that map onto the app's 13 themes (see `scripts/lichess-puzzles/map-themes.mjs`) are kept; the rest of the import rules (first-move application, SAN conversion, balancing) are covered by the 12-row fixture in `scripts/lichess-puzzles/fixtures/`.

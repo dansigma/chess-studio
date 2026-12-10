@@ -71,6 +71,46 @@ test("titles are localized and mistakes get their own title", () => {
   assert.equal(buildPuzzleStudioImport(BLACK, "mistakes", "pt-br")?.title, "Meu erro");
 });
 
+// SIG-1759: with a valid intro the PGN starts one move earlier (opponent
+// move included) while the import still opens at the solver position.
+test("buildPuzzlePgn includes a valid opponent intro move and still opens at the solver FEN", () => {
+  const withIntro = compilePuzzle({
+    id: "00sHx",
+    fen: "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1",
+    initialFen: "7k/5ppp/8/8/8/8/5PPP/4R1K1 b - - 0 1",
+    lastMove: "h8g8",
+    moves: ["Re8#"],
+    rating: 800,
+    themes: ["mate"],
+  });
+  const pgn = buildPuzzlePgn(withIntro, "Puzzle 00sHx");
+  assert.ok(pgn);
+  assert.match(pgn, /\[FEN "7k\/5ppp\/8\/8\/8\/8\/5PPP\/4R1K1 b - - 0 1"\]/);
+  assert.match(pgn, /1\.\.\. Kg8 2\. Re8# \*$/);
+
+  const payload = buildPuzzleStudioImport(withIntro, "rated", "en");
+  assert.ok(payload);
+  assert.equal(payload.atFen, withIntro.fen);
+  const imported = importPgn(payload.pgn);
+  assert.equal(imported.tree.startFen, new Chess(withIntro.initialFen ?? "").fen());
+  assert.deepEqual(mainlinePathForFen(imported.tree, payload.atFen), [0]);
+  const line: string[] = [];
+  let node = imported.tree.children[0];
+  while (node) {
+    line.push(node.uci);
+    node = node.children[0];
+  }
+  assert.deepEqual(line, ["h8g8", ...withIntro.uci]);
+
+  // A pair that does not land on fen is ignored: PGN starts at fen as before.
+  const badIntro = buildPuzzlePgn(
+    { ...WHITE, initialFen: WHITE.fen, lastMove: { uci: "e1e2" } },
+    "x",
+  );
+  assert.ok(badIntro);
+  assert.match(badIntro, /1\. Re8# \*$/);
+});
+
 test("an illegal line yields no PGN", () => {
   assert.equal(buildPuzzlePgn({ id: "x", fen: WHITE.fen, sans: ["Qh5"] }, "t"), null);
 });

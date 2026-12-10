@@ -10,7 +10,16 @@ import { tPuzzle } from "@/src/i18n/puzzle-strings";
 import type { PuzzleMode } from "./types";
 
 /** The slice of a compiled puzzle the handoff needs. */
-export type StudioPuzzle = { id: string; fen: string; sans: string[] };
+export type StudioPuzzle = {
+  id: string;
+  fen: string;
+  sans: string[];
+  // SIG-1759: the compiled intro, when the source puzzle carried one. A
+  // `CompiledPuzzle` satisfies this structurally (lastMove is the compiled
+  // object); a raw `Puzzle` (UCI string) works too.
+  initialFen?: string | null;
+  lastMove?: string | { uci: string } | null;
+};
 
 export type PuzzleStudioImport = {
   title: string;
@@ -36,18 +45,52 @@ export function lichessPuzzleUrl(id: string): string | null {
   return LICHESS_PUZZLE_ID.test(id) ? `https://lichess.org/training/${id}` : null;
 }
 
+function positionIdentity(fen: string): string {
+  return fen.split(" ").slice(0, 4).join(" ");
+}
+
+/**
+ * SIG-1759: the opponent move that precedes the solver position, when the
+ * puzzle carries a valid intro. Validated exactly like `compilePuzzle`
+ * (legal UCI from `initialFen` landing on `fen`, clocks ignored); anything
+ * else — missing, half a pair, illegal, off-target — yields no intro and
+ * the PGN starts at `fen` as before.
+ */
+function validIntro(puzzle: StudioPuzzle): { san: string; fen: string } | null {
+  const uci = typeof puzzle.lastMove === "string" ? puzzle.lastMove : puzzle.lastMove?.uci;
+  if (!puzzle.initialFen || !uci) {
+    return null;
+  }
+  try {
+    const chess = new Chess(puzzle.initialFen);
+    const startFen = chess.fen();
+    const move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    if (!move || positionIdentity(chess.fen()) !== positionIdentity(new Chess(puzzle.fen).fen())) {
+      return null;
+    }
+    return { san: move.san, fen: startFen };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * PGN for the position the solver had to solve: `[SetUp "1"]`/`[FEN]` headers
- * from the stored FEN (already the solver-to-move position — the Lichess
- * import applies the opponent's setup move, which is not stored) followed by
- * the full solution line. Null when the line is not legal from the FEN.
+ * from the stored FEN (the solver-to-move position) followed by the full
+ * solution line. Null when the line is not legal from the FEN.
+ *
+ * SIG-1759: when the puzzle carries a valid intro pair, the PGN instead
+ * starts at `initialFen` and includes the opponent move as the first ply;
+ * the Studio import still opens at the solver position (`atFen`).
  */
 export function buildPuzzlePgn(puzzle: StudioPuzzle, title: string): string | null {
   try {
-    const chess = new Chess(puzzle.fen);
+    const intro = validIntro(puzzle);
+    const chess = new Chess(intro ? intro.fen : puzzle.fen);
     const startFen = chess.fen();
+    const line = intro ? [intro.san, ...puzzle.sans] : puzzle.sans;
     const text: string[] = [];
-    for (const [index, san] of puzzle.sans.entries()) {
+    for (const [index, san] of line.entries()) {
       const [, turn, , , , fullmove] = chess.fen().split(" ");
       const move = chess.move(san);
       if (turn === "w") {

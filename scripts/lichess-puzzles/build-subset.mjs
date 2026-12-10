@@ -11,11 +11,14 @@
 // format (src/puzzles/types.ts, src/puzzles/engine.ts compilePuzzle) instead
 // stores the solver-to-move FEN with an odd-length SAN line, so this script
 // applies the first UCI move to the FEN and converts the rest to SAN.
+// SIG-1759: the pre-move FEN and that first UCI move are kept too
+// (initial_fen/last_move) so the trainer can animate the opponent move;
+// backfill-last-move.mjs derives the same pair for rows already loaded.
 // Rows with illegal moves, even-length remaining lines, unmapped themes, or
 // below-threshold popularity/plays are dropped; survivors are balanced by
 // 100-point rating band and theme with a deterministic seed and written as a
 // \copy-ready CSV with Postgres array literals:
-//   \copy public.puzzles(id,fen,moves,rating,themes,popularity,nb_plays) from '…' csv header
+//   \copy public.puzzles(id,fen,moves,rating,themes,popularity,nb_plays,initial_fen,last_move) from '…' csv header
 
 import { createReadStream, createWriteStream } from "node:fs";
 import { createInterface } from "node:readline";
@@ -160,6 +163,11 @@ export function convertRow(record) {
       themes,
       popularity,
       nbPlays,
+      // SIG-1759: position before the opponent move + that move (UCI).
+      // Playing lastMove from initialFen lands exactly on fen by
+      // construction (solverFen above is that very position).
+      initialFen: record.FEN,
+      lastMove: tokens[0],
     };
   } catch {
     return null;
@@ -271,10 +279,12 @@ export function toOutputRow(puzzle) {
     pgTextArray(puzzle.themes),
     String(puzzle.popularity),
     String(puzzle.nbPlays),
+    puzzle.initialFen ?? "",
+    puzzle.lastMove ?? "",
   ].map(csvField).join(",");
 }
 
-export const OUTPUT_HEADER = "id,fen,moves,rating,themes,popularity,nb_plays";
+export const OUTPUT_HEADER = "id,fen,moves,rating,themes,popularity,nb_plays,initial_fen,last_move";
 
 export async function buildSubset(inputPath, outputPath, size, seed) {
   const reader = createInterface({ input: createReadStream(inputPath), crlfDelay: Infinity });
