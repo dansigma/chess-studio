@@ -1,9 +1,36 @@
+import { execSync } from "node:child_process";
 import { defineConfig } from "vite";
 import vinext from "vinext";
 import { kvDataAdapter } from "@vinext/cloudflare/cache/kv-data-adapter";
 import { cloudflare } from "@cloudflare/vite-plugin";
 
+// SIG-1735: short commit SHA baked into the client bundle as
+// NEXT_PUBLIC_RELEASE_SHA so client error reports carry the deploy release
+// (see src/lib/client-error-reporter.ts). Production builds on Cloudflare
+// Workers Builds expose WORKERS_CI_COMMIT_SHA; locally fall back to
+// `git rev-parse --short HEAD`, then "dev". Mirrored in next.config.ts for
+// the `next build` path; keep the two in sync.
+function resolveReleaseSha(): string {
+  const fromEnv =
+    process.env.WORKERS_CI_COMMIT_SHA ?? process.env.NEXT_PUBLIC_RELEASE_SHA;
+  if (fromEnv && /^[0-9a-f]{4,40}$/i.test(fromEnv.trim())) {
+    return fromEnv.trim().slice(0, 12).toLowerCase();
+  }
+  try {
+    const out = execSync("git rev-parse --short=12 HEAD", { encoding: "utf8" }).trim();
+    if (/^[0-9a-f]{4,40}$/i.test(out)) {
+      return out.slice(0, 12).toLowerCase();
+    }
+  } catch {
+    // No git checkout (e.g. a tarball build) — fall through to "dev".
+  }
+  return "dev";
+}
+
 export default defineConfig({
+  define: {
+    "process.env.NEXT_PUBLIC_RELEASE_SHA": JSON.stringify(resolveReleaseSha()),
+  },
   plugins: [
     {
       name: "engine-worker-isolation",

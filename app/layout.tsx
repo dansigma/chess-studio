@@ -6,6 +6,7 @@ import "./globals.css";
 import { ColorSchemeSync } from "@/src/studio/ColorSchemeSync";
 import { COLOR_SCHEME_BOOTSTRAP } from "@/src/studio/color-scheme";
 import { LocaleSync } from "@/src/i18n/LocaleSync";
+import { ClientErrorReporter } from "@/src/observability/ClientErrorReporter";
 import { LANG_BOOTSTRAP } from "@/src/i18n/locale";
 import { SITE_NAME } from "@/src/site/sections";
 import { SITE_URL } from "@/src/site/sitemap";
@@ -68,6 +69,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </Script>
         <ColorSchemeSync />
         <LocaleSync />
+        {/* SIG-1735: global window error / unhandled-rejection reporting. */}
+        <ClientErrorReporter />
         {children}
       </body>
     </html>
