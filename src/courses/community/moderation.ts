@@ -9,6 +9,7 @@ import {
 } from "./moderation-question";
 
 export const OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions";
+export const OPENROUTER_PROVIDER_ROUTING = { zdr: true } as const;
 export const DEFAULT_MODERATION_MODEL = "microsoft/microsoft-decision-1";
 export const DEFAULT_HIDE_THRESHOLD = 0.85;
 export const DEFAULT_REVIEW_THRESHOLD = 0.40;
@@ -54,6 +55,39 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * On a non-2xx OpenRouter response, warns when the failure is the
+ * data-policy routing rejection (no zero-data-retention endpoint for the
+ * configured model). Reads the body at most once, never throws, and never
+ * logs user content. Other errors keep their silent fallback.
+ */
+async function warnIfNoZdrEndpoint(
+  response: Response,
+  model: string,
+  fallback: "review" | "fail-open",
+): Promise<void> {
+  try {
+    const payload: unknown = await response.json();
+    if (!isRecord(payload)) return;
+    const errorRecord = isRecord(payload.error) ? payload.error : null;
+    const errorMetadata =
+      errorRecord && isRecord(errorRecord.metadata) ? errorRecord.metadata : null;
+    const topMetadata = isRecord(payload.metadata) ? payload.metadata : null;
+    const step =
+      errorMetadata?.failed_routing_step ?? topMetadata?.failed_routing_step;
+    if (step !== "Filter by Data Policy") return;
+    const outcome =
+      fallback === "review"
+        ? "comment sent to review"
+        : "display name accepted (fail open)";
+    console.warn(
+      `[moderation] OpenRouter has no zero-data-retention endpoint for model ${model} (Filter by Data Policy); ${outcome}`,
+    );
+  } catch {
+    // Non-JSON body or already-consumed body: keep the silent fallback.
+  }
+}
+
+/**
  * Classifies a public course-line comment via OpenRouter Decisions before
  * publication. Never sends user identifiers. Fails open to `review` on
  * timeout, network/HTTP error, refusal, or missing probabilities.
@@ -86,6 +120,7 @@ export async function moderateComment(
       },
       body: JSON.stringify({
         model: config.model,
+        provider: OPENROUTER_PROVIDER_ROUTING,
         state: buildModerationState({
           course: context.course,
           line: context.line,
@@ -102,6 +137,7 @@ export async function moderateComment(
     });
 
     if (!response.ok) {
+      await warnIfNoZdrEndpoint(response, config.model, "review");
       return { status: "review", label: null, score: null, model: config.model };
     }
 
@@ -183,6 +219,7 @@ export async function moderateDisplayName(
       },
       body: JSON.stringify({
         model: config.model,
+        provider: OPENROUTER_PROVIDER_ROUTING,
         state: buildDisplayNameModerationState(displayName),
         questions: {
           [DISPLAY_NAME_MODERATION_QUESTION_KEY]: DISPLAY_NAME_MODERATION_QUESTION,
@@ -193,6 +230,7 @@ export async function moderateDisplayName(
     });
 
     if (!response.ok) {
+      await warnIfNoZdrEndpoint(response, config.model, "fail-open");
       return { ok: true };
     }
 

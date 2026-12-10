@@ -156,6 +156,7 @@ test("moderateComment sends redirect: manual and sanitized state without user id
   assert.equal(capturedInit?.redirect, "manual");
   assert.equal(capturedInit?.method, "POST");
   const body = JSON.parse(String(capturedInit?.body));
+  assert.deepEqual(body.provider, { zdr: true });
   assert.deepEqual(Object.keys(body.state).sort(), ["comentario", "curso", "linha"]);
   assert.deepEqual(body.state, {
     curso: "Siciliana Najdorf",
@@ -254,4 +255,141 @@ test("moderateDisplayName refuses offensive/propaganda above hideThreshold and f
     fetchImpl: (async () => new Response("err", { status: 500 })) as typeof fetch,
   });
   assert.deepEqual(failedOpen, { ok: true });
+});
+
+test("moderateDisplayName sends provider { zdr: true }", async () => {
+  let capturedInit: RequestInit | undefined;
+
+  await moderateDisplayName("Capablanca", {
+    config: testConfig,
+    fetchImpl: (async (_input: string | URL | Request, init?: RequestInit) => {
+      capturedInit = init;
+      return jsonResponse({
+        model: testConfig.model,
+        answers: {
+          nome: {
+            type: "choice",
+            choice: "ok",
+            probabilities: { ok: 0.99, ofensivo: 0.01, propaganda: 0.0 },
+          },
+        },
+      });
+    }) as typeof fetch,
+  });
+
+  const body = JSON.parse(String(capturedInit?.body));
+  assert.deepEqual(body.provider, { zdr: true });
+});
+
+const dataPolicyBody = {
+  error: {
+    code: 404,
+    message: "No endpoints found matching your data policy (Zero data retention)",
+    metadata: { failed_routing_step: "Filter by Data Policy" },
+  },
+};
+
+test("moderateComment sends data-policy 404 to review and warns once without logging comment text", async () => {
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args.map(String).join(" "));
+  };
+  try {
+    const secret = "SEGREDO-nao-logar-12345";
+    const result = await moderateComment(secret, sampleContext, {
+      config: testConfig,
+      fetchImpl: (async () => jsonResponse(dataPolicyBody, 404)) as typeof fetch,
+    });
+    assert.equal(result.status, "review");
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /Filter by Data Policy/);
+    assert.match(warnings[0], /zero-data-retention/i);
+    assert.match(warnings[0], /comment sent to review/);
+    assert.ok(!warnings[0].includes(secret));
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("moderateDisplayName fails open on data-policy 404 and warns once without logging the name", async () => {
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args.map(String).join(" "));
+  };
+  try {
+    const secretName = "NomeSecretoNaoLogar";
+    const result = await moderateDisplayName(secretName, {
+      config: testConfig,
+      fetchImpl: (async () => jsonResponse(dataPolicyBody, 404)) as typeof fetch,
+    });
+    assert.deepEqual(result, { ok: true });
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /Filter by Data Policy/);
+    assert.match(warnings[0], /zero-data-retention/i);
+    assert.match(warnings[0], /display name accepted \(fail open\)/);
+    assert.ok(!warnings[0].includes(secretName));
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("moderateComment also warns when failed_routing_step is at top-level metadata", async () => {
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args.map(String).join(" "));
+  };
+  try {
+    const result = await moderateComment("texto qualquer", sampleContext, {
+      config: testConfig,
+      fetchImpl: (async () =>
+        jsonResponse({ metadata: { failed_routing_step: "Filter by Data Policy" } }, 404)) as typeof fetch,
+    });
+    assert.equal(result.status, "review");
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /Filter by Data Policy/);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("non-data-policy errors keep fallbacks without warning and without throwing", async () => {
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args.map(String).join(" "));
+  };
+  try {
+    const noMarker = await moderateComment("texto", sampleContext, {
+      config: testConfig,
+      fetchImpl: (async () =>
+        jsonResponse({ error: { code: 500, message: "upstream boom" } }, 500)) as typeof fetch,
+    });
+    assert.equal(noMarker.status, "review");
+
+    const nonJson = await moderateComment("texto", sampleContext, {
+      config: testConfig,
+      fetchImpl: (async () => new Response("not json at all", { status: 404 })) as typeof fetch,
+    });
+    assert.equal(nonJson.status, "review");
+
+    const nameNoMarker = await moderateDisplayName("Tal", {
+      config: testConfig,
+      fetchImpl: (async () =>
+        jsonResponse({ error: { code: 404, message: "nope", metadata: { failed_routing_step: "Other" } } }, 404)) as typeof fetch,
+    });
+    assert.deepEqual(nameNoMarker, { ok: true });
+
+    const nameNonJson = await moderateDisplayName("Tal", {
+      config: testConfig,
+      fetchImpl: (async () => new Response("<html>oops</html>", { status: 500 })) as typeof fetch,
+    });
+    assert.deepEqual(nameNonJson, { ok: true });
+
+    assert.equal(warnings.length, 0);
+  } finally {
+    console.warn = originalWarn;
+  }
 });
