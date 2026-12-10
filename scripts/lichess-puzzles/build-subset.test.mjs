@@ -60,6 +60,10 @@ describe("convertRow on the fixture", () => {
     const fork = convertRow(records["qgd-fork-01"]);
     assert.deepEqual(fork.moves, ["d5", "c4", "e6"]);
     assert.equal(fork.fen, "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1");
+    // SIG-1759: the Lichess FEN (before the opponent move) and the first UCI
+    // move are kept so the trainer can animate the opponent move.
+    assert.equal(fork.initialFen, records["qgd-fork-01"].FEN);
+    assert.equal(fork.lastMove, "d2d4");
     assert.deepEqual(fork.themes, ["fork", "middlegame"]);
     const castle = convertRow(records["mixed-keep-06"]);
     assert.deepEqual(castle.moves, ["O-O"]);
@@ -137,7 +141,7 @@ describe("buildSubset on the fixture", () => {
   it("every moves array has odd length and replays legally, accepted by compilePuzzle", async () => {
     const { text } = await run();
     for (const line of parseOutput(text)) {
-      const [id, fen, movesLiteral] = splitCsvLine(line);
+      const [id, fen, movesLiteral, , , , , initialFen, lastMove] = splitCsvLine(line);
       const sans = [...movesLiteral.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) =>
         m[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\"),
       );
@@ -147,8 +151,14 @@ describe("buildSubset on the fixture", () => {
       for (const san of sans) {
         assert.ok(chess.move(san), `${id} rejected ${san}`);
       }
-      const record = { id, fen, moves: sans, rating: 1500, themes: [] };
-      compilePuzzle(record);
+      // SIG-1759: every output row carries an intro that lands exactly on
+      // fen (compilePuzzle proves it), or the animation would silently skip.
+      assert.match(lastMove, /^[a-h][1-8][a-h][1-8][qrbn]?$/, `${id} last_move must be UCI`);
+      assert.ok(initialFen, `${id} must carry initial_fen`);
+      const record = { id, fen, moves: sans, rating: 1500, themes: [], initialFen, lastMove };
+      const compiled = compilePuzzle(record);
+      assert.equal(compiled.initialFen, initialFen, id);
+      assert.equal(compiled.lastMove?.uci, lastMove, id);
     }
   });
 
@@ -165,8 +175,20 @@ describe("buildSubset on the fixture", () => {
       themes: ["mate"],
       popularity: 90,
       nbPlays: 600,
+      initialFen: "start-fen",
+      lastMove: "e2e4",
     });
-    assert.deepEqual(splitCsvLine(row), ["x", "f", '{"O-O"}', "1500", '{"mate"}', "90", "600"]);
+    assert.deepEqual(splitCsvLine(row), [
+      "x",
+      "f",
+      '{"O-O"}',
+      "1500",
+      '{"mate"}',
+      "90",
+      "600",
+      "start-fen",
+      "e2e4",
+    ]);
   });
 });
 
