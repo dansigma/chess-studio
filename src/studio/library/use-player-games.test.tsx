@@ -174,6 +174,18 @@ test("SIG-1754: unmounting one XD panel does not abort the shared page fetch", a
   assert.equal(calls.length, 1);
 });
 
+test("SIG-1754: retry after a successful XD load bypasses the shared page cache", async () => {
+  const { result } = renderHook(() => usePlayerGames(XD));
+  await act(async () => calls[0].respond(xdLinesPage(0, 1)));
+  await waitFor(() => assert.equal(result.current.loading, false));
+
+  act(() => result.current.retry());
+  await waitFor(() => assert.equal(calls.length, 2, "an explicit reload fetches again"));
+  await act(async () => calls[1].respond(xdLinesPage(0, 1)));
+  await waitFor(() => assert.equal(result.current.loading, false));
+  assert.equal(result.current.games.length, 1);
+});
+
 test("a sample-book studio player not in the files goes to the API", async () => {
   const { result } = renderHook(() => usePlayerGames(BOOK));
   assert.equal(calls.length, 1);

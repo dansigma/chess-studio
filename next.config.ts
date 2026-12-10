@@ -8,6 +8,9 @@ const isolation = [
 ];
 
 const nextConfig: NextConfig = {
+  // Keep `next dev` from writing its generic agent block into AGENTS.md: an
+  // ablation (2026-12-10) found it unread and of no measurable benefit.
+  agentRules: false,
   // SIG-1735: inline the deploy release SHA into the client bundle.
   env: {
     NEXT_PUBLIC_RELEASE_SHA: resolveReleaseSha(),
