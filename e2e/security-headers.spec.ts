@@ -42,6 +42,33 @@ test("/api/csp-report accepts both report formats and echoes nothing", async ({ 
   expect(wrongType.status()).toBe(415);
 });
 
+test("/api/client-error accepts JSON and text/plain reports and echoes nothing (SIG-1735)", async ({ request }) => {
+  const report = {
+    kind: "onerror",
+    route: "/login?token=secret",
+    release: "dev",
+    digest: "-",
+    message: "e2e boom",
+    stack: "Error: e2e boom",
+  };
+  const json = await request.post("/api/client-error", { data: report });
+  expect(json.status()).toBe(204);
+  expect(await json.text()).toBe("");
+
+  // sendBeacon with a string body arrives as text/plain.
+  const beacon = await request.post("/api/client-error", {
+    headers: { "content-type": "text/plain" },
+    data: JSON.stringify(report),
+  });
+  expect(beacon.status()).toBe(204);
+
+  const wrongType = await request.post("/api/client-error", {
+    headers: { "content-type": "application/csp-report" },
+    data: JSON.stringify(report),
+  });
+  expect(wrongType.status()).toBe(415);
+});
+
 test("/studio keeps cross-origin isolation alongside the CSP", async ({ request }) => {
   const headers = (await request.get("/studio")).headers();
   expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
