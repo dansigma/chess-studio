@@ -10,7 +10,7 @@ import {
   isoToFideFederations,
   matchAccount,
 } from "./fide-match.mjs";
-import { filterOptedOut, loadOptouts } from "./lib.mjs";
+import { fetchOptoutRows, filterOptedOut, loadOptouts } from "./lib.mjs";
 
 const ELIGIBLE_TITLES = [...FIDE_TITLES, ...NATIONAL_TITLES];
 const PAGE_SIZE = 1000;
@@ -64,30 +64,7 @@ export function parseMatchArgs(argv) {
 
 export function createMatchDb(supabase) {
   return {
-    async fetchOptouts() {
-      const rows = [];
-      let offset = 0;
-
-      while (true) {
-        const { data, error } = await supabase
-          .from("online_player_optouts")
-          .select("source, username, player_id")
-          .order("source", { ascending: true })
-          .order("username", { ascending: true })
-          .range(offset, offset + PAGE_SIZE - 1);
-
-        if (error) {
-          throw new Error(`fetchOptouts: ${error.message}`);
-        }
-        if (!data || data.length === 0) break;
-
-        rows.push(...data);
-        if (data.length < PAGE_SIZE) break;
-        offset += PAGE_SIZE;
-      }
-
-      return rows;
-    },
+    fetchOptouts: () => fetchOptoutRows(supabase),
     async fetchCandidateAccounts(limit = null) {
       const accounts = [];
       let offset = 0;

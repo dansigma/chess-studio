@@ -11,6 +11,7 @@ import {
   LICHESS_BATCH_SIZE,
   QUEUE_UPSERT_BATCH_SIZE,
   USER_AGENT,
+  fetchOptoutRows,
   fetchWithRetry,
   filterOptedOut,
   lichessUserToRow,
@@ -92,30 +93,7 @@ export function parseBroadcastArgs(argv) {
 
 export function createBroadcastDb(supabase) {
   return {
-    async fetchOptouts() {
-      const rows = [];
-      const pageSize = 1000;
-      let offset = 0;
-
-      while (true) {
-        const { data, error } = await supabase
-          .from("online_player_optouts")
-          .select("source, username, player_id")
-          .order("source", { ascending: true })
-          .order("username", { ascending: true })
-          .range(offset, offset + pageSize - 1);
-        if (error) {
-          throw new Error(`fetchOptouts: ${error.message}`);
-        }
-        if (!data || data.length === 0) break;
-
-        rows.push(...data);
-        if (data.length < pageSize) break;
-        offset += pageSize;
-      }
-
-      return rows;
-    },
+    fetchOptouts: () => fetchOptoutRows(supabase),
     async fetchExistingFideIds(fideIds) {
       const existing = new Set();
       for (let i = 0; i < fideIds.length; i += DB_BATCH_SIZE) {

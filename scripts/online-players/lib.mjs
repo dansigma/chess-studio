@@ -303,6 +303,31 @@ function normalizeOptouts(optouts) {
 }
 
 /**
+ * Reads every `online_player_optouts` row with the service-role client,
+ * paginated. Shared by the db factories of all online-players scripts.
+ */
+export async function fetchOptoutRows(supabase, pageSize = 1000) {
+  const rows = [];
+  let offset = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from("online_player_optouts")
+      .select("source, username, player_id")
+      .order("source", { ascending: true })
+      .order("username", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) {
+      throw new Error(`fetchOptouts: ${error.message}`);
+    }
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+    offset += pageSize;
+  }
+  return rows;
+}
+
+/**
  * Loads the opt-out set once from `db.fetchOptouts()` when the db factory
  * provides it; a db without that method (e.g. test fakes) means no opt-outs.
  */
