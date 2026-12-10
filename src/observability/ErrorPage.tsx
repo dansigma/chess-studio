@@ -6,7 +6,7 @@
 // stored preference hydrates). Reporting stays with the boundary files,
 // which know their own `kind`.
 import Link from "next/link";
-import { useLayoutEffect } from "react";
+import { useEffect } from "react";
 import { tError } from "@/src/i18n/error-strings";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { usePreferencesStore } from "@/src/store/preferences-store";
@@ -15,7 +15,7 @@ import { buttonClasses } from "@/src/studio/ui/Button";
 export function ErrorPage({ onRetry }: { onRetry?: () => void }) {
   const locale = usePreferencesStore((state) => state.locale);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     usePreferencesStore.getState().hydratePreferences();
   }, []);
 

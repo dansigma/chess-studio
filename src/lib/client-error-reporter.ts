@@ -151,6 +151,12 @@ export function createClientErrorReporter(deps: ClientErrorReporterDeps = {}): C
         if (seen.has(key) || attempted >= maxReports) {
           return false;
         }
+        const sendBeacon = deps.sendBeacon !== undefined ? deps.sendBeacon : defaultSendBeacon();
+        const fetchFn = deps.fetchFn !== undefined ? deps.fetchFn : defaultFetch();
+        if (!sendBeacon && !fetchFn) {
+          // No transport: do not burn the dedupe slot or the per-load quota.
+          return false;
+        }
         seen.add(key);
         attempted += 1;
 
@@ -163,7 +169,6 @@ export function createClientErrorReporter(deps: ClientErrorReporterDeps = {}): C
           stack: stack || "-",
         });
 
-        const sendBeacon = deps.sendBeacon !== undefined ? deps.sendBeacon : defaultSendBeacon();
         let sent = false;
         if (sendBeacon) {
           try {
@@ -173,7 +178,6 @@ export function createClientErrorReporter(deps: ClientErrorReporterDeps = {}): C
           }
         }
         if (!sent) {
-          const fetchFn = deps.fetchFn !== undefined ? deps.fetchFn : defaultFetch();
           if (fetchFn) {
             try {
               const pending = fetchFn(CLIENT_ERROR_PATH, {
@@ -209,19 +213,39 @@ export function reportClientError(input: ClientErrorReportInput): boolean {
   }
 }
 
-let handlersInstalled = false;
+/** Mounts currently holding the shared listeners (root layout, global-error). */
+let installCount = 0;
+let removeListeners: (() => void) | null = null;
 
 /**
- * Installs the window "error" and "unhandledrejection" listeners once.
- * Returns an uninstaller (used by React effect cleanup and tests).
+ * Installs the window "error" and "unhandledrejection" listeners once, shared
+ * by every caller (ref-counted). Each call returns its own release function;
+ * the listeners are removed only when the last holder releases them, so one
+ * mount unmounting (e.g. the root layout swapped for global-error) never
+ * silences another. Releasing twice is a no-op.
  */
 export function installClientErrorHandlers(
   reporter: ClientErrorReporter = defaultReporter,
 ): () => void {
-  if (handlersInstalled || typeof window === "undefined") {
+  if (typeof window === "undefined") {
     return () => {};
   }
-  handlersInstalled = true;
+  installCount += 1;
+  let released = false;
+  const release = () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    installCount -= 1;
+    if (installCount === 0 && removeListeners) {
+      removeListeners();
+      removeListeners = null;
+    }
+  };
+  if (removeListeners) {
+    return release;
+  }
 
   const onError = (event: ErrorEvent) => {
     try {
@@ -266,9 +290,9 @@ export function installClientErrorHandlers(
 
   window.addEventListener("error", onError);
   window.addEventListener("unhandledrejection", onUnhandledRejection);
-  return () => {
-    handlersInstalled = false;
+  removeListeners = () => {
     window.removeEventListener("error", onError);
     window.removeEventListener("unhandledrejection", onUnhandledRejection);
   };
+  return release;
 }

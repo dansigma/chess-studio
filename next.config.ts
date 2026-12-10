@@ -14,7 +14,11 @@ function resolveReleaseSha(): string {
     return fromEnv.trim().slice(0, 12).toLowerCase();
   }
   try {
-    const out = execSync("git rev-parse --short=12 HEAD", { encoding: "utf8" }).trim();
+    const out = execSync("git rev-parse --short=12 HEAD", {
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
     if (/^[0-9a-f]{4,40}$/i.test(out)) {
       return out.slice(0, 12).toLowerCase();
     }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   MAX_CLIENT_ERROR_BYTES,
   clientErrorFormat,
+  isCrossSiteReport,
   parseClientError,
 } from "@/src/lib/client-error";
 import { clientIp, createRouteLimiter, rateLimitKey } from "@/src/lib/rate-limit";
@@ -13,6 +14,9 @@ const limiter = createRouteLimiter({ limit: 60, windowMs: 60_000, bindingName: "
 
 /** Receives client error reports (SIG-1735). Responses never echo the input. */
 export async function POST(request: NextRequest) {
+  if (isCrossSiteReport(request.headers.get("sec-fetch-site"))) {
+    return new NextResponse(null, { status: 403 });
+  }
   const ip = clientIp(request.headers);
   const verdict = await limiter.checkAsync(rateLimitKey("client-error", ip));
   if (!verdict.ok) {

@@ -3,12 +3,12 @@
 // SIG-1735: last-resort boundary for failures in the root layout itself.
 // This file replaces the root layout when active, so it must render its own
 // <html>/<body>; the root layout's global CSS and locale bootstrap are not
-// loaded here, hence the small self-contained <style> below and the pt-BR
-// default language (the shared ErrorPage still follows the locale store
-// after hydration). Reports with kind "global-error".
+// loaded here, hence the small self-contained <style> below; <html lang>
+// follows the locale store like the shared ErrorPage. Reports with kind "global-error".
 import { useEffect } from "react";
-import { reportClientError } from "@/src/lib/client-error-reporter";
+import { installClientErrorHandlers, reportClientError } from "@/src/lib/client-error-reporter";
 import { tError } from "@/src/i18n/error-strings";
+import { htmlLangFor } from "@/src/i18n/locale";
 import { ErrorPage } from "@/src/observability/ErrorPage";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 
@@ -29,7 +29,7 @@ export default function GlobalError({
   reset,
   retry,
 }: {
-  error: unknown;
+  error: Error & { digest?: string };
   reset?: () => void;
   retry?: () => void;
 }) {
@@ -38,6 +38,10 @@ export default function GlobalError({
   useEffect(() => {
     reportClientError({ kind: "global-error", error });
   }, [error]);
+
+  // This boundary replaces the root layout, so the layout's ClientErrorReporter
+  // unmounts; keep the window error/rejection handlers alive while it shows.
+  useEffect(() => installClientErrorHandlers(), []);
 
   const onRetry =
     retry ??
@@ -49,7 +53,7 @@ export default function GlobalError({
     });
 
   return (
-    <html lang="pt-BR">
+    <html lang={htmlLangFor(locale)}>
       <body>
         <title>{`${tError(locale, "error.title")} · Xadrez Digital`}</title>
         <style>{GLOBAL_ERROR_STYLE}</style>

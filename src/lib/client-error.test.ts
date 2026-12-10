@@ -93,6 +93,11 @@ describe("parseClientError", () => {
     assert.equal(report?.ua, "Agent/1.0");
   });
 
+  it("keeps Unicode in the stack", () => {
+    const report = parseClientError(body({ stack: "Erro: lição\n  at é (ç.ts:1:1)" }), null);
+    assert.equal(report?.stack, "Erro: lição\n  at é (ç.ts:1:1)");
+  });
+
   it("falls back to '-' for missing message/stack/digest and 'dev' for a bad release", () => {
     const report = parseClientError(body({ message: undefined, stack: 7, digest: "", release: "nope!" }), UA);
     assert.equal(report?.message, "-");
@@ -146,6 +151,12 @@ describe("isIgnoredClientError", () => {
       true,
     );
     assert.equal(isIgnoredClientError("boom", "", "moz-extension://xyz/panel.js"), true);
+  });
+
+  it("ignores Safari and Edge extension stacks too", () => {
+    assert.equal(isIgnoredClientError("boom", "at x (safari-web-extension://abc/x.js:1:1)"), true);
+    assert.equal(isIgnoredClientError("boom", "at x (safari-extension://abc/x.js:1:1)"), true);
+    assert.equal(isIgnoredClientError("boom", "at x (ms-browser-extension://abc/x.js:1:1)"), true);
   });
 
   it("keeps ordinary errors", () => {

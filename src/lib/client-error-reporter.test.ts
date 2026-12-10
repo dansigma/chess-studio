@@ -114,6 +114,18 @@ describe("createClientErrorReporter", () => {
     );
   });
 
+  it("does not consume the dedupe slot or quota when there is no transport", () => {
+    const reporter = createClientErrorReporter({
+      sendBeacon: null,
+      fetchFn: null,
+      getRoute: () => "/studio",
+      release: "dev",
+      maxReports: 1,
+    });
+    assert.equal(reporter.report({ kind: "onerror", message: "boom" }), false);
+    assert.equal(reporter.report({ kind: "onerror", message: "boom" }), false);
+  });
+
   it("never throws when the transport throws or rejects", () => {
     const reporter = createClientErrorReporter({
       sendBeacon: () => {
@@ -163,5 +175,40 @@ describe("describeUnknownError", () => {
     assert.equal(describeUnknownError({ message: "obj", stack: "s" }).stack, "s");
     assert.equal(describeUnknownError(undefined).message, "Unknown error");
     assert.equal(describeUnknownError(42).message, "42");
+  });
+});
+
+describe("installClientErrorHandlers", () => {
+  it("shares one set of listeners and removes them only when the last holder releases", async () => {
+    const { installClientErrorHandlers } = await import("./client-error-reporter.ts");
+    const target = new EventTarget();
+    const added: string[] = [];
+    const removed: string[] = [];
+    const fakeWindow = {
+      addEventListener: (type: string, fn: EventListener) => {
+        added.push(type);
+        target.addEventListener(type, fn);
+      },
+      removeEventListener: (type: string, fn: EventListener) => {
+        removed.push(type);
+        target.removeEventListener(type, fn);
+      },
+    };
+    const g = globalThis as { window?: unknown };
+    const previous = g.window;
+    g.window = fakeWindow;
+    try {
+      const reporter = { report: () => true };
+      const releaseLayout = installClientErrorHandlers(reporter);
+      const releaseGlobalError = installClientErrorHandlers(reporter);
+      assert.deepEqual(added, ["error", "unhandledrejection"]);
+      releaseLayout();
+      releaseLayout();
+      assert.deepEqual(removed, [], "still held by the second mount");
+      releaseGlobalError();
+      assert.deepEqual(removed, ["error", "unhandledrejection"]);
+    } finally {
+      g.window = previous;
+    }
   });
 });

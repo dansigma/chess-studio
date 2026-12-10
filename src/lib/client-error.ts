@@ -67,12 +67,14 @@ function sanitizeMessage(value: unknown): string {
   return cleaned || "-";
 }
 
-/** Stack: keeps \n (frame separator), strips every other control char, ≤2000 chars. */
+/** Stack: keeps \n (frame separator) and Unicode, strips every other control char, ≤2000 chars. */
 function sanitizeStack(value: unknown): string {
   if (typeof value !== "string") {
     return "-";
   }
-  const cleaned = value.replace(/[^\n\x20-\x7e]/g, "").slice(0, MAX_CLIENT_ERROR_STACK_CHARS);
+  const cleaned = value
+    .replace(/[\x00-\x09\x0b-\x1f\x7f]/g, "")
+    .slice(0, MAX_CLIENT_ERROR_STACK_CHARS);
   return cleaned.trim() ? cleaned : "-";
 }
 
@@ -125,6 +127,16 @@ function sanitizeDigest(value: unknown): string {
   return cleaned || "-";
 }
 
+/**
+ * True when the browser says the request came from another site. Reports are
+ * only sent same-origin, and text/plain makes this a CORS "simple request"
+ * (no preflight), so any page could otherwise flood the logs through a
+ * visitor's browser. Requests without the header (old browsers, curl) pass.
+ */
+export function isCrossSiteReport(secFetchSite: string | null): boolean {
+  return secFetchSite?.trim().toLowerCase() === "cross-site";
+}
+
 export function isClientErrorKind(value: unknown): value is ClientErrorKind {
   return typeof value === "string" && (CLIENT_ERROR_KINDS as readonly string[]).includes(value);
 }
@@ -167,5 +179,5 @@ export function isIgnoredClientError(message: string, stack?: string, filename?:
     return true;
   }
   const haystack = `${stack ?? ""}\n${filename ?? ""}`;
-  return /(?:chrome|moz)-extension:\/\//.test(haystack);
+  return /(?:chrome|moz|safari|safari-web|ms-browser)-extension:\/\//.test(haystack);
 }

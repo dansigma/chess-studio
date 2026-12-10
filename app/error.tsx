@@ -13,7 +13,7 @@ export default function RootError({
   reset,
   retry,
 }: {
-  error: unknown;
+  error: Error & { digest?: string };
   reset?: () => void;
   retry?: () => void;
 }) {

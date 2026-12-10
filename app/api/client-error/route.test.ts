@@ -69,6 +69,24 @@ test("accepts a JSON report, logs exactly one contract object and returns an emp
   });
 });
 
+test("rejects cross-site reports with 403 and logs nothing; same-origin passes", async (t) => {
+  const calls = captureError(t);
+  const withSite = (site: string) =>
+    new NextRequest(URL_, {
+      method: "POST",
+      headers: {
+        "x-forwarded-for": nextTestIp(),
+        "content-type": "text/plain",
+        "sec-fetch-site": site,
+      },
+      body: validBody(),
+    });
+  assert.equal((await POST(withSite("cross-site"))).status, 403);
+  assert.equal(calls.length, 0);
+  assert.equal((await POST(withSite("same-origin"))).status, 204);
+  assert.equal(calls.length, 1);
+});
+
 test("accepts text/plain (sendBeacon with a string body)", async (t) => {
   const calls = captureError(t);
   const res = await POST(post(validBody({ kind: "onerror" }), "text/plain"));
