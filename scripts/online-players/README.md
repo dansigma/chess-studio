@@ -102,3 +102,13 @@ SUPABASE_URL=https://... SUPABASE_SERVICE_ROLE_KEY=... \
 - `--index <slug>`: fetch all rooms in a Chess.com events index (e.g. `2025-2026-titled-tuesday-grand-prix`)
 - `--room <slug>`: process a single Chess.com events room
 - `--dry-run`: fetch and plan links/renames without writing to Supabase (never overwrites `confirmed` links; replaces `titled-auto`/`national-auto` links when the FIDE id differs)
+
+## Opt-out
+
+Only the opt-out entry itself is kept; the person's stored profile (name, title, country, FIDE link, renames, queue rows) is deleted when they opt out. An admin opts someone out via the service role / SQL editor:
+
+```sql
+select public.optout_online_player('chesscom', 'username', 'e-mail request 2026-12-10');
+```
+
+The username is lower-cased and the account's `player_id` (when known) is stored with the opt-out entry, so follow-ups under a renamed username are recognised too. Afterwards the account no longer appears in "Buscar jogador" (by real name, username, or old username), is never queued again, and the seed and FIDE link jobs never write it again: `search_online_players`, `resolve_online_player_rename` and `queue_online_players` filter the opt-out list in SQL, and every script in this directory loads `online_player_optouts` once per run (`fetchOptouts`) and skips opted-out rows before writing (`filterOptedOut` in `lib.mjs`).

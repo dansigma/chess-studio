@@ -10,6 +10,7 @@ import {
   isoToFideFederations,
   matchAccount,
 } from "./fide-match.mjs";
+import { fetchOptoutRows, filterOptedOut, loadOptouts } from "./lib.mjs";
 
 const ELIGIBLE_TITLES = [...FIDE_TITLES, ...NATIONAL_TITLES];
 const PAGE_SIZE = 1000;
@@ -63,6 +64,7 @@ export function parseMatchArgs(argv) {
 
 export function createMatchDb(supabase) {
   return {
+    fetchOptouts: () => fetchOptoutRows(supabase),
     async fetchCandidateAccounts(limit = null) {
       const accounts = [];
       let offset = 0;
@@ -71,7 +73,7 @@ export function createMatchDb(supabase) {
         const take = limit === null ? PAGE_SIZE : Math.min(PAGE_SIZE, limit - accounts.length);
         const { data, error } = await supabase
           .from("online_players")
-          .select("source, username, name, title, country, status")
+          .select("source, username, player_id, name, title, country, status")
           .eq("source", "chesscom")
           .eq("status", "active")
           .in("title", ELIGIBLE_TITLES)
@@ -164,7 +166,9 @@ export function createMatchDb(supabase) {
 }
 
 export async function runMatchJob({ db, dryRun = false, limit = null, log = console.log }) {
-  const accounts = await db.fetchCandidateAccounts(limit);
+  const optouts = await loadOptouts(db);
+  const allAccounts = await db.fetchCandidateAccounts(limit);
+  const accounts = filterOptedOut(allAccounts, optouts);
   const confirmedKeys = await db.fetchConfirmedLinkKeys();
 
   const federationsNeeded = new Set();
@@ -185,6 +189,7 @@ export async function runMatchJob({ db, dryRun = false, limit = null, log = cons
 
   const counts = {
     accounts: accounts.length,
+    skippedOptedOut: allAccounts.length - accounts.length,
     skippedConfirmed: 0,
     ineligible: 0,
     matchedTitledAuto: 0,
@@ -242,8 +247,9 @@ export async function runMatchJob({ db, dryRun = false, limit = null, log = cons
     }
   }
 
-  if (!dryRun && linksToUpsert.length > 0) {
-    await db.upsertLinks(linksToUpsert);
+  const keptLinks = filterOptedOut(linksToUpsert, optouts);
+  if (!dryRun && keptLinks.length > 0) {
+    await db.upsertLinks(keptLinks);
   }
 
   log(
@@ -257,7 +263,7 @@ export async function runMatchJob({ db, dryRun = false, limit = null, log = cons
     }
   }
 
-  return { counts, ambiguousSample, upserted: dryRun ? 0 : linksToUpsert.length };
+  return { counts, ambiguousSample, upserted: dryRun ? 0 : keptLinks.length };
 }
 
 export async function main(argv = process.argv.slice(2), env = process.env) {

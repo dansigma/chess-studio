@@ -4,7 +4,11 @@ import {
   QUEUE_UPSERT_BATCH_SIZE,
   chesscomHeaders,
   chesscomProfileToRow,
+  fetchOptoutRows,
   fetchWithRetry,
+  filterOptedOut,
+  isOptedOut,
+  loadOptouts,
 } from "./lib.mjs";
 import {
   findMatchingTournamentUrls,
@@ -97,6 +101,7 @@ async function fetchJsonStrict(fetchFn, url, init, label, retryOpts) {
 
 export function createEventLinkDb(supabase) {
   return {
+    fetchOptouts: () => fetchOptoutRows(supabase),
     async fetchExistingFideIds(fideIds) {
       const existing = new Set();
       for (let i = 0; i < fideIds.length; i += DB_BATCH_SIZE) {
@@ -227,6 +232,7 @@ export async function runEventLinkJob({
   now = () => new Date().toISOString(),
   log = console.log,
 }) {
+  const optouts = await loadOptouts(db);
   const retryOpts = { sleep, log };
   const eventInit = {
     method: "POST",
@@ -347,9 +353,14 @@ export async function runEventLinkJob({
   const missingUsernames = candidateUsernames.filter((u) => !existingPlayerUsernames.has(u));
   const playersToUpsert = [];
   const unavailableUsernames = new Set();
+  // Username-opted-out accounts need no profile fetch; player_id matches are
+  // filtered after the fetch below, before anything is written.
+  const fetchableUsernames = missingUsernames.filter(
+    (u) => !isOptedOut({ source: "chesscom", username: u }, optouts),
+  );
 
   if (!options.dryRun) {
-    for (const username of missingUsernames) {
+    for (const username of fetchableUsernames) {
       await pace();
       const profileUrl = `${PUBAPI_BASE_URL}/player/${encodeURIComponent(username)}`;
       const res = await fetchWithRetry(fetchFn, profileUrl, pubInit, retryOpts);
@@ -364,6 +375,17 @@ export async function runEventLinkJob({
       playersToUpsert.push(chesscomProfileToRow(profile, username, now()));
     }
 
+    const keptPlayers = filterOptedOut(playersToUpsert, optouts);
+    // Profiles dropped only by player_id (new username, opted-out account):
+    // exclude those usernames from links/queue planning too.
+    const keptUsernames = new Set(keptPlayers.map((row) => row.username));
+    for (const row of playersToUpsert) {
+      if (!keptUsernames.has(row.username)) {
+        unavailableUsernames.add(row.username);
+      }
+    }
+    playersToUpsert.length = 0;
+    playersToUpsert.push(...keptPlayers);
     if (playersToUpsert.length > 0) {
       await db.upsertPlayers(playersToUpsert);
     }
@@ -375,6 +397,16 @@ export async function runEventLinkJob({
     existingLinks,
     unavailableUsernames,
   });
+  plan.linksToUpsert = filterOptedOut(plan.linksToUpsert, optouts);
+  plan.renames = filterOptedOut(plan.renames, optouts).filter(
+    (rename) =>
+      !unavailableUsernames.has(rename.current_username) &&
+      !unavailableUsernames.has(rename.old_username),
+  );
+  plan.queueUsernames = filterOptedOut(
+    plan.queueUsernames.map((username) => ({ source: "chesscom", username })),
+    optouts,
+  ).map((row) => row.username);
 
   if (!options.dryRun) {
     if (plan.linksToUpsert.length > 0) {

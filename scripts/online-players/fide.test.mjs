@@ -313,3 +313,36 @@ test("the same FIDE player listed twice is still a unique fit", async () => {
   );
   assert.equal(result.status, "matched");
 });
+
+test("runMatchJob never links opted-out accounts (by username or player_id)", async () => {
+  const upserted = [];
+  const db = {
+    async fetchOptouts() {
+      return [
+        { source: "chesscom", username: "grellmann", player_id: null },
+        { source: "chesscom", username: "some_old_name", player_id: 31337 },
+      ];
+    },
+    async fetchCandidateAccounts() {
+      return [
+        { source: "chesscom", username: "e_marra", player_id: null, name: "Eduardo Marra", title: "FM", country: "BR", status: "active" },
+        { source: "chesscom", username: "grellmann", player_id: null, name: "Fabricio Stadler Grellmann", title: "NM", country: "BR", status: "active" },
+        { source: "chesscom", username: "renamed_grellmann", player_id: 31337, name: "Fabricio Stadler Grellmann", title: "NM", country: "BR", status: "active" },
+      ];
+    },
+    async fetchConfirmedLinkKeys() {
+      return new Set(["chesscom:e_marra"]);
+    },
+    async fetchFideByFederation(fed) {
+      return FIDE_FIXTURES.filter((f) => f.federation === fed);
+    },
+    async upsertLinks(links) {
+      upserted.push(...links);
+    },
+  };
+
+  const live = await runMatchJob({ db, dryRun: false, log: () => {} });
+  assert.equal(live.counts.skippedOptedOut, 2);
+  assert.equal(live.upserted, 0);
+  assert.deepEqual(upserted, []);
+});

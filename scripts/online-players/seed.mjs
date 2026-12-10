@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
-import { parseArgs, runSeedJob } from "./lib.mjs";
+import { fetchOptoutRows, parseArgs, runSeedJob } from "./lib.mjs";
 
 function printUsage() {
   console.log(`Usage: node scripts/online-players/seed.mjs [options]
@@ -19,6 +19,7 @@ Required environment variables:
 
 export function createSupabaseDb(supabase) {
   return {
+    fetchOptouts: () => fetchOptoutRows(supabase),
     async enqueueTitled(rows) {
       if (rows.length === 0) return;
       const { error } = await supabase
