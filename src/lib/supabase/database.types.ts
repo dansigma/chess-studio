@@ -931,6 +931,10 @@ export type Database = {
           themes: string[];
           popularity: number | null;
           nb_plays: number | null;
+          // SIG-1759: pre-move position + opponent move (UCI), both null or
+          // both set; null on rows the backfill has not covered yet.
+          initial_fen: string | null;
+          last_move: string | null;
         };
         Insert: {
           id: string;
@@ -940,6 +944,8 @@ export type Database = {
           themes: string[];
           popularity?: number | null;
           nb_plays?: number | null;
+          initial_fen?: string | null;
+          last_move?: string | null;
         };
         Update: {
           fen?: string;
@@ -948,6 +954,8 @@ export type Database = {
           themes?: string[];
           popularity?: number | null;
           nb_plays?: number | null;
+          initial_fen?: string | null;
+          last_move?: string | null;
         };
         Relationships: [];
       };
@@ -1212,6 +1220,8 @@ export type Database = {
           themes: string[];
           popularity: number | null;
           nb_plays: number | null;
+          initial_fen: string | null;
+          last_move: string | null;
         }>;
       };
       // SIG-1179: unseen sampling over public.puzzles for signed-in users.
@@ -1233,6 +1243,8 @@ export type Database = {
           themes: string[];
           popularity: number | null;
           nb_plays: number | null;
+          initial_fen: string | null;
+          last_move: string | null;
         }>;
       };
       // SIG-1275: ids of the caller's My Games that reach a position.
