@@ -83,10 +83,10 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     assert.equal(screen.getByRole("link", { name: "Treinar exercícios" }).getAttribute("href"), "/puzzles");
     // SIG-1786: Base Xadrez Digital (11M+ games) & Pergunte ao Mestre.
     assert.ok(screen.getByRole("heading", { name: "Explore mais de 11 milhões de partidas." }));
-    assert.ok(screen.getAllByText("Pergunte ao Mestre").length >= 2);
-    assert.ok(screen.getAllByText("Explorador de aberturas").length >= 2);
-    assert.ok(screen.getByText("Partidas modelo de GMs"));
-    assert.ok(screen.getByText("Repertório e preparação"));
+    assert.ok(screen.getByText("Repertório"));
+    assert.ok(screen.getAllByText(/Pergunte ao Mestre/).length >= 2);
+    assert.ok(screen.getAllByText("Livro de aberturas").length >= 2);
+    assert.ok(screen.getAllByText("Base de partidas").length >= 2);
     assert.equal(screen.getByRole("link", { name: "Explorar aberturas" }).getAttribute("href"), "/studio");
     assert.doesNotMatch(container.textContent ?? "", /Maia/);
     // Account benefits + signup CTA.
@@ -170,6 +170,24 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     assert.equal(puzzleImg.getAttribute("height"), "885");
     assert.equal(puzzleImg.getAttribute("loading"), "lazy");
     assert.match(puzzleImg.alt, /mate em dois/);
+    // Database screenshots: real Livro de Aberturas + Base de Partidas panels.
+    const dbImgs = [...container.querySelectorAll<HTMLImageElement>(".landing-database-window img")];
+    assert.equal(dbImgs.length, 2, "two database panel screenshots render");
+    for (const dbImg of dbImgs) {
+      assert.equal(dbImg.getAttribute("width"), "694");
+      assert.equal(dbImg.getAttribute("height"), "531");
+      assert.equal(dbImg.getAttribute("loading"), "lazy");
+      assert.equal(dbImg.getAttribute("decoding"), "async");
+    }
+    assert.match(dbImgs[0]!.alt, /Livro de Aberturas/);
+    assert.match(dbImgs[1]!.alt, /Base de Partidas/);
+    const dbSources = [...container.querySelectorAll(".landing-database-window picture source")];
+    assert.deepEqual(
+      dbSources.map((s) => s.getAttribute("type")),
+      ["image/avif", "image/webp", "image/avif", "image/webp"],
+    );
+    assert.match(dbSources[0]!.getAttribute("srcset") ?? "", /database-book-w694/);
+    assert.match(dbSources[2]!.getAttribute("srcset") ?? "", /database-games-w694/);
     // Hero image: responsive picture, high priority, explicit box (no CLS).
     const img = container.querySelector<HTMLImageElement>(".landing-studio-window img");
     assert.ok(img, "hero screenshot renders");
@@ -465,8 +483,9 @@ test("SIG-1744: renders in English when the preferences store locale is en", () 
     assert.equal(screen.getByRole("link", { name: "Train puzzles" }).getAttribute("href"), "/puzzles");
     // SIG-1786: database section in English.
     assert.ok(screen.getByRole("heading", { name: "Explore more than 11 million games." }));
-    assert.ok(screen.getAllByText("Ask the Master").length >= 2);
-    assert.ok(screen.getAllByText("Opening explorer").length >= 2);
+    assert.ok(screen.getAllByText(/Ask the Master/).length >= 2);
+    assert.ok(screen.getAllByText("Opening book").length >= 2);
+    assert.ok(screen.getAllByText("Games database").length >= 2);
     assert.equal(screen.getByRole("link", { name: "Explore openings" }).getAttribute("href"), "/studio");
     assert.equal(screen.getByRole("link", { name: "Create a free account" }).getAttribute("href"), "/login?mode=signup");
     assert.ok(screen.getByText("more than 50,000 puzzles"));

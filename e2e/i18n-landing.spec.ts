@@ -20,6 +20,8 @@ test("landing renders Portuguese by default", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Treinar exercícios" })).toHaveAttribute("href", "/puzzles");
   // SIG-1786: Base Xadrez Digital & Pergunte ao Mestre.
   await expect(page.getByRole("heading", { name: "Explore mais de 11 milhões de partidas." })).toBeVisible();
+  await expect(page.getByText("Livro de aberturas").first()).toBeVisible();
+  await expect(page.getByText("Base de partidas").first()).toBeVisible();
   await expect(page.getByText("Pergunte ao Mestre").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Por que criar uma conta?" })).toBeVisible();
   await expect(page.getByText(/Maia/)).toHaveCount(0);
@@ -55,6 +57,8 @@ test("landing renders English with the en locale stored", async ({ page, context
   await expect(page.getByRole("link", { name: "Train puzzles" })).toHaveAttribute("href", "/puzzles");
   // SIG-1786: database section in English.
   await expect(page.getByRole("heading", { name: "Explore more than 11 million games." })).toBeVisible();
+  await expect(page.getByText("Opening book").first()).toBeVisible();
+  await expect(page.getByText("Games database").first()).toBeVisible();
   await expect(page.getByText("Ask the Master").first()).toBeVisible();
   await expect(page.getByText(/Maia/)).toHaveCount(0);
   // SIG-1775: FAQ + final CTA follow the locale (Pinokio, never "Maia").
