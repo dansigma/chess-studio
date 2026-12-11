@@ -457,13 +457,18 @@ body:has(.landing-shell) {
   font-size: 13px;
 }
 
-.landing-studio-frame {
-  margin-top: 54px;
+/* SIG-1773: the hero figure and the benefit visuals share one frame. */
+.landing-studio-frame,
+.landing-frame {
   padding: 7px;
   border: 1px solid var(--landing-border);
   border-radius: 16px;
   background: #111620a8;
   box-shadow: inset 0 1px 0 0 #93c5fd2e, 0 30px 80px -30px #000;
+}
+
+.landing-studio-frame {
+  margin-top: 54px;
 }
 
 .landing-studio-window {
@@ -532,6 +537,473 @@ body:has(.landing-shell) {
     width: 232%;
     max-width: none;
     margin-left: -6.4%;
+  }
+}
+
+/* Benefit sections below the hero (SIG-1773, from the SIG-1770 mockup):
+   alternating text/visual grid with eyebrow, divided list and framed
+   visual; stacked on phones. Colours are the --landing-* tokens (plus
+   the shared --studio-tier-* badge colours for the review-card dots). */
+.landing-benefit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: clamp(40px, 6vw, 80px);
+  padding-block: 96px;
+  border-top: 1px solid var(--landing-border);
+}
+
+.landing-benefit-flip .landing-benefit-copy {
+  order: 2;
+}
+
+.landing-eyebrow {
+  margin-bottom: 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--landing-accent-text);
+}
+
+.landing-benefit-title {
+  font-size: clamp(32px, 3.4vw, 46px);
+  font-weight: 650;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.landing-benefit-body {
+  margin-top: 16px;
+  color: var(--landing-body);
+  font-size: 16px;
+  line-height: 1.65;
+  text-wrap: pretty;
+  max-width: 460px;
+}
+
+.landing-benefit-list {
+  margin-top: 26px;
+  border-top: 1px solid var(--landing-border);
+  max-width: 460px;
+}
+
+.landing-benefit-list li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--landing-border);
+}
+
+.landing-benefit-list li::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--landing-accent);
+}
+
+.landing-benefit-list strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 550;
+}
+
+.landing-benefit-list span {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--landing-muted);
+}
+
+.landing-benefit-note {
+  margin-top: 18px;
+  font-size: 13.5px;
+  color: var(--landing-accent-text);
+}
+
+.landing-benefit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 22px;
+  /* Tap target >= 24px at 390px (e2e a11y-axe); mockup links are 44px. */
+  min-height: 44px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--landing-accent-text);
+}
+
+.landing-benefit-link:hover {
+  color: var(--landing-foreground);
+}
+
+/* Review visual (CSS/SVG example card from the mockup, no image). */
+.landing-review {
+  border-radius: 10px;
+  background: var(--landing-surface);
+  padding: clamp(14px, 2.4vw, 26px);
+  display: grid;
+  gap: 16px;
+}
+
+.landing-review-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.landing-review-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--landing-border);
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--landing-body);
+  background: var(--landing-surface-2);
+}
+
+.landing-review-src svg {
+  width: 14px;
+  height: 14px;
+  color: var(--landing-muted);
+}
+
+.landing-review-flow {
+  color: var(--landing-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.landing-review-card {
+  border: 1px solid var(--landing-border);
+  border-radius: 10px;
+  background: var(--studio-bg);
+  padding: 14px 16px;
+}
+
+.landing-review-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.landing-review-card-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.landing-review-card-head small {
+  font-size: 12px;
+  color: var(--landing-muted);
+}
+
+.landing-review-accuracy {
+  display: flex;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+.landing-review-accuracy div {
+  font-size: 12px;
+  color: var(--landing-muted);
+}
+
+.landing-review-accuracy b {
+  display: block;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--landing-foreground);
+  letter-spacing: -0.02em;
+}
+
+.landing-review-graph {
+  margin-top: 12px;
+  width: 100%;
+  height: 86px;
+  display: block;
+}
+
+.landing-review-graph-axis {
+  stroke: var(--landing-border);
+}
+
+.landing-review-graph-area {
+  fill: var(--studio-accent-soft);
+}
+
+.landing-review-graph-line {
+  fill: none;
+  stroke: var(--landing-accent-text);
+  stroke-width: 1.6;
+}
+
+.landing-review-dot-mistake {
+  fill: var(--studio-tier-mistake);
+}
+
+.landing-review-dot-blunder {
+  fill: var(--studio-tier-blunder);
+}
+
+.landing-review-moments {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.landing-review-moments li {
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--landing-surface-2);
+  font-size: 13px;
+}
+
+.landing-review-move {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--landing-foreground);
+}
+
+.landing-review-eval {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--landing-muted);
+}
+
+.landing-review-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--landing-body);
+}
+
+.landing-review-tag::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--landing-muted);
+}
+
+.landing-review-tag[data-tone="mistake"]::before {
+  background: var(--studio-tier-mistake);
+}
+
+.landing-review-tag[data-tone="blunder"]::before {
+  background: var(--studio-tier-blunder);
+}
+
+.landing-review-tag[data-tone="best"]::before {
+  background: var(--studio-tier-best);
+}
+
+/* Wide section (live broadcasts): title + text side by side, wide
+   framed screenshot cropped by the window below. */
+.landing-benefit-wide {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+}
+
+.landing-wide-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(24px, 5vw, 72px);
+}
+
+.landing-wide-body {
+  margin-top: 0;
+  max-width: none;
+}
+
+.landing-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.landing-chip {
+  padding: 6px 11px;
+  border: 1px solid var(--landing-border);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--landing-body);
+  background: var(--landing-surface-2);
+}
+
+.landing-chip-live {
+  color: var(--studio-tier-blunder);
+  border-color: color-mix(in srgb, var(--studio-tier-blunder) 40%, transparent);
+  background: var(--landing-surface-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.landing-chip-live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--studio-tier-blunder);
+}
+
+/* Broadcasts crop (mockup percentages, tuned to the 1872x1036 shot):
+   three boards on desktop. */
+.landing-live-window {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1330 / 790;
+  border-radius: 10px;
+  background: var(--studio-bg);
+}
+
+.landing-live-window img {
+  display: block;
+  position: absolute;
+  width: 140.6%;
+  max-width: none;
+  height: auto;
+  left: -3.76%;
+  top: -15.82%;
+}
+
+/* Puzzles visual: the SIG-1771 master (1280x885) is already cropped to
+   board + rating panel, so it shows whole at its natural aspect. */
+.landing-puzzle-window {
+  overflow: hidden;
+  aspect-ratio: 1280 / 885;
+  border-radius: 10px;
+  background: var(--studio-bg);
+}
+
+.landing-puzzle-window img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Account block: copy + CTA left, benefit list right (no visual). */
+.landing-account-cta {
+  margin-top: 26px;
+}
+
+.landing-account-list {
+  margin-top: 0;
+  max-width: none;
+}
+
+/* Trust strip: real numbers (landing-stats.ts) and their sources. */
+.landing-trust {
+  padding-block: 72px;
+  border-top: 1px solid var(--landing-border);
+}
+
+.landing-trust-list {
+  margin-top: 36px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.landing-trust-list strong {
+  display: block;
+  font-size: clamp(22px, 2.4vw, 32px);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--landing-accent-text);
+  text-wrap: balance;
+}
+
+.landing-trust-list span {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--landing-muted);
+}
+
+/* Scroll reveal (SIG-1773): sections are hidden only once the landing
+   effect marks them reveal-ready, and only when motion is allowed —
+   no-JS and reduced-motion visitors always see the content. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing-reveal.landing-reveal-ready {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  .landing-reveal.landing-reveal-visible {
+    opacity: 1;
+    transform: none;
+    transition: opacity 420ms ease, transform 420ms ease;
+  }
+}
+
+@media (max-width: 760px) {
+  .landing-benefit,
+  .landing-benefit-flip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding-block: 52px;
+  }
+
+  .landing-benefit-flip .landing-benefit-copy {
+    order: 0;
+  }
+
+  .landing-wide-copy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  /* Phones crop the broadcasts shot to the first board (mockup). */
+  .landing-live-window {
+    aspect-ratio: 0.915;
+  }
+
+  .landing-live-window img {
+    width: 434.9%;
+    left: -14.42%;
+    top: -36.17%;
+  }
+
+  .landing-review-flow {
+    display: none;
+  }
+
+  .landing-review-moments li {
+    grid-template-columns: 70px 1fr;
+  }
+
+  .landing-review-eval {
+    display: none;
+  }
+
+  .landing-trust {
+    padding-block: 52px;
+  }
+
+  .landing-trust-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
   }
 }
 

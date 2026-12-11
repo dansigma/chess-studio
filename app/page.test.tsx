@@ -1,8 +1,10 @@
 // SIG-1713: `/` is an indexable pt-BR landing page (200, no redirect),
 // statically renderable/ISR. SIG-1772: the page is wrapped in the
 // always-dark `.landing-shell` scope (header + hero + footer dark even
-// under the light theme) and carries only the hero — the old features
-// grid and published-courses block are gone (courses return in SIG-1774).
+// under the light theme); the old features grid and published-courses
+// block are gone. SIG-1773: benefit sections, account benefits and the
+// trust strip render server-side below the hero (courses return in
+// SIG-1774).
 import assert from "node:assert/strict";
 import { after, before, mock, test } from "node:test";
 import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
@@ -85,8 +87,14 @@ test("renders the always-dark shell: header, hero and footer inside the landing 
     assert.match(heading.textContent ?? "", /a partir das suas partidas\./);
     assert.equal(screen.getByRole("link", { name: "Abrir o Studio" }).getAttribute("href"), "/studio");
     assert.equal(screen.getByRole("link", { name: "Ver cursos" }).getAttribute("href"), "/courses");
-    assert.equal(screen.queryByRole("link", { name: "Treinar exercícios" }), null);
     assert.ok(screen.getByText("Grátis durante o acesso antecipado · sem cartão de crédito"));
+    // SIG-1773: server-rendered benefit sections below the hero (pt-BR
+    // indexable HTML), Pinokio named as such — never "Maia".
+    assert.ok(screen.getByRole("heading", { name: "Revise todas as suas partidas, sem limite." }));
+    assert.ok(screen.getByText("Pinokio — O motor que quer ser humano."));
+    assert.equal(screen.getByRole("link", { name: "Treinar exercícios" }).getAttribute("href"), "/puzzles");
+    assert.ok(screen.getByText("mais de 50.000 exercícios"));
+    assert.doesNotMatch(container.textContent ?? "", /Maia/);
     // Shared footer links.
     assert.equal(screen.getByRole("link", { name: "Privacidade" }).getAttribute("href"), "/privacidade");
     assert.equal(screen.getByRole("link", { name: "Termos" }).getAttribute("href"), "/termos");

@@ -38,6 +38,13 @@ describe("parseAnalyticsEvent", () => {
     assert.equal(parsed?.device, "desktop", "missing device defaults to desktop");
   });
 
+  it("accepts the SIG-1773 landing benefit CTA ids", () => {
+    for (const cta of ["benefit_puzzles", "account_signup"]) {
+      const parsed = parseAnalyticsEvent(body({ event: "cta_click", cta, path: "/" }));
+      assert.equal(parsed?.cta, cta);
+    }
+  });
+
   it("rejects unknown events, unknown CTAs, cta_click without CTA, and malformed bodies", () => {
     assert.equal(parseAnalyticsEvent(body({ event: "page_view" })), null);
     assert.equal(parseAnalyticsEvent(body({ event: "cta_click", cta: "hero_signup" })), null);
