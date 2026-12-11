@@ -200,20 +200,20 @@ test("packs Maia moves with worded model estimates and moves trap refutations in
   const trapLine = { depth: 14, multipv: 1, scoreCp: -350, mate: null, pvUci: ["f2f4", "e7e5"], pvSan: ["f4", "e5"], bound: null };
   const maia = {
     elo: 1800,
-    floorNote: "Browser Maia has a minimum Elo of 1800.",
+    floorNote: "The Pinokio human-move model has a minimum Elo of 1800.",
     moves: [{ san: "e4", prob: 0.4213 }, { san: "f4", prob: 0.1987, trapLine }],
   };
   const pack = buildPositionPack({ fen: START_FEN, sanLine: [], engineLines: [best], maia });
   assert.deepEqual(pack.maia, {
     elo: 1800,
-    floorNote: "Browser Maia has a minimum Elo of 1800.",
+    floorNote: "The Pinokio human-move model has a minimum Elo of 1800.",
     moves: [
-      { san: "e4", text: "For players at this level, the Maia model rates e4 as likely" },
-      { san: "f4", text: "For players at this level, the Maia model rates f4 as plausible", trap: true },
+      { san: "e4", text: "For players at this level, the Pinokio model rates e4 as likely" },
+      { san: "f4", text: "For players at this level, the Pinokio model rates f4 as plausible", trap: true },
     ],
   });
   const ptPack = buildPositionPack({ fen: START_FEN, sanLine: [], locale: "pt-br", engineLines: [best], maia });
-  assert.equal(ptPack.maia?.moves[0].text, "Para jogadores deste nível, o modelo Maia estima e4 como provável");
+  assert.equal(ptPack.maia?.moves[0].text, "Para jogadores deste nível, o modelo Pinokio estima e4 como provável");
   assert.doesNotMatch(JSON.stringify(ptPack.maia), /\d+ ?%|0\.\d/);
   assert.deepEqual(pack.engine?.map(({ san }) => san), [["e4"], ["f4", "e5"]]);
 

@@ -126,7 +126,7 @@ test("requests Lichess data for the selected level and records it in the pack", 
 /** Maia moves without their worded text, which position-pack tests cover. */
 function maiaMoves(pack: Awaited<ReturnType<typeof collectPositionPack>>) {
   return pack.maia?.moves.map(({ text, ...move }) => {
-    assert.match(text, /Maia model rates/);
+    assert.match(text, /Pinokio model rates/);
     return move;
   });
 }

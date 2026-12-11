@@ -63,6 +63,22 @@ test("SIG-1752: tablebase verdicts and engine network names localize in both loc
   assert.equal(tPanels("pt-br", "engine.build.detail.standard"), "Rede completa");
 });
 
+test("SIG-1778: no studio panel string says Maia in either locale (Pinokio is the user-facing name)", () => {
+  for (const [locale, table] of Object.entries(TABLES)) {
+    for (const [key, value] of Object.entries(table)) {
+      assert.doesNotMatch(value, /Maia/, `${locale}:${key} must not mention Maia`);
+    }
+  }
+  assert.equal(tPanels("en", "maia.enabled"), "Human moves (Pinokio)");
+  assert.equal(tPanels("pt-br", "maia.enabled"), "Lances humanos (Pinokio)");
+  assert.equal(tPanels("en", "maia.lines"), "Pinokio moves");
+  assert.equal(tPanels("pt-br", "maia.lines"), "Lances do Pinokio");
+  assert.equal(tPanels("en", "maia.loading"), "Loading Pinokio…");
+  assert.equal(tPanels("pt-br", "maia.loading"), "Carregando Pinokio…");
+  assert.equal(tPanels("en", "maia.chances.mode"), "Pinokio chances");
+  assert.equal(tPanels("pt-br", "maia.chances.mode"), "Chances do Pinokio");
+});
+
 test("pt-br panel tab titles use Title Case (SIG-1301)", () => {
   assert.equal(tPanels("pt-br", "panels.evalGraph"), "Gráfico de Avaliação");
   assert.equal(tPanels("pt-br", "panels.review"), "Revisão de Partida");

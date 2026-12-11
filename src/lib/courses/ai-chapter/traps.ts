@@ -140,7 +140,7 @@ export function resolveTrapConfig(
   // model and their blunder probabilities are underestimated.
   const maiaFloorApplied = level === "beginner" || level === "intermediate";
   const maiaFloorNote = maiaFloorApplied
-    ? `Browser Maia has a minimum Elo of ${maiaMinElo}; for ${LEVEL_MAIA_ELO[level].label} audiences, trap move probabilities may be underestimated.`
+    ? `The Pinokio human-move model has a minimum Elo of ${maiaMinElo}; for ${LEVEL_MAIA_ELO[level].label} audiences, trap move probabilities may be underestimated.`
     : null;
 
   return {

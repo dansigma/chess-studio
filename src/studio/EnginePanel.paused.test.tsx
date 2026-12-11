@@ -161,7 +161,7 @@ test("Maia is lazy, renders human moves alongside Stockfish, and isolates failur
   fireEvent.click(view.getByRole("button", { name: "Start engine" }));
   emitLine();
   fireEvent.click(view.getByRole("button", { name: "Stockfish settings" }));
-  const toggle = view.getByRole("switch", { name: "Human moves (Maia)" });
+  const toggle = view.getByRole("switch", { name: "Human moves (Pinokio)" });
   assert.ok(toggle instanceof window.HTMLInputElement);
   act(() => t.mock.timers.tick(150));
   assert.equal(toggle.checked, false);
@@ -169,7 +169,7 @@ test("Maia is lazy, renders human moves alongside Stockfish, and isolates failur
   assert.equal(view.queryByText("human moves"), null);
 
   fireEvent.click(toggle);
-  assert.ok(view.getByText("Loading Maia…"));
+  assert.ok(view.getByText("Loading Pinokio…"));
   act(() => t.mock.timers.tick(150));
   assert.equal(workerCount, 1);
   assert.deepEqual(posted, { fens: [currentFen], elo: 2000, model: "ft", lines: 3 });
@@ -184,7 +184,7 @@ test("Maia is lazy, renders human moves alongside Stockfish, and isolates failur
   assert.ok(view.getByRole("img", { name: "Chances of this position in a classical game between two 2000 players: White 29%, draw 51%, Black 20%" }));
   assert.equal(workerCount, 1);
 
-  fireEvent.change(view.getByRole("combobox", { name: "Maia chances" }), { target: { value: "online" } });
+  fireEvent.change(view.getByRole("combobox", { name: "Pinokio chances" }), { target: { value: "online" } });
   assert.equal(view.queryByRole("img"), null);
   act(() => t.mock.timers.tick(150));
   assert.deepEqual(posted, { fens: [currentFen], elo: 2000, model: "base", lines: 3 });
@@ -208,7 +208,7 @@ test("Maia is lazy, renders human moves alongside Stockfish, and isolates failur
   act(() => t.mock.timers.tick(150));
   assert.equal(posted?.elo, 2200);
   await act(async () => fail?.());
-  assert.ok(view.getByText("Maia could not analyze this position."));
+  assert.ok(view.getByText("Pinokio could not analyze this position."));
   assert.match(view.container.querySelector(pv)?.textContent ?? "", /e4/u);
 
   act(() => useStudioStore.setState({ workspaceView: "library" }));
