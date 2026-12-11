@@ -181,6 +181,8 @@ export function LandingPage() {
               {/* eslint-disable-next-line @next/next/no-img-element -- transparent, pre-encoded render shared by Next and Vinext */}
               <img
                 src={SICILIAN.image}
+                srcSet={`${SICILIAN.smallImage} 900w, ${SICILIAN.image} 1800w`}
+                sizes="(max-width: 760px) min(100vw, 540px), min(56vw, 744px)"
                 width={1800}
                 height={1440}
                 fetchPriority="high"

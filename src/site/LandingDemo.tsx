@@ -34,55 +34,72 @@ function Board({
   play?: (square: Square) => void;
   onDragEnd?: () => void;
 }) {
+  const dragging = useRef<Square | null>(null);
+  const squares = game.board().flat();
+  const description = play
+    ? undefined
+    : squares
+        .flatMap((piece) =>
+          piece ? [pieceAccessibleName(piece.color + piece.type.toUpperCase(), locale, piece.square)] : [],
+        )
+        .join(", ");
   const targets = selected ? game.moves({ square: selected, verbose: true }).map((move) => move.to) : [];
   return (
-    <div className="xd-board" aria-hidden={play ? undefined : true}>
-      {game
-        .board()
-        .flat()
-        .map((piece, index) => {
-          const square = ("abcdefgh"[index % 8] + String(8 - Math.floor(index / 8))) as Square;
-          const code = piece ? piece.color + piece.type.toUpperCase() : "";
-          const Piece = defaultPieces[code];
-          const dark = game.squareColor(square) === "dark";
-          const active = selected === square || last?.from === square || last?.to === square;
-          const content = (
-            <>
-              {Piece && <Piece svgStyle={{ width: "94%", height: "94%" }} />}
-              {targets.includes(square) && <i />}
-              {index % 8 === 0 && <small aria-hidden data-label={square[1]} />}
-              {index >= 56 && <small aria-hidden className="xd-file" data-label={square[0]} />}
-            </>
-          );
-          return play ? (
-            <button
-              key={square}
-              type="button"
-              data-dark={dark}
-              data-active={active}
-              aria-label={piece ? pieceAccessibleName(code, locale, square) : square}
-              aria-pressed={selected === square}
-              onClick={() => play(square)}
-              draggable={piece?.color === "w"}
-              onDragStart={(event) => {
-                event.dataTransfer.setData("text/plain", square);
-                if (selected !== square) play(square);
-              }}
-              onDragEnd={onDragEnd}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                event.preventDefault();
+    <div className="xd-board" role={play ? undefined : "img"} aria-label={description}>
+      {squares.map((piece, index) => {
+        const square = ("abcdefgh"[index % 8] + String(8 - Math.floor(index / 8))) as Square;
+        const code = piece ? piece.color + piece.type.toUpperCase() : "";
+        const Piece = defaultPieces[code];
+        const dark = game.squareColor(square) === "dark";
+        const active = selected === square || last?.from === square || last?.to === square;
+        const content = (
+          <>
+            {Piece && <Piece svgStyle={{ width: "94%", height: "94%" }} />}
+            {targets.includes(square) && <i />}
+            {index % 8 === 0 && <small aria-hidden data-label={square[1]} />}
+            {index >= 56 && <small aria-hidden className="xd-file" data-label={square[0]} />}
+          </>
+        );
+        return play ? (
+          <button
+            key={square}
+            type="button"
+            data-dark={dark}
+            data-active={active}
+            aria-label={piece ? pieceAccessibleName(code, locale, square) : square}
+            aria-pressed={selected === square}
+            onClick={() => play(square)}
+            draggable={piece?.color === "w"}
+            onDragStart={(event) => {
+              dragging.current = square;
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", square);
+              if (selected !== square) play(square);
+            }}
+            onDragEnd={() => {
+              dragging.current = null;
+              onDragEnd?.();
+            }}
+            onDragOver={(event) => {
+              if (!dragging.current) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (dragging.current && dragging.current === event.dataTransfer.getData("text/plain")) {
                 play(square);
-              }}
-            >
-              {content}
-            </button>
-          ) : (
-            <div key={square} data-dark={dark} data-active={active}>
-              {content}
-            </div>
-          );
-        })}
+              }
+            }}
+          >
+            {content}
+          </button>
+        ) : (
+          <div key={square} data-dark={dark} data-active={active}>
+            {content}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -98,6 +115,7 @@ export function LandingPuzzle({ locale }: { locale: SiteLocale }) {
       select(selected === square ? undefined : square);
       setStatus("ready");
     } else if (selected) {
+      // Keep the starting position for retries unless this move delivers mate.
       const move = game
         .moves({ square: selected, verbose: true })
         .find((candidate) => candidate.to === square);

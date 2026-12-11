@@ -12,8 +12,7 @@
 //   Live check 2026-12-11: production /api/xd-database/tree at the start
 //   position reports total 11420052 under X-XD-Database-Version 5.
 //
-// The landing never shows these numbers raw: it rounds down ("mais de …")
-// via the helpers below, so a small load shortfall cannot make it false.
+// Compact labels (50k+, 11M+) round down to allow for small load shortfalls.
 
 export const LANDING_PUZZLE_COUNT = 60_000;
 export const LANDING_EXPLORER_GAME_COUNT = 11_420_052;

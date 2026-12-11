@@ -73,9 +73,11 @@ describe("parseArgs (SIG-1771)", () => {
 });
 
 it("keeps the transparent Sicilian hero aligned with the move overlay", async () => {
-  const file = path.join(LANDING_DIR, "sicilian.webp");
-  const hero = await sharp(file).metadata();
-  assert.deepEqual([hero.width, hero.height, hero.hasAlpha], [1800, 1440, true], file);
+  for (const [name, width] of [["sicilian.webp", 1800], ["sicilian-w900.webp", 900]]) {
+    const file = path.join(LANDING_DIR, name);
+    const hero = await sharp(file).metadata();
+    assert.deepEqual([hero.width, hero.height, hero.hasAlpha], [width, width * 0.8, true], file);
+  }
 });
 
 describe("mobile crops (SIG-1784)", () => {

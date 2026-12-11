@@ -524,6 +524,7 @@ test("replays the Sicilian fork and allows retrying and resetting the mate", () 
     fireEvent.click(screen.getByText("Testar com uma partida de exemplo"));
     fireEvent.click(screen.getByLabelText("Próximo lance"));
     assert.ok(screen.getByText("Cxe6 · 31 / 31"));
+    assert.ok(screen.getByRole("img", { name: /cavalo branco em e6/ }));
     fireEvent.click(screen.getByLabelText("Lance anterior"));
     assert.ok(screen.getByText("e6 · 30 / 31"));
     fireEvent.click(screen.getByLabelText("torre branca em e1"));
