@@ -1,3 +1,4 @@
+// The landing header sizes .brand-lockup and .brand-mark in app/globals.css.
 export function BrandLockup({ size = "sm", compact = false }: { size?: "sm" | "lg"; compact?: boolean }) {
   const large = size === "lg";
   return (

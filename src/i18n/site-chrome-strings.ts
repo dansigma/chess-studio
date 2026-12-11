@@ -410,7 +410,7 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.flowRepeatTitle": "Revise no tempo certo",
   "site.landing.flowRepeatBody": "Resolva de novo depois de uma pausa. A cada acerto, o intervalo aumenta.",
   "site.landing.voicesTitle": "Depoimentos ilustrativos · jogadores brasileiros",
-  "site.landing.clubQuote": "“Passei a partida de sábado da planilha pro Studio. A troca que eu achei que tinha perdido o jogo era boa. Deixei passar um garfo três lances antes.”",
+  "site.landing.clubQuote": "“Passei a partida de sábado da planilha pro Studio. Achei que tinha perdido por causa de uma troca, mas a troca era boa. Três lances antes, eu tinha deixado passar um garfo.”",
   "site.landing.clubCaption": "Enxadrista de clube · Curitiba, PR",
   "site.landing.onlineQuote": "“Jogo 10+0 depois do trabalho. Antes de entrar na fila, refaço duas posições das partidas de ontem. Isso cabe na minha rotina.”",
   "site.landing.onlineCaption": "Jogador de rápidas online · Recife, PE",

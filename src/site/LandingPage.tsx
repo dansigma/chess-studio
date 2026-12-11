@@ -28,19 +28,19 @@ import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 
+const trustVars = landingTrustVars();
+
 const DATABASE_SHOWCASES: ReadonlyArray<{
   src: string;
   altKey: SiteChromeStringKey;
   titleKey: SiteChromeStringKey;
   bodyKey: SiteChromeStringKey;
-  useTrustVars?: boolean;
 }> = [
   {
     src: "/landing/database-book-w694",
     altKey: "site.landing.databaseBookImageAlt",
     titleKey: "site.landing.databaseBookTitle",
     bodyKey: "site.landing.databaseBookBody",
-    useTrustVars: true,
   },
   {
     src: "/landing/database-games-w694",
@@ -50,6 +50,7 @@ const DATABASE_SHOWCASES: ReadonlyArray<{
   },
 ];
 
+// Render pt-BR on the server and follow the saved locale after hydration.
 export function LandingPage() {
   const locale = usePreferencesStore((state) => state.locale);
   // SIG-1783: signed-in visitors see the connected-account copy client-side;
@@ -114,7 +115,6 @@ export function LandingPage() {
   const trackCta = (cta: CtaId) => () => {
     trackFunnelEvent({ event: "cta_click", cta, locale });
   };
-  const trustVars = landingTrustVars();
   // SIG-1775: FAQ items in reading order. Only the "who makes the site"
   // answer interpolates ({company}/{contact} from LEGAL_COMPANY — the
   // same data the legal pages and footer mailto use, nothing invented).
@@ -507,11 +507,7 @@ export function LandingPage() {
                         height={531}
                         loading="lazy"
                         decoding="async"
-                        alt={tSiteChrome(
-                          locale,
-                          showcase.altKey,
-                          showcase.useTrustVars ? trustVars : undefined,
-                        )}
+                        alt={tSiteChrome(locale, showcase.altKey, trustVars)}
                       />
                     </picture>
                   </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MATE_IN_ONE, SICILIAN } from "./landing-positions";
-import { Chess, type Move, type Square } from "chess.js";
+import { Chess, validateFen, type Move, type Square } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { ArrowRight, ChevronLeft, ChevronRight, RotateCcw, Lightbulb, Play } from "lucide-react";
 import { formatSanForLocale } from "@/src/chess/move-notation";
@@ -161,12 +161,12 @@ export function LandingPuzzle({ locale }: { locale: SiteLocale }) {
         >
           {status === "won" ? (
             <>
-              <RotateCcw />
+              <RotateCcw aria-hidden />
               {tSiteChrome(locale, "site.landing.reset")}
             </>
           ) : (
             <>
-              <Lightbulb />
+              <Lightbulb aria-hidden />
               {tSiteChrome(locale, "site.landing.hint")}
             </>
           )}
@@ -181,6 +181,11 @@ function replay(pgn: string, title: string) {
   game.loadPgn(pgn);
   const moves = game.history({ verbose: true });
   if (!moves.length) throw new Error("Empty game");
+  // A malformed setup can parse as PGN yet produce an unrenderable
+  // position (for example, a move that captures the opposing king).
+  if (!validateFen(moves[0].before).ok || moves.some((move) => !validateFen(move.after).ok)) {
+    throw new Error("Invalid replay position");
+  }
   return { title, moves };
 }
 
@@ -259,7 +264,7 @@ export function GamePreview({ locale }: { locale: SiteLocale }) {
           placeholder={tSiteChrome(locale, "site.landing.usernamePrompt")}
         />
         <button type="submit" disabled={!username.trim() || state === "loading"}>
-          {tSiteChrome(locale, "site.landing.preview")} <ArrowRight />
+          {tSiteChrome(locale, "site.landing.preview")} <ArrowRight aria-hidden />
         </button>
       </form>
       <button
@@ -279,7 +284,7 @@ export function GamePreview({ locale }: { locale: SiteLocale }) {
           }
         }}
       >
-        <Play />
+        <Play aria-hidden />
         {tSiteChrome(locale, "site.landing.sample")}
       </button>
       {state !== "idle" && <p role="status">{tSiteChrome(locale, lookupMessages[state])}</p>}
@@ -294,7 +299,7 @@ export function GamePreview({ locale }: { locale: SiteLocale }) {
               disabled={!ply}
               onClick={() => setPly(ply - 1)}
             >
-              <ChevronLeft />
+              <ChevronLeft aria-hidden />
             </button>
             <span aria-live="polite">
               {move ? formatSanForLocale(move.san, locale) : "—"} · {ply} / {result.moves.length}
@@ -305,7 +310,7 @@ export function GamePreview({ locale }: { locale: SiteLocale }) {
               disabled={ply === result.moves.length}
               onClick={() => setPly(ply + 1)}
             >
-              <ChevronRight />
+              <ChevronRight aria-hidden />
             </button>
           </div>
         </>

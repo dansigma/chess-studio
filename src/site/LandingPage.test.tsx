@@ -573,9 +573,12 @@ test("lookup distinguishes empty accounts, unsupported games and provider failur
   try {
     render(<GamePreview locale="en" />);
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: "test-player" } });
+    const invalidPosition = '[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4R3/4K3 w - - 0 1"]\n\n1. Rxe8';
     for (const [response, expected] of [
       [Response.json({ games: [] }), /No public games found/],
       [Response.json({ games: [{ moves: "invalid" }] }), /none could be replayed/],
+      [Response.json({ games: [{ pgn: invalidPosition }] }), /none could be replayed/],
+      [new Response(null, { status: 400 }), /load games/],
       [new Response(null, { status: 502 }), /load games/],
     ] as const) {
       globalThis.fetch = async () => response;

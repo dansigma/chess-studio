@@ -1,4 +1,4 @@
-// SIG-1773: the trust-strip counts shown on `/`, as checked-in constants
+// SIG-1773: hero statistics and database counts on `/`, as checked-in constants
 // tied to the documented production data (landing-stats.test.ts fails if
 // the docs below stop supporting them — that is the anti-staleness guard).
 //
