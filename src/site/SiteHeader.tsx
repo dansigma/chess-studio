@@ -68,13 +68,14 @@ export function SiteHeader({
   const user = usePreferencesStore((state) => state.user);
   const setUser = usePreferencesStore((state) => state.setUser);
   const [reviewCount, setReviewCount] = useState(reviewCountProp ?? 0);
-  const [resolvedRole, setResolvedRole] = useState<Role | null>(null);
+  const [resolvedRole, setResolvedRole] = useState<{ userId: string; role: Role | null } | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [SettingsHost, setSettingsHost] = useState<ComponentType<SiteHeaderSettingsProps> | null>(null);
 
-  const effectiveAdmin = adminProp ?? canAuthorCourses(resolvedRole);
-  const effectiveIsAdmin = isAdminProp ?? isAdminRole(resolvedRole);
+  const activeRole = user?.id && resolvedRole?.userId === user.id ? resolvedRole.role : null;
+  const effectiveAdmin = adminProp ?? canAuthorCourses(activeRole);
+  const effectiveIsAdmin = isAdminProp ?? isAdminRole(activeRole);
 
   function openSettings() {
     setSettingsOpen(true);
@@ -134,20 +135,26 @@ export function SiteHeader({
   }, [setUser]);
 
   useEffect(() => {
-    if (adminProp !== undefined && isAdminProp !== undefined) {
+    if ((adminProp !== undefined && isAdminProp !== undefined) || !user?.id) {
       return;
     }
+    // SIG-1782: anonymous visitors have no role to resolve — avoid the
+    // `currentUserRole()` server-action POST entirely. Signed-in visits
+    // fetch once per user id (including partial SSR hints where only one
+    // of `admin`/`isAdmin` was passed), and `activeRole` ignores stale
+    // state when signing out or switching users.
+    const targetUserId = user.id;
     let cancel = false;
     void (async () => {
       try {
         const { currentUserRole } = await import("@/src/courses/publish");
         const role = await currentUserRole();
         if (!cancel) {
-          setResolvedRole(role);
+          setResolvedRole({ userId: targetUserId, role });
         }
       } catch {
         if (!cancel) {
-          setResolvedRole(null);
+          setResolvedRole({ userId: targetUserId, role: null });
         }
       }
     })();

@@ -178,8 +178,10 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.heroPill": "Early access · 100% in your browser",
   "site.landing.heroTitle": "Study chess",
   "site.landing.heroTitleAccent": "from your own games.",
+  // SIG-1782: omit "in Portuguese" in EN so English UI copy does not contradict
+  // itself; PT-BR keeps "em português" as a differentiator for Brazil.
   "site.landing.heroBody":
-    "Bring your games from Lichess, Chess.com or a tournament and review them all with Stockfish, with no limits. Then explore openings, take courses and train puzzles — in Portuguese.",
+    "Bring your games from Lichess, Chess.com or a tournament and review them all with Stockfish, with no limits. Then explore openings, take courses and train puzzles.",
   "site.landing.heroImageAlt":
     "The Xadrez Digital Studio analyzing a game: board, Stockfish lines, Pinokio moves, notation and the Xadrez Digital opening base.",
   "site.landing.openStudio": "Open the Studio",
@@ -249,7 +251,8 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.accountItemSpacedTitle": "Spaced review",
   "site.landing.accountItemSpacedBody": "Lessons and mistakes come back at the right time, so what you studied sticks.",
   "site.landing.accountItemSyncTitle": "On every device",
-  "site.landing.accountItemSyncBody": "Start a game on your phone and finish it on your computer: everything syncs.",
+  "site.landing.accountItemSyncBody":
+    "Start a review or study session on your phone and pick up on your computer: everything syncs.",
   "site.landing.accountCta": "Create a free account",
   "site.landing.trustTitle": "Real data, open sources.",
   "site.landing.trustPuzzlesStat": "more than {value} puzzles",
@@ -263,10 +266,10 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.faqIntro": "No fine print: what it costs, whether you need an account, and what changes when early access ends.",
   "site.landing.faqFreeQuestion": "Is it free?",
   "site.landing.faqFreeAnswer":
-    "Yes. Free during early access · no credit card required. Open the Studio and start reviewing games without paying anything.",
+    "Yes. Free during early access — no credit card required. Open the Studio and start reviewing games without paying anything.",
   "site.landing.faqAfterQuestion": "What happens when early access ends?",
   "site.landing.faqAfterAnswer":
-    "A free plan will remain, with unlimited game review and unlimited engine analysis — that is what stays free. A paid plan, with the databases updated weekly, will be added and announced in advance by email. Your account and saved progress are kept.",
+    "A free plan will remain, with unlimited game review and unlimited engine analysis — that is what stays free. A paid plan, with the databases updated weekly, will be added and announced in advance by email.",
   "site.landing.faqProgressQuestion": "What happens to my account and saved progress?",
   "site.landing.faqProgressAnswer":
     "They are kept. When early access ends, your account, boards and progress stay saved — you do not lose what you have already studied.",
@@ -276,8 +279,9 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.faqWhoQuestion": "Who makes Xadrez Digital?",
   "site.landing.faqWhoAnswer": "Xadrez Digital is made by {company}, in Brazil. Reach us at {contact}.",
   "site.landing.finalTitle": "Ready to review your next game?",
+  // SIG-1782: omit "in Portuguese" in EN (see heroBody above).
   "site.landing.finalBody":
-    "Bring in your games, review them with Stockfish and Pinokio, and turn your mistakes into exercises — all in your browser, in Portuguese.",
+    "Bring in your games, review them with Stockfish and Pinokio, and turn your mistakes into exercises — all in your browser.",
   "site.title.home": "{name} – chess analysis with engine",
   "site.title.courses": "Courses",
   "site.title.puzzles": "Puzzles",
@@ -390,7 +394,7 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
     "As lições e os erros voltam na hora certa, para fixar o que você estudou.",
   "site.landing.accountItemSyncTitle": "Em todos os dispositivos",
   "site.landing.accountItemSyncBody":
-    "Comece uma partida no celular e termine no computador: tudo sincronizado.",
+    "Comece uma revisão ou estudo no celular e continue no computador: tudo sincronizado.",
   "site.landing.accountCta": "Criar conta grátis",
   "site.landing.trustTitle": "Dados reais, fontes abertas.",
   "site.landing.trustPuzzlesStat": "mais de {value} exercícios",
@@ -405,10 +409,10 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
     "Sem letras miúdas: quanto custa, se precisa de conta e o que muda quando o acesso antecipado terminar.",
   "site.landing.faqFreeQuestion": "É grátis?",
   "site.landing.faqFreeAnswer":
-    "Sim. Grátis durante o acesso antecipado · sem cartão de crédito. Abra o Studio e comece a revisar suas partidas sem pagar nada.",
+    "Sim. Grátis durante o acesso antecipado — sem cartão de crédito. Abra o Studio e comece a revisar suas partidas sem pagar nada.",
   "site.landing.faqAfterQuestion": "O que acontece quando o acesso antecipado terminar?",
   "site.landing.faqAfterAnswer":
-    "Um plano gratuito continua, com revisão de partidas ilimitada e análise com engine ilimitada — é isso que fica grátis. Um plano pago, com as bases de dados atualizadas semanalmente, será adicionado e anunciado antes por e-mail. Sua conta e seu progresso continuam guardados.",
+    "Um plano gratuito continua, com revisão de partidas ilimitada e análise com engine ilimitada — é isso que fica grátis. Um plano pago, com as bases de dados atualizadas semanalmente, será adicionado e anunciado antes por e-mail.",
   "site.landing.faqProgressQuestion": "O que acontece com a minha conta e meu progresso?",
   "site.landing.faqProgressAnswer":
     "Continuam guardados. Quando o acesso antecipado terminar, sua conta, seus tabuleiros e seu progresso são mantidos — você não perde o que já estudou.",

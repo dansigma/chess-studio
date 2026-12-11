@@ -53,7 +53,7 @@ export const metadata: Metadata = {
   ...buildPageMetadata({
     title: LANDING_TITLE,
     description:
-      "Estúdio de análise de xadrez com engine e explorador de aberturas, além de cursos completos e exercícios de tática.",
+      "Studio de análise de xadrez com engine e explorador de aberturas, além de cursos completos e exercícios de tática.",
     path: "/",
     images: [
       {
