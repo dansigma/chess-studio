@@ -159,18 +159,32 @@ export function LandingPage() {
                 {/* SIG-1771 screenshots: responsive AVIF/WebP picture. This
                     image is the LCP element — high fetch priority and
                     explicit dimensions (1872×1036) so it reserves its box
-                    (no CLS). On phones the window crops the screenshot
-                    (CSS below) instead of pushing the CTA down. */}
+                    (no CLS). SIG-1784: on phones a dedicated mobile crop
+                    (800/990 window in CSS) is served instead of a CSS crop. */}
                 <picture>
+                  {/* SIG-1784: mobile art-direction crop (board + engine
+                      column, below the Studio menu bar) on phones. */}
+                  <source
+                    media="(max-width: 760px)"
+                    type="image/avif"
+                    srcSet="/landing/studio-mobile-w640.avif 640w, /landing/studio-mobile-w800.avif 800w"
+                    sizes="calc(100vw - 40px)"
+                  />
+                  <source
+                    media="(max-width: 760px)"
+                    type="image/webp"
+                    srcSet="/landing/studio-mobile-w640.webp 640w, /landing/studio-mobile-w800.webp 800w"
+                    sizes="calc(100vw - 40px)"
+                  />
                   <source
                     type="image/avif"
                     srcSet="/landing/studio-w640.avif 640w, /landing/studio-w1280.avif 1280w, /landing/studio-w1872.avif 1872w"
-                    sizes="(max-width: 760px) 232vw, (max-width: 1180px) calc(100vw - 40px), 1120px"
+                    sizes="(max-width: 1180px) calc(100vw - 40px), 1120px"
                   />
                   <source
                     type="image/webp"
                     srcSet="/landing/studio-w640.webp 640w, /landing/studio-w1280.webp 1280w, /landing/studio-w1872.webp 1872w"
-                    sizes="(max-width: 760px) 232vw, (max-width: 1180px) calc(100vw - 40px), 1120px"
+                    sizes="(max-width: 1180px) calc(100vw - 40px), 1120px"
                   />
                   <img
                     src="/landing/studio-w1280.webp"
@@ -340,19 +354,32 @@ export function LandingPage() {
           </div>
           <figure className="landing-frame">
             <div className="landing-live-window">
-              {/* SIG-1771 screenshot (1872×1036): below the fold, so lazy;
-                  the window crops it in CSS (3 boards on desktop, the
-                  first board on phones, per the approved mockup). */}
+              {/* SIG-1771 screenshot (1872×1036): below the fold, so lazy.
+                  Desktop crops it in CSS to 3 boards; SIG-1784 serves a
+                  dedicated first-board mobile crop on phones. */}
               <picture>
+                {/* SIG-1784: mobile art-direction crop (first board card). */}
+                <source
+                  media="(max-width: 760px)"
+                  type="image/avif"
+                  srcSet="/landing/live-mobile-w440.avif 440w"
+                  sizes="calc(100vw - 40px)"
+                />
+                <source
+                  media="(max-width: 760px)"
+                  type="image/webp"
+                  srcSet="/landing/live-mobile-w440.webp 440w"
+                  sizes="calc(100vw - 40px)"
+                />
                 <source
                   type="image/avif"
                   srcSet="/landing/live-w640.avif 640w, /landing/live-w1280.avif 1280w, /landing/live-w1872.avif 1872w"
-                  sizes="(max-width: 760px) 435vw, (max-width: 1180px) 140vw, 1570px"
+                  sizes="(max-width: 1180px) 140vw, 1570px"
                 />
                 <source
                   type="image/webp"
                   srcSet="/landing/live-w640.webp 640w, /landing/live-w1280.webp 1280w, /landing/live-w1872.webp 1872w"
-                  sizes="(max-width: 760px) 435vw, (max-width: 1180px) 140vw, 1570px"
+                  sizes="(max-width: 1180px) 140vw, 1570px"
                 />
                 <img
                   src="/landing/live-w1280.webp"

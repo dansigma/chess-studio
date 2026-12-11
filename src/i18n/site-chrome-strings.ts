@@ -240,7 +240,7 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.liveChipEval": "Eval bars",
   "site.landing.liveCta": "Watch live tournaments",
   "site.landing.liveImageAlt":
-    "Final round of the Brazilian Absolute Championship with three boards side by side and the games list.",
+    "Final round of the Brazilian Absolute Championship with three boards side by side, clocks and eval bars.",
   "site.landing.puzzlesEyebrow": "Puzzles",
   "site.landing.puzzlesTitle": "Train your tactical eye every day.",
   "site.landing.puzzlesBody":
@@ -386,7 +386,7 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.liveChipEval": "Barra de avaliação",
   "site.landing.liveCta": "Ver torneios ao vivo",
   "site.landing.liveImageAlt":
-    "Rodada final do Campeonato Brasileiro Absoluto com três tabuleiros lado a lado e a lista de partidas.",
+    "Rodada final do Campeonato Brasileiro Absoluto com três tabuleiros lado a lado, relógios e barras de avaliação.",
   "site.landing.puzzlesEyebrow": "Exercícios",
   "site.landing.puzzlesTitle": "Treine seu olho tático todos os dias.",
   "site.landing.puzzlesBody":

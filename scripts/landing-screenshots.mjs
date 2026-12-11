@@ -6,6 +6,9 @@
 //   npm run screenshots:landing
 //   npm run screenshots:landing -- --base-url=http://localhost:3000
 //   npm run screenshots:landing -- --only=studio,live
+//   npm run screenshots:landing -- --from-existing
+//     Regenerate only the mobile crops + og:image from the checked-in
+//     `public/landing/{studio,live}-w1872.webp` masters (no browser).
 //
 // Production is the default target (`LANDING_SCREENSHOTS_BASE_URL` or
 // `SITE_URL` override it) because local `next dev`/`vite dev` cannot run
@@ -50,6 +53,31 @@ export const LANDING_OG_WIDTH = 1200;
 export const LANDING_OG_HEIGHT = 630;
 export const LANDING_OG_PATH = "/landing/og-image.jpg";
 
+/** SIG-1784: mobile art-direction crops of the 1872×1036 masters. The
+ *  studio crop starts below the Studio top menu bar (top: 46) so the
+ *  "Xadrez" wordmark is never sliced mid-word, and covers the board plus
+ *  the Stockfish/Pinokio column. The live crop frames the first board
+ *  card cleanly. Aspect ratios must match app/globals.css
+ *  (`.landing-studio-window` 800/990, `.landing-live-window` 440/480). */
+export const STUDIO_MOBILE_CROP = Object.freeze({ left: 52, top: 46, width: 800, height: 990 });
+export const LIVE_MOBILE_CROP = Object.freeze({ left: 56, top: 166, width: 440, height: 480 });
+
+export const MOBILE_CROPS = Object.freeze({
+  "studio-mobile": STUDIO_MOBILE_CROP,
+  "live-mobile": LIVE_MOBILE_CROP,
+});
+
+/** Source shot a mobile variant is derived from. */
+export const MOBILE_CROP_SOURCE = Object.freeze({
+  "studio-mobile": "studio",
+  "live-mobile": "live",
+});
+
+/** CSS aspect-ratio string for a crop, e.g. "800 / 990". */
+export function mobileCropAspectRatio(crop) {
+  return `${crop.width} / ${crop.height}`;
+}
+
 /** Studio deep link: FIDE World Championship 2026 Game 13 at ply 9 (5.d4). */
 export const STUDIO_BROADCAST_PATH =
   "/studio?broadcast=S4C6oJ1k:KZhwFyVX&ply=9";
@@ -72,6 +100,7 @@ const WEBP_OPTIONS = { quality: 82 };
 export function parseArgs(argv = process.argv.slice(2)) {
   let baseUrl = process.env.LANDING_SCREENSHOTS_BASE_URL?.trim() || process.env.SITE_URL?.trim() || "";
   let only = null;
+  let fromExisting = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg.startsWith("--base-url=")) {
@@ -84,11 +113,17 @@ export function parseArgs(argv = process.argv.slice(2)) {
     } else if (arg === "--only") {
       only = (argv[i + 1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
       i += 1;
+    } else if (arg === "--from-existing") {
+      fromExisting = true;
     } else {
-      throw new Error(`Unknown argument: ${arg} (expected --base-url[=URL] or --only=name[,name])`);
+      throw new Error(
+        `Unknown argument: ${arg} (expected --base-url[=URL], --only=name[,name] or --from-existing)`,
+      );
     }
   }
-  const shots = only ?? [...LANDING_SHOT_NAMES];
+  // `--from-existing` only needs the studio/live masters; without an
+  // explicit `--only` it regenerates just those derivatives.
+  const shots = only ?? (fromExisting ? ["studio", "live"] : [...LANDING_SHOT_NAMES]);
   for (const name of shots) {
     if (!LANDING_SHOT_NAMES.includes(name)) {
       throw new Error(`Unknown shot "${name}" (expected one of: ${LANDING_SHOT_NAMES.join(", ")})`);
@@ -97,6 +132,7 @@ export function parseArgs(argv = process.argv.slice(2)) {
   return {
     baseUrl: (baseUrl || "https://xadrez.digital").replace(/\/+$/, ""),
     shots,
+    fromExisting,
   };
 }
 
@@ -328,6 +364,24 @@ async function captureLive(page, baseUrl, masterPath) {
     await grade.click().catch(() => {});
     await page.waitForTimeout(600);
   }
+  // SIG-1784: the round is finished, so at the latest ply every board shows
+  // its terminal position (sparse endgame + a flat eval bar). Step back
+  // ~8 plies on each board (its "Lance anterior" button) so the shot shows
+  // active mid-game positions with pieces and live-looking eval bars.
+  const prevButtons = page.getByRole("button", { name: "Lance anterior" });
+  const boardCount = await prevButtons.count().catch(() => 0);
+  for (let board = 0; board < boardCount; board += 1) {
+    const prev = prevButtons.nth(board);
+    for (let ply = 0; ply < 8; ply += 1) {
+      try {
+        if (await prev.isDisabled()) break;
+        await prev.click({ timeout: 5_000 });
+      } catch {
+        break;
+      }
+      await page.waitForTimeout(150);
+    }
+  }
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1000);
   await page.screenshot({ path: masterPath });
@@ -398,39 +452,130 @@ async function encodeVariants(masterPath, shotName, outDir) {
   return written;
 }
 
-/** 1200×630 og:image: the full Studio master (nothing cropped away)
- *  letterboxed with a 1px light border on the landing canvas colour
- *  (#080a10), with the product logo badge in the dark margin top-left. */
-export async function buildOgImage(studioMasterPath, logoPath, outPath) {
-  const badgeSize = 64;
-  const logo = await sharp(logoPath).resize(44, 44).png().toBuffer();
-  const badge = await sharp({
-    create: {
-      width: badgeSize,
-      height: badgeSize,
-      channels: 4,
-      background: { r: 13, g: 16, b: 23, alpha: 0.92 },
-    },
-  })
-    .composite([{ input: logo, left: 10, top: 10 }])
+/** SIG-1784: encode one mobile art-direction crop (`studio-mobile` /
+ *  `live-mobile`) from a master (PNG capture or the checked-in WebP) into
+ *  AVIF/WebP variants at `planVariantWidths(crop.width)` — never upscaled.
+ *  `mobileName` is the file prefix, `crop` a `{left,top,width,height}`. */
+export async function encodeMobileVariants(sourcePath, mobileName, crop, outDir) {
+  const cropBox = crop ?? MOBILE_CROPS[mobileName];
+  if (!cropBox) {
+    throw new Error(`unknown mobile crop "${mobileName}" (expected: ${Object.keys(MOBILE_CROPS).join(", ")})`);
+  }
+  const bytes = await readFile(sourcePath);
+  const extracted = await sharp(bytes)
+    .extract({ left: cropBox.left, top: cropBox.top, width: cropBox.width, height: cropBox.height })
     .png()
     .toBuffer();
-  const resized = await sharp(studioMasterPath).resize(1036).jpeg({ quality: 88 }).toBuffer();
-  const framed = await sharp(resized)
-    .extend({ top: 2, bottom: 2, left: 2, right: 2, background: { r: 255, g: 255, b: 255, alpha: 0.16 } })
-    .jpeg({ quality: 88 })
+  const written = [];
+  for (const variantWidth of planVariantWidths(cropBox.width)) {
+    const avifPath = path.join(outDir, `${mobileName}-w${variantWidth}.avif`);
+    const webpPath = path.join(outDir, `${mobileName}-w${variantWidth}.webp`);
+    await sharp(extracted).resize(variantWidth).avif(AVIF_OPTIONS).toFile(avifPath);
+    await sharp(extracted).resize(variantWidth).webp(WEBP_OPTIONS).toFile(webpPath);
+    written.push(avifPath, webpPath);
+  }
+  return written;
+}
+
+/** SIG-1784 `--from-existing`: regenerate the mobile crops + og:image from
+ *  the checked-in masters (`studio-w1872.webp` / `live-w1872.webp`) without
+ *  a browser. `shots` limits which derivatives are rebuilt. */
+export async function buildFromExisting({ outDir, shots = ["studio", "live"] }) {
+  const written = [];
+  const masterFor = (shot) => path.join(outDir, `${shot}-w1872.webp`);
+  if (shots.includes("studio")) {
+    written.push(...(await encodeMobileVariants(masterFor("studio"), "studio-mobile", STUDIO_MOBILE_CROP, outDir)));
+  }
+  if (shots.includes("live")) {
+    written.push(...(await encodeMobileVariants(masterFor("live"), "live-mobile", LIVE_MOBILE_CROP, outDir)));
+  }
+  if (shots.includes("studio")) {
+    const ogPath = path.join(outDir, path.basename(LANDING_OG_PATH));
+    await buildOgImage(masterFor("studio"), ogPath);
+    written.push(ogPath);
+  }
+  return written;
+}
+
+/** Editorial og:image left column + canvas (SIG-1784): dark #080a10 canvas
+ *  with a radial blue glow, the official 2×2 blue-grid BrandLockup mark
+ *  (#3b82f6 + rgba(59,130,246,0.22), matching
+ *  src/studio/ui/BrandLockup.tsx), wordmark, pill, headline and subline.
+ *  System fonts only (DejaVu/Liberation) so librsvg renders offline. */
+export function ogImageSvg() {
+  const font = "DejaVu Sans, Liberation Sans, sans-serif";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${LANDING_OG_WIDTH}" height="${LANDING_OG_HEIGHT}" viewBox="0 0 ${LANDING_OG_WIDTH} ${LANDING_OG_HEIGHT}">
+  <defs>
+    <radialGradient id="glow" cx="78%" cy="18%" r="75%">
+      <stop offset="0%" stop-color="#2563eb" stop-opacity="0.38"/>
+      <stop offset="45%" stop-color="#2563eb" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="mark"><rect x="48" y="52" width="48" height="48" rx="11"/></clipPath>
+  </defs>
+  <rect width="${LANDING_OG_WIDTH}" height="${LANDING_OG_HEIGHT}" fill="#080a10"/>
+  <rect width="${LANDING_OG_WIDTH}" height="${LANDING_OG_HEIGHT}" fill="url(#glow)"/>
+  <g clip-path="url(#mark)">
+    <rect x="48" y="52" width="24" height="24" fill="#3b82f6"/>
+    <rect x="72" y="52" width="24" height="24" fill="rgba(59,130,246,0.22)"/>
+    <rect x="48" y="76" width="24" height="24" fill="rgba(59,130,246,0.22)"/>
+    <rect x="72" y="76" width="24" height="24" fill="#3b82f6"/>
+  </g>
+  <text x="112" y="86" font-family="${font}" font-size="30" font-weight="bold" fill="#ffffff">Xadrez <tspan fill="#93c5fd" font-weight="normal">Digital</tspan></text>
+  <rect x="48" y="128" width="470" height="44" rx="22" fill="rgba(59,130,246,0.16)" stroke="rgba(147,197,253,0.45)" stroke-width="1.5"/>
+  <text x="72" y="157" font-family="${font}" font-size="21" fill="#dbeafe">Acesso antecipado · 100% no navegador</text>
+  <text x="48" y="252" font-family="${font}" font-size="54" font-weight="bold" fill="#ffffff">Estude xadrez</text>
+  <text x="48" y="318" font-family="${font}" font-size="41" font-weight="bold" fill="#93c5fd" textLength="560" lengthAdjust="spacingAndGlyphs">a partir das suas partidas.</text>
+  <text x="48" y="392" font-family="${font}" font-size="23" fill="#cbd5e1">Revisão ilimitada com Stockfish e Pinokio ·</text>
+  <text x="48" y="426" font-family="${font}" font-size="23" fill="#cbd5e1">Base 11M+ partidas · Exercícios</text>
+  <text x="48" y="486" font-family="${font}" font-size="19" fill="#94a3b8">xadrez.digital</text>
+</svg>`;
+}
+
+/** SIG-1784: 1200×630 editorial og:image — left copy column (BrandLockup
+ *  grid mark, pill, headline, subline) beside a framed, rounded crop of
+ *  the Studio board + Stockfish/Pinokio column on a #080a10 canvas with a
+ *  radial blue glow. Accepts both the new `(master, outPath)` call and the
+ *  legacy `(master, logoPath, outPath)` signature (logo now ignored — the
+ *  mark is drawn in SVG). */
+export async function buildOgImage(studioMasterPath, logoOrOutPath, legacyOutPath) {
+  const outPath = legacyOutPath ?? logoOrOutPath;
+  if (!outPath) {
+    throw new Error("buildOgImage: missing output path");
+  }
+  const frameW = 432;
+  const frameH = 534;
+  const border = 2;
+  const cropped = await sharp(studioMasterPath)
+    .extract({
+      left: STUDIO_MOBILE_CROP.left,
+      top: STUDIO_MOBILE_CROP.top,
+      width: STUDIO_MOBILE_CROP.width,
+      height: STUDIO_MOBILE_CROP.height,
+    })
+    .resize(frameW, frameH)
+    .png()
     .toBuffer();
-  const framedMeta = await sharp(framed).metadata();
-  await sharp({ create: { width: LANDING_OG_WIDTH, height: LANDING_OG_HEIGHT, channels: 4, background: "#080a10" } })
-    .composite([
-      {
-        input: framed,
-        left: Math.round((LANDING_OG_WIDTH - (framedMeta.width ?? 0)) / 2),
-        top: Math.round((LANDING_OG_HEIGHT - (framedMeta.height ?? 0)) / 2),
-      },
-      { input: badge, left: 10, top: 10 },
-    ])
-    .jpeg({ quality: 85 })
+  const framed = await sharp(cropped)
+    .extend({
+      top: border,
+      bottom: border,
+      left: border,
+      right: border,
+      background: { r: 255, g: 255, b: 255, alpha: 0.13 },
+    })
+    .png()
+    .toBuffer();
+  const w = frameW + border * 2;
+  const h = frameH + border * 2;
+  const mask = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="18" fill="#ffffff"/></svg>`,
+  );
+  const rounded = await sharp(framed).composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
+  const margin = 48;
+  await sharp(Buffer.from(ogImageSvg()))
+    .composite([{ input: rounded, left: LANDING_OG_WIDTH - margin - w, top: margin }])
+    .jpeg({ quality: 88 })
     .toFile(outPath);
 }
 
@@ -444,10 +589,22 @@ async function fileSizes(files) {
 }
 
 async function main() {
-  const { baseUrl, shots } = parseArgs();
+  const { baseUrl, shots, fromExisting } = parseArgs();
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const outDir = path.join(repoRoot, "public", "landing");
   await mkdir(outDir, { recursive: true });
+
+  // SIG-1784: regenerate mobile crops + og:image from the checked-in
+  // masters without launching a browser.
+  if (fromExisting) {
+    const written = await buildFromExisting({ outDir, shots });
+    for (const { file, kb } of await fileSizes(written)) {
+      console.log(`${path.relative(repoRoot, file)}  ${kb} KB`);
+    }
+    console.log(`done: ${written.length} file(s) in public/landing/`);
+    return;
+  }
+
   const tmpDir = await mkdtemp(path.join(os.tmpdir(), "landing-shots-"));
   console.log(`landing screenshots from ${baseUrl}`);
   console.log(`masters: ${tmpDir}`);
@@ -482,10 +639,15 @@ async function main() {
       await rm(path.join(outDir, f), { force: true });
     }
     written.push(...(await encodeVariants(masters[shot], shot, outDir)));
+    // SIG-1784: mobile art-direction variant from the same master.
+    const mobileName = `${shot}-mobile`;
+    if (MOBILE_CROPS[mobileName]) {
+      written.push(...(await encodeMobileVariants(masters[shot], mobileName, MOBILE_CROPS[mobileName], outDir)));
+    }
   }
   if (masters.studio) {
     const ogPath = path.join(outDir, path.basename(LANDING_OG_PATH));
-    await buildOgImage(masters.studio, path.join(repoRoot, "public", "icons", "icon-512.png"), ogPath);
+    await buildOgImage(masters.studio, ogPath);
     written.push(ogPath);
   }
 
