@@ -11,6 +11,11 @@ export interface LoadPuzzleOptions {
   exclude?: string[];
   seed?: number;
   sample?: boolean;
+  // SIG-1780 (OCR r6): threaded into fetch so a caller can abort a request
+  // whose result it no longer needs (an unawaited stage sibling). An aborted
+  // signal rethrows the AbortError instead of falling back to the starter
+  // catalog — aborting means "discard", never "serve the seed instead".
+  signal?: AbortSignal;
 }
 
 let fallbackCatalogCache: CompiledPuzzle[] | null = null;
@@ -29,6 +34,9 @@ export function getFallbackCatalog(): CompiledPuzzle[] {
 export async function loadPuzzleCatalog(
   options?: LoadPuzzleOptions
 ): Promise<CompiledPuzzle[]> {
+  if (options?.signal?.aborted) {
+    throw options.signal.reason ?? new DOMException("Aborted", "AbortError");
+  }
   const query = new URLSearchParams();
   if (options?.theme) query.set("theme", options.theme);
   if (options?.minRating !== undefined) query.set("minRating", String(options.minRating));
@@ -45,7 +53,7 @@ export async function loadPuzzleCatalog(
   const url = qs ? `/api/puzzles?${qs}` : "/api/puzzles";
 
   try {
-    const response = await fetch(url, { cache: "force-cache" });
+    const response = await fetch(url, { cache: "force-cache", signal: options?.signal });
     if (!response.ok) {
       throw new Error(`puzzles API ${response.status}`);
     }
@@ -54,7 +62,11 @@ export async function loadPuzzleCatalog(
       throw new Error("puzzles API shape");
     }
     return payload as CompiledPuzzle[];
-  } catch {
+  } catch (error) {
+    // Caller aborted: propagate the AbortError, never the starter fallback.
+    if (options?.signal?.aborted) {
+      throw error;
+    }
     // If request failed (offline / network error), provide fallback
     // Filter fallback according to options if specified
     const fallback = getFallbackCatalog();

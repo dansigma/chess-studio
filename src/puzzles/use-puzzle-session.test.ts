@@ -218,10 +218,13 @@ test("resolveSessionUserId returns null when getUser returns an error", async ()
   assert.equal(await resolveSessionUserId(client as never), null);
 });
 
-// SIG-1780 (PR #809 OCR r5): a failing getSession fast path is logged with
-// console.warn on fallback, with the same result as before.
+// SIG-1780 (PR #809 OCR r5 + r6): a failing getSession fast path is logged
+// with console.warn on fallback, with the same result as before. OCR r6
+// standardizes the warn: `[puzzles]`-prefixed, reduced `{ message, status }`
+// payload, and the full error object only outside production.
 test("resolveSessionUserId warns when getSession throws or errors, keeping the fallback result", async () => {
   const originalWarn = console.warn;
+  const originalEnv = process.env.NODE_ENV;
   const warnings: unknown[][] = [];
   console.warn = (...args: unknown[]) => {
     warnings.push(args);
@@ -243,12 +246,27 @@ test("resolveSessionUserId warns when getSession throws or errors, keeping the f
       },
     };
     assert.equal(await resolveSessionUserId(errored as never), "validated-user");
+    // Production gating: only the reduced summary is logged, no full error.
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    assert.equal(await resolveSessionUserId(throwing as never), "validated-user");
   } finally {
     console.warn = originalWarn;
+    const env = process.env as Record<string, string | undefined>;
+    if (originalEnv === undefined) {
+      delete env.NODE_ENV;
+    } else {
+      env.NODE_ENV = originalEnv;
+    }
   }
-  assert.equal(warnings.length, 2);
-  assert.match(String(warnings[0]?.[0]), /getSession threw/);
-  assert.match(String(warnings[1]?.[0]), /getSession failed/);
+  assert.equal(warnings.length, 3);
+  assert.match(String(warnings[0]?.[0]), /^\[puzzles\] resolveSessionUserId: getSession threw/);
+  assert.match(String(warnings[1]?.[0]), /^\[puzzles\] resolveSessionUserId: getSession failed/);
+  assert.deepEqual(warnings[0]?.[1], { message: "storage boom", status: undefined });
+  assert.deepEqual(warnings[1]?.[1], { message: "refresh boom", status: undefined });
+  // Outside production the full error follows the summary; in production it does not.
+  assert.ok(warnings[0]?.[2] instanceof Error);
+  assert.equal(warnings[2]?.length, 2);
+  assert.deepEqual(warnings[2]?.[1], { message: "storage boom", status: undefined });
 });
 
 // SIG-1780: rating windows fire in parallel stages of two (per-window seed), and
@@ -339,13 +357,18 @@ test("loadWindowedCatalog does not request wider windows when a stage-1 window h
   );
 });
 
-// SIG-1780 (PR #809 OCR r5): stage outcomes are awaited in window order, so a
+// SIG-1780 (PR #809 OCR r5 + r6): stage outcomes are awaited in window order, so a
 // narrowest window with at least 5 returns without waiting for its sibling
-// (both windows still fire in parallel).
-test("loadWindowedCatalog returns a window with enough puzzles without waiting for its stage sibling", async () => {
+// (both windows still fire in parallel). OCR r6: the unawaited sibling is
+// aborted via the signal threaded into the loader (its request was already
+// sent, so it still counts toward the rate limit — aborting cuts only the
+// late response).
+test("loadWindowedCatalog returns a window with enough puzzles without waiting for its stage sibling and aborts it", async () => {
   const calls: Array<{ minRating?: number; maxRating?: number }> = [];
-  const loader = (options?: { minRating?: number; maxRating?: number }) => {
+  const signals: Array<AbortSignal | undefined> = [];
+  const loader = (options?: { minRating?: number; maxRating?: number; signal?: AbortSignal }) => {
     calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });
+    signals.push(options?.signal);
     const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
     if (index === 1) {
       return new Promise<CompiledPuzzle[]>(() => {});
@@ -364,6 +387,11 @@ test("loadWindowedCatalog returns a window with enough puzzles without waiting f
       catalog.map((puzzle) => puzzle.id),
       [1, 2, 3, 4, 5].map((n) => `w0-p${n}`),
     );
+    // The awaited winner's signal stays un-aborted; the sibling we returned
+    // without waiting for is aborted after the early return.
+    assert.equal(signals.length, 2);
+    assert.equal(signals[0]?.aborted, false);
+    assert.equal(signals[1]?.aborted, true);
   } finally {
     if (timer) {
       clearTimeout(timer);
@@ -465,12 +493,16 @@ test("loadWindowedCatalog normalizes a non-Error rejection into an Error and sto
   assert.equal(calls.length, 2);
 });
 
-// SIG-1780 (PR #809 OCR rework): partial failure within a stage still
+// SIG-1780 (PR #809 OCR rework + r6): partial failure within a stage still
 // returns the fulfilled selection. Stage 1 has one rejection and one thin
 // fulfilled window, so stage 2 is requested; when stage 2 then fully
 // rejects, the earlier fulfilled window remains the fallback instead of
 // being discarded — the abort only fires with nothing fulfilled to keep.
-test("loadWindowedCatalog returns the fulfilled window from a partially failed stage when a later stage fully fails", async () => {
+// OCR r6 pins this scenario as INTENTIONAL silent degradation: the old
+// sequential code propagated the narrowest window's failure as an error,
+// but serving the wider band's non-empty puzzles is preferable in
+// production to failing the whole session when a usable candidate exists.
+test("loadWindowedCatalog intentionally degrades silently: narrowest window rejects, wider thin window is served when a later stage fails", async () => {
   const calls: Array<{ minRating?: number; maxRating?: number }> = [];
   const loader = async (options?: { minRating?: number; maxRating?: number }) => {
     calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });

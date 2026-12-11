@@ -5,7 +5,12 @@ export const DIFFICULTIES = ["beginner", "intermediate", "advanced"] as const;
 
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
-/** Inclusive rating range of a catalog window/band. */
+/**
+ * Rating range of a catalog window/band, inclusive on both ends
+ * (`minRating <= rating <= maxRating`) — the contract consumed by
+ * `inDifficultyBand` below. Future windows must copy these inclusive
+ * semantics, not assume half-open bounds.
+ */
 export type RatingWindow = { minRating: number; maxRating: number };
 
 export const DIFFICULTY_BANDS: Record<Difficulty, RatingWindow> = {

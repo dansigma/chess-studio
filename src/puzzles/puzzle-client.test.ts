@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { getFallbackCatalog, loadPuzzleById } from "./puzzle-client.ts";
+import { getFallbackCatalog, loadPuzzleById, loadPuzzleCatalog } from "./puzzle-client.ts";
 
 const originalFetch = globalThis.fetch;
 
@@ -81,6 +81,43 @@ test("loadPuzzleById aborts and rejects on timeout", async () => {
 
   await assert.rejects(() => loadPuzzleById("00sHx", { timeoutMs: 15 }), /timeout/);
   assert.equal(aborted, true);
+});
+
+// SIG-1780 (OCR r6): loadPuzzleCatalog threads the caller signal into fetch
+// and rethrows the AbortError on abort instead of serving the starter
+// fallback — an aborted stage sibling means "discard this request".
+test("loadPuzzleCatalog rethrows AbortError when the caller signal aborts, without falling back", async () => {
+  globalThis.fetch = ((_input: string | URL | Request, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        reject(init.signal?.reason ?? new DOMException("Aborted", "AbortError"));
+      });
+    })) as typeof fetch;
+
+  const controller = new AbortController();
+  const pending = loadPuzzleCatalog({ minRating: 1100, maxRating: 1300, signal: controller.signal });
+  controller.abort();
+  await assert.rejects(() => pending, (error: Error) => {
+    assert.equal(error.name, "AbortError");
+    return true;
+  });
+
+  // A pre-aborted signal rejects before any fetch (and still no fallback).
+  let called = false;
+  globalThis.fetch = (async () => {
+    called = true;
+    throw new Error("should not fetch");
+  }) as typeof fetch;
+  const preAborted = new AbortController();
+  preAborted.abort();
+  await assert.rejects(
+    () => loadPuzzleCatalog({ signal: preAborted.signal }),
+    (error: Error) => {
+      assert.equal(error.name, "AbortError");
+      return true;
+    },
+  );
+  assert.equal(called, false);
 });
 
 test("loadPuzzleById respects caller AbortSignal even for starter ids", async () => {

@@ -128,6 +128,25 @@ export function capExcludeIds(exclude: ReadonlySet<string>, max: number = MAX_EX
   return ids.slice(Math.max(0, ids.length - Math.max(1, max)));
 }
 
+// SIG-1780 (PR #809 OCR r6): standardized auth-fallback warn — `[puzzles]`
+// prefix (project pattern, cf. puzzle-store.ts), reduced `{ message, status }`
+// payload in production so a failed token refresh inside its expiry margin
+// does not dump the full Supabase error object into every visitor's console;
+// the full error is logged only outside production.
+function warnSessionResolve(message: string, error: unknown): void {
+  const record =
+    error && typeof error === "object" ? (error as { message?: unknown; status?: unknown }) : null;
+  const summary = {
+    message: record && typeof record.message === "string" ? record.message : String(error),
+    status: record && typeof record.status === "number" ? record.status : undefined,
+  };
+  if (process.env.NODE_ENV === "production") {
+    console.warn(`[puzzles] ${message}`, summary);
+  } else {
+    console.warn(`[puzzles] ${message}`, summary, error);
+  }
+}
+
 /**
  * SIG-1780 (PR #809 OCR rework): resolve the user id for puzzle-session init.
  *
@@ -180,20 +199,20 @@ export async function resolveSessionUserId(
       return sessionUserId;
     }
     if (error) {
-      console.warn("resolveSessionUserId: getSession failed, falling back to getUser", error);
+      warnSessionResolve("resolveSessionUserId: getSession failed, falling back to getUser", error);
     }
   } catch (error) {
-    console.warn("resolveSessionUserId: getSession threw, falling back to getUser", error);
+    warnSessionResolve("resolveSessionUserId: getSession threw, falling back to getUser", error);
   }
   try {
     const { data, error } = await client.auth.getUser();
     if (error) {
-      console.warn("resolveSessionUserId: getUser failed", error);
+      warnSessionResolve("resolveSessionUserId: getUser failed", error);
       return null;
     }
     return data?.user?.id ?? null;
   } catch (error) {
-    console.warn("resolveSessionUserId: getUser threw", error);
+    warnSessionResolve("resolveSessionUserId: getUser threw", error);
     return null;
   }
 }
@@ -210,7 +229,13 @@ export async function resolveSessionUserId(
  * later stages once a stage fully rejects with no candidate to fall back on.
  * Seed is per window: each call passes its own random seed, not one shared per load.
  * Stage promises are awaited in window order, so reaching a window with at least
- * 5 returns without waiting for later siblings in the same stage.
+ * 5 returns without waiting for later siblings in the same stage; those unawaited
+ * siblings are aborted via their `AbortSignal` (the request already sent still
+ * counts toward the server rate limit — aborting only cuts the late response).
+ * Silent degradation is intentional: if the narrowest window rejects but a wider
+ * window fulfills non-empty and later stages fail, the wider-band puzzles are
+ * served instead of failing the session (the old sequential code propagated that
+ * first-window failure as an error).
  */
 export async function loadWindowedCatalog(
   mode: PuzzleMode,
@@ -225,20 +250,23 @@ export async function loadWindowedCatalog(
   const windows = difficulty
     ? [DIFFICULTY_BANDS[difficulty]]
     : ratingWindowRequests(sessionTarget(rating, solvedInSession, mode));
+  if (windows.length === 0) {
+    throw new Error("loadWindowedCatalog: no puzzle windows were requested");
+  }
   const excludeIds = capExcludeIds(exclude);
   // SIG-1780: fetch windows in parallel stages of two; the narrowest with at
   // least 5 wins in window order, else the last non-empty fulfilled window.
   // A fully rejected stage with no non-empty fallback rethrows immediately.
   // Seed is per window (random per call), not shared across windows.
   let lastFulfilled: CompiledPuzzle[] | null = null;
-  let anyFulfilled = false;
-  let firstRejection: unknown = null;
-  let hasRejection = false;
+  // Single rejection slot (SIG-1780 OCR r6): null until the first rejected
+  // window in window order, then its normalized Error — no separate boolean.
+  let firstRejection: Error | null = null;
   const asError = (reason: unknown): Error =>
     reason instanceof Error
       ? reason
       : new Error(`loadWindowedCatalog: puzzle catalog request failed: ${String(reason)}`);
-  const fetchWindow = async (window: RatingWindow): Promise<CompiledPuzzle[]> =>
+  const fetchWindow = async (window: RatingWindow, signal: AbortSignal): Promise<CompiledPuzzle[]> =>
     loader({
       minRating: window.minRating,
       maxRating: window.maxRating,
@@ -246,47 +274,60 @@ export async function loadWindowedCatalog(
       limit: 50,
       exclude: excludeIds,
       seed: (Math.random() * 0xffffffff) >>> 0,
+      signal,
     });
   for (let start = 0; start < windows.length; start += 2) {
     // Fire both stage windows now, then await their settled outcomes in window
     // order: a narrowest window with >=5 returns without waiting for its sibling.
-    const settled = windows.slice(start, start + 2).map((window) =>
-      fetchWindow(window).then(
+    // Each window gets its own AbortController so that early return can abort
+    // the not-yet-awaited sibling(s) of this stage (OCR r6; the request was
+    // already sent, so it still counts toward the /api/puzzles rate limit).
+    const stageWindows = windows.slice(start, start + 2);
+    const controllers = stageWindows.map(() => new AbortController());
+    const settled = stageWindows.map((window, index) =>
+      fetchWindow(window, controllers[index]!.signal).then(
         (value) => ({ status: "fulfilled" as const, value }),
         (reason: unknown) => ({ status: "rejected" as const, reason }),
       ),
     );
-    let stageFulfilled = false;
-    for (const settledPromise of settled) {
-      const result = await settledPromise;
+    // True when some window of this stage fulfilled (even empty) — not a
+    // stage "success" verdict.
+    let stageHadFulfilled = false;
+    for (let index = 0; index < settled.length; index += 1) {
+      const result = await settled[index]!;
       if (result.status === "fulfilled") {
-        stageFulfilled = true;
-        anyFulfilled = true;
+        stageHadFulfilled = true;
         if (result.value.length > 0) {
           lastFulfilled = result.value;
         }
         if (result.value.length >= 5) {
+          // Abort only the siblings not yet awaited in this stage.
+          for (let sibling = index + 1; sibling < controllers.length; sibling += 1) {
+            controllers[sibling]!.abort();
+          }
           return result.value;
         }
-      } else if (!hasRejection) {
-        hasRejection = true;
-        firstRejection = result.reason;
+      } else if (firstRejection === null) {
+        firstRejection = asError(result.reason);
       }
     }
-    if (!stageFulfilled && lastFulfilled === null && hasRejection) {
-      throw asError(firstRejection);
+    // Abort only before any window has fulfilled a usable result: with
+    // `lastFulfilled === null` and no fulfilled window in this stage, a
+    // rejection is necessarily already recorded in `firstRejection`, so
+    // rethrow it now instead of spending later stages on the same failure.
+    if (!stageHadFulfilled && lastFulfilled === null) {
+      throw firstRejection!;
     }
   }
   if (lastFulfilled !== null) {
     return lastFulfilled;
   }
-  if (hasRejection) {
-    throw asError(firstRejection);
+  if (firstRejection !== null) {
+    throw firstRejection;
   }
-  if (anyFulfilled) {
-    return [];
-  }
-  throw new Error("loadWindowedCatalog: no puzzle windows were requested");
+  // Invariant: `windows.length > 0` (guard above) and the loop completed, so
+  // with no non-empty fallback and no rejection every window fulfilled empty.
+  return [];
 }
 
 export function rushAfterMiss(strikes: number, secondsLeft: number): { strikes: number; over: boolean } {
@@ -614,13 +655,19 @@ export function usePuzzleSession({
           return;
         }
         sessionUserIdRef.current = userId;
-        // SIG-1780: hydration and seen merge are independent, so run concurrently (merge skipped above if cancelled).
+        // SIG-1780: hydration and seen merge are independent, so run concurrently.
+        // Cancel order: the `if (cancel) return` above (during resolveSessionUserId)
+        // skips firing both calls entirely; a cancel while Promise.all is in flight
+        // only discards the settled result at the check below — both calls were
+        // already fired.
         // Daily/mistakes keep an empty seen set; server-side unseen uses the JWT, not this id.
+        // OCR r6: a merge rejection is isolated to an empty seen set so it cannot
+        // reject the whole Promise.all and discard the already-resolved progress.
         const [loaded, seenLocal] = await Promise.all([
           hydratePuzzleProgress(userId),
           mode === "daily" || mode === "mistakes"
             ? Promise.resolve(new Set<string>())
-            : mergeLocalSeenToAccount(userId),
+            : mergeLocalSeenToAccount(userId).catch(() => new Set<string>()),
         ]);
         if (cancel) {
           return;
