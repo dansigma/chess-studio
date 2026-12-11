@@ -13,9 +13,7 @@ mock.module("next/navigation", {
 });
 
 const { default: PuzzlePlayPage, metadata } = await import("./page.tsx");
-const { SiteHeader } = await import("@/src/site/SiteHeader");
-const { SiteFooter } = await import("@/src/site/SiteFooter");
-const { TrainerSkeleton } = await import("@/src/puzzles/TrainerSkeleton");
+const { TrainerShell, TrainerSkeleton } = await import("@/src/puzzles/TrainerSkeleton");
 
 // SIG-1711: /puzzles/play duplicates the /puzzles title and has thin
 // content — noindex it, but keep following its links.
@@ -31,21 +29,17 @@ test("puzzles/play metadata keeps its title and description", () => {
   );
 });
 
-// SIG-1779: Suspense fallback paints the full h-dvh shell (header + neutral
-// skeleton + desktop footer) instead of a blank screen, so 100cqh on lg+
-// matches the hydrated trainer with no layout jump.
-test("puzzles/play Suspense fallback renders SiteHeader, TrainerSkeleton, and SiteFooter", () => {
-  const tree = PuzzlePlayPage() as ReactElement<{ fallback: ReactElement<{ className: string; children: ReactElement[] }> }>;
+// SIG-1779: Suspense fallback paints the shared TrainerShell + neutral
+// TrainerSkeleton instead of a blank screen, so 100cqh on lg+ matches
+// the hydrated trainer with no layout jump.
+test("puzzles/play Suspense fallback renders TrainerShell with neutral TrainerSkeleton", () => {
+  const tree = PuzzlePlayPage() as ReactElement<{
+    fallback: ReactElement<{ children: ReactElement<{ boardTheme?: unknown }> }>;
+  }>;
   assert.equal(tree.type, Suspense);
   const fallback = tree.props.fallback;
-  assert.equal(fallback.type, "div");
-  assert.match(fallback.props.className, /\bh-dvh\b/);
-  assert.match(fallback.props.className, /\bflex-col\b/);
-  assert.match(fallback.props.className, /\boverflow-hidden\b/);
-  const [header, skeleton, footer] = fallback.props.children;
-  assert.equal(header?.type, SiteHeader);
-  assert.equal(skeleton?.type, TrainerSkeleton);
-  assert.equal((skeleton?.props as { boardTheme?: unknown }).boardTheme, undefined);
-  assert.equal(footer?.type, SiteFooter);
-  assert.equal((footer?.props as { hideBelowLg?: boolean }).hideBelowLg, true);
+  assert.equal(fallback.type, TrainerShell);
+  const skeleton = fallback.props.children;
+  assert.equal(skeleton.type, TrainerSkeleton);
+  assert.equal(skeleton.props.boardTheme, undefined);
 });

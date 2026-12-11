@@ -1,9 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PuzzleTrainer } from "@/src/puzzles/Trainer";
-import { TrainerSkeleton } from "@/src/puzzles/TrainerSkeleton";
-import { SiteHeader } from "@/src/site/SiteHeader";
-import { SiteFooter } from "@/src/site/SiteFooter";
+import { TrainerShell, TrainerSkeleton } from "@/src/puzzles/TrainerSkeleton";
 
 export const metadata: Metadata = {
   title: "Exercícios",
@@ -17,16 +15,14 @@ export default function PuzzlePlayPage() {
   return (
     <Suspense
       fallback={
-        // SIG-1779: same h-dvh shell (header + skeleton + footer) as the
-        // hydrated trainer, so the first paint already shows the trainer
-        // layout at its final size and 100cqh on lg+ matches once hydrated.
+        // SIG-1779: shared h-dvh TrainerShell (header + skeleton + footer)
+        // matches the hydrated trainer by construction so first paint shows
+        // the final geometry and 100cqh on lg+ matches with no layout jump.
         // No boardTheme/locale props: neutral colours and the preferences
         // store locale, so this fallback never imports the Studio store.
-        <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
-          <SiteHeader />
+        <TrainerShell>
           <TrainerSkeleton />
-          <SiteFooter hideBelowLg />
-        </div>
+        </TrainerShell>
       }
     >
       <PuzzleTrainer />

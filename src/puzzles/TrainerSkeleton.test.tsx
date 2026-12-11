@@ -79,11 +79,10 @@ test("checkerboard uses boardTheme colours when provided and neutral colours whe
   render(<TrainerSkeleton locale="en" />);
   const neutralSquares = screen.getAllByTestId("trainer-skeleton-square");
   assert.equal(neutralSquares.length, 64);
-  const neutralLight = neutralSquares[0]!.style.backgroundColor;
-  const neutralDark = neutralSquares[1]!.style.backgroundColor;
-  assert.ok(neutralLight && neutralDark, "neutral fallback still paints squares");
-  assert.notEqual(neutralLight, brownLight, "omitted theme does not reuse the brown theme");
-  assert.notEqual(neutralDark, brownDark);
+  assert.equal(neutralSquares[0]!.style.backgroundColor, "", "omitted theme uses neutral CSS tokens, not inline theme hex");
+  assert.equal(neutralSquares[0]!.className, "bg-studio-hover");
+  assert.equal(neutralSquares[1]!.className, "bg-studio-chrome");
+  assert.equal(neutralSquares[9]!.className, "bg-studio-hover");
 });
 
 test("slow-load note appears only after 3000ms, in EN and PT-BR, and the timer is cleaned up on unmount", () => {

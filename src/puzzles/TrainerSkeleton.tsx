@@ -6,15 +6,38 @@
 // copied verbatim from the ready branch of Trainer.tsx (and the board/panel
 // shells from PuzzleBoard/PuzzlePanel), so the skeleton occupies exactly the
 // space the loaded trainer will fill.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { boardSquareStyles, type BoardTheme } from "@/src/chess/board-themes";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { tPuzzle } from "@/src/i18n/puzzle-strings";
+import { SiteFooter } from "@/src/site/SiteFooter";
+import { SiteHeader } from "@/src/site/SiteHeader";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 
 /** After this long the placeholder panel notes the load is taking a while. */
 export const TRAINER_SKELETON_SLOW_LOADING_MS = 3000;
+
+/** Shared `<main>` geometry between TrainerSkeleton and the ready Trainer branch. */
+export const TRAINER_MAIN_CLASS =
+  "flex min-h-0 w-full flex-1 flex-col px-4 py-3 outline-none lg:items-center lg:justify-center lg:px-8 lg:py-6 lg:[container-type:size]";
+
+/** Shared board + 24rem panel grid between TrainerSkeleton and the ready Trainer branch. */
+export const TRAINER_GRID_CLASS =
+  "grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:h-[var(--board)] lg:w-auto lg:flex-none lg:grid-cols-[var(--board)_24rem] lg:grid-rows-1 lg:gap-6 lg:[--board:min(100cqh,calc(100cqw_-_25.5rem),880px)]";
+
+/** Shared full-height trainer chrome (header + content + desktop footer). */
+export function TrainerShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
+      <SiteHeader />
+      {children}
+      {/* SIG-1743: the shared site footer closes the trainer shell too;
+          hidden below lg in this h-dvh shell so phones keep the board. */}
+      <SiteFooter hideBelowLg />
+    </div>
+  );
+}
 
 const SQUARES = Array.from({ length: 64 }, (_, index) => index);
 
@@ -37,21 +60,22 @@ export function TrainerSkeleton({
     return () => clearTimeout(timer);
   }, []);
 
-  // Neutral fallback palette when no theme is known yet (Suspense fallback):
-  // the default studio theme colours, without importing the Studio store.
-  const styles = boardSquareStyles(boardTheme ?? "studio");
+  // When boardTheme is known (Trainer loading branch) tint the checkerboard
+  // with the user's board theme; when omitted (Suspense fallback) use neutral
+  // studio surfaces so non-studio theme users do not see a colour flash.
+  const styles = boardTheme ? boardSquareStyles(boardTheme) : null;
 
   return (
     <main
       id={MAIN_CONTENT_ID}
       tabIndex={-1}
-      className="flex min-h-0 w-full flex-1 flex-col px-4 py-3 outline-none lg:items-center lg:justify-center lg:px-8 lg:py-6 lg:[container-type:size]"
+      className={TRAINER_MAIN_CLASS}
       role="status"
       data-testid="trainer-skeleton"
     >
       <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
       <span className="sr-only">{tPuzzle(locale, "puzzle.trainer.loading")}</span>
-      <div className="grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:h-[var(--board)] lg:w-auto lg:flex-none lg:grid-cols-[var(--board)_24rem] lg:grid-rows-1 lg:gap-6 lg:[--board:min(100cqh,calc(100cqw_-_25.5rem),880px)]">
+      <div className={TRAINER_GRID_CLASS}>
         <div
           className="flex h-full min-h-0 w-full items-center justify-center [container-type:size]"
           aria-hidden="true"
@@ -62,11 +86,13 @@ export function TrainerSkeleton({
               {SQUARES.map((index) => {
                 const row = Math.floor(index / 8);
                 const col = index % 8;
+                const isLight = (row + col) % 2 === 0;
                 return (
                   <div
                     key={index}
                     data-testid="trainer-skeleton-square"
-                    style={(row + col) % 2 === 0 ? styles.light : styles.dark}
+                    className={styles ? undefined : isLight ? "bg-studio-hover" : "bg-studio-chrome"}
+                    style={styles ? (isLight ? styles.light : styles.dark) : undefined}
                   />
                 );
               })}
