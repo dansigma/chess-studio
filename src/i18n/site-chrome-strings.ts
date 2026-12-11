@@ -116,6 +116,30 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.landing.trustExplorerSource",
   "site.landing.trustEngineStat",
   "site.landing.trustEngineSource",
+  // SIG-1775: early-access FAQ (native <details>, no JS) after the trust
+  // strip. Business rules are strict: "free during early access" only —
+  // no duration, no prices, no whole-site free promise; only unlimited
+  // game review and engine analysis are promised on the free plan. The
+  // "who makes the site" answer takes {company}/{contact} vars from
+  // LEGAL_COMPANY (src/lib/legal/config.ts) in LandingPage.
+  "site.landing.faqEyebrow",
+  "site.landing.faqTitle",
+  "site.landing.faqIntro",
+  "site.landing.faqFreeQuestion",
+  "site.landing.faqFreeAnswer",
+  "site.landing.faqAfterQuestion",
+  "site.landing.faqAfterAnswer",
+  "site.landing.faqProgressQuestion",
+  "site.landing.faqProgressAnswer",
+  "site.landing.faqAccountQuestion",
+  "site.landing.faqAccountAnswer",
+  "site.landing.faqWhoQuestion",
+  "site.landing.faqWhoAnswer",
+  // SIG-1775: final call-to-action block before the footer. It repeats
+  // the primary action (site.landing.openStudio) and the free note
+  // (site.landing.heroFreeNote) instead of duplicating those strings.
+  "site.landing.finalTitle",
+  "site.landing.finalBody",
   "site.title.home",
   "site.title.courses",
   "site.title.puzzles",
@@ -234,6 +258,26 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.trustExplorerSource": "over-the-board games in the Xadrez Digital database",
   "site.landing.trustEngineStat": "Stockfish and Pinokio",
   "site.landing.trustEngineSource": "Engine analysis and human moves, in your browser",
+  "site.landing.faqEyebrow": "Early access",
+  "site.landing.faqTitle": "Frequently asked questions",
+  "site.landing.faqIntro": "No fine print: what it costs, whether you need an account, and what changes when early access ends.",
+  "site.landing.faqFreeQuestion": "Is it free?",
+  "site.landing.faqFreeAnswer":
+    "Yes. Free during early access · no credit card required. Open the Studio and start reviewing games without paying anything.",
+  "site.landing.faqAfterQuestion": "What happens when early access ends?",
+  "site.landing.faqAfterAnswer":
+    "A free plan will remain, with unlimited game review and unlimited engine analysis — that is what stays free. A paid plan, with the databases updated weekly, will be added and announced in advance by email. Your account and saved progress are kept.",
+  "site.landing.faqProgressQuestion": "What happens to my account and saved progress?",
+  "site.landing.faqProgressAnswer":
+    "They are kept. When early access ends, your account, boards and progress stay saved — you do not lose what you have already studied.",
+  "site.landing.faqAccountQuestion": "Do I need an account?",
+  "site.landing.faqAccountAnswer":
+    "Not to get started: much of the Studio and the exercises works as a guest, right in your browser. An account saves your progress and syncs it across devices.",
+  "site.landing.faqWhoQuestion": "Who makes Xadrez Digital?",
+  "site.landing.faqWhoAnswer": "Xadrez Digital is made by {company}, in Brazil. Reach us at {contact}.",
+  "site.landing.finalTitle": "Ready to review your next game?",
+  "site.landing.finalBody":
+    "Bring in your games, review them with Stockfish and Pinokio, and turn your mistakes into exercises — all in your browser, in Portuguese.",
   "site.title.home": "{name} – chess analysis with engine",
   "site.title.courses": "Courses",
   "site.title.puzzles": "Puzzles",
@@ -355,6 +399,27 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.trustExplorerSource": "partidas presenciais na Base Xadrez Digital",
   "site.landing.trustEngineStat": "Stockfish e Pinokio",
   "site.landing.trustEngineSource": "análise com engine e lances humanos, no navegador",
+  "site.landing.faqEyebrow": "Acesso antecipado",
+  "site.landing.faqTitle": "Perguntas frequentes",
+  "site.landing.faqIntro":
+    "Sem letras miúdas: quanto custa, se precisa de conta e o que muda quando o acesso antecipado terminar.",
+  "site.landing.faqFreeQuestion": "É grátis?",
+  "site.landing.faqFreeAnswer":
+    "Sim. Grátis durante o acesso antecipado · sem cartão de crédito. Abra o Studio e comece a revisar suas partidas sem pagar nada.",
+  "site.landing.faqAfterQuestion": "O que acontece quando o acesso antecipado terminar?",
+  "site.landing.faqAfterAnswer":
+    "Um plano gratuito continua, com revisão de partidas ilimitada e análise com engine ilimitada — é isso que fica grátis. Um plano pago, com as bases de dados atualizadas semanalmente, será adicionado e anunciado antes por e-mail. Sua conta e seu progresso continuam guardados.",
+  "site.landing.faqProgressQuestion": "O que acontece com a minha conta e meu progresso?",
+  "site.landing.faqProgressAnswer":
+    "Continuam guardados. Quando o acesso antecipado terminar, sua conta, seus tabuleiros e seu progresso são mantidos — você não perde o que já estudou.",
+  "site.landing.faqAccountQuestion": "Preciso criar uma conta?",
+  "site.landing.faqAccountAnswer":
+    "Não para começar: boa parte do Studio e dos exercícios funciona como visitante, direto no navegador. A conta serve para salvar seu progresso e sincronizar entre dispositivos.",
+  "site.landing.faqWhoQuestion": "Quem faz o Xadrez Digital?",
+  "site.landing.faqWhoAnswer": "O Xadrez Digital é feito pela {company}, no Brasil. Fale com a gente em {contact}.",
+  "site.landing.finalTitle": "Pronto para revisar a próxima partida?",
+  "site.landing.finalBody":
+    "Traga suas partidas, revise com Stockfish e Pinokio e transforme os erros em exercícios — tudo no navegador, em português.",
   "site.title.home": "{name} – análise de xadrez com engine",
   "site.title.courses": "Cursos",
   "site.title.puzzles": "Exercícios",

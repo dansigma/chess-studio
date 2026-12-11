@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { trackFunnelEvent } from "@/src/lib/analytics-reporter";
 import type { CtaId } from "@/src/lib/analytics-events";
-import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
+import { LEGAL_COMPANY } from "@/src/lib/legal/config";
+import { tSiteChrome, type SiteChromeStringKey } from "@/src/i18n/site-chrome-strings";
 import { landingTrustVars } from "@/src/site/landing-stats";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
@@ -25,6 +26,9 @@ import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 // the trust strip (rounded-down counts from landing-stats.ts). The
 // courses block stays out until SIG-1774. Sections reveal on scroll via
 // IntersectionObserver (CSS only, reduced-motion safe).
+// SIG-1775: after the trust strip — the early-access FAQ (native
+// <details>/<summary>, no JS; copy rules in site-chrome-strings.ts) and
+// the final call-to-action repeating the primary Studio action.
 // SIG-1744: copy follows the saved locale from the preferences store (EN
 // after hydration); the server render still uses the store's pt-BR
 // default, so the indexable HTML crawlers fetch stays pt-BR (see
@@ -85,6 +89,24 @@ export function LandingPage() {
     trackFunnelEvent({ event: "cta_click", cta, locale });
   };
   const trustVars = landingTrustVars(locale);
+  // SIG-1775: FAQ items in reading order. Only the "who makes the site"
+  // answer interpolates ({company}/{contact} from LEGAL_COMPANY — the
+  // same data the legal pages and footer mailto use, nothing invented).
+  const faqItems: Array<{
+    question: SiteChromeStringKey;
+    answer: SiteChromeStringKey;
+    vars?: Record<string, string>;
+  }> = [
+    { question: "site.landing.faqFreeQuestion", answer: "site.landing.faqFreeAnswer" },
+    { question: "site.landing.faqAfterQuestion", answer: "site.landing.faqAfterAnswer" },
+    { question: "site.landing.faqProgressQuestion", answer: "site.landing.faqProgressAnswer" },
+    { question: "site.landing.faqAccountQuestion", answer: "site.landing.faqAccountAnswer" },
+    {
+      question: "site.landing.faqWhoQuestion",
+      answer: "site.landing.faqWhoAnswer",
+      vars: { company: LEGAL_COMPANY.company, contact: LEGAL_COMPANY.contact },
+    },
+  ];
   return (
     <>
       <main id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={-1} className="outline-none">
@@ -443,6 +465,59 @@ export function LandingPage() {
               <span>{tSiteChrome(locale, "site.landing.trustEngineSource")}</span>
             </li>
           </ul>
+        </section>
+
+        {/* SIG-1775: early-access FAQ — native <details>/<summary>, no JS,
+            one H2; questions and answers are real text in the SSR HTML.
+            Copy rules (site-chrome-strings.ts): free during early access
+            only, no dates/prices; after early access a free plan stays
+            with unlimited review + engine analysis, a paid plan with
+            weekly-updated databases announced in advance by e-mail;
+            account/progress kept; guest use is honest; who = Xadrez
+            Digital / LEGAL_COMPANY. */}
+        <section className="landing-wrap landing-faq landing-reveal" aria-labelledby="landing-faq-title">
+          <div className="landing-faq-copy">
+            <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.faqEyebrow")}</p>
+            <h2 id="landing-faq-title" className="landing-benefit-title">
+              {tSiteChrome(locale, "site.landing.faqTitle")}
+            </h2>
+            <p className="landing-faq-intro">{tSiteChrome(locale, "site.landing.faqIntro")}</p>
+          </div>
+          <div className="landing-faq-list">
+            {faqItems.map((item) => (
+              <details key={item.question} className="landing-faq-item">
+                <summary className="landing-faq-summary">
+                  {tSiteChrome(locale, item.question)}
+                  <ChevronDown size={16} aria-hidden className="landing-faq-chevron" />
+                </summary>
+                <p className="landing-faq-answer">{tSiteChrome(locale, item.answer, item.vars)}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        {/* SIG-1775: final call to action — repeats the primary action
+            ("Abrir o Studio" → /studio, prefetch on intent) with the
+            early-access note, inside a framed card like the mockup
+            .frame. Fires cta_click with its own allow-listed id. */}
+        <section className="landing-wrap landing-final landing-reveal" aria-labelledby="landing-final-title">
+          <div className="landing-final-card">
+            <h2 id="landing-final-title" className="landing-benefit-title landing-final-title">
+              {tSiteChrome(locale, "site.landing.finalTitle")}
+            </h2>
+            <p className="landing-benefit-body landing-final-body">{tSiteChrome(locale, "site.landing.finalBody")}</p>
+            <div className="landing-final-actions">
+              <HoverPrefetchLink
+                href="/studio"
+                className="landing-primary-cta"
+                onClick={trackCta("final_open_studio")}
+              >
+                {tSiteChrome(locale, "site.landing.openStudio")}
+                <ArrowRight size={15} aria-hidden />
+              </HoverPrefetchLink>
+            </div>
+            <p className="landing-access-note">{tSiteChrome(locale, "site.landing.heroFreeNote")}</p>
+          </div>
         </section>
       </main>
 

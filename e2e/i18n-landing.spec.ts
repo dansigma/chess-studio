@@ -7,7 +7,10 @@ test("landing renders Portuguese by default", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Estude xadrez a partir das suas partidas.",
   );
-  await expect(page.getByRole("link", { name: "Abrir o Studio" })).toHaveAttribute("href", "/studio");
+  // SIG-1775: hero + final CTA share the primary action (2 links).
+  const studioLinks = page.getByRole("link", { name: "Abrir o Studio" });
+  await expect(studioLinks).toHaveCount(2);
+  await expect(studioLinks.first()).toHaveAttribute("href", "/studio");
   await expect(page).toHaveTitle("Xadrez Digital – análise de xadrez com engine");
   // SIG-1773: benefit sections below the hero, in order, pt-BR.
   await expect(page.getByRole("heading", { name: "Revise todas as suas partidas, sem limite." })).toBeVisible();
@@ -17,6 +20,16 @@ test("landing renders Portuguese by default", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Treinar exercícios" })).toHaveAttribute("href", "/puzzles");
   await expect(page.getByRole("heading", { name: "Por que criar uma conta?" })).toBeVisible();
   await expect(page.getByText(/Maia/)).toHaveCount(0);
+  // SIG-1775: FAQ (native details, SSR text) + final CTA after the trust strip.
+  await expect(page.getByRole("heading", { name: "Perguntas frequentes" })).toBeVisible();
+  await expect(page.locator("details.landing-faq-item")).toHaveCount(5);
+  await expect(page.getByText("É grátis?")).toBeVisible();
+  await expect(page.getByText(/Grátis durante o acesso antecipado/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pronto para revisar a próxima partida?" })).toBeVisible();
+  // JSON-LD: Organization + WebSite server tags, parseable, no Course.
+  const jsonLd = await page.locator('script[type="application/ld+json"]').first().textContent();
+  const parsed = JSON.parse(jsonLd ?? "{}") as { "@graph"?: Array<{ "@type"?: string }> };
+  expect(parsed["@graph"]?.map((node) => node["@type"])).toEqual(["Organization", "WebSite"]);
 });
 
 test("landing renders English with the en locale stored", async ({ page, context }) => {
@@ -27,7 +40,9 @@ test("landing renders English with the en locale stored", async ({ page, context
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Study chess from your own games.",
   );
-  await expect(page.getByRole("link", { name: "Open the Studio" })).toHaveAttribute("href", "/studio");
+  const studioLinksEn = page.getByRole("link", { name: "Open the Studio" });
+  await expect(studioLinksEn).toHaveCount(2);
+  await expect(studioLinksEn.first()).toHaveAttribute("href", "/studio");
   await expect(page.getByRole("link", { name: "View courses" })).toHaveAttribute("href", "/courses");
   await expect(page.getByText(/Estude xadrez/)).toHaveCount(0);
   await expect(page).toHaveTitle("Xadrez Digital – chess analysis with engine");
@@ -36,4 +51,8 @@ test("landing renders English with the en locale stored", async ({ page, context
   await expect(page.getByText("Pinokio — The engine that wants to be human.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Train puzzles" })).toHaveAttribute("href", "/puzzles");
   await expect(page.getByText(/Maia/)).toHaveCount(0);
+  // SIG-1775: FAQ + final CTA follow the locale (Pinokio, never "Maia").
+  await expect(page.getByRole("heading", { name: "Frequently asked questions" })).toBeVisible();
+  await expect(page.getByText("Is it free?")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ready to review your next game?" })).toBeVisible();
 });

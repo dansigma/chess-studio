@@ -3,6 +3,7 @@ import { LandingPage } from "@/src/site/LandingPage";
 import { buildPageMetadata } from "@/src/site/page-metadata";
 import { SITE_NAME } from "@/src/site/sections";
 import { SiteHeader } from "@/src/site/SiteHeader";
+import { SITE_URL } from "@/src/site/sitemap";
 
 // SIG-1713: `/` is a real pt-BR landing page instead of a 307 to `/studio` —
 // it is the only URL Google has indexed, and it now carries indexable
@@ -19,6 +20,35 @@ const LANDING_TITLE = `${SITE_NAME} – análise de xadrez com engine`;
 // SIG-1771: the home og:image is the Studio product screenshot
 // (`npm run screenshots:landing` regenerates it), replacing the generic
 // file-based `app/opengraph-image.png` fallback for `/` only.
+// SIG-1775: structured data for `/` — Organization + WebSite JSON-LD,
+// rendered server-side (static/ISR like the rest of the route). No
+// `Course` markup (SEO plan decision) and no `sameAs`: no social profile
+// is verifiable in the repo, so none is claimed. The logo is the existing
+// public PWA icon asset. The JSON is escaped so no value can break out
+// of the <script> element (`</script>` injection).
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: SITE_NAME,
+      url: SITE_URL,
+      logo: `${SITE_URL}/icons/icon-512.png`,
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: SITE_NAME,
+      url: SITE_URL,
+      publisher: { "@id": `${SITE_URL}/#organization` },
+      inLanguage: "pt-BR",
+    },
+  ],
+} as const;
+
+const STRUCTURED_DATA_JSON = JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c");
+
 export const metadata: Metadata = {
   ...buildPageMetadata({
     title: LANDING_TITLE,
@@ -47,6 +77,8 @@ export default function Home() {
     // following the toggle for every other page and there is no light
     // flash on hydration (the scope is server-rendered).
     <div className="landing-shell" data-color-scheme="dark">
+      {/* SIG-1775: Organization/WebSite JSON-LD (server-rendered above). */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA_JSON }} />
       {/* SIG-1743: the landing shows the full "Xadrez Digital" wordmark on
           mobile too, not just the icon. */}
       <SiteHeader showFullBrand />
