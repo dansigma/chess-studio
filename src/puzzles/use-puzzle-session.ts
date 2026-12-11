@@ -10,7 +10,7 @@ import {
   saveExercises,
   type MistakeExercisesMap,
 } from "@/src/lib/mistake-exercises-store";
-import { difficultyTarget, inDifficultyBand, DIFFICULTY_BANDS, type Difficulty } from "./difficulty";
+import { difficultyTarget, inDifficultyBand, DIFFICULTY_BANDS, type Difficulty, type RatingWindow } from "./difficulty";
 import {
   dailyPuzzle,
   hintAvailableForMode,
@@ -95,8 +95,8 @@ export function ratingWindowRequests(
   target: number,
   attempts = 4,
   step = 100,
-): Array<{ minRating: number; maxRating: number }> {
-  const windows: Array<{ minRating: number; maxRating: number }> = [];
+): RatingWindow[] {
+  const windows: RatingWindow[] = [];
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const half = step * (attempt + 1);
     windows.push({
@@ -179,20 +179,39 @@ export async function resolveSessionUserId(
     if (sessionUserId) {
       return sessionUserId;
     }
-  } catch {
-    // Fall through to the server-validated fallback below.
+    if (error) {
+      console.warn("resolveSessionUserId: getSession failed, falling back to getUser", error);
+    }
+  } catch (error) {
+    console.warn("resolveSessionUserId: getSession threw, falling back to getUser", error);
   }
   try {
     const { data, error } = await client.auth.getUser();
     if (error) {
+      console.warn("resolveSessionUserId: getUser failed", error);
       return null;
     }
     return data?.user?.id ?? null;
-  } catch {
+  } catch (error) {
+    console.warn("resolveSessionUserId: getUser threw", error);
     return null;
   }
 }
 
+/**
+ * SIG-1780: load rating windows in parallel stages of two, selecting in window order.
+ *
+ * Error/selection contract (last non-empty fulfilled wins): the narrowest window
+ * with at least 5 puzzles wins; otherwise the last non-empty fulfilled window in
+ * window order is returned even when later windows/stages reject. Only with no
+ * non-empty candidate does the outcome depend on failures: if every window
+ * fulfilled (all empty) it returns `[]`; if there was a rejection it rethrows the
+ * first rejection in window order (normalized to an `Error`), stopping before
+ * later stages once a stage fully rejects with no candidate to fall back on.
+ * Seed is per window: each call passes its own random seed, not one shared per load.
+ * Stage promises are awaited in window order, so reaching a window with at least
+ * 5 returns without waiting for later siblings in the same stage.
+ */
 export async function loadWindowedCatalog(
   mode: PuzzleMode,
   theme: PuzzleTheme | null,
@@ -210,6 +229,7 @@ export async function loadWindowedCatalog(
   // SIG-1780: fetch windows in parallel stages of two; the narrowest with at
   // least 5 wins in window order, else the last non-empty fulfilled window.
   // A fully rejected stage with no non-empty fallback rethrows immediately.
+  // Seed is per window (random per call), not shared across windows.
   let lastFulfilled: CompiledPuzzle[] | null = null;
   let anyFulfilled = false;
   let firstRejection: unknown = null;
@@ -218,7 +238,7 @@ export async function loadWindowedCatalog(
     reason instanceof Error
       ? reason
       : new Error(`loadWindowedCatalog: puzzle catalog request failed: ${String(reason)}`);
-  const fetchWindow = async (window: { minRating: number; maxRating: number }): Promise<CompiledPuzzle[]> =>
+  const fetchWindow = async (window: RatingWindow): Promise<CompiledPuzzle[]> =>
     loader({
       minRating: window.minRating,
       maxRating: window.maxRating,
@@ -228,9 +248,17 @@ export async function loadWindowedCatalog(
       seed: (Math.random() * 0xffffffff) >>> 0,
     });
   for (let start = 0; start < windows.length; start += 2) {
-    const results = await Promise.allSettled(windows.slice(start, start + 2).map(fetchWindow));
+    // Fire both stage windows now, then await their settled outcomes in window
+    // order: a narrowest window with >=5 returns without waiting for its sibling.
+    const settled = windows.slice(start, start + 2).map((window) =>
+      fetchWindow(window).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      ),
+    );
     let stageFulfilled = false;
-    for (const result of results) {
+    for (const settledPromise of settled) {
+      const result = await settledPromise;
       if (result.status === "fulfilled") {
         stageFulfilled = true;
         anyFulfilled = true;
@@ -582,8 +610,11 @@ export function usePuzzleSession({
         const supabase = createBrowserSupabase();
         // SIG-1780: client id from resolveSessionUserId (getSession fast path, getUser fallback) only.
         const userId = await resolveSessionUserId(supabase);
+        if (cancel) {
+          return;
+        }
         sessionUserIdRef.current = userId;
-        // SIG-1780: hydration and seen merge are independent, so run concurrently.
+        // SIG-1780: hydration and seen merge are independent, so run concurrently (merge skipped above if cancelled).
         // Daily/mistakes keep an empty seen set; server-side unseen uses the JWT, not this id.
         const [loaded, seenLocal] = await Promise.all([
           hydratePuzzleProgress(userId),

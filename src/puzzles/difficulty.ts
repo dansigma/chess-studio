@@ -5,8 +5,10 @@ export const DIFFICULTIES = ["beginner", "intermediate", "advanced"] as const;
 
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
-/** Inclusive rating range of each band. */
-export const DIFFICULTY_BANDS: Record<Difficulty, { minRating: number; maxRating: number }> = {
+/** Inclusive rating range of a catalog window/band. */
+export type RatingWindow = { minRating: number; maxRating: number };
+
+export const DIFFICULTY_BANDS: Record<Difficulty, RatingWindow> = {
   beginner: { minRating: 0, maxRating: 1199 },
   intermediate: { minRating: 1200, maxRating: 1799 },
   advanced: { minRating: 1800, maxRating: 3000 },

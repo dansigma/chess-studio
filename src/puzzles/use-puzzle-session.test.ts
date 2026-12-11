@@ -218,6 +218,39 @@ test("resolveSessionUserId returns null when getUser returns an error", async ()
   assert.equal(await resolveSessionUserId(client as never), null);
 });
 
+// SIG-1780 (PR #809 OCR r5): a failing getSession fast path is logged with
+// console.warn on fallback, with the same result as before.
+test("resolveSessionUserId warns when getSession throws or errors, keeping the fallback result", async () => {
+  const originalWarn = console.warn;
+  const warnings: unknown[][] = [];
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args);
+  };
+  try {
+    const throwing = {
+      auth: {
+        getSession: async () => {
+          throw new Error("storage boom");
+        },
+        getUser: async () => ({ data: { user: { id: "validated-user" } }, error: null }),
+      },
+    };
+    assert.equal(await resolveSessionUserId(throwing as never), "validated-user");
+    const errored = {
+      auth: {
+        getSession: async () => ({ data: { session: null }, error: new Error("refresh boom") }),
+        getUser: async () => ({ data: { user: { id: "validated-user" } }, error: null }),
+      },
+    };
+    assert.equal(await resolveSessionUserId(errored as never), "validated-user");
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.equal(warnings.length, 2);
+  assert.match(String(warnings[0]?.[0]), /getSession threw/);
+  assert.match(String(warnings[1]?.[0]), /getSession failed/);
+});
+
 // SIG-1780: rating windows fire in parallel stages of two (per-window seed), and
 // the narrowest window with at least 5 puzzles wins — the same pick the old
 // sequential widening made. Staging two-at-a-time (PR #809 rework) came from
@@ -304,6 +337,38 @@ test("loadWindowedCatalog does not request wider windows when a stage-1 window h
     catalog.map((puzzle) => puzzle.id),
     [1, 2, 3, 4, 5].map((n) => `w1-p${n}`),
   );
+});
+
+// SIG-1780 (PR #809 OCR r5): stage outcomes are awaited in window order, so a
+// narrowest window with at least 5 returns without waiting for its sibling
+// (both windows still fire in parallel).
+test("loadWindowedCatalog returns a window with enough puzzles without waiting for its stage sibling", async () => {
+  const calls: Array<{ minRating?: number; maxRating?: number }> = [];
+  const loader = (options?: { minRating?: number; maxRating?: number }) => {
+    calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });
+    const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
+    if (index === 1) {
+      return new Promise<CompiledPuzzle[]>(() => {});
+    }
+    return Promise.resolve([1, 2, 3, 4, 5].map((n) => candidate(`w${index}-p${n}`, 1200 + n)));
+  };
+  const pending = loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  assert.equal(calls.length, 2);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("timed out waiting for stage sibling")), 200);
+  });
+  try {
+    const catalog = await Promise.race([pending, timeout]);
+    assert.deepEqual(
+      catalog.map((puzzle) => puzzle.id),
+      [1, 2, 3, 4, 5].map((n) => `w0-p${n}`),
+    );
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
 });
 
 test("loadWindowedCatalog returns the widest window when all are thin", async () => {
