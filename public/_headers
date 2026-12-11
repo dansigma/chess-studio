@@ -33,3 +33,7 @@
 /models/*
   Cross-Origin-Resource-Policy: same-origin
   Cache-Control: public, max-age=31536000, immutable
+
+# Landing screenshots (SIG-1782): unversioned file names under /landing/, so 1d cache + SWR.
+/landing/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

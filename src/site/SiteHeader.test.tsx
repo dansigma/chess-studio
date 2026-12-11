@@ -358,6 +358,12 @@ test("uses SSR admin hints directly when provided without running client role lo
 test("prop-less SiteHeader hydrates admin links and review badge for admins", async () => {
   ctl.role = "admin";
   ctl.reviewCount = 2;
+  // SIG-1782: role lookup only runs for a signed-in user.
+  act(() => {
+    useStudioStore.setState({
+      user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
+    });
+  });
 
   render(<SiteHeader />);
   await screen.findByRole("link", { name: "Admin" });
@@ -368,6 +374,12 @@ test("prop-less SiteHeader hydrates admin links and review badge for admins", as
 
 test("prop-less SiteHeader hydrates Manage courses only for coaches", async () => {
   ctl.role = "coach";
+  // SIG-1782: role lookup only runs for a signed-in user.
+  act(() => {
+    useStudioStore.setState({
+      user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
+    });
+  });
 
   render(<SiteHeader />);
   await screen.findByRole("link", { name: "Manage courses" });
@@ -378,11 +390,45 @@ test("prop-less SiteHeader hydrates Manage courses only for coaches", async () =
 test("partial admin prop still hydrates isAdmin client-side", async () => {
   ctl.role = "admin";
   ctl.reviewCount = 3;
+  // SIG-1782: role lookup only runs for a signed-in user.
+  act(() => {
+    useStudioStore.setState({
+      user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
+    });
+  });
 
   render(<SiteHeader admin />);
   assert.ok(screen.getByRole("link", { name: "Manage courses" }));
   await screen.findByRole("link", { name: "Admin" });
   assert.ok(await screen.findByLabelText("3 courses waiting for review"));
+});
+
+test("signed out: prop-less SiteHeader does not call currentUserRole (SIG-1782)", async () => {
+  ctl.role = "admin";
+  render(<SiteHeader />);
+  // Give any (incorrect) async role lookup a chance to run.
+  await act(async () => {});
+  assert.equal(ctl.roleCalls, 0);
+  assert.equal(screen.queryByRole("link", { name: "Admin" }), null);
+});
+
+test("signing out clears the resolved role without another role lookup (SIG-1782)", async () => {
+  ctl.role = "admin";
+  act(() => {
+    useStudioStore.setState({
+      user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
+    });
+  });
+  render(<SiteHeader />);
+  await screen.findByRole("link", { name: "Admin" });
+  const callsAfterSignIn = ctl.roleCalls;
+  assert.ok(callsAfterSignIn > 0);
+
+  act(() => {
+    useStudioStore.setState({ user: null });
+  });
+  await waitFor(() => assert.equal(screen.queryByRole("link", { name: "Admin" }), null));
+  assert.equal(ctl.roleCalls, callsAfterSignIn);
 });
 
 test("brand wordmark is icon-only on mobile by default, but stays visible with showFullBrand (SIG-1743)", () => {

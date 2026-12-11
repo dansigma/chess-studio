@@ -519,7 +519,7 @@ body:has(.landing-shell) {
     min-height: 44px;
   }
 
-  .landing-access-note {
+  .landing-hero .landing-access-note {
     margin-top: 0;
   }
 
@@ -1015,6 +1015,15 @@ body:has(.landing-shell) {
   line-height: 1.65;
   text-wrap: pretty;
   max-width: 62ch;
+}
+
+.landing-faq-contact-link {
+  color: var(--landing-accent-text);
+  text-underline-offset: 4px;
+}
+
+.landing-faq-contact-link:hover {
+  text-decoration: underline;
 }
 
 /* Final call to action (SIG-1775): framed card like the mockup .frame,

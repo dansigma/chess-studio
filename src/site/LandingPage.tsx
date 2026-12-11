@@ -61,7 +61,16 @@ export function LandingPage() {
       return;
     }
     const sections = root.querySelectorAll(".landing-reveal");
-    sections.forEach((el) => el.classList.add("landing-reveal-ready"));
+    // SIG-1782: sections already in/above the viewport stay visible
+    // immediately — only below-fold sections are marked reveal-ready
+    // and observed, so nothing flashes 1 -> 0 -> 1 on load.
+    const belowFold = [...sections].filter(
+      (el) => el.getBoundingClientRect().top >= window.innerHeight,
+    );
+    if (belowFold.length === 0) {
+      return;
+    }
+    belowFold.forEach((el) => el.classList.add("landing-reveal-ready"));
     const observer = new window.IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -73,7 +82,7 @@ export function LandingPage() {
       },
       { threshold: 0.1 },
     );
-    sections.forEach((el) => observer.observe(el));
+    belowFold.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
@@ -484,15 +493,35 @@ export function LandingPage() {
             <p className="landing-faq-intro">{tSiteChrome(locale, "site.landing.faqIntro")}</p>
           </div>
           <div className="landing-faq-list">
-            {faqItems.map((item) => (
-              <details key={item.question} className="landing-faq-item">
-                <summary className="landing-faq-summary">
-                  {tSiteChrome(locale, item.question)}
-                  <ChevronDown size={16} aria-hidden className="landing-faq-chevron" />
-                </summary>
-                <p className="landing-faq-answer">{tSiteChrome(locale, item.answer, item.vars)}</p>
-              </details>
-            ))}
+            {faqItems.map((item) => {
+              const answer = tSiteChrome(locale, item.answer, item.vars);
+              const contact = item.vars?.contact;
+              const contactIndex = contact ? answer.indexOf(contact) : -1;
+              return (
+                <details key={item.question} className="landing-faq-item">
+                  <summary className="landing-faq-summary">
+                    {tSiteChrome(locale, item.question)}
+                    <ChevronDown size={16} aria-hidden className="landing-faq-chevron" />
+                  </summary>
+                  <p className="landing-faq-answer">
+                    {contact && contactIndex >= 0 ? (
+                      <>
+                        {answer.slice(0, contactIndex)}
+                        <a
+                          href={`mailto:${contact}`}
+                          className="landing-faq-contact-link inline-flex min-h-6 items-center hover:underline"
+                        >
+                          {contact}
+                        </a>
+                        {answer.slice(contactIndex + contact.length)}
+                      </>
+                    ) : (
+                      answer
+                    )}
+                  </p>
+                </details>
+              );
+            })}
           </div>
         </section>
 

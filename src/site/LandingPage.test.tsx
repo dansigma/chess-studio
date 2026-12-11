@@ -107,7 +107,7 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     for (const item of faqItems) {
       assert.equal(item.hasAttribute("open"), false, "FAQ starts collapsed (native details, closed)");
     }
-    assert.match(container.textContent ?? "", /Grátis durante o acesso antecipado · sem cartão de crédito/);
+    assert.match(container.textContent ?? "", /Grátis durante o acesso antecipado — sem cartão de crédito/);
     assert.match(container.textContent ?? "", /revisão de partidas ilimitada e análise com engine ilimitada/);
     assert.match(container.textContent ?? "", /bases de dados atualizadas semanalmente/);
     assert.match(container.textContent ?? "", /anunciado antes por e-mail/);
@@ -116,6 +116,11 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     // "Who makes the site" interpolates LEGAL_COMPANY — nothing invented.
     assert.match(container.textContent ?? "", new RegExp(LEGAL_COMPANY.company.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     assert.match(container.textContent ?? "", new RegExp(LEGAL_COMPANY.contact.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    // SIG-1782: the contact in the "who" answer is a mailto link.
+    assert.equal(
+      screen.getByRole("link", { name: LEGAL_COMPANY.contact }).getAttribute("href"),
+      `mailto:${LEGAL_COMPANY.contact}`,
+    );
     // Final CTA: heading + repeated primary action (asserted above).
     assert.ok(screen.getByRole("heading", { name: "Pronto para revisar a próxima partida?" }));
     // Section images: responsive lazy pictures with explicit boxes.
