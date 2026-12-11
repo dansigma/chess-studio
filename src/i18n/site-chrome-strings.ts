@@ -297,7 +297,7 @@ const EN: Record<SiteChromeStringKey, string> = {
   // SIG-1782: omit "in Portuguese" in EN (see heroBody above).
   "site.landing.finalBody":
     "Bring in your games, review them with Stockfish and Pinokio, and turn your mistakes into exercises — all in your browser.",
-  "site.title.home": "{name} – chess analysis with engine",
+  "site.title.home": "{name} – Chess Game Review, Stockfish & Puzzles",
   "site.title.courses": "Courses",
   "site.title.puzzles": "Puzzles",
   "site.title.login": "Sign in",
@@ -447,7 +447,7 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.finalTitle": "Pronto para revisar a próxima partida?",
   "site.landing.finalBody":
     "Traga suas partidas, revise com Stockfish e Pinokio e transforme os erros em exercícios — tudo no navegador, em português.",
-  "site.title.home": "{name} – análise de xadrez com engine",
+  "site.title.home": "{name} – Revisão de Partidas, Stockfish e Exercícios",
   "site.title.courses": "Cursos",
   "site.title.puzzles": "Exercícios",
   "site.title.login": "Entrar",

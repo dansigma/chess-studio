@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import { trackFunnelEvent } from "@/src/lib/analytics-reporter";
-import type { CtaId } from "@/src/lib/analytics-events";
+import type { CtaId, FaqId } from "@/src/lib/analytics-events";
 import { LEGAL_COMPANY } from "@/src/lib/legal/config";
 import { tSiteChrome, type SiteChromeStringKey } from "@/src/i18n/site-chrome-strings";
 import { landingTrustVars } from "@/src/site/landing-stats";
@@ -48,6 +48,9 @@ export function LandingPage() {
   // double-invoke); every revisit counts again. Never throws (reporter
   // swallows all failures) and sets no cookies.
   const landingViewSent = useRef(false);
+  // SIG-1785: each FAQ fires `faq_open` at most once per page load, even
+  // if the visitor collapses and reopens it.
+  const openedFaqsRef = useRef(new Set<FaqId>());
   const mainRef = useRef<HTMLElement>(null);
   // SIG-1773: scroll reveal for the sections below the hero. The effect
   // first marks each section reveal-ready (CSS hides only ready sections
@@ -106,15 +109,17 @@ export function LandingPage() {
   // answer interpolates ({company}/{contact} from LEGAL_COMPANY — the
   // same data the legal pages and footer mailto use, nothing invented).
   const faqItems: Array<{
+    id: FaqId;
     question: SiteChromeStringKey;
     answer: SiteChromeStringKey;
     vars?: Record<string, string>;
   }> = [
-    { question: "site.landing.faqFreeQuestion", answer: "site.landing.faqFreeAnswer" },
-    { question: "site.landing.faqAfterQuestion", answer: "site.landing.faqAfterAnswer" },
-    { question: "site.landing.faqProgressQuestion", answer: "site.landing.faqProgressAnswer" },
-    { question: "site.landing.faqAccountQuestion", answer: "site.landing.faqAccountAnswer" },
+    { id: "faq_free", question: "site.landing.faqFreeQuestion", answer: "site.landing.faqFreeAnswer" },
+    { id: "faq_after", question: "site.landing.faqAfterQuestion", answer: "site.landing.faqAfterAnswer" },
+    { id: "faq_progress", question: "site.landing.faqProgressQuestion", answer: "site.landing.faqProgressAnswer" },
+    { id: "faq_account", question: "site.landing.faqAccountQuestion", answer: "site.landing.faqAccountAnswer" },
     {
+      id: "faq_who",
       question: "site.landing.faqWhoQuestion",
       answer: "site.landing.faqWhoAnswer",
       vars: { company: LEGAL_COMPANY.company, contact: LEGAL_COMPANY.contact },
@@ -241,7 +246,7 @@ export function LandingPage() {
               </li>
             </ul>
             <p className="landing-benefit-note">{tSiteChrome(locale, "site.landing.reviewFreeNote")}</p>
-            <HoverPrefetchLink href="/studio" className="landing-benefit-link">
+            <HoverPrefetchLink href="/studio" className="landing-benefit-link" onClick={trackCta("benefit_review")}>
               {tSiteChrome(locale, "site.landing.reviewCta")}
               <ArrowRight size={15} aria-hidden />
             </HoverPrefetchLink>
@@ -350,7 +355,7 @@ export function LandingPage() {
                 <span className="landing-chip">{tSiteChrome(locale, "site.landing.liveChipStandings")}</span>
                 <span className="landing-chip">{tSiteChrome(locale, "site.landing.liveChipEval")}</span>
               </div>
-              <HoverPrefetchLink href="/studio?view=live" className="landing-benefit-link">
+              <HoverPrefetchLink href="/studio?view=live" className="landing-benefit-link" onClick={trackCta("benefit_live")}>
                 {tSiteChrome(locale, "site.landing.liveCta")}
                 <ArrowRight size={15} aria-hidden />
               </HoverPrefetchLink>
@@ -485,7 +490,11 @@ export function LandingPage() {
               )}
             </p>
             {isSignedIn ? (
-              <HoverPrefetchLink href="/studio" className="landing-primary-cta landing-account-cta">
+              <HoverPrefetchLink
+                href="/studio"
+                className="landing-primary-cta landing-account-cta"
+                onClick={trackCta("account_continue_studio")}
+              >
                 {tSiteChrome(locale, "site.landing.accountContinueCta")}
                 <ArrowRight size={15} aria-hidden />
               </HoverPrefetchLink>
@@ -562,7 +571,16 @@ export function LandingPage() {
               const contact = item.vars?.contact;
               const contactIndex = contact ? answer.indexOf(contact) : -1;
               return (
-                <details key={item.question} className="landing-faq-item">
+                <details
+                  key={item.question}
+                  className="landing-faq-item"
+                  onToggle={(e) => {
+                    if (e.currentTarget.open && !openedFaqsRef.current.has(item.id)) {
+                      openedFaqsRef.current.add(item.id);
+                      trackFunnelEvent({ event: "faq_open", cta: item.id, path: "/" });
+                    }
+                  }}
+                >
                   <summary className="landing-faq-summary">
                     {tSiteChrome(locale, item.question)}
                     <ChevronDown size={16} aria-hidden className="landing-faq-chevron" />

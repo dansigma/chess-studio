@@ -258,6 +258,9 @@ test("SIG-1736: fires landing_view on mount and cta_click for hero CTAs", () => 
     assert.equal(studioLinks.length, 2);
     fireEvent.click(studioLinks[0]!);
     fireEvent.click(screen.getByRole("link", { name: "Ver cursos" }));
+    // SIG-1785: benefit review/live CTAs fire their own allow-listed ids.
+    fireEvent.click(screen.getByRole("link", { name: "Revisar uma partida" }));
+    fireEvent.click(screen.getByRole("link", { name: "Ver torneios ao vivo" }));
     // SIG-1773: the new benefit/account CTAs fire their own allow-listed ids.
     fireEvent.click(screen.getByRole("link", { name: "Treinar exercícios" }));
     fireEvent.click(screen.getByRole("link", { name: "Criar conta grátis" }));
@@ -271,6 +274,8 @@ test("SIG-1736: fires landing_view on mount and cta_click for hero CTAs", () => 
         ["landing_view", ""],
         ["cta_click", "hero_open_studio"],
         ["cta_click", "hero_courses"],
+        ["cta_click", "benefit_review"],
+        ["cta_click", "benefit_live"],
         ["cta_click", "benefit_puzzles"],
         ["cta_click", "account_signup"],
         ["cta_click", "final_open_studio"],
@@ -280,6 +285,110 @@ test("SIG-1736: fires landing_view on mount and cta_click for hero CTAs", () => 
   } finally {
     Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: original });
     Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    cleanup();
+  }
+});
+
+// SIG-1785: opening a FAQ fires faq_open once (deduplicated per FAQ per
+// load — collapse + reopen does not refire); closing fires nothing.
+test("SIG-1785: fires faq_open once per FAQ on first open only", () => {
+  const sent: Array<{ url: string; body: string }> = [];
+  const original = navigator.sendBeacon;
+  const originalLocation = window.location;
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: {
+      protocol: "https:",
+      pathname: "/",
+      href: "https://xadrez.digital/",
+      origin: "https://xadrez.digital",
+    },
+  });
+  Object.defineProperty(navigator, "sendBeacon", {
+    configurable: true,
+    value: (url: string, data: string) => {
+      sent.push({ url, body: String(data) });
+      return true;
+    },
+  });
+  try {
+    const { container } = render(<LandingPage />);
+    const items = container.querySelectorAll("details.landing-faq-item");
+    assert.equal(items.length, 5);
+    const first = items[0] as HTMLDetailsElement;
+    // Open the first FAQ and dispatch the native toggle event React sees.
+    first.open = true;
+    fireEvent(first, new window.Event("toggle", { bubbles: true }));
+    // Collapse (no event) then reopen + toggle again: still deduplicated.
+    first.open = false;
+    fireEvent(first, new window.Event("toggle", { bubbles: true }));
+    first.open = true;
+    fireEvent(first, new window.Event("toggle", { bubbles: true }));
+    // A different FAQ fires its own id.
+    const second = items[1] as HTMLDetailsElement;
+    second.open = true;
+    fireEvent(second, new window.Event("toggle", { bubbles: true }));
+
+    const events = sent.map((s) => JSON.parse(s.body) as Record<string, unknown>);
+    assert.deepEqual(
+      events.map((e) => [e.event, e.cta ?? ""]),
+      [
+        ["landing_view", ""],
+        ["faq_open", "faq_free"],
+        ["faq_open", "faq_after"],
+      ],
+    );
+    assert.ok(events.filter((e) => e.event === "faq_open").every((e) => e.path === "/"));
+  } finally {
+    Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: original });
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    cleanup();
+  }
+});
+
+// SIG-1785: the signed-in account CTA fires account_continue_studio.
+test("SIG-1785: signed-in account CTA fires account_continue_studio, not account_signup", () => {
+  const sent: Array<{ url: string; body: string }> = [];
+  const original = navigator.sendBeacon;
+  const originalLocation = window.location;
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: {
+      protocol: "https:",
+      pathname: "/",
+      href: "https://xadrez.digital/",
+      origin: "https://xadrez.digital",
+    },
+  });
+  Object.defineProperty(navigator, "sendBeacon", {
+    configurable: true,
+    value: (url: string, data: string) => {
+      sent.push({ url, body: String(data) });
+      return true;
+    },
+  });
+  try {
+    act(() => {
+      usePreferencesStore.getState().setLocale("pt-br");
+      usePreferencesStore.getState().setUser({ id: "u1", email: "ana@example.com" });
+    });
+    render(<LandingPage />);
+    fireEvent.click(screen.getByRole("link", { name: "Continuar no Studio" }));
+    const events = sent.map((s) => JSON.parse(s.body) as Record<string, unknown>);
+    assert.deepEqual(
+      events.map((e) => [e.event, e.cta ?? ""]),
+      [
+        ["landing_view", ""],
+        ["cta_click", "account_continue_studio"],
+      ],
+    );
+  } finally {
+    Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: original });
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    act(() => {
+      usePreferencesStore.getState().setUser(null);
+      usePreferencesStore.getState().setLocale("pt-br");
+    });
     cleanup();
   }
 });

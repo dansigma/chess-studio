@@ -34,7 +34,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SITE_NAME} – análise de xadrez com engine`,
+    default: `${SITE_NAME} – Revisão de Partidas, Stockfish e Exercícios`,
     template: `%s · ${SITE_NAME}`,
   },
   description:

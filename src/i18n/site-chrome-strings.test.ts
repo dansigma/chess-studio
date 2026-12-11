@@ -74,11 +74,11 @@ test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
 test("SIG-1744: page-title strings mirror the server metadata in both locales", () => {
   assert.equal(
     tSiteChrome("pt-br", "site.title.home", { name: "Xadrez Digital" }),
-    "Xadrez Digital – análise de xadrez com engine",
+    "Xadrez Digital – Revisão de Partidas, Stockfish e Exercícios",
   );
   assert.equal(
     tSiteChrome("en", "site.title.home", { name: "Xadrez Digital" }),
-    "Xadrez Digital – chess analysis with engine",
+    "Xadrez Digital – Chess Game Review, Stockfish & Puzzles",
   );
   assert.equal(tSiteChrome("pt-br", "site.title.courses"), "Cursos");
   assert.equal(tSiteChrome("en", "site.title.courses"), "Courses");

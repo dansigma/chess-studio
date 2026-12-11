@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
-import { act, render, screen, cleanup } from "@testing-library/react";
+import { act, fireEvent, render, screen, cleanup } from "@testing-library/react";
 import { SiteFooter } from "./SiteFooter.tsx";
 import { LEGAL_COMPANY } from "@/src/lib/legal/config";
 import { useStudioStore } from "../store/studio-store.ts";
@@ -92,6 +92,78 @@ test("SiteFooter landing variant renders brand, tagline and mockup link order", 
     assert.equal(links[0].getAttribute("data-prefetch"), null);
     assert.ok(screen.getByRole("navigation", { name: "Rodapé" }));
   } finally {
+    cleanup();
+  }
+});
+
+// SIG-1785: landing-variant footer funnel CTAs fire only on `/`.
+function stubBeacon() {
+  const sent: Array<{ url: string; body: string }> = [];
+  const originalBeacon = navigator.sendBeacon;
+  const originalLocation = window.location;
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: {
+      protocol: "https:",
+      pathname: "/",
+      href: "https://xadrez.digital/",
+      origin: "https://xadrez.digital",
+    },
+  });
+  Object.defineProperty(navigator, "sendBeacon", {
+    configurable: true,
+    value: (url: string, data: string) => {
+      sent.push({ url, body: String(data) });
+      return true;
+    },
+  });
+  return {
+    sent,
+    events: () => sent.map((s) => JSON.parse(s.body) as Record<string, unknown>),
+    restore() {
+      Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: originalBeacon });
+      Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    },
+  };
+}
+
+test("SIG-1785: landing footer fires footer_courses/footer_puzzles/footer_studio", () => {
+  act(() => {
+    useStudioStore.getState().setLocale("en");
+  });
+  const beacon = stubBeacon();
+  try {
+    render(<SiteFooter variant="landing" />);
+    fireEvent.click(screen.getByRole("link", { name: "Courses" }));
+    fireEvent.click(screen.getByRole("link", { name: "Puzzles" }));
+    fireEvent.click(screen.getByRole("link", { name: "Studio" }));
+    assert.deepEqual(
+      beacon.events().map((e) => [e.event, e.cta ?? "", e.path]),
+      [
+        ["cta_click", "footer_courses", "/"],
+        ["cta_click", "footer_puzzles", "/"],
+        ["cta_click", "footer_studio", "/"],
+      ],
+    );
+  } finally {
+    beacon.restore();
+    cleanup();
+  }
+});
+
+test("SIG-1785: default footer does NOT fire landing funnel events", () => {
+  act(() => {
+    useStudioStore.getState().setLocale("en");
+  });
+  const beacon = stubBeacon();
+  try {
+    render(<SiteFooter />);
+    fireEvent.click(screen.getByRole("link", { name: "Courses" }));
+    fireEvent.click(screen.getByRole("link", { name: "Puzzles" }));
+    fireEvent.click(screen.getByRole("link", { name: "Studio" }));
+    assert.deepEqual(beacon.events(), []);
+  } finally {
+    beacon.restore();
     cleanup();
   }
 });

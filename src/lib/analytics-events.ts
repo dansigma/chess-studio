@@ -12,9 +12,10 @@
  * Workers Analytics Engine data point written by the route (dataset
  * `xd_funnel`, binding `FUNNEL` — see cloudflare.config.ts):
  *   indexes: [event]
- *   blobs:   [event, cta | "", path, locale, referrerHost | "", device]
+ *   blobs:   [event, cta | faqId | "", path, locale, referrerHost | "", device]
  *   doubles: [1]
  * where device is "mobile" | "desktop" and locale is "en" | "pt-BR" | "".
+ * SIG-1785: `faq_open` reuses blob2 for the FAQ id (see FAQ_IDS below).
  * The dataset is created automatically on first write.
  */
 
@@ -25,6 +26,7 @@ export const MAX_ANALYTICS_EVENT_BYTES = 4 * 1024;
 export const FUNNEL_EVENTS = [
   "landing_view",
   "cta_click",
+  "faq_open",
   "signup_completed",
   "first_lesson_started",
   "first_analysis",
@@ -41,15 +43,36 @@ export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
  * below the hero join with their own ids.
  * SIG-1775: the final call-to-action block repeats the primary Studio
  * action with its own id.
+ * SIG-1785: full-funnel coverage — benefit review/live links, the
+ * signed-in account continue CTA, and the header/footer chrome CTAs on
+ * `/` (emitted only when the header/footer render in their landing form).
  */
 export const CTA_IDS = [
   "hero_open_studio",
   "hero_courses",
+  "benefit_review",
+  "benefit_live",
   "benefit_puzzles",
   "account_signup",
+  "account_continue_studio",
   "final_open_studio",
+  "header_courses",
+  "header_puzzles",
+  "header_studio",
+  "header_signin",
+  "footer_courses",
+  "footer_puzzles",
+  "footer_studio",
 ] as const;
 export type CtaId = (typeof CTA_IDS)[number];
+
+/**
+ * Stable FAQ ids for `faq_open` (SIG-1785). The id rides the `cta` field /
+ * `blob2` column — reused cleanly in `xd_funnel` without a schema change —
+ * but is validated against this separate allow-list, never `CTA_IDS`.
+ */
+export const FAQ_IDS = ["faq_free", "faq_after", "faq_progress", "faq_account", "faq_who"] as const;
+export type FaqId = (typeof FAQ_IDS)[number];
 
 export type AnalyticsDevice = "mobile" | "desktop";
 
@@ -87,6 +110,10 @@ export function isFunnelEvent(value: unknown): value is FunnelEvent {
 
 export function isCtaId(value: unknown): value is CtaId {
   return typeof value === "string" && (CTA_IDS as readonly string[]).includes(value);
+}
+
+export function isFaqId(value: unknown): value is FaqId {
+  return typeof value === "string" && (FAQ_IDS as readonly string[]).includes(value);
 }
 
 /** Maps a Content-Type header to an accepted format, or null (→ 415). `text/plain` is what sendBeacon sends for a string body. */
@@ -166,11 +193,12 @@ export function sanitizeAnalyticsDevice(value: unknown): AnalyticsDevice {
 /**
  * Parses one event body. Returns null (→ 400) for malformed JSON, a
  * non-object body, an unknown `event`, an unknown/non-string `cta`, or a
- * `cta_click` without a CTA id. Secondary fields (path/locale/referrerHost/
- * device) are sanitized rather than rejected: they are descriptive, and a
- * stray bad value should not lose the funnel step. A `cta` sent with any
- * other event is validated but then dropped (stored as "") — the CTA column
- * is only meaningful for `cta_click`.
+ * `cta_click`/`faq_open` without its allow-listed id. Secondary fields
+ * (path/locale/referrerHost/device) are sanitized rather than rejected:
+ * they are descriptive, and a stray bad value should not lose the funnel
+ * step. A `cta` sent with any other event is validated against `CTA_IDS`
+ * but then dropped (stored as "") — the CTA column is only meaningful for
+ * `cta_click` (and, via `FAQ_IDS`, for `faq_open`, SIG-1785).
  */
 export function parseAnalyticsEvent(text: string): ParsedAnalyticsEvent | null {
   let data: unknown;
@@ -184,7 +212,11 @@ export function parseAnalyticsEvent(text: string): ParsedAnalyticsEvent | null {
   }
   const rawCta = data.cta;
   const hasCta = rawCta !== undefined && rawCta !== null && rawCta !== "";
-  if (hasCta && !isCtaId(rawCta)) {
+  if (data.event === "faq_open") {
+    if (!hasCta || !isFaqId(rawCta)) {
+      return null;
+    }
+  } else if (hasCta && !isCtaId(rawCta)) {
     return null;
   }
   if (data.event === "cta_click" && !hasCta) {
@@ -192,7 +224,7 @@ export function parseAnalyticsEvent(text: string): ParsedAnalyticsEvent | null {
   }
   return {
     event: data.event,
-    cta: data.event === "cta_click" ? (rawCta as string) : "",
+    cta: data.event === "cta_click" || data.event === "faq_open" ? (rawCta as string) : "",
     path: sanitizeAnalyticsPath(data.path),
     locale: sanitizeAnalyticsLocale(data.locale),
     referrerHost: sanitizeReferrerHost(data.referrerHost),

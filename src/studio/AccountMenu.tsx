@@ -112,6 +112,7 @@ export function AccountMenu({
   onToggle,
   onClose,
   onOpenSettings,
+  onSignInClick,
   dirtyCount = 0,
   boardCount,
   onOpenBoards,
@@ -122,6 +123,8 @@ export function AccountMenu({
   onToggle: () => void;
   onClose: () => void;
   onOpenSettings: () => void;
+  /** SIG-1785: landing-only sign-in funnel hook (see SiteHeader `landing`). */
+  onSignInClick?: () => void;
   dirtyCount?: number;
   boardCount?: number;
   onOpenBoards?: () => void;
@@ -136,6 +139,7 @@ export function AccountMenu({
         variant="ghost"
         className="shrink-0 whitespace-nowrap border border-studio-border"
         onClick={() => {
+          onSignInClick?.();
           // SIG-1721: read at click time so catalog/lesson query strings
           // (written via history.replaceState, not navigation) are kept.
           const current =

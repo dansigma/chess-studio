@@ -31,6 +31,11 @@ function fixtureHtml({ title, canonical, lang = "pt-BR", robots, description }) 
 }
 
 const HOME = PAGE_CHECKS.find((check) => check.path === "/");
+
+test("SIG-1785: PAGE_CHECKS pins the refined home title for /", () => {
+  assert.equal(HOME.title, "Xadrez Digital – Revisão de Partidas, Stockfish e Exercícios");
+  assert.equal(HOME.canonical, "https://xadrez.digital/");
+});
 const LOGIN = PAGE_CHECKS.find((check) => check.path === "/login");
 const COURSES = PAGE_CHECKS.find((check) => check.path === "/courses");
 

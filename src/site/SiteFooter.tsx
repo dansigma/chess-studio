@@ -7,6 +7,8 @@ import { LEGAL_COMPANY } from "@/src/lib/legal/config";
 import { BrandLockup } from "@/src/studio/ui/BrandLockup";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { usePreferencesStore } from "@/src/store/preferences-store";
+import { trackFunnelEvent } from "@/src/lib/analytics-reporter";
+import type { CtaId } from "@/src/lib/analytics-events";
 
 /** Min 32 px tall click area; the footer padding shrinks to keep its resting height. */
 const FOOTER_LINK =
@@ -43,6 +45,10 @@ export function SiteFooter({
   variant?: "default" | "landing";
 }) {
   const locale = usePreferencesStore((state) => state.locale);
+  // SIG-1785: landing-variant footer CTAs only; the default footer (used
+  // on every other page) must never emit landing funnel events.
+  const trackFooterCta = (cta: CtaId) => () =>
+    trackFunnelEvent({ event: "cta_click", cta, path: "/" });
   if (variant === "landing") {
     return (
       <footer className="landing-footer">
@@ -57,9 +63,9 @@ export function SiteFooter({
             className="landing-footer-nav"
             aria-label={tSiteChrome(locale, "site.landing.footerNavLabel")}
           >
-            <Link href="/courses">{t(locale, "nav.courses")}</Link>
-            <HoverPrefetchLink href="/puzzles">{t(locale, "nav.puzzles")}</HoverPrefetchLink>
-            <HoverPrefetchLink href="/studio">{t(locale, "nav.studio")}</HoverPrefetchLink>
+            <Link href="/courses" onClick={trackFooterCta("footer_courses")}>{t(locale, "nav.courses")}</Link>
+            <HoverPrefetchLink href="/puzzles" onClick={trackFooterCta("footer_puzzles")}>{t(locale, "nav.puzzles")}</HoverPrefetchLink>
+            <HoverPrefetchLink href="/studio" onClick={trackFooterCta("footer_studio")}>{t(locale, "nav.studio")}</HoverPrefetchLink>
             <a href={`mailto:${LEGAL_COMPANY.contact}`}>{t(locale, "nav.contact")}</a>
             <Link href="/privacidade">{t(locale, "nav.privacy")}</Link>
             <Link href="/termos">{t(locale, "nav.terms")}</Link>

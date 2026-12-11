@@ -84,6 +84,33 @@ describe("createAnalyticsReporter.track", () => {
     assert.equal(refused.fetches[0]?.init.keepalive, true);
   });
 
+  it("SIG-1785: sends faq_open with a valid FAQ id and rejects invalid ones", () => {
+    const t = fakeTransport();
+    const reporter = reporterWith(t);
+    assert.equal(reporter.track({ event: "faq_open", cta: "faq_free", path: "/" }), true);
+    const payload = JSON.parse(t.beacons[0]?.body ?? "{}") as Record<string, unknown>;
+    assert.equal(payload.event, "faq_open");
+    assert.equal(payload.cta, "faq_free");
+    assert.equal(payload.path, "/");
+
+    const bad = (input: never) => reporter.track(input);
+    assert.equal(bad({ event: "faq_open", cta: "faq_nope" } as never), false);
+    assert.equal(bad({ event: "faq_open", cta: "hero_open_studio" } as never), false);
+    assert.equal(bad({ event: "faq_open" } as never), false);
+    assert.equal(bad({ event: "cta_click", cta: "faq_free" } as never), false);
+    assert.equal(t.beacons.length, 1, "only the valid faq_open was sent");
+  });
+
+  it("SIG-1785: non-cta/faq events drop a valid CTA instead of sending it", () => {
+    const t = fakeTransport();
+    const reporter = reporterWith(t);
+    assert.equal(reporter.track({ event: "landing_view", cta: "header_studio" }), true);
+    const payload = JSON.parse(t.beacons[0]?.body ?? "{}") as Record<string, unknown>;
+    assert.equal(payload.cta, "");
+    const bad = (input: never) => reporter.track(input);
+    assert.equal(bad({ event: "landing_view", cta: "faq_free" } as never), false);
+  });
+
   it("sends nothing for unknown events/CTAs or a cta_click without a CTA", () => {
     const t = fakeTransport();
     const reporter = reporterWith(t);

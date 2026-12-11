@@ -11,7 +11,7 @@ test("landing renders Portuguese by default", async ({ page }) => {
   const studioLinks = page.getByRole("link", { name: "Abrir o Studio" });
   await expect(studioLinks).toHaveCount(2);
   await expect(studioLinks.first()).toHaveAttribute("href", "/studio");
-  await expect(page).toHaveTitle("Xadrez Digital – análise de xadrez com engine");
+  await expect(page).toHaveTitle("Xadrez Digital – Revisão de Partidas, Stockfish e Exercícios");
   // SIG-1773: benefit sections below the hero, in order, pt-BR.
   await expect(page.getByRole("heading", { name: "Revise todas as suas partidas, sem limite." })).toBeVisible();
   await expect(page.getByText("Pinokio — O motor que quer ser humano.")).toBeVisible();
@@ -26,10 +26,10 @@ test("landing renders Portuguese by default", async ({ page }) => {
   await expect(page.getByText("É grátis?")).toBeVisible();
   await expect(page.getByText(/Grátis durante o acesso antecipado/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pronto para revisar a próxima partida?" })).toBeVisible();
-  // JSON-LD: Organization + WebSite server tags, parseable, no Course.
+  // JSON-LD: Organization + WebSite + WebApplication server tags, parseable, no Course.
   const jsonLd = await page.locator('script[type="application/ld+json"]').first().textContent();
   const parsed = JSON.parse(jsonLd ?? "{}") as { "@graph"?: Array<{ "@type"?: string }> };
-  expect(parsed["@graph"]?.map((node) => node["@type"])).toEqual(["Organization", "WebSite"]);
+  expect(parsed["@graph"]?.map((node) => node["@type"])).toEqual(["Organization", "WebSite", "WebApplication"]);
 });
 
 test("landing renders English with the en locale stored", async ({ page, context }) => {
@@ -45,7 +45,7 @@ test("landing renders English with the en locale stored", async ({ page, context
   await expect(studioLinksEn.first()).toHaveAttribute("href", "/studio");
   await expect(page.getByRole("link", { name: "View courses" })).toHaveAttribute("href", "/courses");
   await expect(page.getByText(/Estude xadrez/)).toHaveCount(0);
-  await expect(page).toHaveTitle("Xadrez Digital – chess analysis with engine");
+  await expect(page).toHaveTitle("Xadrez Digital – Chess Game Review, Stockfish & Puzzles");
   // SIG-1773 sections follow the locale too; Pinokio, never "Maia".
   await expect(page.getByRole("heading", { name: "Review all your games, with no limits." })).toBeVisible();
   await expect(page.getByText("Pinokio — The engine that wants to be human.")).toBeVisible();
