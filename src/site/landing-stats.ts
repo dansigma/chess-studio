@@ -14,7 +14,6 @@
 //
 // The landing never shows these numbers raw: it rounds down ("mais de …")
 // via the helpers below, so a small load shortfall cannot make it false.
-import type { SiteLocale } from "@/src/i18n/locale.ts";
 
 export const LANDING_PUZZLE_COUNT = 60_000;
 export const LANDING_EXPLORER_GAME_COUNT = 11_420_052;
@@ -23,20 +22,12 @@ function floorToStep(value: number, step: number): number {
   return Math.floor(value / step) * step;
 }
 
-export const LANDING_PUZZLE_FLOOR = floorToStep(LANDING_PUZZLE_COUNT - 1, 10_000);
+const LANDING_PUZZLE_FLOOR = floorToStep(LANDING_PUZZLE_COUNT - 1, 10_000);
 
-/**
- * Template vars for the trust-strip strings: {value} is the rounded-down
- * puzzle count fully formatted for the locale ("50,000" / "50.000"), and
- * {millions} the rounded-down explorer count in millions ("11").
- */
-export function landingTrustVars(locale: SiteLocale): Record<string, string | number> {
-  // The documented puzzle count is approximate ("~60,000" / "about
-  // 60000"), so the claim floors to the step strictly below it: with a
-  // 60,000 documented subset the landing says "mais de 50.000", which
-  // stays true even if the loaded table falls slightly short.
+// The approximate puzzle count is rounded to the previous 10k boundary.
+export function landingTrustVars() {
   return {
-    value: new Intl.NumberFormat(locale === "en" ? "en" : "pt-BR").format(LANDING_PUZZLE_FLOOR),
+    thousands: LANDING_PUZZLE_FLOOR / 1_000,
     millions: Math.floor(LANDING_EXPLORER_GAME_COUNT / 1_000_000),
   };
 }

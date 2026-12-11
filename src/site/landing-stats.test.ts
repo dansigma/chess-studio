@@ -30,6 +30,5 @@ test("explorer game count constant matches the documented Base Xadrez Digital re
 });
 
 test("trust vars round the counts down for display", () => {
-  assert.deepEqual(landingTrustVars("pt-br"), { value: "50.000", millions: 11 });
-  assert.deepEqual(landingTrustVars("en"), { value: "50,000", millions: 11 });
+  assert.deepEqual(landingTrustVars(), { thousands: 50, millions: 11 });
 });

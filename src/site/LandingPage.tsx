@@ -1,6 +1,7 @@
 "use client";
 
-import { GamePreview, LandingPuzzle, SICILIAN } from "./LandingDemo";
+import { SICILIAN } from "./landing-positions";
+import { GamePreview, LandingPuzzle } from "./LandingDemo";
 import { formatSanForLocale } from "@/src/chess/move-notation";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
@@ -21,7 +22,7 @@ import { trackFunnelEvent } from "@/src/lib/analytics-reporter";
 import type { CtaId, FaqId } from "@/src/lib/analytics-events";
 import { LEGAL_COMPANY } from "@/src/lib/legal/config";
 import { tSiteChrome, type SiteChromeStringKey } from "@/src/i18n/site-chrome-strings";
-import { LANDING_PUZZLE_FLOOR, landingTrustVars } from "@/src/site/landing-stats";
+import { landingTrustVars } from "@/src/site/landing-stats";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { SiteFooter } from "@/src/site/SiteFooter";
@@ -113,7 +114,7 @@ export function LandingPage() {
   const trackCta = (cta: CtaId) => () => {
     trackFunnelEvent({ event: "cta_click", cta, locale });
   };
-  const trustVars = landingTrustVars(locale);
+  const trustVars = landingTrustVars();
   // SIG-1775: FAQ items in reading order. Only the "who makes the site"
   // answer interpolates ({company}/{contact} from LEGAL_COMPANY — the
   // same data the legal pages and footer mailto use, nothing invented).
@@ -211,9 +212,7 @@ export function LandingPage() {
                 </p>
                 <aside>
                   <span>{tSiteChrome(locale, "site.landing.sicilian")}</span>
-                  <b>
-                    {SICILIAN.probability}% · {tSiteChrome(locale, "site.landing.probability")}
-                  </b>
+                  <b>{tSiteChrome(locale, "site.landing.probability", { percent: SICILIAN.probability })}</b>
                 </aside>
               </figcaption>
             </figure>
@@ -227,21 +226,21 @@ export function LandingPage() {
           <div>
             <Database />
             <p>
-              <strong>{trustVars.millions}M+</strong>
+              <strong>{tSiteChrome(locale, "site.landing.trustExplorerStat", trustVars)}</strong>{" "}
               {tSiteChrome(locale, "site.landing.trustExplorerSource")}
             </p>
           </div>
           <div>
             <Puzzle />
             <p>
-              <strong>{LANDING_PUZZLE_FLOOR / 1000}k+</strong>
+              <strong>{tSiteChrome(locale, "site.landing.trustPuzzlesStat", trustVars)}</strong>{" "}
               {tSiteChrome(locale, "site.landing.trustPuzzlesSource")}
             </p>
           </div>
           <div>
             <Cpu />
             <p>
-              <strong>Stockfish + Pinokio</strong>
+              <strong>{tSiteChrome(locale, "site.landing.trustEngineStat", trustVars)}</strong>{" "}
               {tSiteChrome(locale, "site.landing.trustEngineSource")}
             </p>
           </div>

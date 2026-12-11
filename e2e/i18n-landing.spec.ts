@@ -72,6 +72,8 @@ test("landing puzzle accepts a legal mating drag and resets", async ({ page }) =
   await page.goto("/");
   await page.locator(".xd-board").scrollIntoViewIfNeeded();
   const rook = page.getByRole("button", { name: "torre branca em e1" });
+  await rook.dragTo(page.getByText("Mate em um", { exact: true }));
+  await expect(rook).toHaveAttribute("aria-pressed", "false");
   await rook.dragTo(page.getByRole("button", { name: "e8", exact: true }));
   await expect(page.getByText("Te8# · Xeque-mate!")).toBeVisible();
   await page.getByRole("button", { name: "Reiniciar" }).click();

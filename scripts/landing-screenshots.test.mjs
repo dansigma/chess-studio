@@ -72,6 +72,12 @@ describe("parseArgs (SIG-1771)", () => {
   });
 });
 
+it("keeps the transparent Sicilian hero aligned with the move overlay", async () => {
+  const file = path.join(LANDING_DIR, "sicilian.webp");
+  const hero = await sharp(file).metadata();
+  assert.deepEqual([hero.width, hero.height, hero.hasAlpha], [1800, 1440, true], file);
+});
+
 describe("mobile crops (SIG-1784)", () => {
   it("crops studio below the menu bar and live to the first board card", () => {
     assert.deepEqual(STUDIO_MOBILE_CROP, { left: 52, top: 46, width: 740, height: 990 });
@@ -118,12 +124,8 @@ describe("mobile crops (SIG-1784)", () => {
     }
   });
 
-  it("checks the hero render, live mobile aspect ratio, crop bounds and missing masters", async () => {
+  it("checks the live mobile aspect ratio, crop bounds and missing masters", async () => {
     const css = await readFile(path.join(REPO_ROOT, "app", "globals.css"), "utf8");
-    // The Studio crop still feeds the OG image. The hero now uses the
-    // same transparent render at every width, with an SVG arrow on top.
-    const hero = await sharp(path.join(LANDING_DIR, "sicilian.webp")).metadata();
-    assert.deepEqual([hero.width, hero.height, hero.hasAlpha], [1800, 1440, true]);
     assert.ok(
       css.includes(`aspect-ratio: ${mobileCropAspectRatio(LIVE_MOBILE_CROP)};`),
       "globals.css must match LIVE_MOBILE_CROP aspect-ratio",

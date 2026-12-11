@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MATE_IN_ONE, SICILIAN } from "./landing-positions";
 import { Chess, type Move, type Square } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { ArrowRight, ChevronLeft, ChevronRight, RotateCcw, Lightbulb, Play } from "lucide-react";
@@ -11,18 +12,12 @@ import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 
 const sources = ["lichess", "chesscom"] as const;
-// Snapshot just before 16.Nxe6. Stockfish 19 lite depth 16 (+793 cp),
-// Pinokio base at 1600/1600 with eight plies of history (71.4%).
-export const SICILIAN = {
-  image: "/landing/sicilian.webp",
-  evaluation: "+7.93",
-  rating: 1600,
-  probability: 71,
-  moveNumber: 16,
-  san: "Nxe6",
-  line: "1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 g6 6. Bc4 Bg7 7. O-O O-O 8. Re1 Nc6 9. h3 Bg4 10. hxg4 Nxg4 11. Be2 Nf6 12. Be3 Ne8 13. Qd2 f5 14. exf5 gxf5 15. Bc4 e6",
+const lookupMessages = {
+  loading: "site.landing.lookupLoading",
+  error: "site.landing.lookupFailed",
+  empty: "site.landing.lookupEmpty",
+  unsupported: "site.landing.lookupUnsupported",
 } as const;
-const puzzle = "6k1/5ppp/p7/1p6/1P6/P5P1/5P1P/4R1K1 w - - 0 1";
 
 function Board({
   game,
@@ -30,12 +25,14 @@ function Board({
   selected,
   last,
   play,
+  onDragEnd,
 }: {
   game: Chess;
   locale: SiteLocale;
   selected?: Square;
   last?: Move;
   play?: (square: Square) => void;
+  onDragEnd?: () => void;
 }) {
   const targets = selected ? game.moves({ square: selected, verbose: true }).map((move) => move.to) : [];
   return (
@@ -71,6 +68,7 @@ function Board({
                 event.dataTransfer.setData("text/plain", square);
                 if (selected !== square) play(square);
               }}
+              onDragEnd={onDragEnd}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault();
@@ -92,7 +90,7 @@ function Board({
 export function LandingPuzzle({ locale }: { locale: SiteLocale }) {
   const [selected, select] = useState<Square>();
   const [status, setStatus] = useState<"ready" | "hint" | "retry" | "won">("ready");
-  const [game, setGame] = useState(() => new Chess(puzzle));
+  const [game, setGame] = useState(() => new Chess(MATE_IN_ONE));
   const last = game.history({ verbose: true }).at(-1);
   function play(square: Square) {
     if (status === "won") return;
@@ -125,14 +123,21 @@ export function LandingPuzzle({ locale }: { locale: SiteLocale }) {
   return (
     <div className="xd-panel">
       <strong>{tSiteChrome(locale, "site.landing.mateTitle")}</strong>
-      <Board game={game} last={last} selected={selected} play={play} locale={locale} />
+      <Board
+        game={game}
+        last={last}
+        selected={selected}
+        play={play}
+        onDragEnd={() => select(undefined)}
+        locale={locale}
+      />
       <div className="xd-row">
         <span role="status">{message[status]}</span>
         <button
           type="button"
           onClick={() => {
             select(undefined);
-            if (status === "won") setGame(new Chess(puzzle));
+            if (status === "won") setGame(new Chess(MATE_IN_ONE));
             setStatus(status === "won" ? "ready" : "hint");
           }}
         >
@@ -166,7 +171,7 @@ export function GamePreview({ locale }: { locale: SiteLocale }) {
   const [username, setUsername] = useState("");
   const [result, setResult] = useState<ReturnType<typeof replay>>();
   const [ply, setPly] = useState(0);
-  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [state, setState] = useState<"idle" | keyof typeof lookupMessages>("idle");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   function show(next: ReturnType<typeof replay>, index = next.moves.length) {
@@ -194,7 +199,7 @@ export function GamePreview({ locale }: { locale: SiteLocale }) {
           /* Skip incomplete or unsupported games. */
         }
       }
-      throw new Error("No replay");
+      if (!controller.signal.aborted) setState(data.games.length ? "unsupported" : "empty");
     } catch {
       if (!controller.signal.aborted) setState("error");
     }
@@ -259,14 +264,7 @@ export function GamePreview({ locale }: { locale: SiteLocale }) {
         <Play />
         {tSiteChrome(locale, "site.landing.sample")}
       </button>
-      {state !== "idle" && (
-        <p role="status">
-          {tSiteChrome(
-            locale,
-            state === "loading" ? "site.landing.lookupLoading" : "site.landing.lookupFailed",
-          )}
-        </p>
-      )}
+      {state !== "idle" && <p role="status">{tSiteChrome(locale, lookupMessages[state])}</p>}
       {result && board && (
         <>
           <strong>{result.title}</strong>

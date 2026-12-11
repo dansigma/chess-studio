@@ -566,3 +566,23 @@ test("lookup cancels pending games on source change, sample selection and unmoun
     cleanup();
   }
 });
+
+test("lookup distinguishes empty accounts, unsupported games and provider failures", async () => {
+  const original = globalThis.fetch;
+  try {
+    render(<GamePreview locale="en" />);
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "test-player" } });
+    for (const [response, expected] of [
+      [Response.json({ games: [] }), /No public games found/],
+      [Response.json({ games: [{ moves: "invalid" }] }), /none could be replayed/],
+      [new Response(null, { status: 502 }), /load games/],
+    ] as const) {
+      globalThis.fetch = async () => response;
+      await act(async () => { fireEvent.click(screen.getByText("Preview")); });
+      assert.match(screen.getByRole("status").textContent ?? "", expected);
+    }
+  } finally {
+    globalThis.fetch = original;
+    cleanup();
+  }
+});

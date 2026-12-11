@@ -477,6 +477,7 @@ body:has(.landing-shell) {
   filter: drop-shadow(0 26px 26px #0009);
 }
 .xd-arrow {
+  pointer-events: none;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -808,6 +809,9 @@ body:has(.landing-shell) {
   .xd-stats svg {
     width: 24px;
   }
+  .landing-hero-actions {
+    flex-wrap: wrap;
+  }
   .landing-primary-cta,
   .landing-secondary-link {
     padding-inline: 14px;
@@ -848,7 +852,6 @@ body:has(.landing-shell) {
   .landing-hero-actions {
     gap: 10px;
     margin-top: 22px;
-    flex-wrap: wrap;
   }
   .landing-access-note {
     font-size: 11px;
@@ -1412,7 +1415,6 @@ body:has(.landing-shell) {
     left: auto;
     top: auto;
   }
-
 
   .landing-faq {
     grid-template-columns: minmax(0, 1fr);
