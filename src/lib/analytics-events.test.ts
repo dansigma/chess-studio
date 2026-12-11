@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  CTA_IDS,
+  FAQ_IDS,
   buildAnalyticsDataPoint,
+  isCtaId,
+  isFaqId,
   parseAnalyticsEvent,
   sanitizeAnalyticsLocale,
   sanitizeAnalyticsPath,
@@ -43,6 +47,64 @@ describe("parseAnalyticsEvent", () => {
       const parsed = parseAnalyticsEvent(body({ event: "cta_click", cta, path: "/" }));
       assert.equal(parsed?.cta, cta);
     }
+  });
+
+  it("SIG-1785: accepts every new full-funnel CTA id", () => {
+    const newIds = [
+      "benefit_review",
+      "benefit_live",
+      "account_continue_studio",
+      "header_courses",
+      "header_puzzles",
+      "header_studio",
+      "header_signin",
+      "footer_courses",
+      "footer_puzzles",
+      "footer_studio",
+    ] as const;
+    for (const cta of newIds) {
+      assert.ok(isCtaId(cta), cta);
+      assert.ok((CTA_IDS as readonly string[]).includes(cta), cta);
+      const parsed = parseAnalyticsEvent(body({ event: "cta_click", cta, path: "/" }));
+      assert.equal(parsed?.cta, cta);
+    }
+    // Pre-existing ids stay allow-listed.
+    for (const cta of ["hero_open_studio", "hero_courses", "benefit_puzzles", "account_signup", "final_open_studio"]) {
+      assert.ok(isCtaId(cta), cta);
+    }
+  });
+
+  it("SIG-1785: accepts faq_open with an allow-listed FAQ id stored in cta/blob2", () => {
+    assert.deepEqual([...FAQ_IDS], ["faq_free", "faq_after", "faq_progress", "faq_account", "faq_who"]);
+    for (const faq of FAQ_IDS) {
+      assert.ok(isFaqId(faq), faq);
+      const parsed = parseAnalyticsEvent(body({ event: "faq_open", cta: faq, path: "/" }));
+      assert.equal(parsed?.event, "faq_open");
+      assert.equal(parsed?.cta, faq);
+    }
+    assert.equal(isFaqId("hero_open_studio"), false);
+    assert.equal(isFaqId("faq_nope"), false);
+    assert.equal(isFaqId(42), false);
+    assert.equal(isFaqId(undefined), false);
+  });
+
+  it("SIG-1785: rejects faq_open without an FAQ id and cross-list ids", () => {
+    assert.equal(parseAnalyticsEvent(body({ event: "faq_open" })), null);
+    assert.equal(parseAnalyticsEvent(body({ event: "faq_open", cta: "" })), null);
+    assert.equal(parseAnalyticsEvent(body({ event: "faq_open", cta: "hero_open_studio" })), null);
+    assert.equal(parseAnalyticsEvent(body({ event: "faq_open", cta: "faq_nope" })), null);
+    assert.equal(parseAnalyticsEvent(body({ event: "faq_open", cta: 42 })), null);
+    // A FAQ id is not a CTA id and vice versa.
+    assert.equal(parseAnalyticsEvent(body({ event: "cta_click", cta: "faq_free" })), null);
+    assert.equal(isCtaId("faq_free"), false);
+  });
+
+  it("SIG-1785: non-cta/faq events reject unknown CTAs but drop valid CTAs and FAQ ids must reject", () => {
+    assert.equal(parseAnalyticsEvent(body({ event: "landing_view", cta: "faq_free" })), null);
+    assert.equal(parseAnalyticsEvent(body({ event: "signup_completed", cta: "header_studio" }))?.cta, "");
+    assert.equal(parseAnalyticsEvent(body({ event: "first_lesson_started", cta: "footer_studio" }))?.cta, "");
+    assert.equal(parseAnalyticsEvent(body({ event: "first_analysis", cta: "benefit_review" }))?.cta, "");
+    assert.equal(parseAnalyticsEvent(body({ event: "first_puzzle", cta: "benefit_live" }))?.cta, "");
   });
 
   it("rejects unknown events, unknown CTAs, cta_click without CTA, and malformed bodies", () => {
@@ -93,6 +155,15 @@ describe("parseAnalyticsEvent", () => {
 });
 
 describe("buildAnalyticsDataPoint", () => {
+  it("SIG-1785: faq_open reuses blob2 for the FAQ id", () => {
+    const parsed = parseAnalyticsEvent(body({ event: "faq_open", cta: "faq_free", path: "/" }));
+    assert.ok(parsed);
+    assert.deepEqual(buildAnalyticsDataPoint(parsed), {
+      indexes: ["faq_open"],
+      blobs: ["faq_open", "faq_free", "/", "", "", "desktop"],
+      doubles: [1],
+    });
+  });
   it("writes the documented shape: indexes [event], blobs [event, cta, path, locale, referrerHost, device], doubles [1]", () => {
     const parsed = parseAnalyticsEvent(
       body({

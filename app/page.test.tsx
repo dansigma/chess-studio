@@ -5,7 +5,8 @@
 // block are gone. SIG-1773: benefit sections, account benefits and the
 // trust strip render server-side below the hero (courses return in
 // SIG-1774). SIG-1775: the early-access FAQ and final CTA follow the
-// trust strip, and `/` carries Organization/WebSite JSON-LD.
+// trust strip, and `/` carries Organization/WebSite/WebApplication
+// JSON-LD (SIG-1785: refined home title/description).
 import assert from "node:assert/strict";
 import { after, before, mock, test } from "node:test";
 import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
@@ -50,8 +51,21 @@ after(async () => {
 
 test("metadata is pt-BR with a canonical root and the page ISR-revalidates", () => {
   assert.equal(revalidate, 300);
-  assert.deepEqual(metadata.title, { absolute: "Xadrez Digital – análise de xadrez com engine" });
-  assert.match(String(metadata.description ?? ""), /engine/);
+  assert.deepEqual(metadata.title, {
+    absolute: "Xadrez Digital – Revisão de Partidas, Stockfish e Exercícios",
+  });
+  // SIG-1785: refined description (<=160 chars, SIG-1716 keywords, no
+  // "Estúdio"/"Maia"/"para sempre"/prices).
+  assert.equal(
+    metadata.description,
+    "Revise partidas do Lichess, Chess.com ou PGN com engine Stockfish e Pinokio no navegador. Cursos em português, exercícios e base de aberturas.",
+  );
+  const description = String(metadata.description ?? "");
+  assert.ok(description.length <= 160, `description length ${description.length} <= 160`);
+  for (const keyword of [/Lichess/, /Chess\.com/, /PGN/, /Stockfish/, /Pinokio/, /exercícios/, /aberturas/]) {
+    assert.match(description, keyword);
+  }
+  assert.doesNotMatch(description, /estúdio|Maia|para sempre|R\$|US\$/i);
   assert.deepEqual(metadata.alternates, { canonical: "https://xadrez.digital/" });
   const og = metadata.openGraph as Record<string, unknown>;
   assert.equal(og.url, "https://xadrez.digital/");
@@ -119,9 +133,9 @@ test("renders the always-dark shell: header, hero and footer inside the landing 
   }
 });
 
-// SIG-1775: `/` emits Organization + WebSite JSON-LD server-side — and
-// nothing else (no Course markup, no sameAs for unverifiable profiles).
-test("renders Organization and WebSite JSON-LD (no Course, no sameAs)", async () => {
+// SIG-1775/SIG-1785: `/` emits Organization + WebSite + WebApplication
+// JSON-LD server-side — and nothing else (no Course markup, no sameAs).
+test("renders Organization, WebSite and WebApplication JSON-LD (no Course, no sameAs)", async () => {
   try {
     const element = await Home();
     const { container } = render(element);
@@ -135,9 +149,9 @@ test("renders Organization and WebSite JSON-LD (no Course, no sameAs)", async ()
     assert.equal(data["@context"], "https://schema.org");
     assert.deepEqual(
       data["@graph"].map((node) => node["@type"]),
-      ["Organization", "WebSite"],
+      ["Organization", "WebSite", "WebApplication"],
     );
-    const [organization, website] = data["@graph"];
+    const [organization, website, webApplication] = data["@graph"];
     assert.equal(organization?.name, "Xadrez Digital");
     assert.equal(organization?.url, "https://xadrez.digital");
     assert.equal(organization?.logo, "https://xadrez.digital/icons/icon-512.png");
@@ -145,6 +159,20 @@ test("renders Organization and WebSite JSON-LD (no Course, no sameAs)", async ()
     assert.equal(website?.name, "Xadrez Digital");
     assert.equal(website?.url, "https://xadrez.digital");
     assert.deepEqual(website?.publisher, { "@id": "https://xadrez.digital/#organization" });
+    // SIG-1785: WebApplication node for the Studio app.
+    assert.deepEqual(webApplication, {
+      "@type": "WebApplication",
+      "@id": "https://xadrez.digital/#app",
+      name: "Xadrez Digital Studio",
+      url: "https://xadrez.digital/studio",
+      applicationCategory: "EducationalApplication",
+      operatingSystem: "Web",
+      browserRequirements: "Requires JavaScript and WebAssembly",
+      inLanguage: ["pt-BR", "en"],
+      isAccessibleForFree: true,
+      publisher: { "@id": "https://xadrez.digital/#organization" },
+      offers: { "@type": "Offer", price: "0", priceCurrency: "BRL" },
+    });
     assert.doesNotMatch(JSON.stringify(data), /"Course"/);
   } finally {
     cleanup();

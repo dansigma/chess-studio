@@ -89,7 +89,7 @@ test("home: bot HTML carries landing SEO metadata and the landing renders", asyn
   const { status, html } = await getHtml(request, "/");
   expect(status).toBe(200);
   expectIndexableBotHtml(html, {
-    title: "Xadrez Digital – análise de xadrez com engine",
+    title: "Xadrez Digital – Revisão de Partidas, Stockfish e Exercícios",
     canonical: "https://xadrez.digital/",
   });
   // SIG-1773: the benefit sections are part of the indexable server HTML

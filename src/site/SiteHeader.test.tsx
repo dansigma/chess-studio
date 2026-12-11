@@ -494,6 +494,76 @@ test("non-landing signed out keeps the Settings gear and shows no language toggl
   assert.equal(screen.queryByText("PT"), null);
 });
 
+// SIG-1785: header nav/sign-in funnel CTAs fire only on the landing.
+function stubBeacon() {
+  const sent: Array<{ url: string; body: string }> = [];
+  const originalBeacon = navigator.sendBeacon;
+  const originalLocation = window.location;
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: {
+      protocol: "https:",
+      pathname: "/",
+      href: "https://xadrez.digital/",
+      origin: "https://xadrez.digital",
+    },
+  });
+  Object.defineProperty(navigator, "sendBeacon", {
+    configurable: true,
+    value: (url: string, data: string) => {
+      sent.push({ url, body: String(data) });
+      return true;
+    },
+  });
+  return {
+    sent,
+    events: () =>
+      sent.map((s) => JSON.parse(s.body) as Record<string, unknown>),
+    restore() {
+      Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: originalBeacon });
+      Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    },
+  };
+}
+
+test("SIG-1785: landing header fires header_courses/header_puzzles/header_studio/header_signin", () => {
+  const beacon = stubBeacon();
+  try {
+    render(<SiteHeader admin={false} isAdmin={false} landing showFullBrand />);
+    // Default test locale is en (studio settings in beforeEach).
+    fireEvent.click(screen.getByRole("link", { name: "Courses" }));
+    fireEvent.click(screen.getByRole("link", { name: "Puzzles" }));
+    fireEvent.click(screen.getByRole("link", { name: "Studio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    assert.deepEqual(
+      beacon.events().map((e) => [e.event, e.cta ?? "", e.path]),
+      [
+        ["cta_click", "header_courses", "/"],
+        ["cta_click", "header_puzzles", "/"],
+        ["cta_click", "header_studio", "/"],
+        ["cta_click", "header_signin", "/"],
+      ],
+    );
+    assert.ok(beacon.sent.every((s) => s.url === "/api/events"));
+  } finally {
+    beacon.restore();
+  }
+});
+
+test("SIG-1785: non-landing header does NOT fire landing funnel events", () => {
+  const beacon = stubBeacon();
+  try {
+    render(<SiteHeader admin={false} isAdmin={false} />);
+    fireEvent.click(screen.getByRole("link", { name: "Courses" }));
+    fireEvent.click(screen.getByRole("link", { name: "Puzzles" }));
+    fireEvent.click(screen.getByRole("link", { name: "Studio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    assert.deepEqual(beacon.events(), []);
+  } finally {
+    beacon.restore();
+  }
+});
+
 test("header keeps a single 48px non-wrapping row with internal nav scrolling for 390px viewports", () => {
   render(<SiteHeader admin isAdmin reviewCount={2} />);
   const header = screen.getByRole("banner");

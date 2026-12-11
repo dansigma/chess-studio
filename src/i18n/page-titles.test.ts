@@ -7,11 +7,11 @@ import { localizedDocumentTitle } from "./page-titles.ts";
 test("home is absolute (no template suffix) in both locales", () => {
   assert.equal(
     localizedDocumentTitle("pt-br", "/"),
-    "Xadrez Digital – análise de xadrez com engine",
+    "Xadrez Digital – Revisão de Partidas, Stockfish e Exercícios",
   );
   assert.equal(
     localizedDocumentTitle("en", "/"),
-    "Xadrez Digital – chess analysis with engine",
+    "Xadrez Digital – Chess Game Review, Stockfish & Puzzles",
   );
 });
 

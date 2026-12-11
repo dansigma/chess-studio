@@ -36,7 +36,7 @@ export const BOT_USER_AGENT =
 export const PAGE_CHECKS = [
   {
     path: "/",
-    title: "Xadrez Digital – análise de xadrez com engine",
+    title: "Xadrez Digital – Revisão de Partidas, Stockfish e Exercícios",
     canonical: "https://xadrez.digital/",
     robotsMustNotInclude: "noindex",
   },

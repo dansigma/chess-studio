@@ -13,14 +13,15 @@ import { SITE_URL } from "@/src/site/sitemap";
 // longer fetches courses; `revalidate` is kept for the ISR window.
 export const revalidate = 300;
 
-const LANDING_TITLE = `${SITE_NAME} – análise de xadrez com engine`;
+const LANDING_TITLE = `${SITE_NAME} – Revisão de Partidas, Stockfish e Exercícios`;
 
 // Full canonical + Open Graph/Twitter block from the shared helper (SIG-1710);
 // the title is absolute so the root template does not append the name again.
 // SIG-1771: the home og:image is the Studio product screenshot
 // (`npm run screenshots:landing` regenerates it), replacing the generic
 // file-based `app/opengraph-image.png` fallback for `/` only.
-// SIG-1775: structured data for `/` — Organization + WebSite JSON-LD,
+// SIG-1775/SIG-1785: structured data for `/` — Organization + WebSite +
+// WebApplication JSON-LD,
 // rendered server-side (static/ISR like the rest of the route). No
 // `Course` markup (SEO plan decision) and no `sameAs`: no social profile
 // is verifiable in the repo, so none is claimed. The logo is the existing
@@ -44,6 +45,23 @@ const STRUCTURED_DATA = {
       publisher: { "@id": `${SITE_URL}/#organization` },
       inLanguage: "pt-BR",
     },
+    {
+      "@type": "WebApplication",
+      "@id": `${SITE_URL}/#app`,
+      name: `${SITE_NAME} Studio`,
+      url: `${SITE_URL}/studio`,
+      applicationCategory: "EducationalApplication",
+      operatingSystem: "Web",
+      browserRequirements: "Requires JavaScript and WebAssembly",
+      inLanguage: ["pt-BR", "en"],
+      isAccessibleForFree: true,
+      publisher: { "@id": `${SITE_URL}/#organization` },
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "BRL",
+      },
+    },
   ],
 } as const;
 
@@ -53,7 +71,7 @@ export const metadata: Metadata = {
   ...buildPageMetadata({
     title: LANDING_TITLE,
     description:
-      "Studio de análise de xadrez com engine e explorador de aberturas, além de cursos completos e exercícios de tática.",
+      "Revise partidas do Lichess, Chess.com ou PGN com engine Stockfish e Pinokio no navegador. Cursos em português, exercícios e base de aberturas.",
     path: "/",
     images: [
       {
@@ -77,7 +95,7 @@ export default function Home() {
     // following the toggle for every other page and there is no light
     // flash on hydration (the scope is server-rendered).
     <div className="landing-shell" data-color-scheme="dark">
-      {/* SIG-1775: Organization/WebSite JSON-LD (server-rendered above). */}
+      {/* SIG-1775/SIG-1785: Organization/WebSite/WebApplication JSON-LD (server-rendered above). */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA_JSON }} />
       {/* SIG-1743: the landing shows the full "Xadrez Digital" wordmark on
           mobile too, not just the icon. */}

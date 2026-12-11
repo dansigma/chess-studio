@@ -15,6 +15,8 @@ import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { toUserInfo } from "@/src/lib/auth/user-info";
 import { canAuthorCourses, isAdmin as isAdminRole, type Role } from "@/src/lib/auth/roles";
+import { trackFunnelEvent } from "@/src/lib/analytics-reporter";
+import type { CtaId } from "@/src/lib/analytics-events";
 import {
   applyRemoteSettings,
   mergeStoredSettings,
@@ -43,6 +45,14 @@ function loadSettingsHost(): Promise<ComponentType<SiteHeaderSettingsProps>> {
 
 const ADMIN_LINK =
   "shrink-0 rounded-md px-2 py-1 text-studio-accent-text hover:bg-studio-hover-strong transition-colors duration-150";
+
+// SIG-1785: landing-only header funnel CTAs (`/` chrome only — a
+// non-landing header must never emit landing funnel events).
+const HEADER_CTA_BY_HREF: Partial<Record<string, Extract<CtaId, `header_${string}`>>> = {
+  "/courses": "header_courses",
+  "/puzzles": "header_puzzles",
+  "/studio": "header_studio",
+};
 
 export function SiteHeader({
   admin: adminProp,
@@ -242,10 +252,16 @@ export function SiteHeader({
           // prefetch to link intent so public pages stay light.
           const NavLink =
             section.href === "/studio" || section.href === "/puzzles" ? HoverPrefetchLink : Link;
+          const headerCta = landing ? HEADER_CTA_BY_HREF[section.href] : undefined;
           return (
             <NavLink
               key={section.href}
               href={section.href}
+              onClick={
+                headerCta
+                  ? () => trackFunnelEvent({ event: "cta_click", cta: headerCta, path: "/", locale })
+                  : undefined
+              }
               aria-current={active ? "page" : undefined}
               className={`shrink-0 rounded-md px-1.5 py-1 transition-colors sm:px-2 duration-150 ${
                 active
@@ -324,6 +340,11 @@ export function SiteHeader({
           onToggle={() => setAccountOpen((prev) => !prev)}
           onClose={() => setAccountOpen(false)}
           onOpenSettings={openSettings}
+          onSignInClick={
+            landing
+              ? () => trackFunnelEvent({ event: "cta_click", cta: "header_signin", path: "/", locale })
+              : undefined
+          }
         />
       </div>
       {SettingsHost ? (

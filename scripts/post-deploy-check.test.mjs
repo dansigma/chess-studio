@@ -34,6 +34,11 @@ const HOME = PAGE_CHECKS.find((check) => check.path === "/");
 const LOGIN = PAGE_CHECKS.find((check) => check.path === "/login");
 const COURSES = PAGE_CHECKS.find((check) => check.path === "/courses");
 
+test("SIG-1785: PAGE_CHECKS pins the refined home title for /", () => {
+  assert.equal(HOME.title, "Xadrez Digital – Revisão de Partidas, Stockfish e Exercícios");
+  assert.equal(HOME.canonical, "https://xadrez.digital/");
+});
+
 test("parsePageMetadata reads title, lang, canonical, robots regardless of attribute order", () => {
   const meta = parsePageMetadata(
     fixtureHtml({

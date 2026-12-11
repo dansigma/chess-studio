@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// SIG-1736: query the Workers Analytics Engine funnel dataset (`xd_funnel`,
-// written by POST /api/events — see src/lib/analytics-events.ts for the data
-// point shape) and print counts per event, and per CTA for cta_click.
+// SIG-1736/SIG-1785: query the Workers Analytics Engine funnel dataset
+// (`xd_funnel`, written by POST /api/events — see
+// src/lib/analytics-events.ts for the data point shape) and print counts
+// per event, per CTA for cta_click, and per FAQ for faq_open.
 //
 // Usage:
 //   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
@@ -40,11 +41,13 @@ export function buildQueries(days) {
   // Analytics Engine dataset; summing `_sample_interval` keeps counts right
   // if Cloudflare samples the data.
   // Blobs are 1-indexed in SQL: blob1 = event, blob2 = CTA id ("" for
-  // non-cta_click events), blob3 = path (see analytics-events.ts).
+  // non-cta_click/faq_open events; the FAQ id for faq_open — SIG-1785),
+  // blob3 = path (see analytics-events.ts).
   const since = `timestamp >= now() - INTERVAL '${days}' DAY`;
   return {
     events: `SELECT blob1 AS event, SUM(_sample_interval) AS events FROM ${DATASET} WHERE ${since} GROUP BY blob1 ORDER BY events DESC`,
     ctas: `SELECT blob2 AS cta, SUM(_sample_interval) AS clicks FROM ${DATASET} WHERE ${since} AND blob1 = 'cta_click' GROUP BY blob2 ORDER BY clicks DESC`,
+    faqs: `SELECT blob2 AS faq, SUM(_sample_interval) AS opens FROM ${DATASET} WHERE ${since} AND blob1 = 'faq_open' GROUP BY blob2 ORDER BY opens DESC`,
   };
 }
 
@@ -77,7 +80,7 @@ async function querySql(accountId, token, sql, fetchImpl) {
   return parsed.data;
 }
 
-export function formatReport(days, events, ctas) {
+export function formatReport(days, events, ctas, faqs = []) {
   const lines = [`Funnel events (last ${days} days, dataset ${DATASET}):`];
   if (events.length === 0) {
     lines.push("  (no events)");
@@ -94,6 +97,14 @@ export function formatReport(days, events, ctas) {
       lines.push(`  ${row.cta || "(unknown)"}: ${row.clicks}`);
     }
   }
+  lines.push("", "FAQ opens:");
+  if (faqs.length === 0) {
+    lines.push("  (no FAQ opens)");
+  } else {
+    for (const row of faqs) {
+      lines.push(`  ${row.faq || "(unknown)"}: ${row.opens}`);
+    }
+  }
   return lines.join("\n");
 }
 
@@ -107,12 +118,13 @@ export async function main(argv = process.argv, env = process.env, fetchImpl = f
     );
     return 2;
   }
-  const { events: eventsSql, ctas: ctasSql } = buildQueries(days);
-  const [events, ctas] = await Promise.all([
+  const { events: eventsSql, ctas: ctasSql, faqs: faqsSql } = buildQueries(days);
+  const [events, ctas, faqs] = await Promise.all([
     querySql(accountId, token, eventsSql, fetchImpl),
     querySql(accountId, token, ctasSql, fetchImpl),
+    querySql(accountId, token, faqsSql, fetchImpl),
   ]);
-  console.log(formatReport(days, events, ctas));
+  console.log(formatReport(days, events, ctas, faqs));
   return 0;
 }
 
