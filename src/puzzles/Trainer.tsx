@@ -3,8 +3,6 @@
 import { useEffect, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { SiteHeader as CourseChrome } from "@/src/site/SiteHeader";
-import { SiteFooter } from "@/src/site/SiteFooter";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { tMistakes } from "@/src/i18n/mistakes-strings";
 import { tPuzzle } from "@/src/i18n/puzzle-strings";
@@ -12,6 +10,12 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { PuzzleBoard } from "./PuzzleBoard";
+import {
+  TRAINER_GRID_CLASS,
+  TRAINER_MAIN_CLASS,
+  TrainerShell,
+  TrainerSkeleton,
+} from "./TrainerSkeleton";
 import { MistakesFilterPill, PuzzlePanel, formatMistakeFilterLabel } from "./PuzzlePanel";
 import { parseDifficulty, type Difficulty } from "./difficulty";
 import { hintAvailableForMode, isPuzzleMode, isPuzzleTheme } from "./engine";
@@ -116,8 +120,7 @@ export function PuzzleTrainer() {
   }, [canPlayHint, canContinue, canScrubMoves, setHintLevel, nextPuzzle, stepView]);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
-      <CourseChrome />
+    <TrainerShell>
       {session.loadError ? (
         <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 px-6 py-10 text-body text-studio-warning-fg outline-none">
           <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
@@ -158,22 +161,21 @@ export function PuzzleTrainer() {
           </Link>
         </main>
       ) : !scoring.progress || !session.puzzle || !session.fen ? (
-        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 px-6 py-10 text-body text-studio-muted outline-none" role="status">
-          <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
-          {tPuzzle(locale, "puzzle.trainer.loading")}
-        </main>
+        // SIG-1779: skeleton in the ready layout's exact geometry, so the
+        // board/panel replace it in place with no layout jump.
+        <TrainerSkeleton locale={locale} boardTheme={boardTheme} />
       ) : (
         // SIG-1248: on lg+ this region is a size container; the board is
         // min(available height, available width - panel - gap, 880px) and the
         // panel takes exactly that height. Below lg the layout stays stacked.
-        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 w-full flex-1 flex-col px-4 py-3 outline-none lg:items-center lg:justify-center lg:px-8 lg:py-6 lg:[container-type:size]">
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className={TRAINER_MAIN_CLASS}>
         {/* SIG-1745 review: PuzzlePanel's h1 is replaced by SessionSummary
             (h2-headed) in the summary state, so supply the page h1 there —
             and only there, so the playing state keeps exactly one h1. */}
         {summaryVisible && sessionStart ? (
           <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
         ) : null}
-        <div className="grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:h-[var(--board)] lg:w-auto lg:flex-none lg:grid-cols-[var(--board)_24rem] lg:grid-rows-1 lg:gap-6 lg:[--board:min(100cqh,calc(100cqw_-_25.5rem),880px)]">
+        <div className={TRAINER_GRID_CLASS}>
           <PuzzleBoard
             session={session}
             feedback={feedback}
@@ -196,9 +198,6 @@ export function PuzzleTrainer() {
         </div>
         </main>
       )}
-      {/* SIG-1743: the shared site footer closes the trainer shell too;
-          hidden below lg in this h-dvh shell so phones keep the board. */}
-      <SiteFooter hideBelowLg />
-    </div>
+    </TrainerShell>
   );
 }

@@ -135,6 +135,17 @@ test("loading state has exactly one visually hidden h1", () => {
   assert.match(h1s[0]!.className, /sr-only/);
 });
 
+// SIG-1779: while the exercise loads the trainer shows the skeleton in the
+// ready layout (board + panel placeholders at final size), not a lone line.
+test("loading state shows the trainer skeleton board and panel", () => {
+  render(<PuzzleTrainer />);
+  assert.ok(screen.getByTestId("trainer-skeleton-board"));
+  assert.ok(screen.getByTestId("trainer-skeleton-panel"));
+  assert.equal(screen.getAllByTestId("trainer-skeleton-square").length, 64);
+  assert.ok(screen.getByText("Loading puzzle…"));
+  assert.equal(screen.getAllByRole("status").length, 1);
+});
+
 // SIG-1743 review: the trainer is an h-dvh shell, so its site footer only
 // renders from lg up — on phones the board keeps the full height.
 test("site footer is hidden below lg in the trainer shell", () => {
