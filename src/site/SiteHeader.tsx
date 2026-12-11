@@ -140,8 +140,9 @@ export function SiteHeader({
     }
     // SIG-1782: anonymous visitors have no role to resolve — avoid the
     // `currentUserRole()` server-action POST entirely. Signed-in visits
-    // fetch once per user id, and `activeRole` above ignores stale state
-    // when signing out or switching users.
+    // fetch once per user id (including partial SSR hints where only one
+    // of `admin`/`isAdmin` was passed), and `activeRole` ignores stale
+    // state when signing out or switching users.
     const targetUserId = user.id;
     let cancel = false;
     void (async () => {

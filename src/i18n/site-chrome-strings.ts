@@ -178,6 +178,8 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.heroPill": "Early access · 100% in your browser",
   "site.landing.heroTitle": "Study chess",
   "site.landing.heroTitleAccent": "from your own games.",
+  // SIG-1782: omit "in Portuguese" in EN so English UI copy does not contradict
+  // itself; PT-BR keeps "em português" as a differentiator for Brazil.
   "site.landing.heroBody":
     "Bring your games from Lichess, Chess.com or a tournament and review them all with Stockfish, with no limits. Then explore openings, take courses and train puzzles.",
   "site.landing.heroImageAlt":
@@ -277,6 +279,7 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.faqWhoQuestion": "Who makes Xadrez Digital?",
   "site.landing.faqWhoAnswer": "Xadrez Digital is made by {company}, in Brazil. Reach us at {contact}.",
   "site.landing.finalTitle": "Ready to review your next game?",
+  // SIG-1782: omit "in Portuguese" in EN (see heroBody above).
   "site.landing.finalBody":
     "Bring in your games, review them with Stockfish and Pinokio, and turn your mistakes into exercises — all in your browser.",
   "site.title.home": "{name} – chess analysis with engine",

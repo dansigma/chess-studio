@@ -1018,12 +1018,19 @@ body:has(.landing-shell) {
 }
 
 .landing-faq-contact-link {
+  display: inline-block;
+  min-height: 24px;
   color: var(--landing-accent-text);
   text-underline-offset: 4px;
 }
 
 .landing-faq-contact-link:hover {
   text-decoration: underline;
+}
+
+.landing-faq-contact-link:focus-visible {
+  outline: 2px solid var(--studio-accent);
+  outline-offset: 2px;
 }
 
 /* Final call to action (SIG-1775): framed card like the mockup .frame,

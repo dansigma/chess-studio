@@ -74,7 +74,7 @@ export function LandingPage() {
     const observer = new window.IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight) {
             entry.target.classList.add("landing-reveal-visible");
             observer.unobserve(entry.target);
           }
@@ -507,10 +507,7 @@ export function LandingPage() {
                     {contact && contactIndex >= 0 ? (
                       <>
                         {answer.slice(0, contactIndex)}
-                        <a
-                          href={`mailto:${contact}`}
-                          className="landing-faq-contact-link inline-flex min-h-6 items-center hover:underline"
-                        >
+                        <a href={`mailto:${contact}`} className="landing-faq-contact-link">
                           {contact}
                         </a>
                         {answer.slice(contactIndex + contact.length)}
