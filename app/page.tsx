@@ -28,12 +28,24 @@ const LANDING_TITLE = `${SITE_NAME} – análise de xadrez com engine`;
 
 // Full canonical + Open Graph/Twitter block from the shared helper (SIG-1710);
 // the title is absolute so the root template does not append the name again.
+// SIG-1771: the home og:image is the Studio product screenshot
+// (`npm run screenshots:landing` regenerates it), replacing the generic
+// file-based `app/opengraph-image.png` fallback for `/` only.
 export const metadata: Metadata = {
   ...buildPageMetadata({
     title: LANDING_TITLE,
     description:
       "Estúdio de análise de xadrez com engine e explorador de aberturas, além de cursos completos e exercícios de tática.",
     path: "/",
+    images: [
+      {
+        url: "/landing/og-image.jpg",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+        alt: "Studio do Xadrez Digital analisando Sindarov contra Gukesh: tabuleiro, linhas do Stockfish, lances humanos, notação e a Base Xadrez Digital.",
+      },
+    ],
   }),
   title: { absolute: LANDING_TITLE },
 };
