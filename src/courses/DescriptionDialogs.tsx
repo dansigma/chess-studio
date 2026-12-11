@@ -56,7 +56,7 @@ export function DiagramDialog({
   function undo() {
     const previous = history.at(-1);
     if (previous !== undefined) {
-      setHistory(history.slice(0, -1));
+      setHistory((stack) => stack.slice(0, -1));
       setFen(previous);
     }
   }
@@ -148,6 +148,7 @@ export function DiagramDialog({
             <div
               role="group"
               aria-label={tCourseAdmin(locale, "course.admin.diagram.preview")}
+              aria-describedby="description-diagram-board-hint"
               className="mx-auto aspect-square w-72 max-w-full"
             >
               <StudyBoard
@@ -158,7 +159,7 @@ export function DiagramDialog({
                 onMove={handleMove}
               />
             </div>
-            <p className="text-center text-caption text-studio-faint">
+            <p id="description-diagram-board-hint" className="text-center text-caption text-studio-faint">
               {tCourseAdmin(locale, "course.admin.diagram.boardHint")}
             </p>
             <div className="flex justify-center gap-2">
