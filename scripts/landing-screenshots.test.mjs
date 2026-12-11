@@ -72,13 +72,13 @@ describe("parseArgs (SIG-1771)", () => {
 
 describe("mobile crops (SIG-1784)", () => {
   it("crops studio below the menu bar and live to the first board card", () => {
-    assert.deepEqual(STUDIO_MOBILE_CROP, { left: 52, top: 46, width: 800, height: 990 });
-    assert.deepEqual(LIVE_MOBILE_CROP, { left: 56, top: 166, width: 440, height: 480 });
+    assert.deepEqual(STUDIO_MOBILE_CROP, { left: 52, top: 46, width: 740, height: 990 });
+    assert.deepEqual(LIVE_MOBILE_CROP, { left: 56, top: 166, width: 440, height: 506 });
     assert.equal(MOBILE_CROPS["studio-mobile"], STUDIO_MOBILE_CROP);
     assert.equal(MOBILE_CROPS["live-mobile"], LIVE_MOBILE_CROP);
-    assert.equal(mobileCropAspectRatio(STUDIO_MOBILE_CROP), "800 / 990");
-    assert.equal(mobileCropAspectRatio(LIVE_MOBILE_CROP), "440 / 480");
-    assert.deepEqual(planVariantWidths(STUDIO_MOBILE_CROP.width), [640, 800]);
+    assert.equal(mobileCropAspectRatio(STUDIO_MOBILE_CROP), "740 / 990");
+    assert.equal(mobileCropAspectRatio(LIVE_MOBILE_CROP), "440 / 506");
+    assert.deepEqual(planVariantWidths(STUDIO_MOBILE_CROP.width), [640, 740]);
     assert.deepEqual(planVariantWidths(LIVE_MOBILE_CROP.width), [440]);
   });
 
@@ -93,11 +93,11 @@ describe("mobile crops (SIG-1784)", () => {
       );
       assert.deepEqual(
         studioWritten.map((f) => path.basename(f)).sort(),
-        ["studio-mobile-w640.avif", "studio-mobile-w640.webp", "studio-mobile-w800.avif", "studio-mobile-w800.webp"],
+        ["studio-mobile-w640.avif", "studio-mobile-w640.webp", "studio-mobile-w740.avif", "studio-mobile-w740.webp"],
       );
-      const studio800 = await sharp(path.join(tmp, "studio-mobile-w800.webp")).metadata();
-      assert.equal(studio800.width, 800);
-      assert.equal(studio800.height, 990);
+      const studio740 = await sharp(path.join(tmp, "studio-mobile-w740.webp")).metadata();
+      assert.equal(studio740.width, 740);
+      assert.equal(studio740.height, 990);
       const liveWritten = await encodeMobileVariants(
         path.join(LANDING_DIR, "live-w1872.webp"),
         "live-mobile",
@@ -110,7 +110,7 @@ describe("mobile crops (SIG-1784)", () => {
       );
       const live440 = await sharp(path.join(tmp, "live-mobile-w440.webp")).metadata();
       assert.equal(live440.width, 440);
-      assert.equal(live440.height, 480);
+      assert.equal(live440.height, 506);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
@@ -125,7 +125,7 @@ describe("mobile crops (SIG-1784)", () => {
       await copyFile(path.join(LANDING_DIR, "live-w1872.webp"), path.join(tmp, "live-w1872.webp"));
       const written = await buildFromExisting({ outDir: tmp });
       const names = written.map((f) => path.basename(f));
-      assert.ok(names.includes("studio-mobile-w800.webp"));
+      assert.ok(names.includes("studio-mobile-w740.webp"));
       assert.ok(names.includes("live-mobile-w440.webp"));
       assert.ok(names.includes("og-image.jpg"));
     } finally {

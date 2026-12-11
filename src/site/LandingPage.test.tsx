@@ -176,7 +176,7 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     // SIG-1784: mobile art-direction sources first, then the desktop sources.
     for (const source of sources.slice(0, 2)) {
       assert.equal(source.getAttribute("media"), "(max-width: 760px)");
-      assert.match(source.getAttribute("srcset") ?? "", /studio-mobile-w800/);
+      assert.match(source.getAttribute("srcset") ?? "", /studio-mobile-w740/);
       assert.equal(source.getAttribute("sizes"), "calc(100vw - 40px)");
     }
     for (const source of sources.slice(2)) {

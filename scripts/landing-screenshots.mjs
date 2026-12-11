@@ -58,9 +58,9 @@ export const LANDING_OG_PATH = "/landing/og-image.jpg";
  *  "Xadrez" wordmark is never sliced mid-word, and covers the board plus
  *  the Stockfish/Pinokio column. The live crop frames the first board
  *  card cleanly. Aspect ratios must match app/globals.css
- *  (`.landing-studio-window` 800/990, `.landing-live-window` 440/480). */
-export const STUDIO_MOBILE_CROP = Object.freeze({ left: 52, top: 46, width: 800, height: 990 });
-export const LIVE_MOBILE_CROP = Object.freeze({ left: 56, top: 166, width: 440, height: 480 });
+ *  (`.landing-studio-window` 740/990, `.landing-live-window` 440/506). */
+export const STUDIO_MOBILE_CROP = Object.freeze({ left: 52, top: 46, width: 740, height: 990 });
+export const LIVE_MOBILE_CROP = Object.freeze({ left: 56, top: 166, width: 440, height: 506 });
 
 export const MOBILE_CROPS = Object.freeze({
   "studio-mobile": STUDIO_MOBILE_CROP,
@@ -461,6 +461,12 @@ export async function encodeMobileVariants(sourcePath, mobileName, crop, outDir)
   if (!cropBox) {
     throw new Error(`unknown mobile crop "${mobileName}" (expected: ${Object.keys(MOBILE_CROPS).join(", ")})`);
   }
+  const stale = (await readdir(outDir).catch(() => [])).filter((f) =>
+    new RegExp(`^${mobileName}-w\\d+\\.(avif|webp)$`).test(f),
+  );
+  for (const f of stale) {
+    await rm(path.join(outDir, f), { force: true });
+  }
   const bytes = await readFile(sourcePath);
   const extracted = await sharp(bytes)
     .extract({ left: cropBox.left, top: cropBox.top, width: cropBox.width, height: cropBox.height })
@@ -543,8 +549,8 @@ export async function buildOgImage(studioMasterPath, logoOrOutPath, legacyOutPat
   if (!outPath) {
     throw new Error("buildOgImage: missing output path");
   }
-  const frameW = 432;
-  const frameH = 534;
+  const frameW = 400;
+  const frameH = 535;
   const border = 2;
   const cropped = await sharp(studioMasterPath)
     .extract({

@@ -160,20 +160,20 @@ export function LandingPage() {
                     image is the LCP element — high fetch priority and
                     explicit dimensions (1872×1036) so it reserves its box
                     (no CLS). SIG-1784: on phones a dedicated mobile crop
-                    (800/990 window in CSS) is served instead of a CSS crop. */}
+                    (740/990 window in CSS) is served instead of a CSS crop. */}
                 <picture>
                   {/* SIG-1784: mobile art-direction crop (board + engine
                       column, below the Studio menu bar) on phones. */}
                   <source
                     media="(max-width: 760px)"
                     type="image/avif"
-                    srcSet="/landing/studio-mobile-w640.avif 640w, /landing/studio-mobile-w800.avif 800w"
+                    srcSet="/landing/studio-mobile-w640.avif 640w, /landing/studio-mobile-w740.avif 740w"
                     sizes="calc(100vw - 40px)"
                   />
                   <source
                     media="(max-width: 760px)"
                     type="image/webp"
-                    srcSet="/landing/studio-mobile-w640.webp 640w, /landing/studio-mobile-w800.webp 800w"
+                    srcSet="/landing/studio-mobile-w640.webp 640w, /landing/studio-mobile-w740.webp 740w"
                     sizes="calc(100vw - 40px)"
                   />
                   <source
