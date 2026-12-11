@@ -12,6 +12,7 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { useHydrateLocalSettingsOnce } from "@/src/store/hooks";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { PuzzleBoard } from "./PuzzleBoard";
+import { TrainerSkeleton } from "./TrainerSkeleton";
 import { MistakesFilterPill, PuzzlePanel, formatMistakeFilterLabel } from "./PuzzlePanel";
 import { parseDifficulty, type Difficulty } from "./difficulty";
 import { hintAvailableForMode, isPuzzleMode, isPuzzleTheme } from "./engine";
@@ -158,10 +159,9 @@ export function PuzzleTrainer() {
           </Link>
         </main>
       ) : !scoring.progress || !session.puzzle || !session.fen ? (
-        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 px-6 py-10 text-body text-studio-muted outline-none" role="status">
-          <h1 className="sr-only">{tPuzzle(locale, "puzzle.dashboard.heading")}</h1>
-          {tPuzzle(locale, "puzzle.trainer.loading")}
-        </main>
+        // SIG-1779: skeleton in the ready layout's exact geometry, so the
+        // board/panel replace it in place with no layout jump.
+        <TrainerSkeleton locale={locale} boardTheme={boardTheme} />
       ) : (
         // SIG-1248: on lg+ this region is a size container; the board is
         // min(available height, available width - panel - gap, 880px) and the
