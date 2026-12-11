@@ -219,14 +219,15 @@ body:has(.landing-shell) {
   padding-inline: max(var(--landing-gutter), calc((100% - 1120px) / 2));
 }
 
-.landing-shell > header nav a {
+/* Primary nav only: admin links keep their own ADMIN_LINK style. */
+.landing-shell > header nav a:not([href^="/admin"]):not([href="/courses/admin"]) {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   color: var(--landing-muted);
 }
 
-.landing-shell > header nav a:hover {
+.landing-shell > header nav a:not([href^="/admin"]):not([href="/courses/admin"]):hover {
   color: var(--landing-foreground);
 }
 
