@@ -38,8 +38,8 @@ describe("parseAnalyticsEvent", () => {
     assert.equal(parsed?.device, "desktop", "missing device defaults to desktop");
   });
 
-  it("accepts the SIG-1773 landing benefit CTA ids", () => {
-    for (const cta of ["benefit_puzzles", "account_signup"]) {
+  it("accepts the SIG-1773 landing benefit CTA ids and the SIG-1775 final CTA id", () => {
+    for (const cta of ["benefit_puzzles", "account_signup", "final_open_studio"]) {
       const parsed = parseAnalyticsEvent(body({ event: "cta_click", cta, path: "/" }));
       assert.equal(parsed?.cta, cta);
     }

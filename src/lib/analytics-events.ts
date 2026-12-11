@@ -39,8 +39,16 @@ export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
  * old features grid and published-courses block (nothing else used them).
  * SIG-1773: the puzzles benefit link and the account-block signup CTA
  * below the hero join with their own ids.
+ * SIG-1775: the final call-to-action block repeats the primary Studio
+ * action with its own id.
  */
-export const CTA_IDS = ["hero_open_studio", "hero_courses", "benefit_puzzles", "account_signup"] as const;
+export const CTA_IDS = [
+  "hero_open_studio",
+  "hero_courses",
+  "benefit_puzzles",
+  "account_signup",
+  "final_open_studio",
+] as const;
 export type CtaId = (typeof CTA_IDS)[number];
 
 export type AnalyticsDevice = "mobile" | "desktop";
