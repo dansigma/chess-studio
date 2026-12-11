@@ -985,7 +985,7 @@ body:has(.landing-shell) {
 
 .landing-database-moves li {
   display: grid;
-  grid-template-columns: 68px minmax(0, 1fr) 44px;
+  grid-template-columns: 68px minmax(0, 1fr) minmax(54px, auto);
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
@@ -1331,13 +1331,9 @@ body:has(.landing-shell) {
 
   /* SIG-1786: keep the database card inside a 390px viewport. */
   .landing-database-moves li {
-    grid-template-columns: 62px minmax(0, 1fr) 42px;
+    grid-template-columns: 60px minmax(0, 1fr) minmax(50px, auto);
     gap: 8px;
     padding: 8px;
-  }
-
-  .landing-database-bar {
-    width: 100%;
   }
 
   .landing-trust {

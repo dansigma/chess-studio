@@ -13,6 +13,18 @@ import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 
+const DATABASE_VISUAL_MOVES: ReadonlyArray<{
+  moveKey: SiteChromeStringKey;
+  countKey: SiteChromeStringKey;
+  win: number;
+  draw: number;
+  black: number;
+}> = [
+  { moveKey: "site.landing.databaseVisualMove1", countKey: "site.landing.databaseVisualMove1Count", win: 38, draw: 30, black: 32 },
+  { moveKey: "site.landing.databaseVisualMove2", countKey: "site.landing.databaseVisualMove2Count", win: 44, draw: 28, black: 28 },
+  { moveKey: "site.landing.databaseVisualMove3", countKey: "site.landing.databaseVisualMove3Count", win: 41, draw: 29, black: 30 },
+];
+
 // SIG-1772: the landing at `/` — always-dark shell (the dark token scope
 // lives in app/page.tsx around the header and this page) and the hero from
 // the approved mockup (SIG-1770): mono pill, two-line headline with a
@@ -474,8 +486,9 @@ export function LandingPage() {
 
         {/* SIG-1786: Base Xadrez Digital & Pergunte ao Mestre. The count
             interpolates {millions} from landing-stats.ts (never hardcoded);
-            the visual is pure CSS/HTML (no JS/image), aria-hidden like the
-            review card, with <p> titles so heading levels never skip. */}
+            the decorative visual is pure CSS/HTML (no JS/image), marked
+            aria-hidden like the review card because it only illustrates the
+            copy beside it, with <p> titles to keep the outline flat. */}
         <section className="landing-wrap landing-benefit landing-reveal" aria-labelledby="landing-database-title">
           <div className="landing-benefit-copy">
             <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.databaseEyebrow")}</p>
@@ -529,42 +542,20 @@ export function LandingPage() {
                   <span className="landing-database-source">{tSiteChrome(locale, "site.landing.databaseVisualSource")}</span>
                 </div>
                 <ul className="landing-database-moves">
-                  <li>
-                    <span className="landing-database-move">{tSiteChrome(locale, "site.landing.databaseVisualMove1")}</span>
-                    <span className="landing-database-result">
-                      <span className="landing-database-bar">
-                        <span data-kind="win" style={{ width: "38%" }} />
-                        <span data-kind="draw" style={{ width: "30%" }} />
-                        <span data-kind="black" style={{ width: "32%" }} />
+                  {DATABASE_VISUAL_MOVES.map((row) => (
+                    <li key={row.moveKey}>
+                      <span className="landing-database-move">{tSiteChrome(locale, row.moveKey)}</span>
+                      <span className="landing-database-result">
+                        <span className="landing-database-bar">
+                          <span data-kind="win" style={{ width: `${row.win}%` }} />
+                          <span data-kind="draw" style={{ width: `${row.draw}%` }} />
+                          <span data-kind="black" style={{ width: `${row.black}%` }} />
+                        </span>
+                        <span className="landing-database-summary">{`${row.win}% · ${row.draw}% · ${row.black}%`}</span>
                       </span>
-                      <span className="landing-database-summary">38% · 30% · 32%</span>
-                    </span>
-                    <span className="landing-database-count">{tSiteChrome(locale, "site.landing.databaseVisualMove1Count")}</span>
-                  </li>
-                  <li>
-                    <span className="landing-database-move">{tSiteChrome(locale, "site.landing.databaseVisualMove2")}</span>
-                    <span className="landing-database-result">
-                      <span className="landing-database-bar">
-                        <span data-kind="win" style={{ width: "44%" }} />
-                        <span data-kind="draw" style={{ width: "28%" }} />
-                        <span data-kind="black" style={{ width: "28%" }} />
-                      </span>
-                      <span className="landing-database-summary">44% · 28% · 28%</span>
-                    </span>
-                    <span className="landing-database-count">{tSiteChrome(locale, "site.landing.databaseVisualMove2Count")}</span>
-                  </li>
-                  <li>
-                    <span className="landing-database-move">{tSiteChrome(locale, "site.landing.databaseVisualMove3")}</span>
-                    <span className="landing-database-result">
-                      <span className="landing-database-bar">
-                        <span data-kind="win" style={{ width: "41%" }} />
-                        <span data-kind="draw" style={{ width: "29%" }} />
-                        <span data-kind="black" style={{ width: "30%" }} />
-                      </span>
-                      <span className="landing-database-summary">41% · 29% · 30%</span>
-                    </span>
-                    <span className="landing-database-count">{tSiteChrome(locale, "site.landing.databaseVisualMove3Count")}</span>
-                  </li>
+                      <span className="landing-database-count">{tSiteChrome(locale, row.countKey)}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
               <div className="landing-database-ask">

@@ -103,7 +103,7 @@ test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseVisualPosition"), "Siciliana · 1.e4 c5 2.Cf3 d6 3.d4");
   assert.equal(tSiteChrome("en", "site.landing.databaseVisualPosition"), "Sicilian · 1.e4 c5 2.Nf3 d6 3.d4");
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseVisualSource"), "Base Xadrez Digital");
-  assert.equal(tSiteChrome("en", "site.landing.databaseVisualSource"), "Base Xadrez Digital");
+  assert.equal(tSiteChrome("en", "site.landing.databaseVisualSource"), "Xadrez Digital Database");
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseVisualMove2"), "3… Cf6");
   assert.equal(tSiteChrome("en", "site.landing.databaseVisualMove2"), "3… Nf6");
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseVisualMove1Count"), "412 mil");

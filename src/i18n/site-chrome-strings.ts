@@ -297,7 +297,7 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.databaseCta": "Explore openings",
   "site.landing.databaseVisualTitle": "Opening explorer",
   "site.landing.databaseVisualPosition": "Sicilian · 1.e4 c5 2.Nf3 d6 3.d4",
-  "site.landing.databaseVisualSource": "Base Xadrez Digital",
+  "site.landing.databaseVisualSource": "Xadrez Digital Database",
   "site.landing.databaseVisualMove1": "3… cxd4",
   "site.landing.databaseVisualMove1Count": "412k",
   "site.landing.databaseVisualMove2": "3… Nf6",
