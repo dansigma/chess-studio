@@ -541,8 +541,8 @@ body:has(.landing-shell) {
     margin-top: 28px;
   }
 
-  /* SIG-1784: phones get the dedicated studio-mobile crop (740×990,
-     board + Stockfish/Pinokio column) via <picture>, shown whole. */
+  /* SIG-1784: phones get the dedicated studio-mobile crop (STUDIO_MOBILE_CROP in
+     scripts/landing-screenshots.mjs: 740×990) via <picture>, shown whole. */
   .landing-studio-window {
     aspect-ratio: 740 / 990;
   }
@@ -550,7 +550,8 @@ body:has(.landing-shell) {
   .landing-studio-window img {
     width: 100%;
     max-width: 100%;
-    height: auto;
+    height: 100%;
+    object-fit: cover;
     margin-left: 0;
   }
 }
@@ -1132,8 +1133,15 @@ body:has(.landing-shell) {
     gap: 14px;
   }
 
-  /* SIG-1784: phones get the dedicated live-mobile crop (440×506, first
-     board card) via <picture>, shown whole (no absolute CSS crop). */
+  /* SIG-1784: phones get the dedicated live-mobile crop (LIVE_MOBILE_CROP in
+     scripts/landing-screenshots.mjs: 440×506) via <picture>, capped at its
+     native width on 481–760px viewports so the 440w asset is never upscaled. */
+  .landing-benefit-wide .landing-frame {
+    max-width: 456px;
+    width: 100%;
+    margin-inline: auto;
+  }
+
   .landing-live-window {
     aspect-ratio: 440 / 506;
   }
@@ -1142,7 +1150,8 @@ body:has(.landing-shell) {
     position: static;
     width: 100%;
     max-width: 100%;
-    height: auto;
+    height: 100%;
+    object-fit: cover;
     left: auto;
     top: auto;
   }

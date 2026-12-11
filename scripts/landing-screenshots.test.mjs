@@ -3,10 +3,11 @@
 // themselves run against production and are exercised manually via
 // `npm run screenshots:landing`.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import {
   LANDING_OG_HEIGHT,
@@ -24,7 +25,8 @@ import {
   planVariantWidths,
 } from "./landing-screenshots.mjs";
 
-const LANDING_DIR = path.join(process.cwd(), "public", "landing");
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const LANDING_DIR = path.join(REPO_ROOT, "public", "landing");
 
 describe("planVariantWidths (SIG-1771)", () => {
   it("offers 640/1280/1920 plus the master width between sizes", () => {
@@ -116,11 +118,38 @@ describe("mobile crops (SIG-1784)", () => {
     }
   });
 
+  it("matches CSS mobile aspect-ratio tokens and guards crop bounds / missing masters", async () => {
+    const css = await readFile(path.join(REPO_ROOT, "app", "globals.css"), "utf8");
+    assert.ok(
+      css.includes(`aspect-ratio: ${mobileCropAspectRatio(STUDIO_MOBILE_CROP)};`),
+      "globals.css must match STUDIO_MOBILE_CROP aspect-ratio",
+    );
+    assert.ok(
+      css.includes(`aspect-ratio: ${mobileCropAspectRatio(LIVE_MOBILE_CROP)};`),
+      "globals.css must match LIVE_MOBILE_CROP aspect-ratio",
+    );
+    const tmp = await mkdtemp(path.join(os.tmpdir(), "landing-guards-test-"));
+    try {
+      await assert.rejects(
+        () =>
+          encodeMobileVariants(
+            path.join(LANDING_DIR, "studio-w1872.webp"),
+            "studio-mobile",
+            { left: 1700, top: 0, width: 400, height: 400 },
+            tmp,
+          ),
+        /exceed master/,
+      );
+      await assert.rejects(() => buildFromExisting({ outDir: tmp }), /missing checked-in master/);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
   it("buildFromExisting regenerates mobile crops + og image into outDir", async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), "landing-from-existing-test-"));
     try {
       // Seed the checked-in masters, then regenerate derivatives.
-      const { copyFile } = await import("node:fs/promises");
       await copyFile(path.join(LANDING_DIR, "studio-w1872.webp"), path.join(tmp, "studio-w1872.webp"));
       await copyFile(path.join(LANDING_DIR, "live-w1872.webp"), path.join(tmp, "live-w1872.webp"));
       const written = await buildFromExisting({ outDir: tmp });

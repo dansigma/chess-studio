@@ -35,7 +35,7 @@
 // Puzzle/course masters are cropped below the site header (no avatar,
 // streak or admin chrome) to the board+panel grid. No signed-in/personal
 // data appears in any shot.
-import { mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -67,13 +67,7 @@ export const MOBILE_CROPS = Object.freeze({
   "live-mobile": LIVE_MOBILE_CROP,
 });
 
-/** Source shot a mobile variant is derived from. */
-export const MOBILE_CROP_SOURCE = Object.freeze({
-  "studio-mobile": "studio",
-  "live-mobile": "live",
-});
-
-/** CSS aspect-ratio string for a crop, e.g. "800 / 990". */
+/** CSS aspect-ratio string for a crop, e.g. "740 / 990". */
 export function mobileCropAspectRatio(crop) {
   return `${crop.width} / ${crop.height}`;
 }
@@ -375,7 +369,7 @@ async function captureLive(page, baseUrl, masterPath) {
     for (let ply = 0; ply < 8; ply += 1) {
       try {
         if (await prev.isDisabled()) break;
-        await prev.click({ timeout: 5_000 });
+        await prev.click({ timeout: 2_000 });
       } catch {
         break;
       }
@@ -452,6 +446,22 @@ async function encodeVariants(masterPath, shotName, outDir) {
   return written;
 }
 
+function assertCropInBounds(cropBox, masterWidth, masterHeight, label) {
+  if (!masterWidth || !masterHeight) {
+    throw new Error(`could not read master dimensions for ${label}`);
+  }
+  if (
+    cropBox.left < 0 ||
+    cropBox.top < 0 ||
+    cropBox.left + cropBox.width > masterWidth ||
+    cropBox.top + cropBox.height > masterHeight
+  ) {
+    throw new Error(
+      `crop bounds for "${label}" (${cropBox.left},${cropBox.top} ${cropBox.width}×${cropBox.height}) exceed master (${masterWidth}×${masterHeight})`,
+    );
+  }
+}
+
 /** SIG-1784: encode one mobile art-direction crop (`studio-mobile` /
  *  `live-mobile`) from a master (PNG capture or the checked-in WebP) into
  *  AVIF/WebP variants at `planVariantWidths(crop.width)` — never upscaled.
@@ -461,13 +471,16 @@ export async function encodeMobileVariants(sourcePath, mobileName, crop, outDir)
   if (!cropBox) {
     throw new Error(`unknown mobile crop "${mobileName}" (expected: ${Object.keys(MOBILE_CROPS).join(", ")})`);
   }
+  const prefix = mobileName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const stale = (await readdir(outDir).catch(() => [])).filter((f) =>
-    new RegExp(`^${mobileName}-w\\d+\\.(avif|webp)$`).test(f),
+    new RegExp(`^${prefix}-w\\d+\\.(avif|webp)$`).test(f),
   );
   for (const f of stale) {
     await rm(path.join(outDir, f), { force: true });
   }
   const bytes = await readFile(sourcePath);
+  const { width: masterW, height: masterH } = await sharp(bytes).metadata();
+  assertCropInBounds(cropBox, masterW, masterH, mobileName);
   const extracted = await sharp(bytes)
     .extract({ left: cropBox.left, top: cropBox.top, width: cropBox.width, height: cropBox.height })
     .png()
@@ -488,24 +501,32 @@ export async function encodeMobileVariants(sourcePath, mobileName, crop, outDir)
  *  a browser. `shots` limits which derivatives are rebuilt. */
 export async function buildFromExisting({ outDir, shots = ["studio", "live"] }) {
   const written = [];
-  const masterFor = (shot) => path.join(outDir, `${shot}-w1872.webp`);
+  const requireMaster = async (shot) => {
+    const masterPath = path.join(outDir, `${shot}-w1872.webp`);
+    try {
+      await access(masterPath);
+    } catch {
+      throw new Error(`missing checked-in master "${masterPath}" (expected ${shot}-w1872.webp in ${outDir})`);
+    }
+    return masterPath;
+  };
   if (shots.includes("studio")) {
-    written.push(...(await encodeMobileVariants(masterFor("studio"), "studio-mobile", STUDIO_MOBILE_CROP, outDir)));
+    const studioMaster = await requireMaster("studio");
+    written.push(...(await encodeMobileVariants(studioMaster, "studio-mobile", STUDIO_MOBILE_CROP, outDir)));
+    const ogPath = path.join(outDir, path.basename(LANDING_OG_PATH));
+    await buildOgImage(studioMaster, ogPath);
+    written.push(ogPath);
   }
   if (shots.includes("live")) {
-    written.push(...(await encodeMobileVariants(masterFor("live"), "live-mobile", LIVE_MOBILE_CROP, outDir)));
-  }
-  if (shots.includes("studio")) {
-    const ogPath = path.join(outDir, path.basename(LANDING_OG_PATH));
-    await buildOgImage(masterFor("studio"), ogPath);
-    written.push(ogPath);
+    const liveMaster = await requireMaster("live");
+    written.push(...(await encodeMobileVariants(liveMaster, "live-mobile", LIVE_MOBILE_CROP, outDir)));
   }
   return written;
 }
 
 /** Editorial og:image left column + canvas (SIG-1784): dark #080a10 canvas
  *  with a radial blue glow, the official 2×2 blue-grid BrandLockup mark
- *  (#3b82f6 + rgba(59,130,246,0.22), matching
+ *  (#3b82f6 + #3b82f6 at 0.22 opacity, matching
  *  src/studio/ui/BrandLockup.tsx), wordmark, pill, headline and subline.
  *  System fonts only (DejaVu/Liberation) so librsvg renders offline. */
 export function ogImageSvg() {
@@ -523,12 +544,12 @@ export function ogImageSvg() {
   <rect width="${LANDING_OG_WIDTH}" height="${LANDING_OG_HEIGHT}" fill="url(#glow)"/>
   <g clip-path="url(#mark)">
     <rect x="48" y="52" width="24" height="24" fill="#3b82f6"/>
-    <rect x="72" y="52" width="24" height="24" fill="rgba(59,130,246,0.22)"/>
-    <rect x="48" y="76" width="24" height="24" fill="rgba(59,130,246,0.22)"/>
+    <rect x="72" y="52" width="24" height="24" fill="#3b82f6" fill-opacity="0.22"/>
+    <rect x="48" y="76" width="24" height="24" fill="#3b82f6" fill-opacity="0.22"/>
     <rect x="72" y="76" width="24" height="24" fill="#3b82f6"/>
   </g>
   <text x="112" y="86" font-family="${font}" font-size="30" font-weight="bold" fill="#ffffff">Xadrez <tspan fill="#93c5fd" font-weight="normal">Digital</tspan></text>
-  <rect x="48" y="128" width="470" height="44" rx="22" fill="rgba(59,130,246,0.16)" stroke="rgba(147,197,253,0.45)" stroke-width="1.5"/>
+  <rect x="48" y="128" width="470" height="44" rx="22" fill="#3b82f6" fill-opacity="0.16" stroke="#93c5fd" stroke-opacity="0.45" stroke-width="1.5"/>
   <text x="72" y="157" font-family="${font}" font-size="21" fill="#dbeafe">Acesso antecipado · 100% no navegador</text>
   <text x="48" y="252" font-family="${font}" font-size="54" font-weight="bold" fill="#ffffff">Estude xadrez</text>
   <text x="48" y="318" font-family="${font}" font-size="41" font-weight="bold" fill="#93c5fd" textLength="560" lengthAdjust="spacingAndGlyphs">a partir das suas partidas.</text>
@@ -541,18 +562,18 @@ export function ogImageSvg() {
 /** SIG-1784: 1200×630 editorial og:image — left copy column (BrandLockup
  *  grid mark, pill, headline, subline) beside a framed, rounded crop of
  *  the Studio board + Stockfish/Pinokio column on a #080a10 canvas with a
- *  radial blue glow. Accepts both the new `(master, outPath)` call and the
- *  legacy `(master, logoPath, outPath)` signature (logo now ignored — the
- *  mark is drawn in SVG). */
-export async function buildOgImage(studioMasterPath, logoOrOutPath, legacyOutPath) {
-  const outPath = legacyOutPath ?? logoOrOutPath;
+ *  radial blue glow. */
+export async function buildOgImage(studioMasterPath, outPath) {
   if (!outPath) {
     throw new Error("buildOgImage: missing output path");
   }
   const frameW = 400;
   const frameH = 535;
   const border = 2;
-  const cropped = await sharp(studioMasterPath)
+  const masterBytes = await readFile(studioMasterPath);
+  const { width: masterW, height: masterH } = await sharp(masterBytes).metadata();
+  assertCropInBounds(STUDIO_MOBILE_CROP, masterW, masterH, "og-image");
+  const cropped = await sharp(masterBytes)
     .extract({
       left: STUDIO_MOBILE_CROP.left,
       top: STUDIO_MOBILE_CROP.top,

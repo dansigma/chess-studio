@@ -192,7 +192,7 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.heroBody":
     "Bring your games from Lichess, Chess.com or a tournament and review them all with Stockfish, with no limits. Then explore openings, take courses and train puzzles.",
   "site.landing.heroImageAlt":
-    "The Xadrez Digital Studio analyzing a game: board, Stockfish lines, Pinokio moves, notation and the Xadrez Digital opening base.",
+    "The Xadrez Digital Studio analyzing a game with board, Stockfish lines and Pinokio moves.",
   "site.landing.openStudio": "Open the Studio",
   "site.landing.viewCourses": "View courses",
   "site.landing.heroFreeNote": "Free during early access · no credit card required",
@@ -240,7 +240,7 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.liveChipEval": "Eval bars",
   "site.landing.liveCta": "Watch live tournaments",
   "site.landing.liveImageAlt":
-    "Final round of the Brazilian Absolute Championship with three boards side by side, clocks and eval bars.",
+    "Final round of the Brazilian Absolute Championship live, with clocks and eval bars.",
   "site.landing.puzzlesEyebrow": "Puzzles",
   "site.landing.puzzlesTitle": "Train your tactical eye every day.",
   "site.landing.puzzlesBody":
@@ -338,7 +338,7 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
     "Traga suas partidas do Lichess, do Chess.com ou do torneio e revise todas com Stockfish, sem limite. Depois, explore aberturas, faça cursos e treine exercícios — em português.",
   // The human-move engine is "Pinokio" in user-facing text (never "Maia").
   "site.landing.heroImageAlt":
-    "Studio do Xadrez Digital analisando uma partida: tabuleiro, linhas do Stockfish, lances do Pinokio, notação e a Base Xadrez Digital.",
+    "Studio do Xadrez Digital analisando uma partida com tabuleiro, linhas do Stockfish e lances do Pinokio.",
   "site.landing.openStudio": "Abrir o Studio",
   "site.landing.viewCourses": "Ver cursos",
   "site.landing.heroFreeNote": "Grátis durante o acesso antecipado · sem cartão de crédito",
@@ -386,7 +386,7 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.liveChipEval": "Barra de avaliação",
   "site.landing.liveCta": "Ver torneios ao vivo",
   "site.landing.liveImageAlt":
-    "Rodada final do Campeonato Brasileiro Absoluto com três tabuleiros lado a lado, relógios e barras de avaliação.",
+    "Rodada final do Campeonato Brasileiro Absoluto ao vivo, com relógios e barras de avaliação.",
   "site.landing.puzzlesEyebrow": "Exercícios",
   "site.landing.puzzlesTitle": "Treine seu olho tático todos os dias.",
   "site.landing.puzzlesBody":

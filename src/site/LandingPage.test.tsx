@@ -148,7 +148,9 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     for (const source of liveSources.slice(0, 2)) {
       assert.equal(source.getAttribute("media"), "(max-width: 760px)");
       assert.match(source.getAttribute("srcset") ?? "", /live-mobile-w440/);
-      assert.equal(source.getAttribute("sizes"), "calc(100vw - 40px)");
+      assert.equal(source.getAttribute("sizes"), "(max-width: 480px) calc(100vw - 40px), 440px");
+      assert.equal(source.getAttribute("width"), "440");
+      assert.equal(source.getAttribute("height"), "506");
     }
     for (const source of liveSources.slice(2)) {
       assert.equal(source.getAttribute("media"), null);
@@ -178,6 +180,8 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
       assert.equal(source.getAttribute("media"), "(max-width: 760px)");
       assert.match(source.getAttribute("srcset") ?? "", /studio-mobile-w740/);
       assert.equal(source.getAttribute("sizes"), "calc(100vw - 40px)");
+      assert.equal(source.getAttribute("width"), "740");
+      assert.equal(source.getAttribute("height"), "990");
     }
     for (const source of sources.slice(2)) {
       assert.equal(source.getAttribute("media"), null);

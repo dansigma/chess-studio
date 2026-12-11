@@ -169,12 +169,16 @@ export function LandingPage() {
                     type="image/avif"
                     srcSet="/landing/studio-mobile-w640.avif 640w, /landing/studio-mobile-w740.avif 740w"
                     sizes="calc(100vw - 40px)"
+                    width={740}
+                    height={990}
                   />
                   <source
                     media="(max-width: 760px)"
                     type="image/webp"
                     srcSet="/landing/studio-mobile-w640.webp 640w, /landing/studio-mobile-w740.webp 740w"
                     sizes="calc(100vw - 40px)"
+                    width={740}
+                    height={990}
                   />
                   <source
                     type="image/avif"
@@ -363,13 +367,17 @@ export function LandingPage() {
                   media="(max-width: 760px)"
                   type="image/avif"
                   srcSet="/landing/live-mobile-w440.avif 440w"
-                  sizes="calc(100vw - 40px)"
+                  sizes="(max-width: 480px) calc(100vw - 40px), 440px"
+                  width={440}
+                  height={506}
                 />
                 <source
                   media="(max-width: 760px)"
                   type="image/webp"
                   srcSet="/landing/live-mobile-w440.webp 440w"
-                  sizes="calc(100vw - 40px)"
+                  sizes="(max-width: 480px) calc(100vw - 40px), 440px"
+                  width={440}
+                  height={506}
                 />
                 <source
                   type="image/avif"
