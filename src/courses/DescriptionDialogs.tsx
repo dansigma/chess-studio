@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Chess } from "chess.js";
 import { tCourseAdmin } from "@/src/i18n/course-admin-strings";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { Button } from "@/src/studio/ui/Button";
@@ -13,7 +14,18 @@ const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const INPUT_CLASS =
   "mt-1 w-full rounded-lg border border-studio-border bg-studio-chrome px-3 py-2 text-body text-studio-fg";
 
-/** Insert diagram: FEN, orientation, optional caption and a live board preview. */
+/** Plays from→to on the position (promoting to a queen); returns the new FEN, or null when illegal. */
+export function playDiagramMove(fen: string, from: string, to: string): string | null {
+  try {
+    const board = new Chess(fen);
+    board.move({ from, to, promotion: "q" });
+    return board.fen();
+  } catch {
+    return null;
+  }
+}
+
+/** Insert diagram: FEN or moves played on the board, orientation, optional caption and a live board. */
 export function DiagramDialog({
   onInsert,
   onClose,
@@ -25,9 +37,34 @@ export function DiagramDialog({
   const [fen, setFen] = useState(START_FEN);
   const [orientation, setOrientation] = useState<DiagramOrientation>("white");
   const [caption, setCaption] = useState("");
+  // Positions before each board move, so "Undo move" can step back; typing a FEN starts over.
+  const [history, setHistory] = useState<string[]>([]);
   const cleanFen = fen.trim().replace(/\s+/g, " ");
   const valid = isValidDiagramFen(cleanFen);
   const showError = cleanFen.length > 0 && !valid;
+
+  function handleMove(from: string, to: string): boolean {
+    const next = valid ? playDiagramMove(cleanFen, from, to) : null;
+    if (!next) {
+      return false;
+    }
+    setHistory((previous) => [...previous, cleanFen]);
+    setFen(next);
+    return true;
+  }
+
+  function undo() {
+    const previous = history.at(-1);
+    if (previous !== undefined) {
+      setHistory(history.slice(0, -1));
+      setFen(previous);
+    }
+  }
+
+  function resetToStart() {
+    setHistory([]);
+    setFen(START_FEN);
+  }
 
   function submit() {
     if (valid) {
@@ -61,7 +98,10 @@ export function DiagramDialog({
           {tCourseAdmin(locale, "course.admin.diagram.fen")}
           <input
             value={fen}
-            onChange={(event) => setFen(event.target.value)}
+            onChange={(event) => {
+              setFen(event.target.value);
+              setHistory([]);
+            }}
             spellCheck={false}
             autoComplete="off"
             aria-invalid={showError ? true : undefined}
@@ -104,12 +144,31 @@ export function DiagramDialog({
           />
         </label>
         {valid ? (
-          <div
-            role="img"
-            aria-label={tCourseAdmin(locale, "course.admin.diagram.preview")}
-            className="mx-auto aspect-square w-56 max-w-full"
-          >
-            <StudyBoard id="description-diagram-preview" fen={cleanFen} orientation={orientation} />
+          <div className="space-y-2">
+            <div
+              role="group"
+              aria-label={tCourseAdmin(locale, "course.admin.diagram.preview")}
+              className="mx-auto aspect-square w-72 max-w-full"
+            >
+              <StudyBoard
+                id="description-diagram-preview"
+                fen={cleanFen}
+                orientation={orientation}
+                interactive
+                onMove={handleMove}
+              />
+            </div>
+            <p className="text-center text-caption text-studio-faint">
+              {tCourseAdmin(locale, "course.admin.diagram.boardHint")}
+            </p>
+            <div className="flex justify-center gap-2">
+              <Button variant="ghost" size="sm" disabled={history.length === 0} onClick={undo}>
+                {tCourseAdmin(locale, "course.admin.diagram.undo")}
+              </Button>
+              <Button variant="ghost" size="sm" disabled={cleanFen === START_FEN} onClick={resetToStart}>
+                {tCourseAdmin(locale, "course.admin.diagram.startPosition")}
+              </Button>
+            </div>
           </div>
         ) : null}
         <button type="submit" hidden />
