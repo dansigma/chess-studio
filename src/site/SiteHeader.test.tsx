@@ -445,6 +445,55 @@ test("brand wordmark is icon-only on mobile by default, but stays visible with s
   assert.ok(!brand()?.className.includes("sr-only"));
 });
 
+// SIG-1783: on the landing the signed-out Settings gear is replaced by a
+// lightweight language toggle that persists via mergeStoredSettings
+// (preferences store + localStorage) without the Studio Settings dialog.
+test("landing signed out: shows language toggle instead of Settings gear and toggles locale on click", async () => {
+  render(<SiteHeader admin={false} isAdmin={false} landing showFullBrand />);
+  assert.equal(screen.queryByRole("button", { name: "Settings" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Configurações" }), null);
+  const toggleEn = screen.getByRole("button", { name: "PT — Switch language to Portuguese" });
+  assert.equal(toggleEn.textContent, "PT");
+  assert.equal(toggleEn.getAttribute("title"), "PT — Switch language to Portuguese");
+  assert.ok(toggleEn.className.includes("min-h-8"));
+  assert.ok(toggleEn.className.includes("min-w-8"));
+  assert.ok(toggleEn.className.includes("focus-visible:ring-2"));
+
+  fireEvent.click(toggleEn);
+  assert.equal(usePreferencesStore.getState().locale, "pt-br");
+  const stored = JSON.parse(window.localStorage.getItem("studio-clone-settings") ?? "{}") as Record<string, unknown>;
+  assert.equal(stored.locale, "pt-br");
+  assert.equal(screen.queryByRole("dialog"), null);
+
+  const togglePt = await screen.findByRole("button", { name: "EN — Mudar idioma para inglês" });
+  assert.equal(togglePt.textContent, "EN");
+  assert.equal(togglePt.getAttribute("title"), "EN — Mudar idioma para inglês");
+
+  fireEvent.click(togglePt);
+  assert.equal(usePreferencesStore.getState().locale, "en");
+  const storedEn = JSON.parse(window.localStorage.getItem("studio-clone-settings") ?? "{}") as Record<string, unknown>;
+  assert.equal(storedEn.locale, "en");
+});
+
+test("landing signed in: hides both the Settings gear and the language toggle", () => {
+  act(() => {
+    useStudioStore.setState({
+      user: { id: "u1", email: "danvalves@example.com", displayName: "Danilo Alves" },
+    });
+  });
+  render(<SiteHeader admin={false} isAdmin={false} landing />);
+  assert.equal(screen.queryByRole("button", { name: "Settings" }), null);
+  assert.equal(screen.queryByRole("button", { name: /Switch language|Mudar idioma/ }), null);
+  assert.ok(screen.getByRole("button", { name: "Account: Danilo Alves (danvalves@example.com)" }));
+});
+
+test("non-landing signed out keeps the Settings gear and shows no language toggle (SIG-1783)", () => {
+  render(<SiteHeader admin={false} isAdmin={false} />);
+  assert.ok(screen.getByRole("button", { name: "Settings" }));
+  assert.equal(screen.queryByRole("button", { name: /Switch language|Mudar idioma/ }), null);
+  assert.equal(screen.queryByText("PT"), null);
+});
+
 test("header keeps a single 48px non-wrapping row with internal nav scrolling for 390px viewports", () => {
   render(<SiteHeader admin isAdmin reviewCount={2} />);
   const header = screen.getByRole("banner");

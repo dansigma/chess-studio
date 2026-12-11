@@ -29,10 +29,11 @@ const FOOTER_LINK =
  * so the footer stays out of the Studio chunk on public pages.
  *
  * SIG-1772: `variant="landing"` renders the approved always-dark landing
- * footer (mockup SIG-1770): brand + tagline on the left, Studio / Courses /
- * Puzzles / Contact / Privacy / Terms on the right. It is only used inside
- * `.landing-shell` on `/` (its colours are the --landing-* tokens scoped
- * there) and ignores `hideBelowLg`.
+ * footer (mockup SIG-1770): brand + tagline on the left, Courses / Puzzles /
+ * Studio / Contact / Privacy / Terms on the right (SIG-1783: aligned to
+ * SITE_SECTIONS order). It is only used inside `.landing-shell` on `/`
+ * (its colours are the --landing-* tokens scoped there) and ignores
+ * `hideBelowLg`.
  */
 export function SiteFooter({
   hideBelowLg = false,
@@ -56,9 +57,9 @@ export function SiteFooter({
             className="landing-footer-nav"
             aria-label={tSiteChrome(locale, "site.landing.footerNavLabel")}
           >
-            <HoverPrefetchLink href="/studio">{t(locale, "nav.studio")}</HoverPrefetchLink>
             <Link href="/courses">{t(locale, "nav.courses")}</Link>
             <HoverPrefetchLink href="/puzzles">{t(locale, "nav.puzzles")}</HoverPrefetchLink>
+            <HoverPrefetchLink href="/studio">{t(locale, "nav.studio")}</HoverPrefetchLink>
             <a href={`mailto:${LEGAL_COMPANY.contact}`}>{t(locale, "nav.contact")}</a>
             <Link href="/privacidade">{t(locale, "nav.privacy")}</Link>
             <Link href="/termos">{t(locale, "nav.terms")}</Link>

@@ -38,6 +38,29 @@ test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
   assert.equal(tSiteChrome("en", "site.landing.openStudio"), "Open the Studio");
   assert.equal(tSiteChrome("pt-br", "site.landing.viewCourses"), "Ver cursos");
   assert.equal(tSiteChrome("en", "site.landing.viewCourses"), "View courses");
+  // SIG-1783: contextual CTAs, eval chip, signed-in account copy, language toggle.
+  assert.equal(tSiteChrome("pt-br", "site.landing.reviewCta"), "Revisar uma partida");
+  assert.equal(tSiteChrome("en", "site.landing.reviewCta"), "Review a game");
+  assert.equal(tSiteChrome("pt-br", "site.landing.liveCta"), "Ver torneios ao vivo");
+  assert.equal(tSiteChrome("en", "site.landing.liveCta"), "Watch live tournaments");
+  assert.equal(tSiteChrome("pt-br", "site.landing.liveChipEval"), "Barra de avaliação");
+  assert.equal(tSiteChrome("en", "site.landing.liveChipEval"), "Eval bars");
+  assert.equal(tSiteChrome("pt-br", "site.landing.accountSignedInTitle"), "Sua conta já está conectada");
+  assert.equal(tSiteChrome("en", "site.landing.accountSignedInTitle"), "Your account is connected");
+  assert.equal(
+    tSiteChrome("pt-br", "site.landing.accountSignedInBody"),
+    "Seu progresso, tabuleiros e revisões ficam salvos e sincronizados em todos os dispositivos.",
+  );
+  assert.equal(
+    tSiteChrome("en", "site.landing.accountSignedInBody"),
+    "Your progress, boards and reviews stay saved and synced across your devices.",
+  );
+  assert.equal(tSiteChrome("pt-br", "site.landing.accountContinueCta"), "Continuar no Studio");
+  assert.equal(tSiteChrome("en", "site.landing.accountContinueCta"), "Continue in the Studio");
+  assert.equal(tSiteChrome("pt-br", "site.header.languageToggleToEn"), "Mudar idioma para inglês");
+  assert.equal(tSiteChrome("en", "site.header.languageToggleToEn"), "Switch language to English");
+  assert.equal(tSiteChrome("pt-br", "site.header.languageToggleToPt"), "Mudar idioma para português");
+  assert.equal(tSiteChrome("en", "site.header.languageToggleToPt"), "Switch language to Portuguese");
   assert.equal(
     tSiteChrome("pt-br", "site.landing.heroFreeNote"),
     "Grátis durante o acesso antecipado · sem cartão de crédito",

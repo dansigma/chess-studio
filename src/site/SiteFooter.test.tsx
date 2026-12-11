@@ -66,7 +66,8 @@ test("SiteFooter hideBelowLg renders hidden below lg and flex from lg up; the de
 });
 
 // SIG-1772: the landing variant renders the mockup footer — brand and
-// tagline left, Studio/Courses/Puzzles/Contact/Privacy/Terms right.
+// tagline left, Courses/Puzzles/Studio/Contact/Privacy/Terms right
+// (SIG-1783: aligned to SITE_SECTIONS order).
 test("SiteFooter landing variant renders brand, tagline and mockup link order", () => {
   act(() => {
     useStudioStore.getState().setLocale("pt-br");
@@ -79,15 +80,16 @@ test("SiteFooter landing variant renders brand, tagline and mockup link order", 
     const links = footerLinks().filter((a) => a !== brand);
     assert.deepEqual(
       links.map((a) => a.textContent),
-      ["Studio", "Cursos", "Exercícios", "Contato", "Privacidade", "Termos"],
+      ["Cursos", "Exercícios", "Studio", "Contato", "Privacidade", "Termos"],
     );
     assert.deepEqual(
       links.map((a) => a.getAttribute("href")),
-      ["/studio", "/courses", "/puzzles", `mailto:${LEGAL_COMPANY.contact}`, "/privacidade", "/termos"],
+      ["/courses", "/puzzles", "/studio", `mailto:${LEGAL_COMPANY.contact}`, "/privacidade", "/termos"],
     );
     // SIG-1728: heavy Studio/Puzzles routes prefetch on intent only.
-    assert.equal(links[0].getAttribute("data-prefetch"), "false");
+    assert.equal(links[1].getAttribute("data-prefetch"), "false");
     assert.equal(links[2].getAttribute("data-prefetch"), "false");
+    assert.equal(links[0].getAttribute("data-prefetch"), null);
     assert.ok(screen.getByRole("navigation", { name: "Rodapé" }));
   } finally {
     cleanup();
