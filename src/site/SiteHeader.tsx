@@ -46,6 +46,14 @@ function loadSettingsHost(): Promise<ComponentType<SiteHeaderSettingsProps>> {
 const ADMIN_LINK =
   "shrink-0 rounded-md px-2 py-1 text-studio-accent-text hover:bg-studio-hover-strong transition-colors duration-150";
 
+// SIG-1785: landing-only header funnel CTAs (`/` chrome only — a
+// non-landing header must never emit landing funnel events).
+const HEADER_CTA_BY_HREF: Partial<Record<string, Extract<CtaId, `header_${string}`>>> = {
+  "/courses": "header_courses",
+  "/puzzles": "header_puzzles",
+  "/studio": "header_studio",
+};
+
 export function SiteHeader({
   admin: adminProp,
   isAdmin: isAdminProp,
@@ -211,14 +219,6 @@ export function SiteHeader({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [accountOpen]);
 
-  // SIG-1785: landing-only header funnel CTAs (`/` chrome only — a
-  // non-landing header must never emit landing funnel events).
-  const headerCtaByHref: Record<string, CtaId> = {
-    "/courses": "header_courses",
-    "/puzzles": "header_puzzles",
-    "/studio": "header_studio",
-  };
-
   // SIG-1783: the visible "EN"/"PT" text stays part of the accessible name
   // (axe label-content-name-mismatch), with the localized action after it.
   const languageToggleText = locale === "pt-br" ? "EN" : "PT";
@@ -252,14 +252,14 @@ export function SiteHeader({
           // prefetch to link intent so public pages stay light.
           const NavLink =
             section.href === "/studio" || section.href === "/puzzles" ? HoverPrefetchLink : Link;
-          const headerCta = landing ? headerCtaByHref[section.href] : undefined;
+          const headerCta = landing ? HEADER_CTA_BY_HREF[section.href] : undefined;
           return (
             <NavLink
               key={section.href}
               href={section.href}
               onClick={
                 headerCta
-                  ? () => trackFunnelEvent({ event: "cta_click", cta: headerCta, path: "/" })
+                  ? () => trackFunnelEvent({ event: "cta_click", cta: headerCta, path: "/", locale })
                   : undefined
               }
               aria-current={active ? "page" : undefined}
@@ -342,7 +342,7 @@ export function SiteHeader({
           onOpenSettings={openSettings}
           onSignInClick={
             landing
-              ? () => trackFunnelEvent({ event: "cta_click", cta: "header_signin", path: "/" })
+              ? () => trackFunnelEvent({ event: "cta_click", cta: "header_signin", path: "/", locale })
               : undefined
           }
         />

@@ -13,9 +13,8 @@
  */
 import {
   ANALYTICS_EVENTS_PATH,
-  isCtaId,
-  isFaqId,
   isFunnelEvent,
+  resolveEventCta,
   sanitizeAnalyticsDevice,
   sanitizeAnalyticsPath,
   sanitizeReferrerHost,
@@ -149,15 +148,8 @@ export function createAnalyticsReporter(deps: AnalyticsReporterDeps = {}): Analy
       if (!isFunnelEvent(input.event)) {
         return false;
       }
-      const hasCta = input.cta !== undefined && input.cta !== null && input.cta !== "";
-      if (input.event === "faq_open") {
-        if (!hasCta || !isFaqId(input.cta)) {
-          return false;
-        }
-      } else if (hasCta && !isCtaId(input.cta)) {
-        return false;
-      }
-      if (input.event === "cta_click" && !hasCta) {
+      const ctaResult = resolveEventCta(input.event, input.cta);
+      if (!ctaResult.ok) {
         return false;
       }
       const sendBeacon = deps.sendBeacon !== undefined ? deps.sendBeacon : defaultSendBeacon();
@@ -171,7 +163,7 @@ export function createAnalyticsReporter(deps: AnalyticsReporterDeps = {}): Analy
       sentThisLoad += 1;
       const body = JSON.stringify({
         event: input.event,
-        cta: input.event === "cta_click" || input.event === "faq_open" ? (input.cta ?? "") : "",
+        cta: ctaResult.cta,
         path: sanitizeAnalyticsPath(input.path ?? (deps.getPath ? deps.getPath() : defaultPath())),
         locale: input.locale ?? (deps.getLocale ? deps.getLocale() : defaultLocale()),
         referrerHost: sanitizeReferrerHost(

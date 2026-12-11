@@ -191,6 +191,28 @@ export function sanitizeAnalyticsDevice(value: unknown): AnalyticsDevice {
 }
 
 /**
+ * Validates and resolves the allow-listed CTA/FAQ identifier for an event
+ * (shared between client reporter and server `/api/events` parser so rules
+ * cannot drift).
+ */
+export function resolveEventCta(
+  event: FunnelEvent,
+  rawCta: unknown,
+): { ok: true; cta: string } | { ok: false } {
+  const hasCta = rawCta !== undefined && rawCta !== null && rawCta !== "";
+  if (event === "faq_open") {
+    return hasCta && isFaqId(rawCta) ? { ok: true, cta: rawCta } : { ok: false };
+  }
+  if (event === "cta_click") {
+    return hasCta && isCtaId(rawCta) ? { ok: true, cta: rawCta } : { ok: false };
+  }
+  if (hasCta && !isCtaId(rawCta)) {
+    return { ok: false };
+  }
+  return { ok: true, cta: "" };
+}
+
+/**
  * Parses one event body. Returns null (→ 400) for malformed JSON, a
  * non-object body, an unknown `event`, an unknown/non-string `cta`, or a
  * `cta_click`/`faq_open` without its allow-listed id. Secondary fields
@@ -210,21 +232,13 @@ export function parseAnalyticsEvent(text: string): ParsedAnalyticsEvent | null {
   if (!isRecord(data) || !isFunnelEvent(data.event)) {
     return null;
   }
-  const rawCta = data.cta;
-  const hasCta = rawCta !== undefined && rawCta !== null && rawCta !== "";
-  if (data.event === "faq_open") {
-    if (!hasCta || !isFaqId(rawCta)) {
-      return null;
-    }
-  } else if (hasCta && !isCtaId(rawCta)) {
-    return null;
-  }
-  if (data.event === "cta_click" && !hasCta) {
+  const ctaResult = resolveEventCta(data.event, data.cta);
+  if (!ctaResult.ok) {
     return null;
   }
   return {
     event: data.event,
-    cta: data.event === "cta_click" || data.event === "faq_open" ? (rawCta as string) : "",
+    cta: ctaResult.cta,
     path: sanitizeAnalyticsPath(data.path),
     locale: sanitizeAnalyticsLocale(data.locale),
     referrerHost: sanitizeReferrerHost(data.referrerHost),

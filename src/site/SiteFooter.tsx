@@ -45,11 +45,11 @@ export function SiteFooter({
   variant?: "default" | "landing";
 }) {
   const locale = usePreferencesStore((state) => state.locale);
-  // SIG-1785: landing-variant footer CTAs only; the default footer (used
-  // on every other page) must never emit landing funnel events.
-  const trackFooterCta = (cta: CtaId) => () =>
-    trackFunnelEvent({ event: "cta_click", cta, path: "/" });
   if (variant === "landing") {
+    // SIG-1785: landing-variant footer CTAs only; the default footer (used
+    // on every other page) must never emit landing funnel events.
+    const trackFooterCta = (cta: Extract<CtaId, `footer_${string}`>) => () =>
+      trackFunnelEvent({ event: "cta_click", cta, path: "/", locale });
     return (
       <footer className="landing-footer">
         <div className="landing-footer-inner">

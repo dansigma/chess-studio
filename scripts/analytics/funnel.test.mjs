@@ -51,7 +51,7 @@ test("formatReport prints per-event and per-CTA counts", () => {
 test("SIG-1785: formatReport prints per-FAQ opens", () => {
   const text = formatReport(
     30,
-    [{ event: "faq_open", events: 7 }],
+    [],
     [],
     [
       { faq: "faq_free", opens: 5 },
@@ -89,11 +89,14 @@ test("main queries all reports (events, CTAs, FAQs) and prints counts without th
     assert.equal(init.headers["Content-Type"], "text/plain");
     assert.equal(init.headers.Authorization, "Bearer tok");
     const body = String(init.body);
-    const rows = body.includes("'faq_open'")
-      ? [{ faq: "faq_free", opens: 4 }]
-      : body.includes("'cta_click'")
-        ? [{ cta: "hero_courses", clicks: 5 }]
-        : [{ event: "landing_view", events: 9 }];
+    let rows;
+    if (body.includes("'faq_open'")) {
+      rows = [{ faq: "faq_free", opens: 4 }];
+    } else if (body.includes("'cta_click'")) {
+      rows = [{ cta: "hero_courses", clicks: 5 }];
+    } else {
+      rows = [{ event: "landing_view", events: 9 }];
+    }
     return new Response(JSON.stringify({ meta: [], data: rows, rows: rows.length }), {
       status: 200,
       headers: { "content-type": "application/json" },

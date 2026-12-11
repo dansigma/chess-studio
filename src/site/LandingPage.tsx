@@ -577,7 +577,7 @@ export function LandingPage() {
                   onToggle={(e) => {
                     if (e.currentTarget.open && !openedFaqsRef.current.has(item.id)) {
                       openedFaqsRef.current.add(item.id);
-                      trackFunnelEvent({ event: "faq_open", cta: item.id, path: "/" });
+                      trackFunnelEvent({ event: "faq_open", cta: item.id, path: "/", locale });
                     }
                   }}
                 >
