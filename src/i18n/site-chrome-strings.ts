@@ -13,6 +13,8 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.header.reviewCountAria",
   "site.header.createCourse",
   "site.header.settings",
+  "site.header.languageToggleToEn",
+  "site.header.languageToggleToPt",
   "site.header.closeMenu",
   "site.dueReviews.one",
   "site.dueReviews.other",
@@ -61,6 +63,7 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.landing.reviewItemPinokioTitle",
   "site.landing.reviewItemPinokioBody",
   "site.landing.reviewFreeNote",
+  "site.landing.reviewCta",
   "site.landing.reviewVisualTournament",
   "site.landing.reviewVisualFlow",
   "site.landing.reviewVisualTitle",
@@ -82,7 +85,8 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.landing.liveChipLive",
   "site.landing.liveChipBoards",
   "site.landing.liveChipStandings",
-  "site.landing.liveChipStudio",
+  "site.landing.liveChipEval",
+  "site.landing.liveCta",
   "site.landing.liveImageAlt",
   "site.landing.puzzlesEyebrow",
   "site.landing.puzzlesTitle",
@@ -105,6 +109,9 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.landing.accountItemSyncTitle",
   "site.landing.accountItemSyncBody",
   "site.landing.accountCta",
+  "site.landing.accountSignedInTitle",
+  "site.landing.accountSignedInBody",
+  "site.landing.accountContinueCta",
   // Trust strip numbers are rendered from the documented counts in
   // src/site/landing-stats.ts (rounded down), passed as {value} /
   // {millions} vars by LandingPage. Both locales use the same
@@ -156,6 +163,8 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.header.reviewCountAria": "{count} courses waiting for review",
   "site.header.createCourse": "Manage courses",
   "site.header.settings": "Settings",
+  "site.header.languageToggleToEn": "Switch language to English",
+  "site.header.languageToggleToPt": "Switch language to Portuguese",
   // Duplicates `chrome.menu.closeMenu` in studio-chrome-strings, which the
   // Studio menubar still uses; the site header must not import that module.
   "site.header.closeMenu": "Close menu",
@@ -205,6 +214,7 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.reviewItemPinokioBody":
     "It shows the moves a player at your rating would play — and the real win / draw / loss chances for each side.",
   "site.landing.reviewFreeNote": "✓ Game review and engine analysis stay free, including on the free plan.",
+  "site.landing.reviewCta": "Review a game",
   "site.landing.reviewVisualTournament": "Tournament (PGN)",
   "site.landing.reviewVisualFlow": "→ review",
   "site.landing.reviewVisualTitle": "Game review",
@@ -227,7 +237,8 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.liveChipLive": "Live",
   "site.landing.liveChipBoards": "Up to 6 boards",
   "site.landing.liveChipStandings": "Standings",
-  "site.landing.liveChipStudio": "Open in the Studio",
+  "site.landing.liveChipEval": "Eval bars",
+  "site.landing.liveCta": "Watch live tournaments",
   "site.landing.liveImageAlt":
     "Final round of the Brazilian Absolute Championship with three boards side by side and the games list.",
   "site.landing.puzzlesEyebrow": "Puzzles",
@@ -254,6 +265,10 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.accountItemSyncBody":
     "Start a review or study session on your phone and pick up on your computer: everything syncs.",
   "site.landing.accountCta": "Create a free account",
+  "site.landing.accountSignedInTitle": "Your account is connected",
+  "site.landing.accountSignedInBody":
+    "Your progress, boards and reviews stay saved and synced across your devices.",
+  "site.landing.accountContinueCta": "Continue in the Studio",
   "site.landing.trustTitle": "Real data, open sources.",
   "site.landing.trustPuzzlesStat": "more than {value} puzzles",
   "site.landing.trustPuzzlesSource": "from the open Lichess database (CC0)",
@@ -297,6 +312,8 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.header.reviewCountAria": "{count} cursos aguardando revisão",
   "site.header.createCourse": "Gerenciar cursos",
   "site.header.settings": "Configurações",
+  "site.header.languageToggleToEn": "Mudar idioma para inglês",
+  "site.header.languageToggleToPt": "Mudar idioma para português",
   "site.header.closeMenu": "Fechar menu",
   "site.dueReviews.one": "{count} revisão pendente",
   "site.dueReviews.other": "{count} revisões pendentes",
@@ -343,6 +360,7 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.reviewItemPinokioBody":
     "Mostra os lances que um jogador do seu rating faria — e as chances reais de vitória, empate e derrota para cada lado.",
   "site.landing.reviewFreeNote": "✓ Revisão e análise com engine continuam grátis, também no plano gratuito.",
+  "site.landing.reviewCta": "Revisar uma partida",
   "site.landing.reviewVisualTournament": "Torneio (PGN)",
   "site.landing.reviewVisualFlow": "→ revisão",
   "site.landing.reviewVisualTitle": "Revisão da partida",
@@ -365,7 +383,8 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.liveChipLive": "Ao vivo",
   "site.landing.liveChipBoards": "Até 6 tabuleiros",
   "site.landing.liveChipStandings": "Classificação",
-  "site.landing.liveChipStudio": "Abrir no Studio",
+  "site.landing.liveChipEval": "Barra de avaliação",
+  "site.landing.liveCta": "Ver torneios ao vivo",
   "site.landing.liveImageAlt":
     "Rodada final do Campeonato Brasileiro Absoluto com três tabuleiros lado a lado e a lista de partidas.",
   "site.landing.puzzlesEyebrow": "Exercícios",
@@ -396,6 +415,10 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.accountItemSyncBody":
     "Comece uma revisão ou estudo no celular e continue no computador: tudo sincronizado.",
   "site.landing.accountCta": "Criar conta grátis",
+  "site.landing.accountSignedInTitle": "Sua conta já está conectada",
+  "site.landing.accountSignedInBody":
+    "Seu progresso, tabuleiros e revisões ficam salvos e sincronizados em todos os dispositivos.",
+  "site.landing.accountContinueCta": "Continuar no Studio",
   "site.landing.trustTitle": "Dados reais, fontes abertas.",
   "site.landing.trustPuzzlesStat": "mais de {value} exercícios",
   "site.landing.trustPuzzlesSource": "do banco aberto do Lichess (CC0)",

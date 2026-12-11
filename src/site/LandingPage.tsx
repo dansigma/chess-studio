@@ -40,6 +40,10 @@ import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 // prefers-reduced-motion rule collapses the CTA transition.
 export function LandingPage() {
   const locale = usePreferencesStore((state) => state.locale);
+  // SIG-1783: signed-in visitors see the connected-account copy client-side;
+  // the server render keeps `user` null (guest-friendly SSR/ISR).
+  const user = usePreferencesStore((state) => state.user);
+  const isSignedIn = Boolean(user?.email);
   // SIG-1736: one landing_view per page load (ref-guarded against effect
   // double-invoke); every revisit counts again. Never throws (reporter
   // swallows all failures) and sets no cookies.
@@ -219,21 +223,26 @@ export function LandingPage() {
               </li>
             </ul>
             <p className="landing-benefit-note">{tSiteChrome(locale, "site.landing.reviewFreeNote")}</p>
+            <HoverPrefetchLink href="/studio" className="landing-benefit-link">
+              {tSiteChrome(locale, "site.landing.reviewCta")}
+              <ArrowRight size={15} aria-hidden />
+            </HoverPrefetchLink>
           </div>
           <figure className="landing-frame" aria-hidden="true">
             <div className="landing-review">
               <div className="landing-review-sources">
                 <span className="landing-review-src">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
-                    <circle cx="8" cy="8" r="6" />
-                    <path d="M8 4v4l3 2" strokeLinecap="round" />
+                  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                    <path d="M3.5 13.5V9.6c0-1 .5-2 1.3-2.6L7 5.1c.6-.5.9-1.2 1-1.9l.1-1 1.6 1.2c.9.6 1.4 1.6 1.4 2.7V11h2.2v2.5H3.5Z" />
+                    <circle cx="8.7" cy="6.3" r="1" fill="var(--landing-surface-2)" />
                   </svg>
                   Lichess
                 </span>
                 <span className="landing-review-src">
                   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
-                    <circle cx="8" cy="8" r="6" />
-                    <path d="M8 4v4l3 2" strokeLinecap="round" />
+                    <rect x="2.5" y="2.5" width="11" height="11" rx="1" />
+                    <path d="M8 2.5v11M2.5 8h11" />
+                    <path d="M2.5 2.5H8V8H2.5zM8 8h5.5v5.5H8z" fill="currentColor" stroke="none" />
                   </svg>
                   Chess.com
                 </span>
@@ -273,6 +282,7 @@ export function LandingPage() {
                   />
                   <circle cx="180" cy="56" r="3.5" className="landing-review-dot-mistake" />
                   <circle cx="260" cy="30" r="3.5" className="landing-review-dot-blunder" />
+                  <circle cx="320" cy="18" r="3.5" className="landing-review-dot-best" />
                 </svg>
                 <ul className="landing-review-moments">
                   <li>
@@ -320,8 +330,12 @@ export function LandingPage() {
                 <span className="landing-chip landing-chip-live">{tSiteChrome(locale, "site.landing.liveChipLive")}</span>
                 <span className="landing-chip">{tSiteChrome(locale, "site.landing.liveChipBoards")}</span>
                 <span className="landing-chip">{tSiteChrome(locale, "site.landing.liveChipStandings")}</span>
-                <span className="landing-chip">{tSiteChrome(locale, "site.landing.liveChipStudio")}</span>
+                <span className="landing-chip">{tSiteChrome(locale, "site.landing.liveChipEval")}</span>
               </div>
+              <HoverPrefetchLink href="/studio?view=live" className="landing-benefit-link">
+                {tSiteChrome(locale, "site.landing.liveCta")}
+                <ArrowRight size={15} aria-hidden />
+              </HoverPrefetchLink>
             </div>
           </div>
           <figure className="landing-frame">
@@ -424,12 +438,27 @@ export function LandingPage() {
           <div className="landing-benefit-copy">
             <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.accountEyebrow")}</p>
             <h2 id="landing-account-title" className="landing-benefit-title">
-              {tSiteChrome(locale, "site.landing.accountTitle")}
+              {tSiteChrome(
+                locale,
+                isSignedIn ? "site.landing.accountSignedInTitle" : "site.landing.accountTitle",
+              )}
             </h2>
-            <p className="landing-benefit-body">{tSiteChrome(locale, "site.landing.accountBody")}</p>
-            <Link href="/login?mode=signup" className="landing-primary-cta landing-account-cta" onClick={trackCta("account_signup")}>
-              {tSiteChrome(locale, "site.landing.accountCta")}
-            </Link>
+            <p className="landing-benefit-body">
+              {tSiteChrome(
+                locale,
+                isSignedIn ? "site.landing.accountSignedInBody" : "site.landing.accountBody",
+              )}
+            </p>
+            {isSignedIn ? (
+              <HoverPrefetchLink href="/studio" className="landing-primary-cta landing-account-cta">
+                {tSiteChrome(locale, "site.landing.accountContinueCta")}
+                <ArrowRight size={15} aria-hidden />
+              </HoverPrefetchLink>
+            ) : (
+              <Link href="/login?mode=signup" className="landing-primary-cta landing-account-cta" onClick={trackCta("account_signup")}>
+                {tSiteChrome(locale, "site.landing.accountCta")}
+              </Link>
+            )}
           </div>
           <ul className="landing-benefit-list landing-account-list">
             <li>

@@ -64,6 +64,8 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     assert.ok(screen.getByText("Pinokio — O motor que quer ser humano."));
     assert.ok(screen.getByText(/chances reais de vitória, empate e derrota/));
     assert.ok(screen.getByText(/Revisão e análise com engine continuam grátis/));
+    // SIG-1783: contextual review CTA (not "Abrir o Studio", kept hero+final).
+    assert.equal(screen.getByRole("link", { name: "Revisar uma partida" }).getAttribute("href"), "/studio");
     assert.doesNotMatch(container.textContent ?? "", /Maia/);
     // Broadcasts: up to 6 boards, eval bars, standings, open in Studio —
     // and no win-chances claim (SIG-1777 has not shipped).
@@ -71,6 +73,10 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     assert.ok(liveSection, "live section renders");
     assert.match(liveSection.textContent ?? "", /Até 6 tabuleiros/);
     assert.match(liveSection.textContent ?? "", /Classificação/);
+    // SIG-1783: informational eval chip + contextual live CTA to the live view.
+    assert.match(liveSection.textContent ?? "", /Barra de avaliação/);
+    assert.equal(screen.queryByText("Abrir no Studio"), null);
+    assert.equal(screen.getByRole("link", { name: "Ver torneios ao vivo" }).getAttribute("href"), "/studio?view=live");
     assert.match(liveSection.textContent ?? "", /transmissões do Lichess/);
     assert.doesNotMatch(liveSection.textContent ?? "", /chance|vitória|empate/i);
     // Puzzles ("Exercícios") with its CTA to /puzzles.
@@ -176,14 +182,17 @@ test("defers prefetch for Studio/Puzzles links (SIG-1728) but not for Courses li
   try {
     render(<LandingPage />);
     const studioLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/studio");
+    const liveLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/studio?view=live");
     const puzzleLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/puzzles");
     const courseLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/courses");
-    // Hero CTA + final CTA (SIG-1775) + shared footer for Studio; puzzles
-    // benefit CTA (SIG-1773) + shared footer for Puzzles.
-    assert.equal(studioLinks.length, 3);
+    // Hero CTA + final CTA (SIG-1775) + review CTA (SIG-1783) + shared footer
+    // for Studio; live CTA (SIG-1783) separately; puzzles benefit CTA
+    // (SIG-1773) + shared footer for Puzzles.
+    assert.equal(studioLinks.length, 4);
+    assert.equal(liveLinks.length, 1);
     assert.equal(puzzleLinks.length, 2);
     assert.equal(courseLinks.length, 2);
-    for (const link of [...studioLinks, ...puzzleLinks]) {
+    for (const link of [...studioLinks, ...liveLinks, ...puzzleLinks]) {
       assert.equal(link.getAttribute("data-prefetch"), "false", `link to ${link.getAttribute("href")}`);
     }
     for (const link of courseLinks) {
@@ -302,6 +311,9 @@ test("SIG-1744: renders in English when the preferences store locale is en", () 
     assert.ok(screen.getByRole("heading", { name: "Review all your games, with no limits." }));
     assert.ok(screen.getByText("Pinokio — The engine that wants to be human."));
     assert.ok(screen.getByRole("heading", { name: "Follow the biggest tournaments live." }));
+    assert.equal(screen.getByRole("link", { name: "Review a game" }).getAttribute("href"), "/studio");
+    assert.equal(screen.getByRole("link", { name: "Watch live tournaments" }).getAttribute("href"), "/studio?view=live");
+    assert.ok(screen.getByText("Eval bars"));
     assert.ok(screen.getByRole("heading", { name: "Train your tactical eye every day." }));
     assert.equal(screen.getByRole("link", { name: "Train puzzles" }).getAttribute("href"), "/puzzles");
     assert.equal(screen.getByRole("link", { name: "Create a free account" }).getAttribute("href"), "/login?mode=signup");
@@ -319,6 +331,46 @@ test("SIG-1744: renders in English when the preferences store locale is en", () 
     act(() => {
       usePreferencesStore.getState().setLocale("pt-br");
     });
+    cleanup();
+  }
+});
+
+// SIG-1783: a signed-in visitor (client-side user with e-mail from the
+// preferences store) sees the connected-account copy and a Studio CTA
+// instead of the signup CTA; guests keep the signup copy/link.
+test("SIG-1783: signed-in visitor sees connected account copy and Continue in the Studio", () => {
+  try {
+    act(() => {
+      usePreferencesStore.getState().setLocale("pt-br");
+      usePreferencesStore.getState().setUser({ id: "u1", email: "ana@example.com" });
+    });
+    render(<LandingPage />);
+    assert.ok(screen.getByRole("heading", { name: "Sua conta já está conectada" }));
+    assert.ok(
+      screen.getByText("Seu progresso, tabuleiros e revisões ficam salvos e sincronizados em todos os dispositivos."),
+    );
+    const continueLink = screen.getByRole("link", { name: "Continuar no Studio" });
+    assert.equal(continueLink.getAttribute("href"), "/studio");
+    assert.equal(continueLink.getAttribute("data-prefetch"), "false");
+    assert.ok(continueLink.className.includes("landing-account-cta"));
+    assert.equal(screen.queryByRole("link", { name: "Criar conta grátis" }), null);
+    assert.equal(screen.queryByRole("heading", { name: "Por que criar uma conta?" }), null);
+  } finally {
+    act(() => {
+      usePreferencesStore.getState().setUser(null);
+      usePreferencesStore.getState().setLocale("pt-br");
+    });
+    cleanup();
+  }
+  // Guest again after signing out in the store.
+  try {
+    render(<LandingPage />);
+    assert.ok(screen.getByRole("heading", { name: "Por que criar uma conta?" }));
+    assert.equal(
+      screen.getByRole("link", { name: "Criar conta grátis" }).getAttribute("href"),
+      "/login?mode=signup",
+    );
+  } finally {
     cleanup();
   }
 });

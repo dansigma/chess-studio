@@ -49,6 +49,7 @@ export function SiteHeader({
   isAdmin: isAdminProp,
   reviewCount: reviewCountProp,
   showFullBrand = false,
+  landing = false,
 }: {
   admin?: boolean;
   isAdmin?: boolean;
@@ -60,6 +61,13 @@ export function SiteHeader({
    * login shell, via AuthLayout) opt in; other pages keep icon-only.
    */
   showFullBrand?: boolean;
+  /**
+   * SIG-1783: on the always-dark landing (`/`), signed-out visitors get a
+   * lightweight language toggle instead of the Settings gear (which eagerly
+   * loads the Studio store and offers a non-functional Light/Dark choice on
+   * the forced-dark page).
+   */
+  landing?: boolean;
 }) {
   const pathname = usePathname();
   // SIG-1729: locale/user come from the small preferences store (mirrored
@@ -201,6 +209,14 @@ export function SiteHeader({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [accountOpen]);
 
+  // SIG-1783: the visible "EN"/"PT" text stays part of the accessible name
+  // (axe label-content-name-mismatch), with the localized action after it.
+  const languageToggleText = locale === "pt-br" ? "EN" : "PT";
+  const languageToggleLabel = `${languageToggleText} — ${tSiteChrome(
+    locale,
+    locale === "pt-br" ? "site.header.languageToggleToEn" : "site.header.languageToggleToPt",
+  )}`;
+
   return (
     <header className="relative z-30 flex h-12 min-w-0 items-center gap-2 border-b border-studio-border bg-studio-chrome px-3 sm:gap-4 sm:px-4">
       {/* SIG-1745: first focusable element on every page using this header. */}
@@ -268,7 +284,24 @@ export function SiteHeader({
       <div className="relative z-20 ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
         <StreakBadge locale={locale} userId={user?.id ?? null} />
         <DueReviewBadge locale={locale} userId={user?.id ?? null} />
-        {!user?.email ? (
+        {!user?.email && landing ? (
+          // SIG-1783: on `/` the Settings gear loads the whole Studio store
+          // and its Light/Dark selector does nothing on the forced-dark
+          // landing, so signed-out visitors get a lightweight language
+          // toggle instead (mergeStoredSettings persists without importing
+          // studio-store). Signed-in visitors keep Settings in the avatar menu.
+          <button
+            type="button"
+            aria-label={languageToggleLabel}
+            title={languageToggleLabel}
+            onClick={() => {
+              mergeStoredSettings({ locale: locale === "pt-br" ? "en" : "pt-br" });
+            }}
+            className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md px-2 text-xs font-semibold text-studio-muted transition-colors duration-150 hover:bg-studio-hover-strong hover:text-studio-fg focus-visible:ring-2 focus-visible:ring-studio-accent"
+          >
+            {languageToggleText}
+          </button>
+        ) : !user?.email ? (
           // SIG-1693: signed-in users already have Settings in the avatar menu;
           // keep the gear only for visitors who see just "Sign in".
           <button

@@ -81,7 +81,7 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA_JSON }} />
       {/* SIG-1743: the landing shows the full "Xadrez Digital" wordmark on
           mobile too, not just the icon. */}
-      <SiteHeader showFullBrand />
+      <SiteHeader showFullBrand landing />
       <LandingPage />
     </div>
   );
