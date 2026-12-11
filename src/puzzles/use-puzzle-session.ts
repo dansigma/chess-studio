@@ -174,15 +174,20 @@ export async function resolveSessionUserId(
     return null;
   }
   try {
-    const session = (await client.auth.getSession()).data.session;
-    if (session) {
-      return session.user.id;
+    const { data, error } = await client.auth.getSession();
+    const sessionUserId = !error ? data?.session?.user?.id : undefined;
+    if (sessionUserId) {
+      return sessionUserId;
     }
   } catch {
     // Fall through to the server-validated fallback below.
   }
   try {
-    return (await client.auth.getUser()).data.user?.id ?? null;
+    const { data, error } = await client.auth.getUser();
+    if (error) {
+      return null;
+    }
+    return data?.user?.id ?? null;
   } catch {
     return null;
   }
@@ -197,34 +202,16 @@ export async function loadWindowedCatalog(
   loader: typeof loadPuzzleCatalog = loadPuzzleCatalog,
   difficulty: Difficulty | null = null,
 ): Promise<CompiledPuzzle[]> {
-  const seed = (Math.random() * 0xffffffff) >>> 0;
   // SIG-1256: a band is one fixed window; it never widens past the band.
   const windows = difficulty
     ? [DIFFICULTY_BANDS[difficulty]]
     : ratingWindowRequests(sessionTarget(rating, solvedInSession, mode));
   const excludeIds = capExcludeIds(exclude);
-  // SIG-1780: fetch the rating windows in parallel stages of two, with the
-  // same seed, then pick by window order — the narrowest with at least 5
-  // puzzles, else the last fulfilled window in window order (i.e. the widest
-  // window that succeeded; if the widest window itself rejected, the widest
-  // successful one). Staging two-at-a-time is a rework after PR #809 CI:
-  // firing all four windows at once made a typical session init cost 4
-  // /api/puzzles hits instead of the old 1, and that extra volume exhausted
-  // the route's 60 req/min/IP rate limit (429 → the client's fallback
-  // catalog, which has no advanced puzzles at all, comes back empty for an
-  // advanced+fork session → exhausted state). Two-at-a-time keeps the
-  // typical case at 2 parallel hits in a single sequential round-trip for
-  // this stage; shallow pools (both stage-1 windows thin) pay a second
-  // catalog stage. The difficulty path has a single window, so it stays
-  // exactly one call. allSettled keeps one failing window from discarding
-  // the others already settled in the same stage. If a stage produces no
-  // fulfilled result and no earlier stage left one to fall back on, the
-  // first rejection (in window order) is rethrown immediately — normalized
-  // to an Error — instead of firing later stages into the same failure
-  // (e.g. a 429 rate limit). That keeps the error path matching the old
-  // sequential one (and the refetch caller's .catch) without spending the
-  // remaining windows' requests.
+  // SIG-1780: fetch windows in parallel stages of two; the narrowest with at
+  // least 5 wins in window order, else the last non-empty fulfilled window.
+  // A fully rejected stage with no non-empty fallback rethrows immediately.
   let lastFulfilled: CompiledPuzzle[] | null = null;
+  let anyFulfilled = false;
   let firstRejection: unknown = null;
   let hasRejection = false;
   const asError = (reason: unknown): Error =>
@@ -238,7 +225,7 @@ export async function loadWindowedCatalog(
       theme: theme ?? undefined,
       limit: 50,
       exclude: excludeIds,
-      seed,
+      seed: (Math.random() * 0xffffffff) >>> 0,
     });
   for (let start = 0; start < windows.length; start += 2) {
     const results = await Promise.allSettled(windows.slice(start, start + 2).map(fetchWindow));
@@ -246,7 +233,10 @@ export async function loadWindowedCatalog(
     for (const result of results) {
       if (result.status === "fulfilled") {
         stageFulfilled = true;
-        lastFulfilled = result.value;
+        anyFulfilled = true;
+        if (result.value.length > 0) {
+          lastFulfilled = result.value;
+        }
         if (result.value.length >= 5) {
           return result.value;
         }
@@ -255,10 +245,6 @@ export async function loadWindowedCatalog(
         firstRejection = result.reason;
       }
     }
-    // SIG-1780 (PR #809 OCR rework): a stage with no fulfilled window and no
-    // earlier fulfilled fallback has nothing to return — rethrow now instead
-    // of requesting the next stage under the same failure. A fulfilled
-    // window in this stage (or an earlier one) still participates below.
     if (!stageFulfilled && lastFulfilled === null && hasRejection) {
       throw asError(firstRejection);
     }
@@ -268,6 +254,9 @@ export async function loadWindowedCatalog(
   }
   if (hasRejection) {
     throw asError(firstRejection);
+  }
+  if (anyFulfilled) {
+    return [];
   }
   throw new Error("loadWindowedCatalog: no puzzle windows were requested");
 }
@@ -591,44 +580,11 @@ export function usePuzzleSession({
       setExhausted(false);
       try {
         const supabase = createBrowserSupabase();
-        // SIG-1780: getSession() fast path with getUser() fallback whenever
-        // no session comes back — see resolveSessionUserId for the precise
-        // scope of the id (client row selection only; server-side unseen
-        // exclusion and RLS key on the cookie JWT's auth.uid(), not on it).
+        // SIG-1780: client id from resolveSessionUserId (getSession fast path, getUser fallback) only.
         const userId = await resolveSessionUserId(supabase);
         sessionUserIdRef.current = userId;
-        // SIG-1780: progress hydration and the seen merge are independent, so
-        // run them concurrently instead of one after the other. Daily and
-        // mistakes modes keep their immediate empty seen set (no merge).
-        // SIG-1179: merge the anonymous buffer into the account ledger, then
-        // seed the session exclude with the local set. Signed-in users rely
-        // on the puzzles_unseen RPC for the account ledger (never downloaded;
-        // the server selects that path from the cookie JWT's validated user
-        // — see resolveSessionUserId — not from the client-resolved id)
-        // plus this seeded set + in-session ids sent as `exclude`. Overlap
-        // with hydration is limited to the following precisely-scoped sense
-        // (PR #809 OCR rework): each function reads/writes only its own
-        // payload + owner keys and its own module vars, and neither reads
-        // the other's keys — progress: PUZZLE_PROGRESS_KEY
-        // ("xadrez-digital.puzzles") + its ":owner" marker, including
-        // removeRawCache(PUZZLE_PROGRESS_KEY)/writePuzzleProgressOwner(null)
-        // when foreign-owned local data is dropped and
-        // writeLocalProgress→writeRawCache on hydrate
-        // (puzzleAccountUserId/puzzleOnAccount); seen: PUZZLE_SEEN_KEY
-        // ("xadrez-digital.puzzles.seen") + its ":owner" marker, including
-        // the equivalent owner-drop writes (seenAccountUserId). The
-        // localStorage helpers in src/lib/local-cache.ts are synchronous,
-        // so individual cache operations do not interleave mid-operation.
-        // What overlap does NOT guarantee: both sides share the same
-        // localStorage backend and helpers, and both payload/owner keys
-        // are listed in USER_LOCAL_CACHE_KEYS, so an account-change
-        // purgeUserLocalCaches racing this init could still remove either
-        // side's keys (pre-existing shared-storage behaviour; cache writes
-        // swallow storage errors). We claim only that hydration's writes
-        // cannot change what the seen merge reads, and vice versa — each
-        // side also returns its local result regardless of the other's (or
-        // its own remote) outcome, so the exclude seeding below is
-        // unaffected either way.
+        // SIG-1780: hydration and seen merge are independent, so run concurrently.
+        // Daily/mistakes keep an empty seen set; server-side unseen uses the JWT, not this id.
         const [loaded, seenLocal] = await Promise.all([
           hydratePuzzleProgress(userId),
           mode === "daily" || mode === "mistakes"

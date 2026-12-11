@@ -167,7 +167,58 @@ test("resolveSessionUserId returns null when no validated user exists", async ()
   assert.equal(await resolveSessionUserId(null), null);
 });
 
-// SIG-1780: rating windows fire in parallel stages of two (same seed), and
+// SIG-1780 (PR #809 OCR r4): a getSession error must not be trusted even when
+// a session payload is present, and a session without a user id must not
+// throw — both fall back to the server-validated getUser id.
+test("resolveSessionUserId falls back to getUser when getSession errors or has no user id", async () => {
+  let getUserCalls = 0;
+  const getUser = async () => {
+    getUserCalls += 1;
+    return { data: { user: { id: "validated-user" } }, error: null };
+  };
+  const errored = {
+    auth: {
+      getSession: async () => ({
+        data: { session: { user: { id: "untrusted-session-user" } } },
+        error: new Error("session boom"),
+      }),
+      getUser,
+    },
+  };
+  assert.equal(await resolveSessionUserId(errored as never), "validated-user");
+  const noUser = {
+    auth: {
+      getSession: async () => ({ data: { session: { user: null } }, error: null }),
+      getUser,
+    },
+  };
+  assert.equal(await resolveSessionUserId(noUser as never), "validated-user");
+  const missingUser = {
+    auth: {
+      getSession: async () => ({ data: { session: {} }, error: null }),
+      getUser,
+    },
+  };
+  assert.equal(await resolveSessionUserId(missingUser as never), "validated-user");
+  assert.equal(getUserCalls, 3);
+});
+
+// SIG-1780 (PR #809 OCR r4): an errored getUser yields no validated user, so
+// the result is null even if its payload carries a user.
+test("resolveSessionUserId returns null when getUser returns an error", async () => {
+  const client = {
+    auth: {
+      getSession: async () => ({ data: { session: null }, error: new Error("no session") }),
+      getUser: async () => ({
+        data: { user: { id: "unvalidated-user" } },
+        error: new Error("auth boom"),
+      }),
+    },
+  };
+  assert.equal(await resolveSessionUserId(client as never), null);
+});
+
+// SIG-1780: rating windows fire in parallel stages of two (per-window seed), and
 // the narrowest window with at least 5 puzzles wins — the same pick the old
 // sequential widening made. Staging two-at-a-time (PR #809 rework) came from
 // CI evidence that firing all four at once burns the /api/puzzles rate
@@ -197,7 +248,8 @@ test("loadWindowedCatalog requests rating windows in parallel stages and returns
     ],
   );
   assert.ok(calls.every((call) => call.limit === 50));
-  assert.equal(new Set(calls.map((call) => call.seed)).size, 1);
+  assert.ok(calls.every((call) => Number.isInteger(call.seed)));
+  assert.equal(new Set(calls.map((call) => call.seed)).size, 2);
   const byWindow: CompiledPuzzle[][] = [
     [candidate("w0-thin", 1200)],
     [candidate("w1-thin", 1200)],
@@ -219,7 +271,8 @@ test("loadWindowedCatalog requests rating windows in parallel stages and returns
       { minRating: 800, maxRating: 1600 },
     ],
   );
-  assert.equal(new Set(calls.map((call) => call.seed)).size, 1);
+  assert.ok(calls.every((call) => Number.isInteger(call.seed)));
+  assert.equal(new Set(calls.map((call) => call.seed)).size, 4);
   // Resolve widest-first within the stage: selection follows window order,
   // not arrival order, so the narrowest with enough (w2) wins over w3.
   for (let index = 3; index >= 2; index -= 1) {
@@ -368,6 +421,38 @@ test("loadWindowedCatalog returns the fulfilled window from a partially failed s
     catalog.map((puzzle) => puzzle.id),
     ["w1-only"],
   );
+});
+
+// SIG-1780 (PR #809 OCR r4): an empty fulfilled window must not replace an
+// earlier non-empty candidate. Stage 1: w0 thin non-empty, w1 empty; stage 2
+// fully rejects — the w0 candidate is returned, not [] or a throw.
+test("loadWindowedCatalog keeps the last non-empty window when a later fulfilled window is empty and a later stage fails", async () => {
+  const calls: Array<{ minRating?: number; maxRating?: number }> = [];
+  const loader = async (options?: { minRating?: number; maxRating?: number }) => {
+    calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });
+    const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
+    if (index === 0) {
+      return [candidate("w0-thin", 1200)];
+    }
+    if (index === 1) {
+      return [];
+    }
+    throw new Error(`window-${index} failed`);
+  };
+  const catalog = await loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  assert.equal(calls.length, 4);
+  assert.deepEqual(
+    catalog.map((puzzle) => puzzle.id),
+    ["w0-thin"],
+  );
+});
+
+// SIG-1780 (PR #809 OCR r4): when every window fulfills empty with no
+// rejection, the result is [] so the exhausted path is preserved.
+test("loadWindowedCatalog returns [] when all windows fulfill empty", async () => {
+  const loader = async () => [];
+  const catalog = await loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  assert.deepEqual(catalog, []);
 });
 
 // SIG-1179: a fully-seen pool yields no pick (the session surfaces the
