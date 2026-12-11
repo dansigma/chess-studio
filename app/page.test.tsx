@@ -118,6 +118,10 @@ test("renders the always-dark shell: header, hero and footer inside the landing 
     assert.ok(screen.getByRole("heading", { name: "Revise todas as suas partidas, sem limite." }));
     assert.ok(screen.getByText("Pinokio — O motor que quer ser humano."));
     assert.equal(screen.getByRole("link", { name: "Treinar exercícios" }).getAttribute("href"), "/puzzles");
+    // SIG-1786: database section renders server-side (pt-BR indexable HTML).
+    assert.ok(screen.getByRole("heading", { name: "Explore mais de 11 milhões de partidas." }));
+    assert.ok(screen.getAllByText("Pergunte ao Mestre").length >= 2);
+    assert.equal(screen.getByRole("link", { name: "Explorar aberturas" }).getAttribute("href"), "/studio");
     assert.ok(screen.getByText("mais de 50.000 exercícios"));
     assert.doesNotMatch(container.textContent ?? "", /Maia/);
     // SIG-1775: FAQ (native details, SSR text) + final CTA after trust.

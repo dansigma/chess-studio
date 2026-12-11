@@ -52,7 +52,6 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
       "hero + final CTA notes",
     );
     // SIG-1772: no third hero action and no old features grid / courses.
-    assert.equal(screen.queryByText(/Explorador de aberturas/), null);
     assert.equal(screen.queryByRole("heading", { name: "Cursos publicados" }), null);
     // SIG-1773: benefit sections below the hero, in mockup order.
     assert.ok(screen.getByRole("heading", { name: "Revise todas as suas partidas, sem limite." }));
@@ -82,6 +81,14 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     // Puzzles ("Exercícios") with its CTA to /puzzles.
     assert.ok(screen.getByRole("heading", { name: "Treine seu olho tático todos os dias." }));
     assert.equal(screen.getByRole("link", { name: "Treinar exercícios" }).getAttribute("href"), "/puzzles");
+    // SIG-1786: Base Xadrez Digital (11M+ games) & Pergunte ao Mestre.
+    assert.ok(screen.getByRole("heading", { name: "Explore mais de 11 milhões de partidas." }));
+    assert.ok(screen.getAllByText("Pergunte ao Mestre").length >= 2);
+    assert.ok(screen.getAllByText("Explorador de aberturas").length >= 2);
+    assert.ok(screen.getByText("Partidas modelo de GMs"));
+    assert.ok(screen.getByText("Repertório e preparação"));
+    assert.equal(screen.getByRole("link", { name: "Explorar aberturas" }).getAttribute("href"), "/studio");
+    assert.doesNotMatch(container.textContent ?? "", /Maia/);
     // Account benefits + signup CTA.
     assert.ok(screen.getByRole("heading", { name: "Por que criar uma conta?" }));
     assert.ok(screen.getByText("Progresso salvo"));
@@ -208,10 +215,10 @@ test("defers prefetch for Studio/Puzzles links (SIG-1728) but not for Courses li
     const liveLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/studio?view=live");
     const puzzleLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/puzzles");
     const courseLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/courses");
-    // Hero CTA + final CTA (SIG-1775) + review CTA (SIG-1783) + shared footer
-    // for Studio; live CTA (SIG-1783) separately; puzzles benefit CTA
-    // (SIG-1773) + shared footer for Puzzles.
-    assert.equal(studioLinks.length, 4);
+    // Hero CTA + final CTA (SIG-1775) + review CTA (SIG-1783) + database CTA
+    // (SIG-1786) + shared footer for Studio; live CTA (SIG-1783) separately;
+    // puzzles benefit CTA (SIG-1773) + shared footer for Puzzles.
+    assert.equal(studioLinks.length, 5);
     assert.equal(liveLinks.length, 1);
     assert.equal(puzzleLinks.length, 2);
     assert.equal(courseLinks.length, 2);
@@ -263,6 +270,8 @@ test("SIG-1736: fires landing_view on mount and cta_click for hero CTAs", () => 
     fireEvent.click(screen.getByRole("link", { name: "Ver torneios ao vivo" }));
     // SIG-1773: the new benefit/account CTAs fire their own allow-listed ids.
     fireEvent.click(screen.getByRole("link", { name: "Treinar exercícios" }));
+    // SIG-1786: the database benefit CTA fires benefit_database.
+    fireEvent.click(screen.getByRole("link", { name: "Explorar aberturas" }));
     fireEvent.click(screen.getByRole("link", { name: "Criar conta grátis" }));
     // SIG-1775: the final CTA fires its own allow-listed id.
     fireEvent.click(studioLinks[1]!);
@@ -277,6 +286,7 @@ test("SIG-1736: fires landing_view on mount and cta_click for hero CTAs", () => 
         ["cta_click", "benefit_review"],
         ["cta_click", "benefit_live"],
         ["cta_click", "benefit_puzzles"],
+        ["cta_click", "benefit_database"],
         ["cta_click", "account_signup"],
         ["cta_click", "final_open_studio"],
       ],
@@ -407,7 +417,7 @@ test("exposes one main landmark as the skip target with ordered headings", () =>
     const levels = [...container.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((el) =>
       Number(el.tagName[1]),
     );
-    assert.deepEqual(levels, [1, 2, 2, 2, 2, 2, 2, 2]);
+    assert.deepEqual(levels, [1, 2, 2, 2, 2, 2, 2, 2, 2]);
   } finally {
     cleanup();
   }
@@ -453,6 +463,11 @@ test("SIG-1744: renders in English when the preferences store locale is en", () 
     assert.ok(screen.getByText("Eval bars"));
     assert.ok(screen.getByRole("heading", { name: "Train your tactical eye every day." }));
     assert.equal(screen.getByRole("link", { name: "Train puzzles" }).getAttribute("href"), "/puzzles");
+    // SIG-1786: database section in English.
+    assert.ok(screen.getByRole("heading", { name: "Explore more than 11 million games." }));
+    assert.ok(screen.getAllByText("Ask the Master").length >= 2);
+    assert.ok(screen.getAllByText("Opening explorer").length >= 2);
+    assert.equal(screen.getByRole("link", { name: "Explore openings" }).getAttribute("href"), "/studio");
     assert.equal(screen.getByRole("link", { name: "Create a free account" }).getAttribute("href"), "/login?mode=signup");
     assert.ok(screen.getByText("more than 50,000 puzzles"));
     assert.ok(screen.getByText("more than 11 million games"));
