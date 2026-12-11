@@ -26,9 +26,8 @@ export const LICHESS_API_HOSTS = [
 ] as const;
 export const VIDEO_EMBED_HOSTS = ["https://www.youtube-nocookie.com", "https://player.vimeo.com"] as const;
 /**
- * SIG-1736: Cloudflare Web Analytics. The zone enables automatic beacon
- * injection after this ships (no snippet is shipped from this repo), but
- * without these hosts CSP would block the beacon script
+ * SIG-1736: Cloudflare Web Analytics. The root layout loads the beacon
+ * (src/lib/web-analytics.ts); without these hosts CSP would block the script
  * (`static.cloudflareinsights.com/beacon.min.js`) and its RUM reports to
  * `cloudflareinsights.com/cdn-cgi/rum`. Cookieless, aggregated page views.
  */
