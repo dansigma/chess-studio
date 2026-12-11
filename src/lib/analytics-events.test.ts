@@ -43,7 +43,7 @@ describe("parseAnalyticsEvent", () => {
   });
 
   it("accepts the SIG-1773 landing benefit CTA ids and the SIG-1775 final CTA id", () => {
-    for (const cta of ["benefit_puzzles", "account_signup", "final_open_studio"]) {
+    for (const cta of ["benefit_puzzles", "benefit_database", "account_signup", "final_open_studio"]) {
       const parsed = parseAnalyticsEvent(body({ event: "cta_click", cta, path: "/" }));
       assert.equal(parsed?.cta, cta);
     }
@@ -72,6 +72,15 @@ describe("parseAnalyticsEvent", () => {
     for (const cta of ["hero_open_studio", "hero_courses", "benefit_puzzles", "account_signup", "final_open_studio"]) {
       assert.ok(isCtaId(cta), cta);
     }
+  });
+
+  it("SIG-1786: accepts benefit_database after benefit_puzzles in reading order", () => {
+    assert.ok(isCtaId("benefit_database"));
+    assert.ok((CTA_IDS as readonly string[]).includes("benefit_database"));
+    assert.ok(CTA_IDS.indexOf("benefit_database") > CTA_IDS.indexOf("benefit_puzzles"));
+    const parsed = parseAnalyticsEvent(body({ event: "cta_click", cta: "benefit_database", path: "/" }));
+    assert.equal(parsed?.event, "cta_click");
+    assert.equal(parsed?.cta, "benefit_database");
   });
 
   it("SIG-1785: accepts faq_open with an allow-listed FAQ id stored in cta/blob2", () => {

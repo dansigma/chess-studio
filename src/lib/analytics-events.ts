@@ -41,6 +41,7 @@ export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
  * old features grid and published-courses block (nothing else used them).
  * SIG-1773: the puzzles benefit link and the account-block signup CTA
  * below the hero join with their own ids.
+ * SIG-1786: the Base Xadrez Digital benefit link joins after puzzles.
  * SIG-1775: the final call-to-action block repeats the primary Studio
  * action with its own id.
  * SIG-1785: full-funnel coverage — benefit review/live links, the
@@ -53,6 +54,7 @@ export const CTA_IDS = [
   "benefit_review",
   "benefit_live",
   "benefit_puzzles",
+  "benefit_database",
   "account_signup",
   "account_continue_studio",
   "final_open_studio",

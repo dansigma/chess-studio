@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown, MessageCircle } from "lucide-react";
 import { trackFunnelEvent } from "@/src/lib/analytics-reporter";
 import type { CtaId, FaqId } from "@/src/lib/analytics-events";
 import { LEGAL_COMPANY } from "@/src/lib/legal/config";
@@ -468,6 +468,113 @@ export function LandingPage() {
                   alt={tSiteChrome(locale, "site.landing.puzzlesImageAlt")}
                 />
               </picture>
+            </div>
+          </figure>
+        </section>
+
+        {/* SIG-1786: Base Xadrez Digital & Pergunte ao Mestre. The count
+            interpolates {millions} from landing-stats.ts (never hardcoded);
+            the visual is pure CSS/HTML (no JS/image), aria-hidden like the
+            review card, with <p> titles so heading levels never skip. */}
+        <section className="landing-wrap landing-benefit landing-reveal" aria-labelledby="landing-database-title">
+          <div className="landing-benefit-copy">
+            <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.databaseEyebrow")}</p>
+            <h2 id="landing-database-title" className="landing-benefit-title">
+              {tSiteChrome(locale, "site.landing.databaseTitle", trustVars)}
+            </h2>
+            <p className="landing-benefit-body">{tSiteChrome(locale, "site.landing.databaseBody")}</p>
+            <ul className="landing-benefit-list">
+              <li>
+                <div>
+                  <strong>{tSiteChrome(locale, "site.landing.databaseItemExplorerTitle")}</strong>
+                  <span>{tSiteChrome(locale, "site.landing.databaseItemExplorerBody")}</span>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>{tSiteChrome(locale, "site.landing.databaseItemModelsTitle")}</strong>
+                  <span>{tSiteChrome(locale, "site.landing.databaseItemModelsBody")}</span>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>{tSiteChrome(locale, "site.landing.databaseItemRepertoireTitle")}</strong>
+                  <span>{tSiteChrome(locale, "site.landing.databaseItemRepertoireBody")}</span>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>{tSiteChrome(locale, "site.landing.databaseItemAskMasterTitle")}</strong>
+                  <span>{tSiteChrome(locale, "site.landing.databaseItemAskMasterBody")}</span>
+                </div>
+              </li>
+            </ul>
+            <HoverPrefetchLink
+              href="/studio"
+              className="landing-benefit-link"
+              onClick={trackCta("benefit_database")}
+            >
+              {tSiteChrome(locale, "site.landing.databaseCta")}
+              <ArrowRight size={15} aria-hidden />
+            </HoverPrefetchLink>
+          </div>
+          <figure className="landing-frame" aria-hidden="true">
+            <div className="landing-database">
+              <div className="landing-database-card">
+                <div className="landing-database-card-head">
+                  <div className="landing-database-head-text">
+                    <p className="landing-database-card-title">{tSiteChrome(locale, "site.landing.databaseVisualTitle")}</p>
+                    <p className="landing-database-position">{tSiteChrome(locale, "site.landing.databaseVisualPosition")}</p>
+                  </div>
+                  <span className="landing-database-source">{tSiteChrome(locale, "site.landing.databaseVisualSource")}</span>
+                </div>
+                <ul className="landing-database-moves">
+                  <li>
+                    <span className="landing-database-move">{tSiteChrome(locale, "site.landing.databaseVisualMove1")}</span>
+                    <span className="landing-database-result">
+                      <span className="landing-database-bar">
+                        <span data-kind="win" style={{ width: "38%" }} />
+                        <span data-kind="draw" style={{ width: "30%" }} />
+                        <span data-kind="black" style={{ width: "32%" }} />
+                      </span>
+                      <span className="landing-database-summary">38% · 30% · 32%</span>
+                    </span>
+                    <span className="landing-database-count">{tSiteChrome(locale, "site.landing.databaseVisualMove1Count")}</span>
+                  </li>
+                  <li>
+                    <span className="landing-database-move">{tSiteChrome(locale, "site.landing.databaseVisualMove2")}</span>
+                    <span className="landing-database-result">
+                      <span className="landing-database-bar">
+                        <span data-kind="win" style={{ width: "44%" }} />
+                        <span data-kind="draw" style={{ width: "28%" }} />
+                        <span data-kind="black" style={{ width: "28%" }} />
+                      </span>
+                      <span className="landing-database-summary">44% · 28% · 28%</span>
+                    </span>
+                    <span className="landing-database-count">{tSiteChrome(locale, "site.landing.databaseVisualMove2Count")}</span>
+                  </li>
+                  <li>
+                    <span className="landing-database-move">{tSiteChrome(locale, "site.landing.databaseVisualMove3")}</span>
+                    <span className="landing-database-result">
+                      <span className="landing-database-bar">
+                        <span data-kind="win" style={{ width: "41%" }} />
+                        <span data-kind="draw" style={{ width: "29%" }} />
+                        <span data-kind="black" style={{ width: "30%" }} />
+                      </span>
+                      <span className="landing-database-summary">41% · 29% · 30%</span>
+                    </span>
+                    <span className="landing-database-count">{tSiteChrome(locale, "site.landing.databaseVisualMove3Count")}</span>
+                  </li>
+                </ul>
+              </div>
+              <div className="landing-database-ask">
+                <p className="landing-database-ask-label">
+                  <MessageCircle size={14} aria-hidden />
+                  {tSiteChrome(locale, "site.landing.databaseAskLabel")}
+                </p>
+                <p className="landing-database-ask-question">{tSiteChrome(locale, "site.landing.databaseAskQuestion")}</p>
+                <p className="landing-database-ask-answer">{tSiteChrome(locale, "site.landing.databaseAskAnswer")}</p>
+              </div>
             </div>
           </figure>
         </section>
