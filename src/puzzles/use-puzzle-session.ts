@@ -29,6 +29,7 @@ import {
   nextDueDate,
   type MistakesQueueEntry,
 } from "./mistake-puzzle";
+import { trackFunnelEventOnce } from "@/src/lib/analytics-reporter";
 import { loadPuzzleCatalog } from "./puzzle-client";
 import { hydratePuzzleProgress } from "./progress";
 import { mergeLocalSeenToAccount, recordSeen } from "./seen";
@@ -392,6 +393,8 @@ export function usePuzzleSession({
   );
 
   function commit(success: boolean, currentPuzzle: CompiledPuzzle) {
+    // SIG-1736: first puzzle attempt in this browser (once, localStorage).
+    trackFunnelEventOnce({ event: "first_puzzle" });
     // SIG-1097: record the spaced-repetition outcome. Board ids are mapped
     // back to exercise keys (colons break the board's querySelector).
     if (mode === "mistakes") {

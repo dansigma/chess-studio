@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  buildAnalyticsDataPoint,
+  parseAnalyticsEvent,
+  sanitizeAnalyticsLocale,
+  sanitizeAnalyticsPath,
+  sanitizeReferrerHost,
+} from "./analytics-events.ts";
+
+const body = (value: unknown) => JSON.stringify(value);
+
+describe("parseAnalyticsEvent", () => {
+  it("accepts a landing_view and sanitizes path/locale/referrer/device", () => {
+    const parsed = parseAnalyticsEvent(
+      body({
+        event: "landing_view",
+        path: "/?utm_source=x#frag",
+        locale: "pt-br",
+        referrerHost: "https://www.google.com/search?q=chess",
+        device: "mobile",
+      }),
+    );
+    assert.deepEqual(parsed, {
+      event: "landing_view",
+      cta: "",
+      path: "/",
+      locale: "pt-BR",
+      referrerHost: "www.google.com",
+      device: "mobile",
+    });
+  });
+
+  it("accepts a cta_click with an allow-listed CTA id", () => {
+    const parsed = parseAnalyticsEvent(body({ event: "cta_click", cta: "hero_open_studio", path: "/" }));
+    assert.equal(parsed?.event, "cta_click");
+    assert.equal(parsed?.cta, "hero_open_studio");
+    assert.equal(parsed?.device, "desktop", "missing device defaults to desktop");
+  });
+
+  it("rejects unknown events, unknown CTAs, cta_click without CTA, and malformed bodies", () => {
+    assert.equal(parseAnalyticsEvent(body({ event: "page_view" })), null);
+    assert.equal(parseAnalyticsEvent(body({ event: "cta_click", cta: "hero_signup" })), null);
+    assert.equal(parseAnalyticsEvent(body({ event: "cta_click" })), null);
+    assert.equal(parseAnalyticsEvent(body({ event: "cta_click", cta: "" })), null);
+    assert.equal(parseAnalyticsEvent(body({ event: "landing_view", cta: 42 })), null);
+    assert.equal(parseAnalyticsEvent("{nope"), null);
+    assert.equal(parseAnalyticsEvent(body(null)), null);
+    assert.equal(parseAnalyticsEvent(body(["landing_view"])), null);
+  });
+
+  it("rejects an unknown CTA even on a non-cta event, but drops a valid one", () => {
+    assert.equal(parseAnalyticsEvent(body({ event: "landing_view", cta: "nope" })), null);
+    const parsed = parseAnalyticsEvent(body({ event: "first_puzzle", cta: "hero_courses" }));
+    assert.equal(parsed?.cta, "", "CTA column is only meaningful for cta_click");
+  });
+
+  it("ignores extra fields: no email, user id or free text survives parsing", () => {
+    const parsed = parseAnalyticsEvent(
+      body({ event: "landing_view", email: "a@b.c", userId: "u1", message: "hello", path: "/studio" }),
+    );
+    assert.deepEqual(Object.keys(parsed ?? {}).sort(), [
+      "cta",
+      "device",
+      "event",
+      "locale",
+      "path",
+      "referrerHost",
+    ]);
+    assert.equal(parsed?.path, "/studio");
+  });
+
+  it("defaults unusable secondary fields instead of rejecting the event", () => {
+    const parsed = parseAnalyticsEvent(
+      body({ event: "first_analysis", path: 7, locale: "xx", referrerHost: "not a host!!", device: "tablet" }),
+    );
+    assert.deepEqual(parsed, {
+      event: "first_analysis",
+      cta: "",
+      path: "/",
+      locale: "",
+      referrerHost: "",
+      device: "desktop",
+    });
+  });
+});
+
+describe("buildAnalyticsDataPoint", () => {
+  it("writes the documented shape: indexes [event], blobs [event, cta, path, locale, referrerHost, device], doubles [1]", () => {
+    const parsed = parseAnalyticsEvent(
+      body({
+        event: "cta_click",
+        cta: "feature_puzzles",
+        path: "/courses?x=1",
+        locale: "en",
+        referrerHost: "news.example.org",
+        device: "mobile",
+      }),
+    );
+    assert.ok(parsed);
+    assert.deepEqual(buildAnalyticsDataPoint(parsed), {
+      indexes: ["cta_click"],
+      blobs: ["cta_click", "feature_puzzles", "/courses", "en", "news.example.org", "mobile"],
+      doubles: [1],
+    });
+  });
+});
+
+describe("sanitizers", () => {
+  it("path: pathname only, query/hash dropped, '/' fallback", () => {
+    assert.equal(sanitizeAnalyticsPath("/puzzles/daily?token=secret"), "/puzzles/daily");
+    assert.equal(sanitizeAnalyticsPath("https://xadrez.digital/studio#y"), "/studio");
+    assert.equal(sanitizeAnalyticsPath(""), "/");
+    assert.equal(sanitizeAnalyticsPath(42), "/");
+    assert.equal(sanitizeAnalyticsPath("no-slash"), "/no-slash");
+  });
+
+  it("locale: canonical en / pt-BR or empty", () => {
+    assert.equal(sanitizeAnalyticsLocale("en"), "en");
+    assert.equal(sanitizeAnalyticsLocale("en-US"), "en");
+    assert.equal(sanitizeAnalyticsLocale("pt-br"), "pt-BR");
+    assert.equal(sanitizeAnalyticsLocale("PT-BR"), "pt-BR");
+    assert.equal(sanitizeAnalyticsLocale("fr"), "");
+    assert.equal(sanitizeAnalyticsLocale(undefined), "");
+  });
+
+  it("referrer host: hostname only, lower-case, invalid → empty", () => {
+    assert.equal(sanitizeReferrerHost("https://User@WWW.Example.COM:8443/a?b=c"), "www.example.com");
+    assert.equal(sanitizeReferrerHost("duckduckgo.com"), "duckduckgo.com");
+    assert.equal(sanitizeReferrerHost(""), "");
+    assert.equal(sanitizeReferrerHost("https://"), "");
+    assert.equal(sanitizeReferrerHost("-bad-.example"), "");
+    assert.equal(sanitizeReferrerHost(123), "");
+  });
+});

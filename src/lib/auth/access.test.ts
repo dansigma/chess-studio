@@ -2,7 +2,7 @@
 // admin role is granted only to listed admins with a confirmed email.
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { createFakeSupabase } from "@/src/test-utils/route-test.ts";
+import { createFakeSupabase, setCloudflareEnv } from "@/src/test-utils/route-test.ts";
 
 process.env.COURSE_ADMINS = "boss@example.com";
 
@@ -176,6 +176,43 @@ test("revoke write errors are logged, not thrown", async () => {
   } finally {
     spy.mock.restore();
   }
+});
+
+// SIG-1736: signup_completed fires only when finishSignIn actually creates
+// the profile, and carries no user id/email (anonymous data point shape).
+test("signup_completed funnel event fires on new profile creation only", async (t) => {
+  const points: Array<{ indexes: string[]; blobs: string[] }> = [];
+  setCloudflareEnv({
+    FUNNEL: {
+      writeDataPoint: (point: { indexes: string[]; blobs: string[] }) => points.push(point),
+    },
+  });
+  t.after(() => setCloudflareEnv({}));
+
+  // New student: profile inserted → event written, no ids in the point.
+  installAdmin(createFakeSupabase());
+  await finishSignIn("new-1", "random@example.com", "2026-01-01T00:00:00Z");
+  assert.deepEqual(points, [
+    { indexes: ["signup_completed"], blobs: ["signup_completed", "", "/", "", "", "desktop"], doubles: [1] },
+  ]);
+
+  // Existing profile: untouched → no second event.
+  installAdmin(createFakeSupabase({ tables: { profiles: { maybeSingle: { id: "old-1", role: "student" } } } }));
+  await finishSignIn("old-1", "random@example.com", "2026-01-01T00:00:00Z");
+  assert.equal(points.length, 1);
+
+  // New listed admin: upsert creates the profile → event written.
+  installAdmin(createFakeSupabase());
+  await finishSignIn("new-admin", "boss@example.com", "2026-01-01T00:00:00Z");
+  assert.equal(points.length, 2);
+  assert.deepEqual(points[1]?.indexes, ["signup_completed"]);
+
+  // Existing listed admin: profile already present → no event.
+  installAdmin(
+    createFakeSupabase({ tables: { profiles: { maybeSingle: { id: "old-admin", role: "admin" } } } }),
+  );
+  await finishSignIn("old-admin", "boss@example.com", "2026-01-01T00:00:00Z");
+  assert.equal(points.length, 2);
 });
 
 test("course_admins lookup failure leaves the admin role untouched", async () => {

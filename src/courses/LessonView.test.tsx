@@ -134,6 +134,14 @@ function setTestUrl(path: string) {
 
 before(() => {
   setupDom();
+  // SIG-1736: first_lesson_started beacons via navigator.sendBeacon, which
+  // happy-dom implements as a fire-and-forget fetch — with this suite's
+  // http://localhost URL its rejection is unhandled and fails the file.
+  // Stub it to a no-op queue (the reporter unit tests cover the transport).
+  Object.defineProperty(navigator, "sendBeacon", {
+    configurable: true,
+    value: () => true,
+  });
 });
 
 after(async () => {

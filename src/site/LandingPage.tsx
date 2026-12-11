@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { BookOpen, Compass, Cpu, Puzzle, type LucideIcon } from "lucide-react";
+import { trackFunnelEvent } from "@/src/lib/analytics-reporter";
+import type { CtaId } from "@/src/lib/analytics-events";
 import type { CatalogCourse, CourseTheme } from "@/src/courses/types";
 import { CourseCoverImg } from "@/src/courses/ui/CourseCoverImg";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -27,30 +30,36 @@ const FEATURES: Array<{
   titleKey: SiteChromeStringKey;
   textKey: SiteChromeStringKey;
   href: string;
+  /** SIG-1736: stable funnel CTA id (allow-listed server-side). */
+  cta: CtaId;
 }> = [
   {
     icon: Cpu,
     titleKey: "site.landing.featureStudioTitle",
     textKey: "site.landing.featureStudioText",
     href: "/studio",
+    cta: "feature_studio",
   },
   {
     icon: Compass,
     titleKey: "site.landing.featureExplorerTitle",
     textKey: "site.landing.featureExplorerText",
     href: "/studio",
+    cta: "feature_explorer",
   },
   {
     icon: BookOpen,
     titleKey: "site.landing.featureCoursesTitle",
     textKey: "site.landing.featureCoursesText",
     href: "/courses",
+    cta: "feature_courses",
   },
   {
     icon: Puzzle,
     titleKey: "site.landing.featurePuzzlesTitle",
     textKey: "site.landing.featurePuzzlesText",
     href: "/puzzles",
+    cta: "feature_puzzles",
   },
 ];
 
@@ -109,7 +118,11 @@ function LandingCourseCard({
           </span>
         </div>
         <h3 className="mt-2 text-lg font-semibold text-studio-fg">
-          <Link href={href} className="hover:underline">
+          <Link
+            href={href}
+            className="hover:underline"
+            onClick={() => trackFunnelEvent({ event: "cta_click", cta: "course_card_title", locale })}
+          >
             {course.title}
           </Link>
         </h3>
@@ -124,6 +137,7 @@ function LandingCourseCard({
             href={href}
             aria-label={labels.startAria}
             className={buttonClasses({ variant: "primary", block: true })}
+            onClick={() => trackFunnelEvent({ event: "cta_click", cta: "course_card", locale })}
           >
             {labels.start}
           </Link>
@@ -142,6 +156,22 @@ export function LandingPage({
   cardData: Record<string, LandingCourseCardData>;
 }) {
   const locale = usePreferencesStore((state) => state.locale);
+  // SIG-1736: one landing_view per page load (ref-guarded against effect
+  // double-invoke); every revisit counts again. Never throws (reporter
+  // swallows all failures) and sets no cookies.
+  const landingViewSent = useRef(false);
+  useEffect(() => {
+    if (landingViewSent.current) {
+      return;
+    }
+    landingViewSent.current = true;
+    // No locale override: the reporter defaults to <html lang>, which the
+    // pre-hydration bootstrap already set from the saved preference.
+    trackFunnelEvent({ event: "landing_view" });
+  }, []);
+  const trackCta = (cta: CtaId) => () => {
+    trackFunnelEvent({ event: "cta_click", cta, locale });
+  };
   return (
     <div className="min-h-screen bg-studio-bg text-studio-fg">
       <main id={MAIN_CONTENT_ID} tabIndex={-1} className="outline-none">
@@ -154,13 +184,13 @@ export function LandingPage({
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {/* SIG-1728: heavy routes prefetch on intent only, not on load. */}
-            <HoverPrefetchLink href="/studio" className={buttonClasses({ variant: "primary" })}>
+            <HoverPrefetchLink href="/studio" className={buttonClasses({ variant: "primary" })} onClick={trackCta("hero_open_studio")}>
               {tSiteChrome(locale, "site.landing.openStudio")}
             </HoverPrefetchLink>
-            <Link href="/courses" className={buttonClasses({ variant: "secondary" })}>
+            <Link href="/courses" className={buttonClasses({ variant: "secondary" })} onClick={trackCta("hero_courses")}>
               {tSiteChrome(locale, "site.landing.viewCourses")}
             </Link>
-            <HoverPrefetchLink href="/puzzles" className={buttonClasses({ variant: "secondary" })}>
+            <HoverPrefetchLink href="/puzzles" className={buttonClasses({ variant: "secondary" })} onClick={trackCta("hero_puzzles")}>
               {tSiteChrome(locale, "site.landing.trainPuzzles")}
             </HoverPrefetchLink>
           </div>
@@ -171,7 +201,7 @@ export function LandingPage({
           className="border-t border-studio-border"
         >
           <div className="mx-auto grid max-w-5xl grid-cols-1 gap-4 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
-            {FEATURES.map(({ icon: Icon, titleKey, textKey, href }) => {
+            {FEATURES.map(({ icon: Icon, titleKey, textKey, href, cta }) => {
               // SIG-1728: Studio/Puzzles feature cards prefetch on intent only.
               const FeatureLink =
                 href === "/studio" || href === "/puzzles" ? HoverPrefetchLink : Link;
@@ -180,6 +210,7 @@ export function LandingPage({
                   key={titleKey}
                   href={href}
                   className="block rounded-xl border border-studio-border bg-studio-chrome p-5 hover:border-studio-border-strong"
+                  onClick={trackCta(cta)}
                 >
                   <Icon size={20} aria-hidden className="text-studio-accent-text" />
                   <h2 className="mt-3 text-body font-semibold">
@@ -201,7 +232,7 @@ export function LandingPage({
                 <h2 id="landing-courses-heading" className="text-2xl font-semibold tracking-tight">
                   {tSiteChrome(locale, "site.landing.publishedCourses")}
                 </h2>
-                <Link href="/courses" className="inline-flex min-h-6 items-center text-body text-studio-accent-text hover:underline">
+                <Link href="/courses" className="inline-flex min-h-6 items-center text-body text-studio-accent-text hover:underline" onClick={trackCta("courses_view_all")}>
                   {tSiteChrome(locale, "site.landing.viewAllCourses")}
                 </Link>
               </div>

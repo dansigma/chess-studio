@@ -42,6 +42,10 @@ describe("security headers", () => {
     assert.ok(directive(csp, "connect-src").includes("https://lichess.org"));
     assert.ok(directive(csp, "connect-src").includes("https://tablebase.lichess.ovh"));
     assert.ok(directive(csp, "connect-src").includes("https://api.chess.com"));
+    // SIG-1736: Cloudflare Web Analytics beacon (auto-injected by the zone)
+    // needs its script host in script-src and its RUM endpoint in connect-src.
+    assert.ok(directive(csp, "script-src").includes("https://static.cloudflareinsights.com"));
+    assert.ok(directive(csp, "connect-src").includes("https://cloudflareinsights.com"));
     // Legacy covers come from any https host (courseImageUrl), and file videos from any https URL.
     assert.ok(directive(csp, "img-src").includes("https:"));
     assert.ok(directive(csp, "media-src").includes("https:"));
