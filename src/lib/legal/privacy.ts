@@ -32,7 +32,7 @@ export const PRIVACY_PT: LegalText = {
         "Comunidade dos cursos: o nome de exibição público que você escolher para comentários e ranking (nunca seu nome real, e-mail ou identificador interno), comentários que você publica nas linhas de um curso (públicos, visíveis aos alunos do curso, ou notas privadas que só você vê) e denúncias de comentários. Antes da publicação, os comentários públicos e o nome de exibição passam por moderação automática (veja a seção 4); notas privadas não são enviadas para essa verificação. Se você optar por entrar no ranking, seus pontos (lances aprendidos e revisados) também ficam visíveis sob esse nome de exibição.",
         "Pergunte ao Mestre: as perguntas que você envia sobre uma posição, a posição consultada e as respostas recebidas, salvas na sua conta como histórico de conversas, que você pode apagar. Ao fazer uma pergunta, também enviamos a posição, o histórico da conversa e o nível escolhido a um provedor de IA contratado (seção 4), sem o seu e-mail ou o identificador da sua conta.",
         "Dados técnicos: endereço IP e cabeçalhos da requisição, tratados pela infraestrutura de hospedagem e usados no limite de tentativas de login (rate limiting) e nos registros (logs) de operação e segurança. Não usamos o IP para criar perfil de comportamento.",
-        "Uso agregado e eventos anônimos de produto: contagem agregada de visualizações de página e de origem (referenciador) pelo Cloudflare Web Analytics, sem cookies, e eventos anônimos de primeira parte sobre o uso do Serviço — por exemplo, a visualização da página inicial, o clique em um botão (identificado apenas pelo botão, nunca por você) e a primeira aula, análise ou puzzle neste navegador — gravados em nossa infraestrutura Cloudflare (Workers Analytics Engine). Esses eventos não contêm seu e-mail, identificador de conta, endereço IP ou texto livre; o navegador guarda apenas, em localStorage, a marca de que um evento de “primeira vez” já foi enviado.",
+        "Uso agregado e eventos anônimos de produto: contagem agregada de visualizações de página e de origem (referenciador) pelo Cloudflare Web Analytics, sem cookies, e eventos anônimos de primeira parte sobre o uso do Serviço — por exemplo, a visualização da página inicial, o clique em um botão (identificado apenas pelo botão, nunca por você) e a primeira aula, análise ou puzzle neste navegador — gravados em nossa infraestrutura Cloudflare (Workers Analytics Engine). Cada evento registra também a página (caminho), o idioma do site, o domínio de origem (referenciador, sem o endereço completo) e o tipo de dispositivo (celular ou computador). Esses eventos não contêm seu e-mail, identificador de conta, endereço IP ou texto livre; o navegador guarda apenas, em localStorage, a marca de que um evento de “primeira vez” já foi enviado.",
         "Termos pesquisados: quando você busca um jogador ou consulta aberturas, o nome de usuário buscado ou a posição consultada é enviado pelo nosso servidor a serviços de terceiros (veja a seção 4). Não enviamos seu e-mail ou identificador de conta a eles.",
         "Índice de jogadores online: mantemos um índice com dados dos perfis públicos do Chess.com e do Lichess — nome de usuário, nome real, título, país, última vez online, vínculo com o perfil da FIDE (quando houver) e nomes de usuário antigos — incluindo de pessoas que não têm conta no Serviço, para que seja possível encontrar as contas online de um jogador pelo nome real (veja a seção 3).",
       ],
@@ -125,12 +125,12 @@ export const PRIVACY_PT: LegalText = {
     {
       id: "cookies",
       title: "9. Cookies e armazenamento no dispositivo",
-      paragraphs: ["O Serviço usa apenas armazenamento essencial ao funcionamento:"],
+      paragraphs: ["O Serviço usa armazenamento essencial ao funcionamento e, para a medição anônima descrita na seção 2, uma única marca local:"],
       items: [
         "Cookies de sessão de autenticação (Supabase), necessários para mantê-lo conectado.",
         "localStorage do navegador: configurações (incluindo idioma do site), layout dos painéis, arquivos e partidas do modo visitante, favoritos e cache de progresso de cursos e repertórios.",
         "IndexedDB do navegador: cache local das revisões de partidas.",
-        "localStorage do navegador: apenas a marca de que um evento anônimo de “primeira vez” (primeira aula, análise ou puzzle) já foi enviado neste navegador; nenhum identificador é guardado.",
+        "localStorage do navegador (medição anônima): apenas a marca de que um evento anônimo de “primeira vez” (primeira aula, análise ou puzzle) já foi enviado neste navegador; nenhum identificador é guardado.",
       ],
       after: [
         "Esses dados ficam no seu dispositivo e podem ser apagados nas configurações do navegador (isso pode remover seus dados de visitante). Não usamos cookies de publicidade nem de análise: o Cloudflare Web Analytics e os eventos anônimos de produto da seção 2 funcionam sem cookies e não identificam você.",
@@ -182,7 +182,7 @@ export const PRIVACY_EN: LegalText = {
         "Course community: the public display name you choose for comments and the leaderboard (never your real name, email, or internal identifier), comments you post on a course line (public, visible to the course's students, or private notes only you can see), and reports of comments. Before publication, public comments and the display name go through automatic moderation (see section 4); private notes are not sent for that check. If you choose to join the leaderboard, your points (moves learned and reviewed) are also shown under that display name.",
         "Ask the Master: the questions you send about a position, the consulted position and the answers received, saved to your account as conversation history, which you can delete. When you ask a question, we also send the position, the conversation history and the chosen level to a contracted AI provider (section 4), without your email or account identifier.",
         "Technical data: IP address and request headers, handled by the hosting infrastructure and used for login rate limiting and for operational and security logs. We do not use IP addresses to build behavioral profiles.",
-        "Aggregate usage and anonymous product events: aggregate page-view and referrer counts from Cloudflare Web Analytics, with no cookies, and first-party anonymous product events about use of the Service — for example, viewing the home page, clicking a button (identified only by the button, never by you), and the first lesson, analysis or puzzle in this browser — stored on our Cloudflare infrastructure (Workers Analytics Engine). These events contain no email, account identifier, IP address or free text; the browser stores only, in localStorage, a flag that a “first time” event was already sent.",
+        "Aggregate usage and anonymous product events: aggregate page-view and referrer counts from Cloudflare Web Analytics, with no cookies, and first-party anonymous product events about use of the Service — for example, viewing the home page, clicking a button (identified only by the button, never by you), and the first lesson, analysis or puzzle in this browser — stored on our Cloudflare infrastructure (Workers Analytics Engine). Each event also records the page (path), the site language, the referring domain (not the full address) and the device type (mobile or desktop). These events contain no email, account identifier, IP address or free text; the browser stores only, in localStorage, a flag that a “first time” event was already sent.",
         "Search terms: when you search for a player or look up openings, the searched username or position is sent by our server to third-party services (section 4). We do not send your email or account identifier to them.",
         "Online players index: we keep an index of data from public Chess.com and Lichess profiles — username, real name, title, country, last online, FIDE profile link (when available) and former usernames — including people who do not have an account with the Service, so that a player's online accounts can be found by real name (see section 3).",
       ],
@@ -275,12 +275,12 @@ export const PRIVACY_EN: LegalText = {
     {
       id: "cookies",
       title: "9. Cookies and on-device storage",
-      paragraphs: ["The Service only uses storage essential to its operation:"],
+      paragraphs: ["The Service uses storage essential to its operation and, for the anonymous measurement described in section 2, a single local flag:"],
       items: [
         "Authentication session cookies (Supabase), needed to keep you signed in.",
         "Browser localStorage: settings (including site language), panel layout, guest files and games, bookmarks, and cached course and repertoire progress.",
         "Browser IndexedDB: local cache of game reviews.",
-        "Browser localStorage: only a flag that an anonymous “first time” event (first lesson, analysis or puzzle) was already sent in this browser; no identifier is stored.",
+        "Browser localStorage (anonymous measurement): only a flag that an anonymous “first time” event (first lesson, analysis or puzzle) was already sent in this browser; no identifier is stored.",
       ],
       after: [
         "This data stays on your device and can be cleared in your browser settings (this may remove your guest data). We do not use advertising or analytics cookies: Cloudflare Web Analytics and the anonymous product events in section 2 work without cookies and do not identify you.",

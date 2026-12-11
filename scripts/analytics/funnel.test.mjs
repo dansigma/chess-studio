@@ -21,6 +21,9 @@ test("buildQueries targets xd_funnel with blob1=event and blob2=cta", () => {
   assert.match(events, /INTERVAL '14' DAY/);
   assert.match(ctas, /blob2 AS cta/);
   assert.match(ctas, /blob1 = 'cta_click'/);
+  assert.match(events, /SUM\(_sample_interval\)/);
+  assert.throws(() => buildQueries("1; DROP"), RangeError);
+  assert.throws(() => buildQueries(0), RangeError);
 });
 
 test("formatReport prints per-event and per-CTA counts", () => {
@@ -59,11 +62,13 @@ test("main queries both reports and prints counts without the token", async (t) 
   const seen = [];
   const fetchImpl = async (url, init) => {
     seen.push({ url, init });
-    const isCtas = JSON.parse(init.body).query.includes("'cta_click'");
+    assert.equal(init.headers["Content-Type"], "text/plain");
+    assert.equal(init.headers.Authorization, "Bearer tok");
+    const isCtas = String(init.body).includes("'cta_click'");
     const rows = isCtas
       ? [{ cta: "hero_courses", clicks: 5 }]
       : [{ event: "landing_view", events: 9 }];
-    return new Response(JSON.stringify({ success: true, data: rows }), {
+    return new Response(JSON.stringify({ meta: [], data: rows, rows: rows.length }), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
@@ -76,7 +81,17 @@ test("main queries both reports and prints counts without the token", async (t) 
   assert.equal(code, 0);
   assert.equal(seen.length, 2);
   assert.match(seen[0].url, /\/accounts\/acct-123\/analytics_engine\/sql$/);
+  assert.match(String(seen[0].init.body), /^SELECT /);
   assert.match(logs.join("\n"), /landing_view: 9/);
   assert.match(logs.join("\n"), /hero_courses: 5/);
   assert.ok(!logs.join("\n").includes("tok"), "token never printed");
+});
+
+test("main rejects with the API error detail", async () => {
+  const fetchImpl = async () =>
+    new Response("unknown table xd_funnel", { status: 422 });
+  await assert.rejects(
+    main(["node", "funnel.mjs"], { CLOUDFLARE_API_TOKEN: "tok", CLOUDFLARE_ACCOUNT_ID: "a" }, fetchImpl),
+    /Analytics Engine query failed: unknown table xd_funnel/,
+  );
 });

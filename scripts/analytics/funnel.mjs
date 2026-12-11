@@ -12,6 +12,8 @@
 // printed. Abort with a usage error (no request made) when either env var
 // is missing.
 
+import { pathToFileURL } from "node:url";
+
 const DATASET = "xd_funnel";
 const SQL_API_BASE = "https://api.cloudflare.com/client/v4/accounts";
 const DEFAULT_DAYS = 30;
@@ -30,13 +32,19 @@ export function parseDays(argv) {
 }
 
 export function buildQueries(days) {
-  // `timestamp` is a built-in column of every Analytics Engine dataset.
+  // Re-validated here: `days` is interpolated into the SQL text.
+  if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) {
+    throw new RangeError(`days must be an integer between 1 and ${MAX_DAYS}`);
+  }
+  // `timestamp` and `_sample_interval` are built-in columns of every
+  // Analytics Engine dataset; summing `_sample_interval` keeps counts right
+  // if Cloudflare samples the data.
   // Blobs are 1-indexed in SQL: blob1 = event, blob2 = CTA id ("" for
   // non-cta_click events), blob3 = path (see analytics-events.ts).
   const since = `timestamp >= now() - INTERVAL '${days}' DAY`;
   return {
-    events: `SELECT blob1 AS event, count() AS events FROM ${DATASET} WHERE ${since} GROUP BY blob1 ORDER BY events DESC`,
-    ctas: `SELECT blob2 AS cta, count() AS clicks FROM ${DATASET} WHERE ${since} AND blob1 = 'cta_click' GROUP BY blob2 ORDER BY clicks DESC`,
+    events: `SELECT blob1 AS event, SUM(_sample_interval) AS events FROM ${DATASET} WHERE ${since} GROUP BY blob1 ORDER BY events DESC`,
+    ctas: `SELECT blob2 AS cta, SUM(_sample_interval) AS clicks FROM ${DATASET} WHERE ${since} AND blob1 = 'cta_click' GROUP BY blob2 ORDER BY clicks DESC`,
   };
 }
 
@@ -45,9 +53,10 @@ async function querySql(accountId, token, sql, fetchImpl) {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
+      "Content-Type": "text/plain",
     },
-    body: JSON.stringify({ query: sql }),
+    // The SQL API takes the raw SQL statement as the request body.
+    body: sql,
   });
   const text = await response.text();
   let parsed = null;
@@ -56,15 +65,16 @@ async function querySql(accountId, token, sql, fetchImpl) {
   } catch {
     parsed = null;
   }
-  if (!response.ok || !parsed || parsed.success !== true) {
+  // Success is ClickHouse-style JSON ({ meta, data, rows }) with no
+  // `success` field; errors come as plain text or a v4 `{ errors }` envelope.
+  if (!response.ok || !parsed || !Array.isArray(parsed.data)) {
     const detail =
       parsed?.errors?.map((e) => e?.message).filter(Boolean).join("; ") ||
+      (text && !parsed ? text.slice(0, 300) : "") ||
       `HTTP ${response.status}`;
     throw new Error(`Analytics Engine query failed: ${detail}`);
   }
-  // The SQL API returns rows under `data`; tolerate a `result` envelope too.
-  const rows = Array.isArray(parsed.data) ? parsed.data : parsed.result;
-  return Array.isArray(rows) ? rows : [];
+  return parsed.data;
 }
 
 export function formatReport(days, events, ctas) {
@@ -98,13 +108,15 @@ export async function main(argv = process.argv, env = process.env, fetchImpl = f
     return 2;
   }
   const { events: eventsSql, ctas: ctasSql } = buildQueries(days);
-  const events = await querySql(accountId, token, eventsSql, fetchImpl);
-  const ctas = await querySql(accountId, token, ctasSql, fetchImpl);
+  const [events, ctas] = await Promise.all([
+    querySql(accountId, token, eventsSql, fetchImpl),
+    querySql(accountId, token, ctasSql, fetchImpl),
+  ]);
   console.log(formatReport(days, events, ctas));
   return 0;
 }
 
-const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   main().then(
     (code) => {

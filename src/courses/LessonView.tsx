@@ -256,13 +256,13 @@ export function LessonView({
 
   // SIG-1736: first lesson started in this browser (once per browser via a
   // localStorage flag; the reporter swallows all failures). Fires for any
-  // readable lesson — signed-in or guest — but not in admin preview.
+  // readable lesson — signed-in or guest — but not for admins or previews.
   useEffect(() => {
-    if (isPreview || !contentReadable || !loaded) {
+    if (isPreview || isAdmin || !contentReadable || !loaded) {
       return;
     }
     trackFunnelEventOnce({ event: "first_lesson_started", locale });
-  }, [isPreview, contentReadable, loaded, locale]);
+  }, [isPreview, isAdmin, contentReadable, loaded, locale]);
 
   function persist() {
     const advanced = lessonSessionReducer(session, { type: "advance", lastStep });

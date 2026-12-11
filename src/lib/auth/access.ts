@@ -68,6 +68,9 @@ export async function finishSignIn(
         .select("id")
         .eq("id", userId)
         .maybeSingle();
+      if (existingError) {
+        console.error("[auth] finishSignIn: admin profile existence check failed", { userId, error: existingError });
+      }
       const { error: profileError } = await admin.from("profiles").upsert({ id: userId, role: "admin" });
       if (profileError) {
         console.error("[auth] finishSignIn: profile admin upsert failed", { userId, error: profileError });
