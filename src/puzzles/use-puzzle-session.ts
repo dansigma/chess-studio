@@ -30,6 +30,8 @@ import {
   type MistakesQueueEntry,
 } from "./mistake-puzzle";
 import { trackFunnelEventOnce } from "@/src/lib/analytics-reporter";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/src/lib/supabase/database.types";
 import { loadPuzzleCatalog } from "./puzzle-client";
 import { hydratePuzzleProgress } from "./progress";
 import { mergeLocalSeenToAccount, recordSeen } from "./seen";
@@ -124,6 +126,66 @@ export const MAX_EXCLUDE_IDS = 500;
 export function capExcludeIds(exclude: ReadonlySet<string>, max: number = MAX_EXCLUDE_IDS): string[] {
   const ids = [...exclude];
   return ids.slice(Math.max(0, ids.length - Math.max(1, max)));
+}
+
+/**
+ * SIG-1780 (PR #809 OCR rework): resolve the user id for puzzle-session init.
+ *
+ * Fast path: `getSession()` trusts the locally stored (cookie) session, so
+ * a usable session costs no auth-server round-trip — unlike `getUser()`,
+ * which validates against the auth server. In the pinned auth-js,
+ * `getSession()` refreshes a token inside its expiry margin and resolves
+ * `session: null` when that refresh fails and the stored access token has
+ * actually expired. Fallback: whenever `getSession()` yields no session
+ * (or throws), `getUser()` decides instead, and only its server-validated
+ * user id is used. If neither yields a user, this returns `null` and init
+ * takes the anonymous/local path rather than firing account reads/writes
+ * (progress hydrate, seen merge, mistakes hydrate, `recordSeen`) with an
+ * unverified id taken from a dead session. Residual, stated plainly: a
+ * session that is present but whose token the server rejects for another
+ * reason (e.g. revoked before expiry) still takes the fast path; those
+ * account calls then fail server-side and the existing local fallbacks
+ * engage (hydrate/merge return local data, `recordSeen` swallows the
+ * remote error) — sync is deferred, never widened to another user.
+ *
+ * What this id does and does not decide (precise scope): on the client it
+ * only selects rows (`.eq("user_id", id)` in progress/seen/mistakes
+ * helpers) and stamps `sessionUserIdRef` for later `recordSeen` calls.
+ * It does NOT decide server-side seen-ledger exclusion: `queryTableFirst`
+ * (src/puzzles/served-catalog.ts) sets `unseen` from a server-side
+ * `getUser()` on the request's cookie JWT, and the `puzzles_unseen` RPC
+ * anti-joins on `auth.uid()` taken from that JWT — never from this
+ * client-supplied id. Likewise RLS policies on `puzzle_progress`,
+ * `puzzle_seen` and `mistake_exercises` key on `auth.uid() = user_id`, so
+ * a stale/tampered local id can at worst miss its own rows or fail its
+ * own writes. The `exclude` ids sent to the catalog are only a
+ * `p_exclude` filter over the caller's own pool; they grant nothing.
+ *
+ * Deliberately not standardized with Dashboard.tsx, which keeps plain
+ * `getUser()`: the Dashboard surfaces signed-in state to the UI (it gates
+ * whole sections on it), so it needs the server-validated user, while the
+ * Trainer never displays signed-in state. Privileged actions elsewhere
+ * keep using `getUser()`.
+ */
+export async function resolveSessionUserId(
+  client: SupabaseClient<Database> | null,
+): Promise<string | null> {
+  if (!client) {
+    return null;
+  }
+  try {
+    const session = (await client.auth.getSession()).data.session;
+    if (session) {
+      return session.user.id;
+    }
+  } catch {
+    // Fall through to the server-validated fallback below.
+  }
+  try {
+    return (await client.auth.getUser()).data.user?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function loadWindowedCatalog(
@@ -529,40 +591,44 @@ export function usePuzzleSession({
       setExhausted(false);
       try {
         const supabase = createBrowserSupabase();
-        // SIG-1780: getSession() reads the locally stored session — no network
-        // round-trip, unlike getUser(), which validates against the auth
-        // server. Safe here because the id only selects the user's own rows
-        // (progress/seen, via RLS-guarded queries) and feeds recordSeen's
-        // fire-and-forget upsert and the mistakes-exercises lookup below —
-        // server-side RLS enforces ownership (auth.uid() must match), so a
-        // stale/tampered local id can at worst miss its own rows and fall
-        // back to local data, never read or write another user's. This is
-        // deliberately NOT standardized with Dashboard.tsx, which keeps
-        // getUser(): the Dashboard surfaces signedIn to the UI (it gates
-        // whole sections on it), so it needs the server-validated user,
-        // while the Trainer never displays signed-in state — it only needs
-        // the row-selection id. Privileged actions keep using getUser().
-        const user = supabase ? (await supabase.auth.getSession()).data.session?.user ?? null : null;
-        const userId = user?.id ?? null;
+        // SIG-1780: getSession() fast path with getUser() fallback whenever
+        // no session comes back — see resolveSessionUserId for the precise
+        // scope of the id (client row selection only; server-side unseen
+        // exclusion and RLS key on the cookie JWT's auth.uid(), not on it).
+        const userId = await resolveSessionUserId(supabase);
         sessionUserIdRef.current = userId;
         // SIG-1780: progress hydration and the seen merge are independent, so
         // run them concurrently instead of one after the other. Daily and
         // mistakes modes keep their immediate empty seen set (no merge).
         // SIG-1179: merge the anonymous buffer into the account ledger, then
         // seed the session exclude with the local set. Signed-in users rely
-        // on the puzzles_unseen RPC for the account ledger (never downloaded)
-        // plus this seeded set + in-session ids sent as `exclude`. Safe to
-        // overlap with hydration: mergeLocalSeenToAccount returns the local
-        // seen set regardless of the upsert outcome, and those ids are passed
-        // to the catalog as `exclude` below either way. The two functions
-        // share no mutable state (PR #809 OCR rework): progress.ts reads/
-        // writes only PUZZLE_PROGRESS_KEY ("xadrez-digital.puzzles") and its
-        // ":owner" marker, while seen.ts reads/writes only PUZZLE_SEEN_KEY
-        // ("xadrez-digital.puzzles.seen") and its ":owner" marker — disjoint
-        // localStorage keys (src/lib/local-cache.ts) — and their module
-        // state is separate (puzzleAccountUserId/puzzleOnAccount vs
-        // seenAccountUserId). Hydration writing the local progress cache
-        // therefore cannot affect the seen merge's reads or writes.
+        // on the puzzles_unseen RPC for the account ledger (never downloaded;
+        // the server selects that path from the cookie JWT's validated user
+        // — see resolveSessionUserId — not from the client-resolved id)
+        // plus this seeded set + in-session ids sent as `exclude`. Overlap
+        // with hydration is limited to the following precisely-scoped sense
+        // (PR #809 OCR rework): each function reads/writes only its own
+        // payload + owner keys and its own module vars, and neither reads
+        // the other's keys — progress: PUZZLE_PROGRESS_KEY
+        // ("xadrez-digital.puzzles") + its ":owner" marker, including
+        // removeRawCache(PUZZLE_PROGRESS_KEY)/writePuzzleProgressOwner(null)
+        // when foreign-owned local data is dropped and
+        // writeLocalProgress→writeRawCache on hydrate
+        // (puzzleAccountUserId/puzzleOnAccount); seen: PUZZLE_SEEN_KEY
+        // ("xadrez-digital.puzzles.seen") + its ":owner" marker, including
+        // the equivalent owner-drop writes (seenAccountUserId). The
+        // localStorage helpers in src/lib/local-cache.ts are synchronous,
+        // so individual cache operations do not interleave mid-operation.
+        // What overlap does NOT guarantee: both sides share the same
+        // localStorage backend and helpers, and both payload/owner keys
+        // are listed in USER_LOCAL_CACHE_KEYS, so an account-change
+        // purgeUserLocalCaches racing this init could still remove either
+        // side's keys (pre-existing shared-storage behaviour; cache writes
+        // swallow storage errors). We claim only that hydration's writes
+        // cannot change what the seen merge reads, and vice versa — each
+        // side also returns its local result regardless of the other's (or
+        // its own remote) outcome, so the exclude seeding below is
+        // unaffected either way.
         const [loaded, seenLocal] = await Promise.all([
           hydratePuzzleProgress(userId),
           mode === "daily" || mode === "mistakes"

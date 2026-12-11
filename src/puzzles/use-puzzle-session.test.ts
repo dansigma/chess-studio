@@ -13,6 +13,7 @@ import {
   nextViewPly,
   pickPuzzle,
   ratingWindowRequests,
+  resolveSessionUserId,
   rushAfterMiss,
 } from "./use-puzzle-session";
 
@@ -106,6 +107,64 @@ test("ratingWindowRequests widens by 100 up to four attempts", () => {
 
 test("ratingWindowRequests clamps the lower bound at zero", () => {
   assert.deepEqual(ratingWindowRequests(50)[0], { minRating: 0, maxRating: 150 });
+});
+
+// SIG-1780 (PR #809 OCR rework): getSession is only the fast path — when it
+// yields a usable session its id is used without a getUser validation call.
+test("resolveSessionUserId returns the getSession user id without calling getUser", async () => {
+  let getUserCalls = 0;
+  const client = {
+    auth: {
+      getSession: async () => ({ data: { session: { user: { id: "session-user" } } } }),
+      getUser: async () => {
+        getUserCalls += 1;
+        return { data: { user: { id: "validated-other" } } };
+      },
+    },
+  };
+  assert.equal(await resolveSessionUserId(client as never), "session-user");
+  assert.equal(getUserCalls, 0);
+});
+
+// SIG-1780 (PR #809 OCR rework): when getSession yields no session (missing,
+// transient storage failure, or a failed refresh past expiry), the
+// server-validated getUser fallback decides — never a blind anonymous id.
+test("resolveSessionUserId falls back to getUser when getSession has no session", async () => {
+  let getUserCalls = 0;
+  const client = {
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      getUser: async () => {
+        getUserCalls += 1;
+        return { data: { user: { id: "validated-user" } } };
+      },
+    },
+  };
+  assert.equal(await resolveSessionUserId(client as never), "validated-user");
+  assert.equal(getUserCalls, 1);
+});
+
+// SIG-1780 (PR #809 OCR rework): a throwing getSession also falls back, and
+// when no validated user exists the result is null (anonymous/local path),
+// including a missing client.
+test("resolveSessionUserId returns null when no validated user exists", async () => {
+  const throwing = {
+    auth: {
+      getSession: async () => {
+        throw new Error("storage boom");
+      },
+      getUser: async () => ({ data: { user: null } }),
+    },
+  };
+  assert.equal(await resolveSessionUserId(throwing as never), null);
+  const bothNull = {
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      getUser: async () => ({ data: { user: null } }),
+    },
+  };
+  assert.equal(await resolveSessionUserId(bothNull as never), null);
+  assert.equal(await resolveSessionUserId(null), null);
 });
 
 // SIG-1780: rating windows fire in parallel stages of two (same seed), and
