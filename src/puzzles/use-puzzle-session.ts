@@ -136,15 +136,18 @@ export function capExcludeIds(exclude: ReadonlySet<string>, max: number = MAX_EX
 function warnSessionResolve(message: string, error: unknown): void {
   const record =
     error && typeof error === "object" ? (error as { message?: unknown; status?: unknown }) : null;
+  // OCR r7: never degrade to "null"/"undefined"/"[object Object]" — the
+  // production payload omits the full error, so fall back explicitly.
+  let errorMessage: string;
+  if (record && typeof record.message === "string" && record.message.length > 0) {
+    errorMessage = record.message;
+  } else if (typeof error === "string" && error.length > 0) {
+    errorMessage = error;
+  } else {
+    errorMessage = "unknown error";
+  }
   const summary = {
-    // OCR r7: never degrade to "null"/"undefined"/"[object Object]" — the
-    // production payload omits the full error, so fall back explicitly.
-    message:
-      record && typeof record.message === "string" && record.message.length > 0
-        ? record.message
-        : typeof error === "string" && error.length > 0
-          ? error
-          : "unknown error",
+    message: errorMessage,
     status: record && typeof record.status === "number" ? record.status : undefined,
   };
   if (process.env.NODE_ENV === "production") {
@@ -324,8 +327,8 @@ export async function loadWindowStages(
     // `lastFulfilled === null` and no fulfilled window in this stage, a
     // rejection is necessarily already recorded in `firstRejection`, so
     // rethrow it now instead of spending later stages on the same failure.
-    if (!stageHadFulfilled && lastFulfilled === null) {
-      throw firstRejection!;
+    if (firstRejection !== null && lastFulfilled === null && !stageHadFulfilled) {
+      throw firstRejection;
     }
   }
   if (lastFulfilled !== null) {
@@ -666,22 +669,44 @@ export function usePuzzleSession({
         sessionUserIdRef.current = userId;
         // SIG-1780: hydration and seen merge are independent, so run concurrently.
         // Cancel order: the `if (cancel) return` above (during resolveSessionUserId)
-        // skips firing both calls entirely; a cancel while Promise.all is in flight
-        // only discards the settled result at the check below — both calls were
-        // already fired.
+        // skips firing both calls entirely. A cancel set while this Promise.all
+        // is in flight does NOT abort the calls: both were already fired, and
+        // the network calls and remote writes they started run to completion;
+        // only the React state update from the settled result is discarded at
+        // the check below.
         // Daily/mistakes keep an empty seen set; server-side unseen uses the JWT, not this id.
         // OCR r6/r7: a merge rejection is isolated so it cannot reject the whole
         // Promise.all and discard the already-resolved progress. The fallback is
         // the local seen set, not empty: mergeLocalSeenToAccount already swallows
         // remote-upsert failures and returns local, so this catch only covers
         // unexpected rejections — degrading to empty would drop the local seen
-        // ledger from `exclude` below and could re-serve seen puzzles.
+        // ledger from `exclude` below and could re-serve seen puzzles. Empty is
+        // returned only when that local seen cache is itself unreadable
+        // (loadSeenIds throws, e.g. a localStorage failure), so the fallback
+        // cannot reject Promise.all and discard already-resolved progress.
+        // mergeLocalSeenToAccount performs its module-state assignment
+        // (seenAccountUserId) and seen-owner writes (writeSeenOwner /
+        // writeLocalSeen) in its synchronous prefix, before its first await
+        // (the remote upsert): calling it runs that prefix synchronously, so
+        // on the completing path those writes complete before Promise.all
+        // yields, and the loadSeenIds fallback in the catch below — which
+        // runs only after that prefix has finished or thrown — cannot race
+        // them.
         const [loaded, seenLocal] = await Promise.all([
           hydratePuzzleProgress(userId),
           mode === "daily" || mode === "mistakes"
             ? Promise.resolve(new Set<string>())
-            : mergeLocalSeenToAccount(userId).catch(() => loadSeenIds()),
+            : mergeLocalSeenToAccount(userId).catch(() => {
+                try {
+                  return loadSeenIds();
+                } catch {
+                  return new Set<string>();
+                }
+              }),
         ]);
+        // Cancel set while the calls above were in flight does not abort them:
+        // already-fired network calls and remote writes run to completion, and
+        // only this React state update (the settled result) is discarded.
         if (cancel) {
           return;
         }
