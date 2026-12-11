@@ -259,6 +259,9 @@ body:has(.landing-shell) {
 
 .landing-footer-brand {
   display: inline-flex;
+  align-items: center;
+  /* Tap target >= 24px (e2e a11y-axe at 390px). */
+  min-height: 32px;
 }
 
 .landing-footer-tagline {
