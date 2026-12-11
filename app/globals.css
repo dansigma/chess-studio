@@ -216,11 +216,17 @@ body:has(.landing-shell) {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgb(8 10 16 / 0.86);
+  background: var(--landing-canvas);
+  background: color-mix(in srgb, var(--landing-canvas) 86%, transparent);
+  -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   border-bottom-color: var(--landing-border);
   min-height: 68px;
   padding-inline: max(var(--landing-gutter), calc((100% - 1120px) / 2));
+}
+
+.landing-shell [id] {
+  scroll-margin-top: 76px;
 }
 
 /* Primary nav only: admin links keep their own ADMIN_LINK style. */
@@ -309,6 +315,10 @@ body:has(.landing-shell) {
   .landing-shell > header nav {
     order: 3;
     flex-basis: 100%;
+  }
+
+  .landing-shell [id] {
+    scroll-margin-top: 116px;
   }
 }
 

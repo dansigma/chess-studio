@@ -43,6 +43,7 @@ export function LandingPage() {
   // SIG-1783: signed-in visitors see the connected-account copy client-side;
   // the server render keeps `user` null (guest-friendly SSR/ISR).
   const user = usePreferencesStore((state) => state.user);
+  const isSignedIn = Boolean(user?.email);
   // SIG-1736: one landing_view per page load (ref-guarded against effect
   // double-invoke); every revisit counts again. Never throws (reporter
   // swallows all failures) and sets no cookies.
@@ -439,16 +440,16 @@ export function LandingPage() {
             <h2 id="landing-account-title" className="landing-benefit-title">
               {tSiteChrome(
                 locale,
-                user?.email ? "site.landing.accountSignedInTitle" : "site.landing.accountTitle",
+                isSignedIn ? "site.landing.accountSignedInTitle" : "site.landing.accountTitle",
               )}
             </h2>
             <p className="landing-benefit-body">
               {tSiteChrome(
                 locale,
-                user?.email ? "site.landing.accountSignedInBody" : "site.landing.accountBody",
+                isSignedIn ? "site.landing.accountSignedInBody" : "site.landing.accountBody",
               )}
             </p>
-            {user?.email ? (
+            {isSignedIn ? (
               <HoverPrefetchLink href="/studio" className="landing-primary-cta landing-account-cta">
                 {tSiteChrome(locale, "site.landing.accountContinueCta")}
                 <ArrowRight size={15} aria-hidden />
