@@ -1,39 +1,15 @@
-// SIG-1713: the landing at `/` — hero, feature links, published-course
-// cards, and legal footer links. SIG-1744: copy follows the
-// preferences-store locale (pt-BR by default), with card strings
-// precomputed server-side for both locales.
+// SIG-1772: the landing at `/` is the always-dark shell + hero from the
+// SIG-1770 mockup — mono pill, two-line headline, one primary Studio CTA,
+// one secondary courses link, the Studio screenshot, and the shared
+// footer. The old features grid and published-courses block are gone
+// (benefits/courses/puzzles/FAQ belong to SIG-1773..1776). SIG-1744: copy
+// follows the preferences-store locale (pt-BR by default).
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LandingPage } from "./LandingPage.tsx";
-import { landingCourseCardDataById } from "./landing-course-labels.ts";
 import { usePreferencesStore } from "@/src/store/preferences-store";
-import type { CatalogCourse } from "@/src/courses/types";
-
-function fakeCourse(overrides: Partial<CatalogCourse> = {}): CatalogCourse {
-  return {
-    id: "11111111-1111-4111-8111-111111111111",
-    slug: "aberturas-basicas",
-    title: "Aberturas Básicas",
-    summary: "<p>Os fundamentos das <strong>aberturas</strong>.</p>",
-    theme: "openings",
-    color: "white",
-    accessTier: "free",
-    priceCents: null,
-    authorName: "Ada Jogadora",
-    level: "beginner",
-    eloMin: null,
-    eloMax: null,
-    language: "pt-br",
-    durationMinutes: 90,
-    chapterCount: 2,
-    moveCount: 12,
-    variationIds: ["line-1"],
-    variationTitles: { "line-1": "Italiana" },
-    ...overrides,
-  };
-}
 
 before(() => {
   setupDom();
@@ -48,18 +24,39 @@ after(async () => {
   await teardownDom();
 });
 
-test("renders the pt-BR hero with the Studio CTA and courses/puzzles links", () => {
+test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary link, screenshot", () => {
   try {
-    render(<LandingPage courses={[]} cardData={landingCourseCardDataById([])} />);
+    const { container } = render(<LandingPage />);
+    assert.ok(screen.getByText("Acesso antecipado · 100% no navegador"));
     const heading = screen.getByRole("heading", { level: 1 });
-    assert.match(heading.textContent ?? "", /Analise partidas/);
+    assert.match(heading.textContent ?? "", /Estude xadrez/);
+    assert.match(heading.textContent ?? "", /a partir das suas partidas\./);
+    assert.ok(screen.getByText(/Traga suas partidas do Lichess/));
     assert.equal(screen.getByRole("link", { name: "Abrir o Studio" }).getAttribute("href"), "/studio");
     assert.equal(screen.getByRole("link", { name: "Ver cursos" }).getAttribute("href"), "/courses");
-    assert.equal(screen.getByRole("link", { name: "Treinar exercícios" }).getAttribute("href"), "/puzzles");
+    assert.ok(screen.getByText("Grátis durante o acesso antecipado · sem cartão de crédito"));
+    // SIG-1772: no third hero action and no old features grid / courses.
+    assert.equal(screen.queryByRole("link", { name: "Treinar exercícios" }), null);
+    assert.equal(screen.queryByText(/Explorador de aberturas/), null);
+    assert.equal(screen.queryByRole("heading", { name: "Cursos publicados" }), null);
+    // Hero image: responsive picture, high priority, explicit box (no CLS).
+    const img = container.querySelector<HTMLImageElement>(".landing-studio-window img");
+    assert.ok(img, "hero screenshot renders");
+    assert.match(img.alt, /Pinokio/);
+    assert.equal(img.getAttribute("width"), "1872");
+    assert.equal(img.getAttribute("height"), "1036");
+    assert.equal(img.getAttribute("fetchpriority"), "high");
+    const sources = [...container.querySelectorAll(".landing-studio-window picture source")];
+    assert.deepEqual(
+      sources.map((s) => s.getAttribute("type")),
+      ["image/avif", "image/webp"],
+    );
+    for (const source of sources) {
+      assert.match(source.getAttribute("srcset") ?? "", /studio-w1872/);
+    }
+    // Shared footer links stay (SIG-1743).
     assert.equal(screen.getByRole("link", { name: "Privacidade" }).getAttribute("href"), "/privacidade");
     assert.equal(screen.getByRole("link", { name: "Termos" }).getAttribute("href"), "/termos");
-    // SIG-1743: the shared footer replaces the landing-only legal pair.
-    assert.equal(screen.getByRole("link", { name: "Cursos" }).getAttribute("href"), "/courses");
     assert.equal(screen.getByRole("link", { name: "Exercícios" }).getAttribute("href"), "/puzzles");
     assert.equal(
       screen.getByRole("link", { name: "Contato" }).getAttribute("href"),
@@ -72,63 +69,21 @@ test("renders the pt-BR hero with the Studio CTA and courses/puzzles links", () 
 
 test("defers prefetch for Studio/Puzzles links (SIG-1728) but not for Courses links", () => {
   try {
-    render(<LandingPage courses={[]} cardData={landingCourseCardDataById([])} />);
+    render(<LandingPage />);
     const studioLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/studio");
     const puzzleLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/puzzles");
     const courseLinks = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/courses");
-    // Hero CTA + two feature cards + shared footer for Studio; hero CTA +
-    // feature card + shared footer for Puzzles (SIG-1743).
-    assert.equal(studioLinks.length, 4);
-    assert.equal(puzzleLinks.length, 3);
-    assert.ok(courseLinks.length >= 2);
+    // Hero CTA + shared footer for Studio; shared footer only for Puzzles
+    // (the hero puzzles action and features grid are gone, SIG-1772).
+    assert.equal(studioLinks.length, 2);
+    assert.equal(puzzleLinks.length, 1);
+    assert.equal(courseLinks.length, 2);
     for (const link of [...studioLinks, ...puzzleLinks]) {
       assert.equal(link.getAttribute("data-prefetch"), "false", `link to ${link.getAttribute("href")}`);
     }
     for (const link of courseLinks) {
       assert.equal(link.getAttribute("data-prefetch"), null, `link to ${link.getAttribute("href")}`);
     }
-  } finally {
-    cleanup();
-  }
-});
-
-test("renders a card linking to each published course, from the given data", () => {
-  try {
-    const courses = [
-      fakeCourse(),
-      fakeCourse({
-        id: "22222222-2222-4222-8222-222222222222",
-        slug: "taticas-diarias",
-        title: "Táticas Diárias",
-        theme: "tactics",
-        color: "black",
-        level: "intermediate",
-        coverUrl: "https://images.unsplash.com/photo-1",
-        summary: "Garfos, cravadas e mais.",
-      }),
-    ];
-    render(<LandingPage courses={courses} cardData={landingCourseCardDataById(courses)} />);
-    assert.ok(screen.getByRole("heading", { name: "Cursos publicados" }));
-    const first = screen.getByRole("link", { name: "Aberturas Básicas" });
-    assert.equal(first.getAttribute("href"), "/courses/aberturas-basicas");
-    const second = screen.getByRole("link", { name: "Táticas Diárias" });
-    assert.equal(second.getAttribute("href"), "/courses/taticas-diarias");
-    // Card body: pt-BR author line, plain-text summary, counts, CTA.
-    assert.equal(screen.getAllByText(/por Ada Jogadora/).length, 2);
-    assert.ok(screen.getByText(/Os fundamentos das aberturas\./));
-    assert.equal(screen.getAllByText(/2 capítulos/).length, 2);
-    assert.ok(screen.getByRole("link", { name: "Começar Aberturas Básicas" }));
-    assert.ok(screen.getByRole("link", { name: "Começar Táticas Diárias" }));
-  } finally {
-    cleanup();
-  }
-});
-
-test("omits the course section when there are no published courses", () => {
-  try {
-    render(<LandingPage courses={[]} cardData={landingCourseCardDataById([])} />);
-    assert.equal(screen.queryByRole("heading", { name: "Cursos publicados" }), null);
-    assert.equal(screen.queryByRole("link", { name: /Começar/ }), null);
   } finally {
     cleanup();
   }
@@ -160,7 +115,7 @@ test("SIG-1736: fires landing_view on mount and cta_click for hero CTAs", () => 
     },
   });
   try {
-    render(<LandingPage courses={[]} cardData={landingCourseCardDataById([])} />);
+    render(<LandingPage />);
     fireEvent.click(screen.getByRole("link", { name: "Abrir o Studio" }));
     fireEvent.click(screen.getByRole("link", { name: "Ver cursos" }));
     const events = sent.map((s) => JSON.parse(s.body) as Record<string, unknown>);
@@ -182,11 +137,10 @@ test("SIG-1736: fires landing_view on mount and cta_click for hero CTAs", () => 
 });
 
 // SIG-1745: exactly one <main> (the header skip-link target) and heading
-// levels that never skip (h1 hero, h2 features/courses, h3 card titles).
+// levels that never skip (h1 hero only until later sections land).
 test("exposes one main landmark as the skip target with ordered headings", () => {
   try {
-    const courses = [fakeCourse()];
-    const { container } = render(<LandingPage courses={courses} cardData={landingCourseCardDataById(courses)} />);
+    const { container } = render(<LandingPage />);
     const mains = container.querySelectorAll("main");
     assert.equal(mains.length, 1);
     assert.equal(mains[0]?.getAttribute("id"), "main-content");
@@ -194,10 +148,7 @@ test("exposes one main landmark as the skip target with ordered headings", () =>
     const levels = [...container.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((el) =>
       Number(el.tagName[1]),
     );
-    assert.equal(levels[0], 1);
-    for (let i = 1; i < levels.length; i += 1) {
-      assert.ok(levels[i]! <= levels[i - 1]! + 1, `h${levels[i - 1]} -> h${levels[i]} skips`);
-    }
+    assert.deepEqual(levels, [1]);
   } finally {
     cleanup();
   }
@@ -205,26 +156,22 @@ test("exposes one main landmark as the skip target with ordered headings", () =>
 
 test("SIG-1744: renders in English when the preferences store locale is en", () => {
   try {
-    const courses = [fakeCourse()];
-    render(<LandingPage courses={courses} cardData={landingCourseCardDataById(courses)} />);
+    const { container } = render(<LandingPage />);
     act(() => {
       usePreferencesStore.getState().setLocale("en");
     });
+    assert.ok(screen.getByText("Early access · 100% in your browser"));
     const heading = screen.getByRole("heading", { level: 1 });
-    assert.match(heading.textContent ?? "", /Analyze games/);
-    assert.equal(screen.queryByText(/Analise partidas/), null);
+    assert.match(heading.textContent ?? "", /Study chess/);
+    assert.match(heading.textContent ?? "", /from your own games\./);
+    assert.equal(screen.queryByText(/Estude xadrez/), null);
     assert.equal(screen.getByRole("link", { name: "Open the Studio" }).getAttribute("href"), "/studio");
     assert.equal(screen.getByRole("link", { name: "View courses" }).getAttribute("href"), "/courses");
-    assert.equal(screen.getByRole("link", { name: "Train puzzles" }).getAttribute("href"), "/puzzles");
-    assert.ok(screen.getByRole("heading", { name: "Published courses" }));
-    assert.ok(screen.getByRole("link", { name: "View all courses" }));
-    // Feature cards follow the same locale switch.
-    assert.ok(screen.getByRole("heading", { name: "Analysis studio with engine" }));
-    assert.ok(screen.getByRole("heading", { name: "Opening explorer" }));
-    // Course card chrome (author line, CTA) localizes too; the course's
-    // own title/summary are content and stay as authored.
-    assert.ok(screen.getByText(/by Ada Jogadora/));
-    assert.ok(screen.getByRole("link", { name: "Start Aberturas Básicas" }));
+    assert.ok(screen.getByText("Free during early access · no credit card required"));
+    const img = container.querySelector<HTMLImageElement>(".landing-studio-window img");
+    assert.ok(img);
+    assert.match(img.alt, /Pinokio/);
+    assert.equal(screen.queryByRole("link", { name: "Train puzzles" }), null);
   } finally {
     act(() => {
       usePreferencesStore.getState().setLocale("pt-br");

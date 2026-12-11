@@ -27,19 +27,25 @@ test("site header settings label renders in both locales", () => {
   assert.equal(tSiteChrome("pt-br", "site.header.settings"), "Configurações");
 });
 
-test("SIG-1744: landing copy renders in both locales", () => {
-  assert.equal(
-    tSiteChrome("pt-br", "site.landing.heroTitle"),
-    "Analise partidas, estude aberturas e treine xadrez",
-  );
-  assert.equal(
-    tSiteChrome("en", "site.landing.heroTitle"),
-    "Analyze games, study openings and train your chess",
-  );
+test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
+  assert.equal(tSiteChrome("pt-br", "site.landing.heroPill"), "Acesso antecipado · 100% no navegador");
+  assert.equal(tSiteChrome("en", "site.landing.heroPill"), "Early access · 100% in your browser");
+  assert.equal(tSiteChrome("pt-br", "site.landing.heroTitle"), "Estude xadrez");
+  assert.equal(tSiteChrome("en", "site.landing.heroTitle"), "Study chess");
+  assert.equal(tSiteChrome("pt-br", "site.landing.heroTitleAccent"), "a partir das suas partidas.");
+  assert.equal(tSiteChrome("en", "site.landing.heroTitleAccent"), "from your own games.");
   assert.equal(tSiteChrome("pt-br", "site.landing.openStudio"), "Abrir o Studio");
   assert.equal(tSiteChrome("en", "site.landing.openStudio"), "Open the Studio");
-  assert.equal(tSiteChrome("pt-br", "site.landing.publishedCourses"), "Cursos publicados");
-  assert.equal(tSiteChrome("en", "site.landing.publishedCourses"), "Published courses");
+  assert.equal(tSiteChrome("pt-br", "site.landing.viewCourses"), "Ver cursos");
+  assert.equal(tSiteChrome("en", "site.landing.viewCourses"), "View courses");
+  assert.equal(
+    tSiteChrome("pt-br", "site.landing.heroFreeNote"),
+    "Grátis durante o acesso antecipado · sem cartão de crédito",
+  );
+  assert.equal(tSiteChrome("en", "site.landing.heroFreeNote"), "Free during early access · no credit card required");
+  // The human-move engine is "Pinokio" in user-facing text (never "Maia").
+  assert.match(tSiteChrome("pt-br", "site.landing.heroImageAlt"), /Pinokio/);
+  assert.match(tSiteChrome("en", "site.landing.heroImageAlt"), /Pinokio/);
 });
 
 test("SIG-1744: page-title strings mirror the server metadata in both locales", () => {

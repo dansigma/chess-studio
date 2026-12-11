@@ -32,19 +32,13 @@ export const FUNNEL_EVENTS = [
 ] as const;
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
 
-/** Stable CTA ids wired on the landing page (src/site/LandingPage.tsx). */
-export const CTA_IDS = [
-  "hero_open_studio",
-  "hero_courses",
-  "hero_puzzles",
-  "feature_studio",
-  "feature_explorer",
-  "feature_courses",
-  "feature_puzzles",
-  "course_card",
-  "course_card_title",
-  "courses_view_all",
-] as const;
+/**
+ * Stable CTA ids wired on the landing page (src/site/LandingPage.tsx).
+ * SIG-1772: the hero keeps only the primary Studio CTA and the secondary
+ * courses link; the puzzles/feature/course-card ids were removed with the
+ * old features grid and published-courses block (nothing else used them).
+ */
+export const CTA_IDS = ["hero_open_studio", "hero_courses"] as const;
 export type CtaId = (typeof CTA_IDS)[number];
 
 export type AnalyticsDevice = "mobile" | "desktop";

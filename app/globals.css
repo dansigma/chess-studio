@@ -1,7 +1,11 @@
 @import "tailwindcss";
 @import "dockview-react/dist/styles/dockview.css";
 
-:root {
+/* SIG-1772: `.landing-shell` shares the dark tokens so `/` stays dark under
+   html[data-color-scheme="light"] (values set on the wrapper win over the
+   inherited light ones). One source: no copy to drift. */
+:root,
+.landing-shell {
   --studio-bg: #0d0e10;
   --studio-chrome: #15161a;
   --studio-panel: #1b1c20;
@@ -169,6 +173,366 @@ html[data-color-scheme="light"] {
   --studio-tier-forced: #63636b;
   --studio-tier-forced-fg: #ffffff;
   color-scheme: light;
+}
+
+/* SIG-1772: always-dark landing shell (`/` only, mockup SIG-1770). The
+   wrapper in app/page.tsx gets every dark token via `:root, .landing-shell`, so
+   header/hero/footer keep the dark values even under
+   `html[data-color-scheme="light"]` — custom properties resolve from the
+   nearest ancestor, and the scope is server-rendered, so there is no
+   light flash on hydration. `<html>` is untouched: other pages keep
+   following the toggle. Landing-only colours (near-black canvas, glow)
+   live here as --landing-* tokens, not in the Studio tokens. */
+.landing-shell {
+  /* Landing-only tokens from the approved mockup (SIG-1770). */
+  --landing-canvas: #080a10;
+  --landing-surface: #111620;
+  --landing-surface-2: #161c28;
+  --landing-foreground: #f3f6fc;
+  --landing-body: #c3cbd8;
+  --landing-muted: #a4afc1;
+  --landing-accent: #3b82f6;
+  --landing-accent-text: #93c5fd;
+  --landing-action: #2563eb;
+  --landing-action-hover: #1d4ed8;
+  --landing-border: #ffffff1a;
+  --landing-border-accent: #3b82f63d;
+  --landing-gutter: clamp(20px, 5vw, 72px);
+  background: var(--landing-canvas);
+  color: var(--landing-foreground);
+  min-height: 100dvh;
+}
+
+/* Overscroll/rubber-band area paints the body background; keep it on the
+   landing canvas while the shell is mounted (other pages unaffected). */
+body:has(.landing-shell) {
+  background: #080a10;
+}
+
+/* Landing presentation of the shared chrome: same header/footer
+   components (account menu, settings, badges), dressed as the mockup
+   shell — transparent over the canvas and aligned to the 1120px wrap. */
+.landing-shell > header {
+  background: var(--landing-canvas);
+  border-bottom-color: var(--landing-border);
+  min-height: 68px;
+  padding-inline: max(var(--landing-gutter), calc((100% - 1120px) / 2));
+}
+
+/* Primary nav only: admin links keep their own ADMIN_LINK style. */
+.landing-shell > header nav a:not([href^="/admin"]):not([href="/courses/admin"]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--landing-muted);
+}
+
+.landing-shell > header nav a:not([href^="/admin"]):not([href="/courses/admin"]):hover {
+  color: var(--landing-foreground);
+}
+
+@media (min-width: 760px) {
+  /* Mockup centres the primary nav between brand and account controls.
+     Desktop only: on phones the nav scrolls horizontally, where centred
+     flex content could clip its start. */
+  .landing-shell > header nav {
+    justify-content: center;
+  }
+}
+
+.landing-shell footer {
+  background: transparent;
+  border-top: 1px solid var(--landing-border);
+  padding-block: 36px;
+  padding-inline: max(var(--landing-gutter), calc((100% - 1120px) / 2));
+}
+
+/* Landing-variant footer (mockup SIG-1770): brand + tagline left, links
+   right. Only rendered by SiteFooter variant="landing" inside the shell. */
+.landing-footer-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.landing-footer-brand {
+  display: inline-flex;
+  align-items: center;
+  /* Tap target >= 24px (e2e a11y-axe at 390px). */
+  min-height: 32px;
+}
+
+.landing-footer-tagline {
+  margin-top: 10px;
+  color: var(--landing-muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+  max-width: 460px;
+}
+
+.landing-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.landing-footer-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--landing-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.landing-footer-nav a:hover {
+  color: var(--landing-foreground);
+}
+
+@media (max-width: 760px) {
+  /* Mockup mobile header: brand + account controls on row 1, the primary
+     nav on row 2. Scoped to the landing — the shared header stays a
+     single scrolling row on other pages, and with the full landing
+     wordmark the last nav link would otherwise scroll out of view. */
+  .landing-shell > header {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 11px;
+  }
+
+  .landing-shell > header nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+
+/* Hero (SIG-1772, from the SIG-1770 mockup). CSS only — one radial blue
+   glow and a faint 64px grid behind the copy, both masked/transparent at
+   the edges; the global prefers-reduced-motion rule collapses the CTA
+   transition. */
+.landing-wrap {
+  width: min(1120px, calc(100% - var(--landing-gutter) * 2));
+  margin-inline: auto;
+}
+
+.landing-hero {
+  position: relative;
+  padding-top: 76px;
+  padding-bottom: 96px;
+}
+
+.landing-hero::before {
+  /* Faint grid, masked out towards the edges. */
+  content: "";
+  position: absolute;
+  inset: -69px 0 auto;
+  height: 900px;
+  pointer-events: none;
+  background-image: linear-gradient(to right, #ffffff08 1px, transparent 1px),
+    linear-gradient(to bottom, #ffffff08 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 70% 55% at 50% 22%, #000 10%, transparent 78%);
+}
+
+.landing-hero::after {
+  /* The one glow. */
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 900px;
+  pointer-events: none;
+  background: radial-gradient(ellipse 760px 480px at 50% 420px, #2563eb2e, #2563eb00 78%);
+}
+
+.landing-hero > .landing-wrap {
+  position: relative;
+  z-index: 1;
+}
+
+.landing-hero-copy {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.landing-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  margin-bottom: 26px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--landing-accent-text);
+  background: #3b82f614;
+  border: 1px solid var(--landing-border-accent);
+}
+
+.landing-hero-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--landing-accent);
+  box-shadow: 0 0 8px #3b82f6d9;
+}
+
+.landing-hero-title {
+  font-size: clamp(44px, 5.6vw, 80px);
+  font-weight: 650;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.landing-hero-title-accent {
+  display: block;
+  background: linear-gradient(180deg, #b9d7ff 10%, #6ea8fb 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-bottom: 0.06em;
+}
+
+.landing-hero-lead {
+  max-width: 660px;
+  margin-top: 22px;
+  color: var(--landing-muted);
+  font-size: clamp(16px, 1.45vw, 19px);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.landing-hero-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin-top: 28px;
+}
+
+.landing-primary-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding-inline: 20px;
+  border-radius: 9px;
+  background: var(--landing-action);
+  color: #fff;
+  font-size: 14.5px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px #ffffff1f, 0 8px 30px -8px #2563eb99;
+  transition: background-color 160ms ease;
+}
+
+.landing-primary-cta:hover {
+  background: var(--landing-action-hover);
+}
+
+.landing-secondary-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  color: var(--landing-foreground);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.landing-secondary-link:hover {
+  color: var(--landing-accent-text);
+}
+
+.landing-access-note {
+  margin-top: 14px;
+  color: var(--landing-muted);
+  font-size: 13px;
+}
+
+.landing-studio-frame {
+  margin-top: 54px;
+  padding: 7px;
+  border: 1px solid var(--landing-border);
+  border-radius: 16px;
+  background: #111620a8;
+  box-shadow: inset 0 1px 0 0 #93c5fd2e, 0 30px 80px -30px #000;
+}
+
+.landing-studio-window {
+  aspect-ratio: 1872 / 1036;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--landing-surface);
+}
+
+.landing-studio-window img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (max-width: 760px) {
+  .landing-hero {
+    padding-top: 40px;
+    padding-bottom: 56px;
+  }
+
+  .landing-hero::after {
+    background: radial-gradient(ellipse 340px 300px at 50% 430px, #2563eb2e, #2563eb00 83%);
+  }
+
+  .landing-hero-pill {
+    margin-bottom: 18px;
+    font-size: 11px;
+  }
+
+  .landing-hero-lead {
+    margin-top: 16px;
+  }
+
+  .landing-hero-actions {
+    flex-direction: column;
+    gap: 0;
+    margin-top: 22px;
+    width: 100%;
+  }
+
+  .landing-primary-cta {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .landing-secondary-link {
+    min-height: 44px;
+  }
+
+  .landing-access-note {
+    margin-top: 0;
+  }
+
+  .landing-studio-frame {
+    margin-top: 28px;
+  }
+
+  /* Crop the wide screenshot to the board area instead of shrinking it
+     (the `sizes` 232vw on the <picture> sources picks a sharp variant). */
+  .landing-studio-window {
+    aspect-ratio: 0.78;
+  }
+
+  .landing-studio-window img {
+    width: 232%;
+    max-width: none;
+    margin-left: -6.4%;
+  }
 }
 
 @theme inline {
