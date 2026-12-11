@@ -243,24 +243,37 @@ test("loadWindowedCatalog returns the last fulfilled window when the widest wind
   assert.equal(catalog[0]?.id, "w2-only");
 });
 
-// SIG-1780: when every window rejects, the first rejection (in window order)
-// propagates, matching the old sequential error path.
-test("loadWindowedCatalog rethrows the first rejection when all windows fail", async () => {
+// SIG-1780 (PR #809 OCR rework): when the first stage fully rejects, there
+// is no fulfilled window to fall back on, so the first rejection (in window
+// order) propagates immediately — without requesting the second stage into
+// the same failure (e.g. a 429 rate limit). Matching the old sequential
+// error path, but only the stage-1 requests are spent.
+test("loadWindowedCatalog rethrows the first rejection when the first stage fully fails, without requesting later stages", async () => {
+  const calls: Array<{ minRating?: number; maxRating?: number }> = [];
   const loader = async (options?: { minRating?: number; maxRating?: number }) => {
+    calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });
     const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
     throw new Error(`window-${index} failed`);
   };
   await assert.rejects(
     loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never),
-    /window-0 failed/,
+    (error: Error) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /window-0 failed/);
+      return true;
+    },
   );
+  assert.equal(calls.length, 2);
 });
 
-// SIG-1780 (PR #809 OCR medium): a non-Error rejection (or no windows at
-// all) must never surface as `throw null`/a bare value to the caller — the
-// helper always throws a real Error with a useful message.
-test("loadWindowedCatalog normalizes a non-Error rejection into an Error", async () => {
+// SIG-1780 (PR #809 OCR medium + rework): a non-Error rejection (or no
+// windows at all) must never surface as `throw null`/a bare value to the
+// caller — the helper always throws a real Error with a useful message,
+// and a fully rejected first stage stops there (2 calls, no later stage).
+test("loadWindowedCatalog normalizes a non-Error rejection into an Error and stops at the first stage", async () => {
+  const calls: unknown[] = [];
   const loader = async () => {
+    calls.push(null);
     // A bare-string rejection pins the normalization of foreign rejections.
     throw "catalog boom";
   };
@@ -271,6 +284,30 @@ test("loadWindowedCatalog normalizes a non-Error rejection into an Error", async
       assert.match(error.message, /catalog boom/);
       return true;
     },
+  );
+  assert.equal(calls.length, 2);
+});
+
+// SIG-1780 (PR #809 OCR rework): partial failure within a stage still
+// returns the fulfilled selection. Stage 1 has one rejection and one thin
+// fulfilled window, so stage 2 is requested; when stage 2 then fully
+// rejects, the earlier fulfilled window remains the fallback instead of
+// being discarded — the abort only fires with nothing fulfilled to keep.
+test("loadWindowedCatalog returns the fulfilled window from a partially failed stage when a later stage fully fails", async () => {
+  const calls: Array<{ minRating?: number; maxRating?: number }> = [];
+  const loader = async (options?: { minRating?: number; maxRating?: number }) => {
+    calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });
+    const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
+    if (index === 1) {
+      return [candidate("w1-only", 1200)];
+    }
+    throw new Error(`window-${index} failed`);
+  };
+  const catalog = await loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  assert.equal(calls.length, 4);
+  assert.deepEqual(
+    catalog.map((puzzle) => puzzle.id),
+    ["w1-only"],
   );
 });
 

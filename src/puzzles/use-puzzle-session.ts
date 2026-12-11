@@ -77,12 +77,17 @@ export function pickPuzzle(
 }
 
 /**
- * SIG-1102: rating windows for the windowed table load, widest last. Rated
- * mode draws within ±100 whenever the table has them.
+ * SIG-1102: rating windows for the windowed table load, widest last. The
+ * session tries each window in order and stops at the first window with
+ * enough puzzles, so rated mode draws within ±100 whenever the table has
+ * them.
  *
- * SIG-1780: the windows are requested in parallel stages (see
- * loadWindowedCatalog) and the narrowest one with enough puzzles wins —
- * same selection as the old sequential widening.
+ * SIG-1780: ratingWindowRequests is unchanged — it only builds the ordered
+ * windows. loadWindowedCatalog requests them in parallel stages, but each
+ * stage processes its results in window order and returns at the first
+ * window with at least 5 puzzles, and a later stage is only requested when
+ * no earlier window reached that threshold. Same selection as the old
+ * sequential widening.
  */
 export function ratingWindowRequests(
   target: number,
@@ -150,12 +155,20 @@ export async function loadWindowedCatalog(
   // this stage; shallow pools (both stage-1 windows thin) pay a second
   // catalog stage. The difficulty path has a single window, so it stays
   // exactly one call. allSettled keeps one failing window from discarding
-  // the others; if every window rejects, the first rejection (in window
-  // order) is rethrown — normalized to an Error — matching the old
-  // sequential error path (and the refetch caller's .catch).
+  // the others already settled in the same stage. If a stage produces no
+  // fulfilled result and no earlier stage left one to fall back on, the
+  // first rejection (in window order) is rethrown immediately — normalized
+  // to an Error — instead of firing later stages into the same failure
+  // (e.g. a 429 rate limit). That keeps the error path matching the old
+  // sequential one (and the refetch caller's .catch) without spending the
+  // remaining windows' requests.
   let lastFulfilled: CompiledPuzzle[] | null = null;
   let firstRejection: unknown = null;
   let hasRejection = false;
+  const asError = (reason: unknown): Error =>
+    reason instanceof Error
+      ? reason
+      : new Error(`loadWindowedCatalog: puzzle catalog request failed: ${String(reason)}`);
   const fetchWindow = async (window: { minRating: number; maxRating: number }): Promise<CompiledPuzzle[]> =>
     loader({
       minRating: window.minRating,
@@ -167,8 +180,10 @@ export async function loadWindowedCatalog(
     });
   for (let start = 0; start < windows.length; start += 2) {
     const results = await Promise.allSettled(windows.slice(start, start + 2).map(fetchWindow));
+    let stageFulfilled = false;
     for (const result of results) {
       if (result.status === "fulfilled") {
+        stageFulfilled = true;
         lastFulfilled = result.value;
         if (result.value.length >= 5) {
           return result.value;
@@ -178,14 +193,19 @@ export async function loadWindowedCatalog(
         firstRejection = result.reason;
       }
     }
+    // SIG-1780 (PR #809 OCR rework): a stage with no fulfilled window and no
+    // earlier fulfilled fallback has nothing to return — rethrow now instead
+    // of requesting the next stage under the same failure. A fulfilled
+    // window in this stage (or an earlier one) still participates below.
+    if (!stageFulfilled && lastFulfilled === null && hasRejection) {
+      throw asError(firstRejection);
+    }
   }
   if (lastFulfilled !== null) {
     return lastFulfilled;
   }
   if (hasRejection) {
-    throw firstRejection instanceof Error
-      ? firstRejection
-      : new Error(`loadWindowedCatalog: puzzle catalog request failed: ${String(firstRejection)}`);
+    throw asError(firstRejection);
   }
   throw new Error("loadWindowedCatalog: no puzzle windows were requested");
 }
