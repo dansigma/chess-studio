@@ -94,7 +94,7 @@ test("home: bot HTML carries landing SEO metadata and the landing renders", asyn
   });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Analise partidas, estude aberturas e treine xadrez" }),
+    page.getByRole("heading", { level: 1, name: "Estude xadrez a partir das suas partidas." }),
   ).toBeVisible();
 });
 
