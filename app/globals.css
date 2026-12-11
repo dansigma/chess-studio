@@ -945,7 +945,8 @@ body:has(.landing-shell) {
 .landing-database-window img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
 }
 
 .landing-database-caption {
@@ -964,6 +965,13 @@ body:has(.landing-shell) {
   line-height: 1.55;
   color: var(--landing-muted);
   text-wrap: pretty;
+}
+
+@media (max-width: 900px) {
+  .landing-database-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
 }
 
 /* Account block: copy + CTA left, benefit list right (no visual). */
@@ -1181,8 +1189,9 @@ body:has(.landing-shell) {
 
   /* SIG-1784: phones get the dedicated live-mobile crop (LIVE_MOBILE_CROP in
      scripts/landing-screenshots.mjs: 440×506) via <picture>, capped at its
-     native width on 481–760px viewports so the 440w asset is never upscaled. */
-  .landing-benefit-wide .landing-frame {
+     native width on 481–760px viewports so the 440w asset is never upscaled.
+     Scoped to `.landing-live-frame` so the two 694w database panels stay full width. */
+  .landing-live-frame {
     max-width: 456px;
     width: 100%;
     margin-inline: auto;
@@ -1212,11 +1221,6 @@ body:has(.landing-shell) {
 
   .landing-review-eval {
     display: none;
-  }
-
-  .landing-database-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
   }
 
   .landing-trust {

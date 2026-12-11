@@ -13,6 +13,28 @@ import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { SiteFooter } from "@/src/site/SiteFooter";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 
+const DATABASE_SHOWCASES: ReadonlyArray<{
+  src: string;
+  altKey: SiteChromeStringKey;
+  titleKey: SiteChromeStringKey;
+  bodyKey: SiteChromeStringKey;
+  useTrustVars?: boolean;
+}> = [
+  {
+    src: "/landing/database-book-w694",
+    altKey: "site.landing.databaseBookImageAlt",
+    titleKey: "site.landing.databaseBookTitle",
+    bodyKey: "site.landing.databaseBookBody",
+    useTrustVars: true,
+  },
+  {
+    src: "/landing/database-games-w694",
+    altKey: "site.landing.databaseGamesImageAlt",
+    titleKey: "site.landing.databaseGamesTitle",
+    bodyKey: "site.landing.databaseGamesBody",
+  },
+];
+
 // SIG-1772: the landing at `/` — always-dark shell (the dark token scope
 // lives in app/page.tsx around the header and this page) and the hero from
 // the approved mockup (SIG-1770): mono pill, two-line headline with a
@@ -361,7 +383,7 @@ export function LandingPage() {
               </HoverPrefetchLink>
             </div>
           </div>
-          <figure className="landing-frame">
+          <figure className="landing-frame landing-live-frame">
             <div className="landing-live-window">
               {/* SIG-1771 screenshot (1872×1036): below the fold, so lazy.
                   Desktop crops it in CSS to 3 boards; SIG-1784 serves a
@@ -474,8 +496,9 @@ export function LandingPage() {
 
         {/* SIG-1786: Base Xadrez Digital & Pergunte ao Mestre. The count
             interpolates {millions} from landing-stats.ts (never hardcoded);
-            two real Studio panel screenshots show Livro de Aberturas and
-            Base de Partidas side by side, with <p> card titles to keep the
+            two static 694×531 captures of the real Studio panels
+            (public/landing/database-{book,games}-w694.{avif,webp}; recapture
+            if those Studio panels change), with <p> card titles to keep the
             section heading outline flat. */}
         <section className="landing-wrap landing-benefit landing-benefit-wide landing-reveal" aria-labelledby="landing-database-title">
           <div className="landing-wide-copy">
@@ -504,66 +527,42 @@ export function LandingPage() {
             </div>
           </div>
           <div className="landing-database-grid">
-            <div className="landing-database-showcase">
-              <figure className="landing-frame">
-                <div className="landing-database-window">
-                  <picture>
-                    <source
-                      type="image/avif"
-                      srcSet="/landing/database-book-w694.avif 694w"
-                      sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1180px) 46vw, 540px"
-                    />
-                    <source
-                      type="image/webp"
-                      srcSet="/landing/database-book-w694.webp 694w"
-                      sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1180px) 46vw, 540px"
-                    />
-                    <img
-                      src="/landing/database-book-w694.webp"
-                      width={694}
-                      height={531}
-                      loading="lazy"
-                      decoding="async"
-                      alt={tSiteChrome(locale, "site.landing.databaseBookImageAlt")}
-                    />
-                  </picture>
+            {DATABASE_SHOWCASES.map((showcase) => (
+              <div key={showcase.src} className="landing-database-showcase">
+                <figure className="landing-frame">
+                  <div className="landing-database-window">
+                    <picture>
+                      <source
+                        type="image/avif"
+                        srcSet={`${showcase.src}.avif 694w`}
+                        sizes="(max-width: 900px) calc(100vw - 40px), 46vw"
+                      />
+                      <source
+                        type="image/webp"
+                        srcSet={`${showcase.src}.webp 694w`}
+                        sizes="(max-width: 900px) calc(100vw - 40px), 46vw"
+                      />
+                      <img
+                        src={`${showcase.src}.webp`}
+                        width={694}
+                        height={531}
+                        loading="lazy"
+                        decoding="async"
+                        alt={tSiteChrome(
+                          locale,
+                          showcase.altKey,
+                          showcase.useTrustVars ? trustVars : undefined,
+                        )}
+                      />
+                    </picture>
+                  </div>
+                </figure>
+                <div className="landing-database-caption">
+                  <p className="landing-database-card-title">{tSiteChrome(locale, showcase.titleKey)}</p>
+                  <p className="landing-database-card-body">{tSiteChrome(locale, showcase.bodyKey)}</p>
                 </div>
-              </figure>
-              <div className="landing-database-caption">
-                <p className="landing-database-card-title">{tSiteChrome(locale, "site.landing.databaseBookTitle")}</p>
-                <p className="landing-database-card-body">{tSiteChrome(locale, "site.landing.databaseBookBody")}</p>
               </div>
-            </div>
-            <div className="landing-database-showcase">
-              <figure className="landing-frame">
-                <div className="landing-database-window">
-                  <picture>
-                    <source
-                      type="image/avif"
-                      srcSet="/landing/database-games-w694.avif 694w"
-                      sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1180px) 46vw, 540px"
-                    />
-                    <source
-                      type="image/webp"
-                      srcSet="/landing/database-games-w694.webp 694w"
-                      sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1180px) 46vw, 540px"
-                    />
-                    <img
-                      src="/landing/database-games-w694.webp"
-                      width={694}
-                      height={531}
-                      loading="lazy"
-                      decoding="async"
-                      alt={tSiteChrome(locale, "site.landing.databaseGamesImageAlt")}
-                    />
-                  </picture>
-                </div>
-              </figure>
-              <div className="landing-database-caption">
-                <p className="landing-database-card-title">{tSiteChrome(locale, "site.landing.databaseGamesTitle")}</p>
-                <p className="landing-database-card-body">{tSiteChrome(locale, "site.landing.databaseGamesBody")}</p>
-              </div>
-            </div>
+            ))}
           </div>
         </section>
 

@@ -94,8 +94,8 @@ test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
   assert.equal(tSiteChrome("en", "site.landing.databaseCta"), "Explore openings");
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseBookTitle"), "Livro de aberturas");
   assert.equal(tSiteChrome("en", "site.landing.databaseBookTitle"), "Opening book");
-  assert.match(tSiteChrome("pt-br", "site.landing.databaseBookImageAlt"), /11\.420\.052/);
-  assert.match(tSiteChrome("en", "site.landing.databaseBookImageAlt"), /11,420,052/);
+  assert.match(tSiteChrome("pt-br", "site.landing.databaseBookImageAlt", { millions: 11 }), /mais de 11 milhões/);
+  assert.match(tSiteChrome("en", "site.landing.databaseBookImageAlt", { millions: 11 }), /more than 11 million/);
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseGamesTitle"), "Base de partidas");
   assert.equal(tSiteChrome("en", "site.landing.databaseGamesTitle"), "Games database");
   assert.match(tSiteChrome("pt-br", "site.landing.databaseGamesBody"), /Pergunte ao Mestre/);

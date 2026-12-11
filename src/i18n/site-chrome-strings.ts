@@ -282,7 +282,7 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.databaseBookBody":
     "See the most played moves from over-the-board games, with real win, draw and loss rates plus rating, year and color filters.",
   "site.landing.databaseBookImageAlt":
-    "Xadrez Digital Database Opening Book panel showing 11,420,052 games, opening moves like e4, d4, Nf3 and c4, and win, draw and loss bars.",
+    "Xadrez Digital Database Opening Book panel showing more than {millions} million games, opening moves like e4, d4, Nf3 and c4, and win, draw and loss bars.",
   "site.landing.databaseGamesTitle": "Games database",
   "site.landing.databaseGamesBody":
     "Open GM model games from the current position to study middlegame plans, save lines to your library or use Ask the Master (signed-in, daily limit).",
@@ -449,7 +449,7 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.databaseBookBody":
     "Veja os lances mais jogados em partidas presenciais, com percentuais reais de vitórias, empates e derrotas e filtros por rating, ano e cor.",
   "site.landing.databaseBookImageAlt":
-    "Painel Livro de Aberturas da Base Xadrez Digital mostrando 11.420.052 partidas, lances iniciais como e4, d4, Cf3 e c4 e barras de vitórias, empates e derrotas.",
+    "Painel Livro de Aberturas da Base Xadrez Digital mostrando mais de {millions} milhões de partidas, lances iniciais como e4, d4, Cf3 e c4 e barras de vitórias, empates e derrotas.",
   "site.landing.databaseGamesTitle": "Base de partidas",
   "site.landing.databaseGamesBody":
     "Abra partidas modelo de GMs na mesma posição para estudar os planos do meio-jogo, salve linhas na sua biblioteca ou use o Pergunte ao Mestre (com conta, limite diário).",
