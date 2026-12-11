@@ -64,14 +64,13 @@ export async function loadPuzzleCatalog(
     return payload as CompiledPuzzle[];
   } catch (error) {
     // Caller aborted: propagate the AbortError, never the starter fallback.
-    // Also rethrow a fetch rejection named AbortError even when the external
-    // signal is not marked aborted, so an aborted window is discarded rather
-    // than served from the starter fallback (the staged loader tolerates
-    // rejected windows via allSettled per stage).
-    if (
-      options?.signal?.aborted ||
-      (error as { name?: unknown } | null)?.name === "AbortError"
-    ) {
+    // Abort propagation is restricted to the caller signal: every abort
+    // source in the staged loader is an AbortController whose signal is
+    // passed into fetch, so `signal.aborted` covers them. A rejection named
+    // AbortError without the caller signal aborted falls through to the
+    // starter-catalog fallback below, preserving graceful degradation for
+    // non-stage callers such as the daily full-catalog load.
+    if (options?.signal?.aborted) {
       throw error;
     }
     // If request failed (offline / network error), provide fallback

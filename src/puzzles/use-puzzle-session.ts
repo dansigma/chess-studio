@@ -79,17 +79,16 @@ export function pickPuzzle(
 }
 
 /**
- * SIG-1102: rating windows for the windowed table load, widest last. The
- * session tries each window in order and stops at the first window with
- * enough puzzles, so rated mode draws within ±100 whenever the table has
- * them.
+ * SIG-1102: rating windows for the windowed table load, ordered narrowest
+ * to widest (±100, ±200, …), so rated mode draws within ±100 whenever the
+ * table has them.
  *
- * SIG-1780: ratingWindowRequests is unchanged — it only builds the ordered
- * windows. loadWindowedCatalog requests them in parallel stages, but each
- * stage processes its results in window order and returns at the first
- * window with at least 5 puzzles, and a later stage is only requested when
- * no earlier window reached that threshold. Same selection as the old
- * sequential widening.
+ * SIG-1780: ratingWindowRequests only builds the ordered windows.
+ * loadWindowedCatalog fetches them in parallel stages of two in that
+ * order; the first window in order with at least 5 puzzles wins (its
+ * unawaited stage sibling is aborted), otherwise the last non-empty
+ * fulfilled window is served, and a fully rejected stage with no
+ * non-empty fallback rethrows immediately.
  */
 export function ratingWindowRequests(
   target: number,
@@ -229,12 +228,15 @@ export async function resolveSessionUserId(
 
 /**
  * Load rating windows in parallel stages of two, selecting in window order.
- * Contract: the narrowest window with at least 5 puzzles wins; otherwise the
- * last non-empty fulfilled window wins (silent degradation is intentional —
- * serve wider-band puzzles rather than fail when a candidate exists);
- * otherwise rethrow the first rejection in window order, or return `[]` when
- * every window fulfilled empty. Per-window seed; the ≥5 early return aborts
- * unawaited stage siblings via `AbortSignal`.
+ * Windows are ordered narrowest to widest and fetched in parallel stages of
+ * two in that order. Contract: the first window in order with at least 5
+ * puzzles wins (its unawaited stage sibling is aborted); otherwise the last
+ * non-empty fulfilled window is served (silent degradation is intentional —
+ * serve wider-band puzzles rather than fail when a candidate exists); a
+ * fully rejected stage with no non-empty fallback rethrows immediately (the
+ * first rejection in window order); if every window fulfilled empty, return
+ * `[]`. Per-window seed; the ≥5 early return aborts unawaited stage siblings
+ * via `AbortSignal`.
  */
 export async function loadWindowedCatalog(
   mode: PuzzleMode,
@@ -296,6 +298,10 @@ export async function loadWindowStages(
     // already sent, so it still counts toward the /api/puzzles rate limit).
     const stageWindows = windows.slice(start, start + 2);
     const controllers = stageWindows.map(() => new AbortController());
+    // Both promise handlers are attached immediately when the stage windows
+    // are fired, so a sibling that is never awaited (early return after
+    // abort, or any odd trailing stage) always has its rejection consumed
+    // and cannot surface as an unhandled rejection.
     const settled = stageWindows.map((window, index) =>
       fetchWindow(window, controllers[index]!.signal).then(
         (value) => ({ status: "fulfilled" as const, value }),
@@ -668,45 +674,35 @@ export function usePuzzleSession({
         }
         sessionUserIdRef.current = userId;
         // SIG-1780: hydration and seen merge are independent, so run concurrently.
-        // Cancel order: the `if (cancel) return` above (during resolveSessionUserId)
-        // skips firing both calls entirely. A cancel set while this Promise.all
-        // is in flight does NOT abort the calls: both were already fired, and
-        // the network calls and remote writes they started run to completion;
-        // only the React state update from the settled result is discarded at
-        // the check below.
+        // Cancel semantics: the `if (cancel) return` above (during
+        // resolveSessionUserId) skips firing both calls entirely; a cancel set
+        // while this Promise.all is in flight does NOT abort the calls — both
+        // were already fired and their network calls/remote writes run to
+        // completion; only the React state update from the settled result is
+        // discarded at the check below.
         // Daily/mistakes keep an empty seen set; server-side unseen uses the JWT, not this id.
-        // OCR r6/r7: a merge rejection is isolated so it cannot reject the whole
-        // Promise.all and discard the already-resolved progress. The fallback is
-        // the local seen set, not empty: mergeLocalSeenToAccount already swallows
-        // remote-upsert failures and returns local, so this catch only covers
-        // unexpected rejections — degrading to empty would drop the local seen
-        // ledger from `exclude` below and could re-serve seen puzzles. Empty is
-        // returned only when that local seen cache is itself unreadable
-        // (loadSeenIds throws, e.g. a localStorage failure), so the fallback
-        // cannot reject Promise.all and discard already-resolved progress.
+        // A merge rejection is isolated so it cannot reject the whole
+        // Promise.all and discard the already-resolved progress. The fallback
+        // is the local seen set, not empty: mergeLocalSeenToAccount already
+        // swallows remote upsert failures and returns the local set, so this
+        // catch covers only unexpected rejections of the merge itself and
+        // degrades to the local seen set — degrading to an empty set would
+        // drop the local seen ledger from `exclude` below and could re-serve
+        // seen puzzles.
         // mergeLocalSeenToAccount performs its module-state assignment
         // (seenAccountUserId) and seen-owner writes (writeSeenOwner /
         // writeLocalSeen) in its synchronous prefix, before its first await
         // (the remote upsert): calling it runs that prefix synchronously, so
-        // on the completing path those writes complete before Promise.all
-        // yields, and the loadSeenIds fallback in the catch below — which
-        // runs only after that prefix has finished or thrown — cannot race
-        // them.
+        // those writes complete before Promise.all yields, and the
+        // loadSeenIds fallback in the catch below — which runs only after
+        // that prefix has finished or thrown — cannot race them.
         const [loaded, seenLocal] = await Promise.all([
           hydratePuzzleProgress(userId),
           mode === "daily" || mode === "mistakes"
             ? Promise.resolve(new Set<string>())
-            : mergeLocalSeenToAccount(userId).catch(() => {
-                try {
-                  return loadSeenIds();
-                } catch {
-                  return new Set<string>();
-                }
-              }),
+            : mergeLocalSeenToAccount(userId).catch(() => loadSeenIds()),
         ]);
-        // Cancel set while the calls above were in flight does not abort them:
-        // already-fired network calls and remote writes run to completion, and
-        // only this React state update (the settled result) is discarded.
+        // Cancel check (see cancel semantics above).
         if (cancel) {
           return;
         }

@@ -119,21 +119,28 @@ test("loadPuzzleCatalog rethrows AbortError when the caller signal aborts, witho
   );
   assert.equal(called, false);
 
-  // A fetch rejection named AbortError rethrows even when the external
-  // signal is not marked aborted (signal.aborted stays false) — still no
-  // starter fallback, so an aborted window is discarded, never served.
+  // A fetch rejection named AbortError without the caller signal aborted
+  // (signal.aborted stays false) falls through to the starter-catalog
+  // fallback — abort propagation is restricted to the caller signal, so
+  // non-stage callers (e.g. the daily full-catalog load) keep degrading
+  // gracefully instead of failing on a by-name AbortError.
   globalThis.fetch = (async () => {
     throw new DOMException("Aborted", "AbortError");
   }) as typeof fetch;
   const unaborted = new AbortController();
-  await assert.rejects(
-    () => loadPuzzleCatalog({ minRating: 1100, maxRating: 1300, signal: unaborted.signal }),
-    (error: Error) => {
-      assert.equal(error.name, "AbortError");
-      return true;
-    },
-  );
+  const fallback = await loadPuzzleCatalog({
+    minRating: 1100,
+    maxRating: 1300,
+    signal: unaborted.signal,
+  });
   assert.equal(unaborted.signal.aborted, false);
+  assert.ok(Array.isArray(fallback));
+  assert.deepEqual(
+    fallback.map((puzzle) => puzzle.id),
+    getFallbackCatalog()
+      .filter((puzzle) => puzzle.rating >= 1100 && puzzle.rating <= 1300)
+      .map((puzzle) => puzzle.id),
+  );
 });
 
 test("loadPuzzleById respects caller AbortSignal even for starter ids", async () => {
