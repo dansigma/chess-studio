@@ -1,6 +1,7 @@
 "use client";
 
-import { GamePreview, LandingPuzzle } from "./LandingDemo";
+import { GamePreview, LandingPuzzle, SICILIAN } from "./LandingDemo";
+import { formatSanForLocale } from "@/src/chess/move-notation";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import {
@@ -112,7 +113,6 @@ export function LandingPage() {
   const trackCta = (cta: CtaId) => () => {
     trackFunnelEvent({ event: "cta_click", cta, locale });
   };
-  const en = locale === "en";
   const trustVars = landingTrustVars(locale);
   // SIG-1775: FAQ items in reading order. Only the "who makes the site"
   // answer interpolates ({company}/{contact} from LEGAL_COMPANY — the
@@ -155,7 +155,7 @@ export function LandingPage() {
                   {tSiteChrome(locale, "site.landing.heroTitleAccent")}
                 </span>
               </h1>
-              <p className="landing-hero-lead">{tSiteChrome(locale, "site.landing.heroBody")}</p>
+              <p className="landing-hero-lead">{tSiteChrome(locale, "site.landing.heroBody", trustVars)}</p>
               <div className="landing-hero-actions">
                 {/* SIG-1728: the heavy Studio route prefetches on intent only. */}
                 <HoverPrefetchLink
@@ -176,12 +176,10 @@ export function LandingPage() {
                 {tSiteChrome(locale, "site.landing.heroFreeNote")}
               </p>
             </div>
-            {/* Sample position before 16.Nxe6. Stockfish 19 lite depth 16 (+793 cp)
-                and Pinokio base at 1600/1600 with eight plies of history (71.4%). */}
             <figure className="xd-scene">
               {/* eslint-disable-next-line @next/next/no-img-element -- transparent, pre-encoded render shared by Next and Vinext */}
               <img
-                src="/landing/sicilian.webp"
+                src={SICILIAN.image}
                 width={1800}
                 height={1440}
                 fetchPriority="high"
@@ -198,22 +196,24 @@ export function LandingPage() {
                 />
               </svg>
               <div className="xd-eval">
-                <b>+7.93</b>
+                <b>{SICILIAN.evaluation}</b>
               </div>
               <figcaption className="xd-pin">
                 <div>
-                  <Bot aria-hidden /> Pinokio <small>1600 Elo</small>
+                  <Bot aria-hidden /> Pinokio <small>{SICILIAN.rating} Elo</small>
                 </div>
                 <p>
-                  {en ? "At 1600, I’d play " : "Com 1600, eu jogaria "}
-                  <strong>{en ? "16.Nxe6!" : "16.Cxe6!"}</strong>{" "}
-                  {en
-                    ? "The knight forks the queen and rook."
-                    : "O cavalo ataca a dama e a torre ao mesmo tempo."}
+                  {tSiteChrome(locale, "site.landing.prediction", { rating: SICILIAN.rating })}{" "}
+                  <strong>
+                    {SICILIAN.moveNumber}.{formatSanForLocale(SICILIAN.san, locale)}!
+                  </strong>{" "}
+                  {tSiteChrome(locale, "site.landing.forkExplanation")}
                 </p>
                 <aside>
-                  <span>{en ? "Sicilian Defense" : "Defesa Siciliana"}</span>
-                  <b>71% · {en ? "move probability" : "probabilidade"}</b>
+                  <span>{tSiteChrome(locale, "site.landing.sicilian")}</span>
+                  <b>
+                    {SICILIAN.probability}% · {tSiteChrome(locale, "site.landing.probability")}
+                  </b>
                 </aside>
               </figcaption>
             </figure>
@@ -235,7 +235,6 @@ export function LandingPage() {
             <Puzzle />
             <p>
               <strong>{LANDING_PUZZLE_FLOOR / 1000}k+</strong>
-              {en ? "puzzles " : "exercícios "}
               {tSiteChrome(locale, "site.landing.trustPuzzlesSource")}
             </p>
           </div>
@@ -243,7 +242,7 @@ export function LandingPage() {
             <Cpu />
             <p>
               <strong>Stockfish + Pinokio</strong>
-              {en ? "Analysis in your browser" : "Análise direto no navegador"}
+              {tSiteChrome(locale, "site.landing.trustEngineSource")}
             </p>
           </div>
         </section>
@@ -298,31 +297,23 @@ export function LandingPage() {
         </section>
 
         <section className="landing-wrap xd-flow landing-reveal">
-          <p className="landing-eyebrow">{en ? "Spaced repetition" : "Repetição espaçada"}</p>
-          <h2 className="landing-benefit-title">
-            {en ? "Your mistakes become your training." : "Seus erros viram treino."}
-          </h2>
+          <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.flowEyebrow")}</p>
+          <h2 className="landing-benefit-title">{tSiteChrome(locale, "site.landing.flowTitle")}</h2>
           <ol>
             <li>
               <ScanSearch />
-              <strong>{en ? "Find the blunder" : "Encontre o erro"}</strong>
-              {en
-                ? "Stockfish spots the move that changed the game."
-                : "O Stockfish identifica o lance que mudou a partida."}
+              <strong>{tSiteChrome(locale, "site.landing.flowFindTitle")}</strong>
+              {tSiteChrome(locale, "site.landing.flowFindBody")}
             </li>
             <li>
               <Target />
-              <strong>{en ? "Replay the position" : "Refaça o lance"}</strong>
-              {en
-                ? "The position becomes a puzzle automatically. Find the tactic you missed."
-                : "A posição vira um exercício automaticamente. Encontre a tática que passou batida."}
+              <strong>{tSiteChrome(locale, "site.landing.flowReplayTitle")}</strong>
+              {tSiteChrome(locale, "site.landing.flowReplayBody")}
             </li>
             <li>
               <Repeat2 />
-              <strong>{en ? "Review at intervals" : "Revise no tempo certo"}</strong>
-              {en
-                ? "Solve it again after a break. Correct answers space out the next reviews."
-                : "Resolva de novo depois de uma pausa. A cada acerto, o intervalo aumenta."}
+              <strong>{tSiteChrome(locale, "site.landing.flowRepeatTitle")}</strong>
+              {tSiteChrome(locale, "site.landing.flowRepeatBody")}
             </li>
           </ol>
         </section>
@@ -594,31 +585,17 @@ export function LandingPage() {
           </ul>
         </section>
 
-        <section className="landing-wrap xd-voices landing-reveal">
-          <h2 className="landing-eyebrow">
-            {en
-              ? "Illustrative reviews · Brazilian players"
-              : "Depoimentos ilustrativos · jogadores brasileiros"}
+        <section className="landing-wrap xd-voices landing-reveal" aria-labelledby="landing-voices-title">
+          <h2 id="landing-voices-title" className="landing-eyebrow">
+            {tSiteChrome(locale, "site.landing.voicesTitle")}
           </h2>
           <figure>
-            <blockquote>
-              {en
-                ? "“I entered Saturday’s game from my scoresheet. The exchange I blamed for the loss was fine. I’d missed a fork three moves earlier.”"
-                : "“Passei a partida de sábado da planilha pro Studio. A troca que eu achei que tinha perdido o jogo era boa. Deixei passar um garfo três lances antes.”"}
-            </blockquote>
-            <figcaption>
-              {en ? "Club player · Curitiba, PR" : "Enxadrista de clube · Curitiba, PR"}
-            </figcaption>
+            <blockquote>{tSiteChrome(locale, "site.landing.clubQuote")}</blockquote>
+            <figcaption>{tSiteChrome(locale, "site.landing.clubCaption")}</figcaption>
           </figure>
           <figure>
-            <blockquote>
-              {en
-                ? "“I play 10+0 after work. Before the next game, I redo two positions from yesterday’s games. That fits my schedule.”"
-                : "“Jogo 10+0 depois do trabalho. Antes de entrar na fila, refaço duas posições das partidas de ontem. Isso cabe na minha rotina.”"}
-            </blockquote>
-            <figcaption>
-              {en ? "Online rapid player · Recife, PE" : "Jogador de rápidas online · Recife, PE"}
-            </figcaption>
+            <blockquote>{tSiteChrome(locale, "site.landing.onlineQuote")}</blockquote>
+            <figcaption>{tSiteChrome(locale, "site.landing.onlineCaption")}</figcaption>
           </figure>
         </section>
 

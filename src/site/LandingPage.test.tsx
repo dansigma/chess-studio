@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LandingPage } from "./LandingPage.tsx";
+import { GamePreview } from "./LandingDemo.tsx";
 import { TABLES } from "@/src/i18n/site-chrome-strings.ts";
 import { LEGAL_COMPANY } from "@/src/lib/legal/config.ts";
 import { usePreferencesStore } from "@/src/store/preferences-store";
@@ -106,7 +107,7 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
       assert.equal(item.hasAttribute("open"), false, "FAQ starts collapsed (native details, closed)");
     }
     assert.doesNotMatch(container.textContent ?? "", /cartão de crédito|plano grat|continuam? grátis|fica grátis/i);
-    assert.match(container.textContent ?? "", /análise do motor sem limites/);
+    assert.match(container.textContent ?? "", /explore 11 milhões de partidas reais/);
     assert.match(container.textContent ?? "", /atualizações semanais das bases de dados/);
     assert.match(container.textContent ?? "", /avisar por e-mail/);
     assert.match(container.textContent ?? "", /sua conta, seus tabuleiros e seu progresso são mantidos/);
@@ -534,6 +535,34 @@ test("replays the Sicilian fork and allows retrying and resetting the mate", () 
     fireEvent.click(screen.getByText("Reiniciar"));
     assert.ok(screen.getByText("Brancas jogam"));
   } finally {
+    cleanup();
+  }
+});
+
+test("lookup cancels pending games on source change, sample selection and unmount", () => {
+  const original = globalThis.fetch;
+  const signals: AbortSignal[] = [];
+  globalThis.fetch = (_, init) => {
+    assert.ok(init?.signal);
+    signals.push(init.signal);
+    return new Promise<Response>(() => {});
+  };
+  try {
+    const { unmount } = render(<GamePreview locale="en" />);
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "test-player" } });
+    const search = () => fireEvent.click(screen.getByText("Preview"));
+    search();
+    fireEvent.click(screen.getByText("Chess.com"));
+    assert.equal(signals[0]?.aborted, true);
+    search();
+    fireEvent.click(screen.getByText("Try a sample game"));
+    assert.equal(signals[1]?.aborted, true);
+    assert.ok(screen.getByText("e6 · 30 / 31"));
+    search();
+    unmount();
+    assert.equal(signals[2]?.aborted, true);
+  } finally {
+    globalThis.fetch = original;
     cleanup();
   }
 });

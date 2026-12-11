@@ -66,3 +66,14 @@ test("landing renders English with the en locale stored", async ({ page, context
   await expect(page.getByText("Is it free?")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your next win starts with reviewing your last game." })).toBeVisible();
 });
+
+test("landing puzzle accepts a legal mating drag and resets", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.locator(".xd-board").scrollIntoViewIfNeeded();
+  const rook = page.getByRole("button", { name: "torre branca em e1" });
+  await rook.dragTo(page.getByRole("button", { name: "e8", exact: true }));
+  await expect(page.getByText("Te8# · Xeque-mate!")).toBeVisible();
+  await page.getByRole("button", { name: "Reiniciar" }).click();
+  await expect(rook).toBeVisible();
+});
