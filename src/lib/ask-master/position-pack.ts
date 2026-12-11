@@ -170,8 +170,8 @@ const MAIA_WORDS = [
 function maiaText(san: string, prob: number, locale: SiteLocale) {
   const words = (MAIA_WORDS.find(({ min }) => prob >= min) ?? MAIA_WORDS[MAIA_WORDS.length - 1])[locale];
   return locale === "pt-br"
-    ? `Para jogadores deste nível, o modelo Maia estima ${san} como ${words}`
-    : `For players at this level, the Maia model rates ${san} as ${words}`;
+    ? `Para jogadores deste nível, o modelo Pinokio estima ${san} como ${words}`
+    : `For players at this level, the Pinokio model rates ${san} as ${words}`;
 }
 
 export function buildPositionPack(input: PackInput) {

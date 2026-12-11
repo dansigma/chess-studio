@@ -1010,7 +1010,7 @@ const CHARACTER_NOTE: Record<CourseLanguage, string> = {
 function maiaFloorNote(minElo: number, eloLabel: string, language: CourseLanguage): string {
   return language === "pt-br"
     ? `O Maia do navegador tem Elo mínimo de ${minElo}; para o público ${eloLabel}, as probabilidades das armadilhas podem estar subestimadas.`
-    : `Browser Maia has a minimum Elo of ${minElo}; for a ${eloLabel} audience, trap probabilities may be underestimated.`;
+    : `The Pinokio human-move model has a minimum Elo of ${minElo}; for a ${eloLabel} audience, trap probabilities may be underestimated.`;
 }
 
 function popularityCitationNote(language: CourseLanguage): string {

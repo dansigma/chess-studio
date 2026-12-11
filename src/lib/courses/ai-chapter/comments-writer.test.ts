@@ -251,7 +251,7 @@ test("prompt includes level adaptation, language rules, citation rule, trap and 
   assert.ok(ptMessages.some((m) => m.role === "user" && m.content.includes("Maia floor 1800 note")));
   // Pedagogical rules merged from the bake-off.
   assert.match(ptSystem, /results\.smallSample/);
-  assert.match(ptSystem, /Never present a Maia probability/);
+  assert.match(ptSystem, /Never present a Pinokio \(human-move model\) probability/);
   assert.match(ptSystem, /Any line you show must come from the pack/);
   assert.match(ptSystem, /why the main continuation is preferred/);
   assert.match(ptSystem, /about 4–6 sentences/);
