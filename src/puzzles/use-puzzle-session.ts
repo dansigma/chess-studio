@@ -10,7 +10,7 @@ import {
   saveExercises,
   type MistakeExercisesMap,
 } from "@/src/lib/mistake-exercises-store";
-import { difficultyTarget, inDifficultyBand, DIFFICULTY_BANDS, type Difficulty } from "./difficulty";
+import { difficultyTarget, inDifficultyBand, DIFFICULTY_BANDS, type Difficulty, type RatingWindow } from "./difficulty";
 import {
   dailyPuzzle,
   hintAvailableForMode,
@@ -30,9 +30,11 @@ import {
   type MistakesQueueEntry,
 } from "./mistake-puzzle";
 import { trackFunnelEventOnce } from "@/src/lib/analytics-reporter";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/src/lib/supabase/database.types";
 import { loadPuzzleCatalog } from "./puzzle-client";
 import { hydratePuzzleProgress } from "./progress";
-import { mergeLocalSeenToAccount, recordSeen } from "./seen";
+import { loadSeenIds, mergeLocalSeenToAccount, recordSeen } from "./seen";
 import { summaryVisible as isSummaryVisible, type SessionAttempt } from "./session-summary";
 import type { PuzzleMode, PuzzleTheme } from "./types";
 import type { PuzzleScoring } from "./use-puzzle-scoring";
@@ -77,16 +79,23 @@ export function pickPuzzle(
 }
 
 /**
- * SIG-1102: rating windows for the windowed table load, widest last. The
- * session tries each window in order and stops at the first with enough
- * puzzles, so rated mode draws within ±100 whenever the table has them.
+ * SIG-1102: rating windows for the windowed table load, ordered narrowest
+ * to widest (±100, ±200, …), so rated mode draws within ±100 whenever the
+ * table has them.
+ *
+ * SIG-1780: ratingWindowRequests only builds the ordered windows.
+ * loadWindowedCatalog fetches them in parallel stages of two in that
+ * order; the first window in order with at least 5 puzzles wins (its
+ * unawaited stage sibling is aborted), otherwise the last non-empty
+ * fulfilled window is served, and a fully rejected stage with no
+ * non-empty fallback rethrows immediately.
  */
 export function ratingWindowRequests(
   target: number,
   attempts = 4,
   step = 100,
-): Array<{ minRating: number; maxRating: number }> {
-  const windows: Array<{ minRating: number; maxRating: number }> = [];
+): RatingWindow[] {
+  const windows: RatingWindow[] = [];
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const half = step * (attempt + 1);
     windows.push({
@@ -103,8 +112,8 @@ export function nextSessionScore(success: boolean, solved: number): number {
 
 /**
  * SIG-1102: load the rating window around the session target, widening on
- * thin results. Daily mode is excluded by the caller (date-keyed identity
- * comes from the full catalog).
+ * thin results (SIG-1780: in parallel stages of two windows). Daily mode is
+ * excluded by the caller (date-keyed identity comes from the full catalog).
  *
  * SIG-1179: when the session exclude set is large (persistent seen history),
  * callers cap what they send — anonymous clients pass at most
@@ -118,6 +127,118 @@ export function capExcludeIds(exclude: ReadonlySet<string>, max: number = MAX_EX
   return ids.slice(Math.max(0, ids.length - Math.max(1, max)));
 }
 
+// SIG-1780 (PR #809 OCR r6): standardized auth-fallback warn — `[puzzles]`
+// prefix (project pattern, cf. puzzle-store.ts), reduced `{ message, status }`
+// payload in production so a failed token refresh inside its expiry margin
+// does not dump the full Supabase error object into every visitor's console;
+// the full error is logged only outside production.
+function warnSessionResolve(message: string, error: unknown): void {
+  const record =
+    error && typeof error === "object" ? (error as { message?: unknown; status?: unknown }) : null;
+  // OCR r7: never degrade to "null"/"undefined"/"[object Object]" — the
+  // production payload omits the full error, so fall back explicitly.
+  let errorMessage: string;
+  if (record && typeof record.message === "string" && record.message.length > 0) {
+    errorMessage = record.message;
+  } else if (typeof error === "string" && error.length > 0) {
+    errorMessage = error;
+  } else {
+    errorMessage = "unknown error";
+  }
+  const summary = {
+    message: errorMessage,
+    status: record && typeof record.status === "number" ? record.status : undefined,
+  };
+  if (process.env.NODE_ENV === "production") {
+    console.warn(`[puzzles] ${message}`, summary);
+  } else {
+    console.warn(`[puzzles] ${message}`, summary, error);
+  }
+}
+
+/**
+ * SIG-1780 (PR #809 OCR rework): resolve the user id for puzzle-session init.
+ *
+ * Fast path: `getSession()` trusts the locally stored (cookie) session, so
+ * a usable session costs no auth-server round-trip — unlike `getUser()`,
+ * which validates against the auth server. In the pinned auth-js,
+ * `getSession()` refreshes a token inside its expiry margin and resolves
+ * `session: null` when that refresh fails and the stored access token has
+ * actually expired. Fallback: whenever `getSession()` yields no session
+ * (or throws), `getUser()` decides instead, and only its server-validated
+ * user id is used. If neither yields a user, this returns `null` and init
+ * takes the anonymous/local path rather than firing account reads/writes
+ * (progress hydrate, seen merge, mistakes hydrate, `recordSeen`) with an
+ * unverified id taken from a dead session. Residual, stated plainly: a
+ * session that is present but whose token the server rejects for another
+ * reason (e.g. revoked before expiry) still takes the fast path; those
+ * account calls then fail server-side and the existing local fallbacks
+ * engage (hydrate/merge return local data, `recordSeen` swallows the
+ * remote error) — sync is deferred, never widened to another user.
+ *
+ * What this id does and does not decide (precise scope): on the client it
+ * only selects rows (`.eq("user_id", id)` in progress/seen/mistakes
+ * helpers) and stamps `sessionUserIdRef` for later `recordSeen` calls.
+ * It does NOT decide server-side seen-ledger exclusion: `queryTableFirst`
+ * (src/puzzles/served-catalog.ts) sets `unseen` from a server-side
+ * `getUser()` on the request's cookie JWT, and the `puzzles_unseen` RPC
+ * anti-joins on `auth.uid()` taken from that JWT — never from this
+ * client-supplied id. Likewise RLS policies on `puzzle_progress`,
+ * `puzzle_seen` and `mistake_exercises` key on `auth.uid() = user_id`, so
+ * a stale/tampered local id can at worst miss its own rows or fail its
+ * own writes. The `exclude` ids sent to the catalog are only a
+ * `p_exclude` filter over the caller's own pool; they grant nothing.
+ *
+ * Deliberately not standardized with Dashboard.tsx, which keeps plain
+ * `getUser()`: the Dashboard surfaces signed-in state to the UI (it gates
+ * whole sections on it), so it needs the server-validated user, while the
+ * Trainer never displays signed-in state. Privileged actions elsewhere
+ * keep using `getUser()`.
+ */
+export async function resolveSessionUserId(
+  client: SupabaseClient<Database> | null,
+): Promise<string | null> {
+  if (!client) {
+    return null;
+  }
+  try {
+    const { data, error } = await client.auth.getSession();
+    const sessionUserId = !error ? data?.session?.user?.id : undefined;
+    if (sessionUserId) {
+      return sessionUserId;
+    }
+    if (error) {
+      warnSessionResolve("resolveSessionUserId: getSession failed, falling back to getUser", error);
+    }
+  } catch (error) {
+    warnSessionResolve("resolveSessionUserId: getSession threw, falling back to getUser", error);
+  }
+  try {
+    const { data, error } = await client.auth.getUser();
+    if (error) {
+      warnSessionResolve("resolveSessionUserId: getUser failed", error);
+      return null;
+    }
+    return data?.user?.id ?? null;
+  } catch (error) {
+    warnSessionResolve("resolveSessionUserId: getUser threw", error);
+    return null;
+  }
+}
+
+/**
+ * Load rating windows in parallel stages of two, selecting in window order.
+ * Windows are ordered narrowest to widest and fetched in parallel stages of
+ * two in that order. Contract: the first window in order with at least 5
+ * puzzles wins (its unawaited stage sibling is aborted); otherwise the last
+ * non-empty fulfilled window is served (silent degradation is intentional —
+ * once a non-empty candidate has been fulfilled, serve it rather than fail on
+ * another window's rejection); if an entire stage rejects before any non-empty
+ * candidate has been fulfilled, stop immediately and rethrow the first
+ * rejection in window order without requesting later stages (fast-fail on
+ * outages/rate limits); if every window fulfilled empty, return `[]`. Per-window seed; the ≥5 early return aborts unawaited stage siblings
+ * via `AbortSignal`.
+ */
 export async function loadWindowedCatalog(
   mode: PuzzleMode,
   theme: PuzzleTheme | null,
@@ -127,27 +248,106 @@ export async function loadWindowedCatalog(
   loader: typeof loadPuzzleCatalog = loadPuzzleCatalog,
   difficulty: Difficulty | null = null,
 ): Promise<CompiledPuzzle[]> {
-  const seed = (Math.random() * 0xffffffff) >>> 0;
-  let widest: CompiledPuzzle[] = [];
   // SIG-1256: a band is one fixed window; it never widens past the band.
   const windows = difficulty
     ? [DIFFICULTY_BANDS[difficulty]]
     : ratingWindowRequests(sessionTarget(rating, solvedInSession, mode));
-  for (const window of windows) {
-    const catalog = await loader({
+  return loadWindowStages(windows, theme, capExcludeIds(exclude), loader);
+}
+
+/** Stage runner for `loadWindowedCatalog`; exported so its empty-windows guard is directly testable. */
+export async function loadWindowStages(
+  windows: readonly RatingWindow[],
+  theme: PuzzleTheme | null,
+  excludeIds: string[],
+  loader: typeof loadPuzzleCatalog,
+): Promise<CompiledPuzzle[]> {
+  // Intentional (OCR r7): empty windows is an invariant violation, not an
+  // empty pool — both derivations above always yield ≥1 window (band
+  // singleton / rating windows), so throw loudly (the init effect's generic
+  // catch surfaces it as loadError) instead of masquerading as exhausted [].
+  if (windows.length === 0) {
+    throw new Error("loadWindowedCatalog: no puzzle windows were requested");
+  }
+  // SIG-1780: fetch windows in parallel stages of two; the narrowest with at
+  // least 5 wins in window order, else the last non-empty fulfilled window.
+  // A fully rejected stage with no non-empty fallback rethrows immediately.
+  // Seed is per window (random per call), not shared across windows.
+  let lastFulfilled: CompiledPuzzle[] | null = null;
+  // Single rejection slot (SIG-1780 OCR r6): null until the first rejected
+  // window in window order, then its normalized Error — no separate boolean.
+  let firstRejection: Error | null = null;
+  const asError = (reason: unknown): Error =>
+    reason instanceof Error
+      ? reason
+      : new Error(`loadWindowedCatalog: puzzle catalog request failed: ${String(reason)}`);
+  const fetchWindow = async (window: RatingWindow, signal: AbortSignal): Promise<CompiledPuzzle[]> =>
+    loader({
       minRating: window.minRating,
       maxRating: window.maxRating,
       theme: theme ?? undefined,
       limit: 50,
-      exclude: capExcludeIds(exclude),
-      seed,
+      exclude: excludeIds,
+      seed: (Math.random() * 0xffffffff) >>> 0,
+      signal,
     });
-    widest = catalog;
-    if (catalog.length >= 5) {
-      return catalog;
+  for (let start = 0; start < windows.length; start += 2) {
+    // Fire both stage windows now, then await their settled outcomes in window
+    // order: a narrowest window with >=5 returns without waiting for its sibling.
+    // Each window gets its own AbortController so that early return can abort
+    // the not-yet-awaited sibling(s) of this stage (OCR r6; the request was
+    // already sent, so it still counts toward the /api/puzzles rate limit).
+    const stageWindows = windows.slice(start, start + 2);
+    const controllers = stageWindows.map(() => new AbortController());
+    // Both promise handlers are attached immediately when the stage windows
+    // are fired, so a sibling that is never awaited (early return after
+    // abort, or any odd trailing stage) always has its rejection consumed
+    // and cannot surface as an unhandled rejection.
+    const settled = stageWindows.map((window, index) =>
+      fetchWindow(window, controllers[index]!.signal).then(
+        (value) => ({ status: "fulfilled" as const, value }),
+        (reason: unknown) => ({ status: "rejected" as const, reason }),
+      ),
+    );
+    // True when some window of this stage fulfilled (even empty) — not a
+    // stage "success" verdict.
+    let stageHadFulfilled = false;
+    for (let index = 0; index < settled.length; index += 1) {
+      const result = await settled[index]!;
+      if (result.status === "fulfilled") {
+        stageHadFulfilled = true;
+        if (result.value.length > 0) {
+          lastFulfilled = result.value;
+        }
+        if (result.value.length >= 5) {
+          // Abort only the siblings not yet awaited in this stage.
+          for (let sibling = index + 1; sibling < controllers.length; sibling += 1) {
+            controllers[sibling]!.abort();
+          }
+          return result.value;
+        }
+      } else if (firstRejection === null) {
+        firstRejection = asError(result.reason);
+      }
+    }
+    // Fast-fail before trying later stages when this entire stage rejected and
+    // no earlier stage produced a non-empty candidate: silent degradation only
+    // applies once a usable candidate has already been fulfilled, so stop here
+    // and rethrow `firstRejection` instead of spending later stages on an
+    // outage or rate limit. (All promises in this stage have already settled.)
+    if (firstRejection !== null && lastFulfilled === null && !stageHadFulfilled) {
+      throw firstRejection;
     }
   }
-  return widest;
+  if (lastFulfilled !== null) {
+    return lastFulfilled;
+  }
+  if (firstRejection !== null) {
+    throw firstRejection;
+  }
+  // Invariant: `windows.length > 0` (guard above) and the loop completed, so
+  // with no non-empty fallback and no rejection every window fulfilled empty.
+  return [];
 }
 
 export function rushAfterMiss(strikes: number, secondsLeft: number): { strikes: number; over: boolean } {
@@ -469,18 +669,42 @@ export function usePuzzleSession({
       setExhausted(false);
       try {
         const supabase = createBrowserSupabase();
-        const user = supabase ? (await supabase.auth.getUser()).data.user : null;
-        const userId = user?.id ?? null;
-        sessionUserIdRef.current = userId;
-        const loaded = await hydratePuzzleProgress(userId);
+        // SIG-1780: client id from resolveSessionUserId (getSession fast path, getUser fallback) only.
+        const userId = await resolveSessionUserId(supabase);
         if (cancel) {
           return;
         }
-        // SIG-1179: merge the anonymous buffer into the account ledger, then
-        // seed the session exclude with the local set. Signed-in users rely
-        // on the puzzles_unseen RPC for the account ledger (never downloaded)
-        // plus this seeded set + in-session ids sent as `exclude`.
-        const seenLocal = mode === "daily" || mode === "mistakes" ? new Set<string>() : await mergeLocalSeenToAccount(userId);
+        sessionUserIdRef.current = userId;
+        // SIG-1780: hydration and seen merge are independent, so run concurrently.
+        // Cancel semantics: the `if (cancel) return` above (during
+        // resolveSessionUserId) skips firing both calls entirely; a cancel set
+        // while this Promise.all is in flight does NOT abort the calls — both
+        // were already fired and their network calls/remote writes run to
+        // completion; only the React state update from the settled result is
+        // discarded at the check below.
+        // Daily/mistakes keep an empty seen set; server-side unseen uses the JWT, not this id.
+        // A merge rejection is isolated so it cannot reject the whole
+        // Promise.all and discard the already-resolved progress. The fallback
+        // is the local seen set, not empty: mergeLocalSeenToAccount already
+        // swallows remote upsert failures and returns the local set, so this
+        // catch covers only unexpected rejections of the merge itself and
+        // degrades to the local seen set — degrading to an empty set would
+        // drop the local seen ledger from `exclude` below and could re-serve
+        // seen puzzles.
+        // mergeLocalSeenToAccount performs its module-state assignment
+        // (seenAccountUserId) and seen-owner writes (writeSeenOwner /
+        // writeLocalSeen) in its synchronous prefix, before its first await
+        // (the remote upsert): calling it runs that prefix synchronously, so
+        // those writes complete before Promise.all yields, and the
+        // loadSeenIds fallback in the catch below — which runs only after
+        // that prefix has finished or thrown — cannot race them.
+        const [loaded, seenLocal] = await Promise.all([
+          hydratePuzzleProgress(userId),
+          mode === "daily" || mode === "mistakes"
+            ? Promise.resolve(new Set<string>())
+            : mergeLocalSeenToAccount(userId).catch(() => loadSeenIds()),
+        ]);
+        // Cancel check (see cancel semantics above).
         if (cancel) {
           return;
         }
