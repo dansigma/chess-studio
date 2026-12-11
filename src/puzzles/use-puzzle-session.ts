@@ -232,10 +232,11 @@ export async function resolveSessionUserId(
  * two in that order. Contract: the first window in order with at least 5
  * puzzles wins (its unawaited stage sibling is aborted); otherwise the last
  * non-empty fulfilled window is served (silent degradation is intentional —
- * serve wider-band puzzles rather than fail when a candidate exists); a
- * fully rejected stage with no non-empty fallback rethrows immediately (the
- * first rejection in window order); if every window fulfilled empty, return
- * `[]`. Per-window seed; the ≥5 early return aborts unawaited stage siblings
+ * once a non-empty candidate has been fulfilled, serve it rather than fail on
+ * another window's rejection); if an entire stage rejects before any non-empty
+ * candidate has been fulfilled, stop immediately and rethrow the first
+ * rejection in window order without requesting later stages (fast-fail on
+ * outages/rate limits); if every window fulfilled empty, return `[]`. Per-window seed; the ≥5 early return aborts unawaited stage siblings
  * via `AbortSignal`.
  */
 export async function loadWindowedCatalog(
@@ -329,10 +330,11 @@ export async function loadWindowStages(
         firstRejection = asError(result.reason);
       }
     }
-    // Abort only before any window has fulfilled a usable result: with
-    // `lastFulfilled === null` and no fulfilled window in this stage, a
-    // rejection is necessarily already recorded in `firstRejection`, so
-    // rethrow it now instead of spending later stages on the same failure.
+    // Fast-fail before trying later stages when this entire stage rejected and
+    // no earlier stage produced a non-empty candidate: silent degradation only
+    // applies once a usable candidate has already been fulfilled, so stop here
+    // and rethrow `firstRejection` instead of spending later stages on an
+    // outage or rate limit. (All promises in this stage have already settled.)
     if (firstRejection !== null && lastFulfilled === null && !stageHadFulfilled) {
       throw firstRejection;
     }
