@@ -24,7 +24,7 @@ test("landing renders Portuguese by default", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Perguntas frequentes" })).toBeVisible();
   await expect(page.locator("details.landing-faq-item")).toHaveCount(5);
   await expect(page.getByText("É grátis?")).toBeVisible();
-  await expect(page.getByText(/Grátis durante o acesso antecipado/)).toBeVisible();
+  await expect(page.getByText(/Grátis durante o acesso antecipado/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pronto para revisar a próxima partida?" })).toBeVisible();
   // JSON-LD: Organization + WebSite server tags, parseable, no Course.
   const jsonLd = await page.locator('script[type="application/ld+json"]').first().textContent();
