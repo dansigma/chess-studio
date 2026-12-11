@@ -920,165 +920,50 @@ body:has(.landing-shell) {
   height: auto;
 }
 
-/* SIG-1786: Base Xadrez Digital visual — pure CSS explorer card plus a
-   compact Pergunte ao Mestre card (no JS/image), mirroring the review
-   card above. Inside an aria-hidden figure, so <p> titles only. */
-.landing-database {
-  border-radius: 10px;
-  background: var(--landing-surface);
-  padding: clamp(14px, 2.4vw, 26px);
+/* Base Xadrez Digital showcase: two real Studio panel screenshots side by
+   side (Livro de Aberturas + Base de Partidas), stacked cleanly on phones. */
+.landing-database-grid {
   display: grid;
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.landing-database-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-width: 0;
 }
 
-.landing-database-card {
-  border: 1px solid var(--landing-border);
+.landing-database-window {
+  overflow: hidden;
+  aspect-ratio: 694 / 531;
   border-radius: 10px;
   background: var(--studio-bg);
-  padding: 14px 16px;
-  min-width: 0;
 }
 
-.landing-database-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px 12px;
+.landing-database-window img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
-.landing-database-head-text {
-  min-width: 0;
+.landing-database-caption {
+  padding-inline: 4px;
 }
 
 .landing-database-card-title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
-}
-
-.landing-database-position {
-  margin-top: 2px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--landing-muted);
-  overflow-wrap: anywhere;
-}
-
-.landing-database-source {
-  flex: none;
-  padding: 4px 9px;
-  border: 1px solid var(--landing-border);
-  border-radius: 999px;
-  font-size: 11.5px;
-  color: var(--landing-body);
-  background: var(--landing-surface-2);
-  white-space: nowrap;
-}
-
-.landing-database-moves {
-  margin-top: 14px;
-  display: grid;
-  gap: 8px;
-}
-
-.landing-database-moves li {
-  display: grid;
-  grid-template-columns: 68px minmax(0, 1fr) minmax(54px, auto);
-  align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 7px;
-  background: var(--landing-surface-2);
-  min-width: 0;
-}
-
-.landing-database-move {
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 12.5px;
   color: var(--landing-foreground);
 }
 
-.landing-database-result {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.landing-database-bar {
-  display: flex;
-  height: 8px;
-  border: 1px solid var(--landing-border);
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--studio-track);
-}
-
-.landing-database-bar span {
-  display: block;
-  height: 100%;
-}
-
-.landing-database-bar span[data-kind="win"] {
-  background: var(--studio-win);
-}
-
-.landing-database-bar span[data-kind="draw"] {
-  background: var(--studio-draw);
-}
-
-.landing-database-bar span[data-kind="black"] {
-  background: var(--studio-result-black);
-}
-
-.landing-database-summary {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--landing-muted);
-  white-space: nowrap;
-}
-
-.landing-database-count {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  color: var(--landing-foreground);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.landing-database-ask {
-  border: 1px solid var(--landing-border);
-  border-left: 3px solid var(--landing-accent);
-  border-radius: 10px;
-  background: var(--landing-surface-2);
-  padding: 14px 16px;
-  min-width: 0;
-}
-
-.landing-database-ask-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--landing-accent-text);
-}
-
-.landing-database-ask-question {
-  margin-top: 8px;
-  font-size: 14px;
-  font-weight: 550;
-  line-height: 1.45;
-  color: var(--landing-foreground);
-}
-
-.landing-database-ask-answer {
+.landing-database-card-body {
   margin-top: 6px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.55;
   color: var(--landing-muted);
+  text-wrap: pretty;
 }
 
 /* Account block: copy + CTA left, benefit list right (no visual). */
@@ -1329,11 +1214,9 @@ body:has(.landing-shell) {
     display: none;
   }
 
-  /* SIG-1786: keep the database card inside a 390px viewport. */
-  .landing-database-moves li {
-    grid-template-columns: 60px minmax(0, 1fr) minmax(50px, auto);
-    gap: 8px;
-    padding: 8px;
+  .landing-database-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
   }
 
   .landing-trust {

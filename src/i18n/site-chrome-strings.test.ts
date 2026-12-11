@@ -69,7 +69,7 @@ test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
   // The human-move engine is "Pinokio" in user-facing text (never "Maia").
   assert.match(tSiteChrome("pt-br", "site.landing.heroImageAlt"), /Pinokio/);
   assert.match(tSiteChrome("en", "site.landing.heroImageAlt"), /Pinokio/);
-  // SIG-1786: Base Xadrez Digital & Pergunte ao Mestre (interpolated {millions}).
+  // Base Xadrez Digital & Pergunte ao Mestre (interpolated {millions}).
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseEyebrow"), "Base Xadrez Digital");
   assert.equal(tSiteChrome("en", "site.landing.databaseEyebrow"), "Xadrez Digital Database");
   assert.equal(
@@ -80,38 +80,28 @@ test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
     tSiteChrome("en", "site.landing.databaseTitle", { millions: 11 }),
     "Explore more than 11 million games.",
   );
-  assert.equal(
-    tSiteChrome("pt-br", "site.landing.databaseBody"),
-    "Pesquise qualquer abertura na árvore de lances, compare resultados em partidas de torneio e monte seu repertório direto no Studio.",
-  );
-  assert.equal(
-    tSiteChrome("en", "site.landing.databaseBody"),
-    "Search any opening in the move tree, compare tournament results and build your repertoire right inside the Studio.",
-  );
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseItemExplorerTitle"), "Explorador de aberturas");
-  assert.equal(tSiteChrome("en", "site.landing.databaseItemExplorerTitle"), "Opening explorer");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseItemModelsTitle"), "Partidas modelo de GMs");
-  assert.equal(tSiteChrome("en", "site.landing.databaseItemModelsTitle"), "GM model games");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseItemRepertoireTitle"), "Repertório e preparação");
-  assert.equal(tSiteChrome("en", "site.landing.databaseItemRepertoireTitle"), "Repertoire and prep");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseItemAskMasterTitle"), "Pergunte ao Mestre");
-  assert.equal(tSiteChrome("en", "site.landing.databaseItemAskMasterTitle"), "Ask the Master");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseItemAskMasterBody"), "Tire dúvidas sobre qualquer posição no Studio — planos, lances candidatos e partidas modelo explicados em português (com conta, limite diário).");
-  assert.equal(tSiteChrome("en", "site.landing.databaseItemAskMasterBody"), "Ask about any position in the Studio — plans, candidate moves and model games explained clearly (signed-in, daily limit).");
+  assert.match(tSiteChrome("pt-br", "site.landing.databaseBody"), /livro de aberturas/);
+  assert.match(tSiteChrome("en", "site.landing.databaseBody"), /opening book/);
+  assert.equal(tSiteChrome("pt-br", "site.landing.databaseChipBook"), "Livro de aberturas");
+  assert.equal(tSiteChrome("en", "site.landing.databaseChipBook"), "Opening book");
+  assert.equal(tSiteChrome("pt-br", "site.landing.databaseChipGames"), "Base de partidas");
+  assert.equal(tSiteChrome("en", "site.landing.databaseChipGames"), "Games database");
+  assert.equal(tSiteChrome("pt-br", "site.landing.databaseChipRepertoire"), "Repertório");
+  assert.equal(tSiteChrome("en", "site.landing.databaseChipRepertoire"), "Repertoire");
+  assert.equal(tSiteChrome("pt-br", "site.landing.databaseChipAskMaster"), "Pergunte ao Mestre");
+  assert.equal(tSiteChrome("en", "site.landing.databaseChipAskMaster"), "Ask the Master");
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseCta"), "Explorar aberturas");
   assert.equal(tSiteChrome("en", "site.landing.databaseCta"), "Explore openings");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseVisualPosition"), "Siciliana · 1.e4 c5 2.Cf3 d6 3.d4");
-  assert.equal(tSiteChrome("en", "site.landing.databaseVisualPosition"), "Sicilian · 1.e4 c5 2.Nf3 d6 3.d4");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseVisualSource"), "Base Xadrez Digital");
-  assert.equal(tSiteChrome("en", "site.landing.databaseVisualSource"), "Xadrez Digital Database");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseVisualMove2"), "3… Cf6");
-  assert.equal(tSiteChrome("en", "site.landing.databaseVisualMove2"), "3… Nf6");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseVisualMove1Count"), "412 mil");
-  assert.equal(tSiteChrome("en", "site.landing.databaseVisualMove1Count"), "412k");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseAskLabel"), "Pergunte ao Mestre");
-  assert.equal(tSiteChrome("en", "site.landing.databaseAskLabel"), "Ask the Master");
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseAskQuestion"), "Qual o plano das brancas após 3… cxd4?");
-  assert.equal(tSiteChrome("en", "site.landing.databaseAskQuestion"), "What is White's plan after 3… cxd4?");
+  assert.equal(tSiteChrome("pt-br", "site.landing.databaseBookTitle"), "Livro de aberturas");
+  assert.equal(tSiteChrome("en", "site.landing.databaseBookTitle"), "Opening book");
+  assert.match(tSiteChrome("pt-br", "site.landing.databaseBookImageAlt"), /11\.420\.052/);
+  assert.match(tSiteChrome("en", "site.landing.databaseBookImageAlt"), /11,420,052/);
+  assert.equal(tSiteChrome("pt-br", "site.landing.databaseGamesTitle"), "Base de partidas");
+  assert.equal(tSiteChrome("en", "site.landing.databaseGamesTitle"), "Games database");
+  assert.match(tSiteChrome("pt-br", "site.landing.databaseGamesBody"), /Pergunte ao Mestre/);
+  assert.match(tSiteChrome("en", "site.landing.databaseGamesBody"), /Ask the Master/);
+  assert.match(tSiteChrome("pt-br", "site.landing.databaseGamesImageAlt"), /Carlsen/);
+  assert.match(tSiteChrome("en", "site.landing.databaseGamesImageAlt"), /Carlsen/);
 });
 
 test("SIG-1744: page-title strings mirror the server metadata in both locales", () => {
