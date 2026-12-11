@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { t } from "@/src/i18n/strings";
+import { tSiteChrome } from "@/src/i18n/site-chrome-strings";
 import { LEGAL_COMPANY } from "@/src/lib/legal/config";
+import { BrandLockup } from "@/src/studio/ui/BrandLockup";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 
@@ -25,9 +27,46 @@ const FOOTER_LINK =
  *
  * SIG-1729: locale comes from the preferences store, not the Studio store,
  * so the footer stays out of the Studio chunk on public pages.
+ *
+ * SIG-1772: `variant="landing"` renders the approved always-dark landing
+ * footer (mockup SIG-1770): brand + tagline on the left, Studio / Courses /
+ * Puzzles / Contact / Privacy / Terms on the right. It is only used inside
+ * `.landing-shell` on `/` (its colours are the --landing-* tokens scoped
+ * there) and ignores `hideBelowLg`.
  */
-export function SiteFooter({ hideBelowLg = false }: { hideBelowLg?: boolean }) {
+export function SiteFooter({
+  hideBelowLg = false,
+  variant = "default",
+}: {
+  hideBelowLg?: boolean;
+  variant?: "default" | "landing";
+}) {
   const locale = usePreferencesStore((state) => state.locale);
+  if (variant === "landing") {
+    return (
+      <footer className="landing-footer">
+        <div className="landing-footer-inner">
+          <div>
+            <Link href="/" className="landing-footer-brand">
+              <BrandLockup size="lg" />
+            </Link>
+            <p className="landing-footer-tagline">{tSiteChrome(locale, "site.landing.footerTagline")}</p>
+          </div>
+          <nav
+            className="landing-footer-nav"
+            aria-label={tSiteChrome(locale, "site.landing.footerNavLabel")}
+          >
+            <HoverPrefetchLink href="/studio">{t(locale, "nav.studio")}</HoverPrefetchLink>
+            <Link href="/courses">{t(locale, "nav.courses")}</Link>
+            <HoverPrefetchLink href="/puzzles">{t(locale, "nav.puzzles")}</HoverPrefetchLink>
+            <a href={`mailto:${LEGAL_COMPANY.contact}`}>{t(locale, "nav.contact")}</a>
+            <Link href="/privacidade">{t(locale, "nav.privacy")}</Link>
+            <Link href="/termos">{t(locale, "nav.terms")}</Link>
+          </nav>
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer
       className={`${hideBelowLg ? "hidden lg:flex" : "flex"} flex-wrap justify-center gap-x-4 border-t border-studio-border px-4 py-2 text-caption text-studio-faint`}

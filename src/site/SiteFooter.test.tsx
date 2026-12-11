@@ -65,6 +65,35 @@ test("SiteFooter hideBelowLg renders hidden below lg and flex from lg up; the de
   }
 });
 
+// SIG-1772: the landing variant renders the mockup footer — brand and
+// tagline left, Studio/Courses/Puzzles/Contact/Privacy/Terms right.
+test("SiteFooter landing variant renders brand, tagline and mockup link order", () => {
+  act(() => {
+    useStudioStore.getState().setLocale("pt-br");
+  });
+  try {
+    render(<SiteFooter variant="landing" />);
+    assert.ok(screen.getByText(/Feito para quem estuda xadrez no Brasil/));
+    const brand = screen.getByRole("link", { name: /Xadrez Digital/ });
+    assert.equal(brand.getAttribute("href"), "/");
+    const links = footerLinks().filter((a) => a !== brand);
+    assert.deepEqual(
+      links.map((a) => a.textContent),
+      ["Studio", "Cursos", "Exercícios", "Contato", "Privacidade", "Termos"],
+    );
+    assert.deepEqual(
+      links.map((a) => a.getAttribute("href")),
+      ["/studio", "/courses", "/puzzles", `mailto:${LEGAL_COMPANY.contact}`, "/privacidade", "/termos"],
+    );
+    // SIG-1728: heavy Studio/Puzzles routes prefetch on intent only.
+    assert.equal(links[0].getAttribute("data-prefetch"), "false");
+    assert.equal(links[2].getAttribute("data-prefetch"), "false");
+    assert.ok(screen.getByRole("navigation", { name: "Rodapé" }));
+  } finally {
+    cleanup();
+  }
+});
+
 test("SiteFooter labels the links in Portuguese after a locale switch", () => {
   useStudioStore.getState().setLocale("pt-br");
   try {

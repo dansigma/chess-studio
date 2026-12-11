@@ -1,15 +1,13 @@
 // SIG-1713: `/` is an indexable pt-BR landing page (200, no redirect),
-// rendered from the cookie-free public client so it stays static/ISR.
-// Supabase unavailable/misconfigured degrades to the hero without the
-// course section instead of failing the page.
+// statically renderable/ISR. SIG-1772: the page is wrapped in the
+// always-dark `.landing-shell` scope (header + hero + footer dark even
+// under the light theme) and carries only the hero — the old features
+// grid and published-courses block are gone (courses return in SIG-1774).
 import assert from "node:assert/strict";
 import { after, before, mock, test } from "node:test";
 import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
 import { cleanup, render, screen } from "@testing-library/react";
-import { createFakeSupabase, mockSupabaseModules, type FakeSupabaseState } from "@/src/test-utils/route-test.ts";
 import { redirect } from "@/src/test-utils/stubs/next-navigation.ts";
-
-const supabaseState: FakeSupabaseState = {};
 
 mock.module("next/navigation", {
   namedExports: {
@@ -18,8 +16,6 @@ mock.module("next/navigation", {
     usePathname: () => "/",
   },
 });
-
-mockSupabaseModules(supabaseState);
 
 mock.module("@/src/lib/supabase/client.ts", {
   namedExports: {
@@ -40,39 +36,6 @@ mock.module("@/app/admin/courses/actions.ts", {
 });
 
 const { default: Home, metadata, revalidate } = await import("./page.tsx");
-
-function courseRow(overrides: Record<string, unknown> = {}) {
-  return {
-    id: "11111111-1111-4111-8111-111111111111",
-    slug: "aberturas-basicas",
-    title: "Aberturas Básicas",
-    summary: "<p>Os fundamentos das aberturas.</p>",
-    cover_url: null,
-    video_url: null,
-    theme: "openings",
-    color: "white",
-    outline: [],
-    published_at: "2026-01-01T00:00:00.000Z",
-    status: "published",
-    access_tier: "free",
-    price_cents: null,
-    currency: "BRL",
-    author_display_name: "Ada Jogadora",
-    review_note: null,
-    level: "beginner",
-    elo_min: null,
-    elo_max: null,
-    language: "pt-br",
-    duration_minutes: 90,
-    elo_best_min: null,
-    elo_best_max: null,
-    stats: null,
-    author_title: null,
-    author_rating: null,
-    author_photo_url: null,
-    ...overrides,
-  };
-}
 
 before(() => {
   setupDom();
@@ -105,50 +68,28 @@ test("metadata is pt-BR with a canonical root and the page ISR-revalidates", () 
   assert.deepEqual(twitter.images, og.images);
 });
 
-test("renders the landing with published-course cards and no redirect (drafts filtered out)", async () => {
-  // The fake ignores the `.eq("status", "published")` filter like the real
-  // client would only after the server applies it; the page re-checks
-  // `isPublishedCourse` itself (SIG-861), so the draft row must not card.
-  supabaseState.public = createFakeSupabase({
-    tables: {
-      courses: {
-        selectRows: [
-          courseRow(),
-          courseRow({
-            id: "33333333-3333-4333-8333-333333333333",
-            slug: "rascunho-secreto",
-            title: "Rascunho Secreto",
-            status: "draft",
-            published_at: null,
-          }),
-        ],
-      },
-    },
-  });
+test("renders the always-dark shell: header, hero and footer inside the landing scope, no redirect", async () => {
   try {
     const element = await Home();
-    render(element);
-    assert.ok(screen.getByRole("heading", { level: 1 }));
+    const { container } = render(element);
+    // SIG-1772: one dark scope wraps the whole page chrome.
+    const shell = container.querySelector(".landing-shell");
+    assert.ok(shell, "landing shell wrapper renders");
+    assert.equal(shell.getAttribute("data-color-scheme"), "dark");
+    assert.ok(shell.querySelector("header"), "header is inside the dark scope");
+    assert.ok(shell.querySelector("main"), "hero main is inside the dark scope");
+    assert.ok(shell.querySelector("footer"), "footer is inside the dark scope");
+    // Hero copy and actions (pt-BR server render).
+    const heading = screen.getByRole("heading", { level: 1 });
+    assert.match(heading.textContent ?? "", /Estude xadrez/);
+    assert.match(heading.textContent ?? "", /a partir das suas partidas\./);
     assert.equal(screen.getByRole("link", { name: "Abrir o Studio" }).getAttribute("href"), "/studio");
     assert.equal(screen.getByRole("link", { name: "Ver cursos" }).getAttribute("href"), "/courses");
-    assert.equal(screen.getByRole("link", { name: "Treinar exercícios" }).getAttribute("href"), "/puzzles");
-    assert.equal(screen.getByRole("link", { name: "Aberturas Básicas" }).getAttribute("href"), "/courses/aberturas-basicas");
-    assert.equal(screen.queryByRole("link", { name: "Rascunho Secreto" }), null);
+    assert.equal(screen.queryByRole("link", { name: "Treinar exercícios" }), null);
+    assert.ok(screen.getByText("Grátis durante o acesso antecipado · sem cartão de crédito"));
+    // Shared footer links.
     assert.equal(screen.getByRole("link", { name: "Privacidade" }).getAttribute("href"), "/privacidade");
     assert.equal(screen.getByRole("link", { name: "Termos" }).getAttribute("href"), "/termos");
-  } finally {
-    cleanup();
-  }
-});
-
-test("renders the hero without the course section when Supabase is unavailable", async () => {
-  supabaseState.public = null;
-  try {
-    const element = await Home();
-    render(element);
-    assert.ok(screen.getByRole("heading", { level: 1 }));
-    assert.equal(screen.queryByRole("heading", { name: "Cursos publicados" }), null);
-    assert.equal(screen.getByRole("link", { name: "Abrir o Studio" }).getAttribute("href"), "/studio");
   } finally {
     cleanup();
   }

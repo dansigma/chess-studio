@@ -90,7 +90,7 @@ describe("buildAnalyticsDataPoint", () => {
     const parsed = parseAnalyticsEvent(
       body({
         event: "cta_click",
-        cta: "feature_puzzles",
+        cta: "hero_courses",
         path: "/courses?x=1",
         locale: "en",
         referrerHost: "news.example.org",
@@ -100,7 +100,7 @@ describe("buildAnalyticsDataPoint", () => {
     assert.ok(parsed);
     assert.deepEqual(buildAnalyticsDataPoint(parsed), {
       indexes: ["cta_click"],
-      blobs: ["cta_click", "feature_puzzles", "/courses", "en", "news.example.org", "mobile"],
+      blobs: ["cta_click", "hero_courses", "/courses", "en", "news.example.org", "mobile"],
       doubles: [1],
     });
   });

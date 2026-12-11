@@ -33,22 +33,17 @@ export const SITE_CHROME_STRING_KEYS = [
   // SIG-1744: landing copy (was hard-coded pt-BR in LandingPage) and the
   // client-side page titles (see src/i18n/page-titles.ts). Kept in this
   // small table — not course-strings — so the `/` bundle stays lean.
+  // SIG-1772: hero copy for the always-dark landing (mockup SIG-1770).
+  "site.landing.heroPill",
   "site.landing.heroTitle",
+  "site.landing.heroTitleAccent",
   "site.landing.heroBody",
+  "site.landing.heroImageAlt",
   "site.landing.openStudio",
   "site.landing.viewCourses",
-  "site.landing.trainPuzzles",
-  "site.landing.featuresLabel",
-  "site.landing.featureStudioTitle",
-  "site.landing.featureStudioText",
-  "site.landing.featureExplorerTitle",
-  "site.landing.featureExplorerText",
-  "site.landing.featureCoursesTitle",
-  "site.landing.featureCoursesText",
-  "site.landing.featurePuzzlesTitle",
-  "site.landing.featurePuzzlesText",
-  "site.landing.publishedCourses",
-  "site.landing.viewAllCourses",
+  "site.landing.heroFreeNote",
+  "site.landing.footerTagline",
+  "site.landing.footerNavLabel",
   "site.title.home",
   "site.title.courses",
   "site.title.puzzles",
@@ -84,27 +79,19 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.notFound.title": "Page not found",
   "site.notFound.body": "The page you're looking for doesn't exist or was moved.",
   "site.notFound.home": "Home",
-  "site.landing.heroTitle": "Analyze games, study openings and train your chess",
+  "site.landing.heroPill": "Early access · 100% in your browser",
+  "site.landing.heroTitle": "Study chess",
+  "site.landing.heroTitleAccent": "from your own games.",
   "site.landing.heroBody":
-    "Xadrez Digital is an analysis studio with an engine and opening explorer, with complete courses and tactics puzzles — all in the browser, nothing to install.",
+    "Bring your games from Lichess, Chess.com or a tournament and review them all with Stockfish, with no limits. Then explore openings, take courses and train puzzles — in Portuguese.",
+  "site.landing.heroImageAlt":
+    "The Xadrez Digital Studio analyzing a game: board, Stockfish lines, Pinokio moves, notation and the Xadrez Digital opening base.",
   "site.landing.openStudio": "Open the Studio",
   "site.landing.viewCourses": "View courses",
-  "site.landing.trainPuzzles": "Train puzzles",
-  "site.landing.featuresLabel": "Features",
-  "site.landing.featureStudioTitle": "Analysis studio with engine",
-  "site.landing.featureStudioText":
-    "Analyze games and positions move by move, with the best continuation on screen.",
-  "site.landing.featureExplorerTitle": "Opening explorer",
-  "site.landing.featureExplorerText":
-    "Browse the opening book and see which moves masters play in each position.",
-  "site.landing.featureCoursesTitle": "Complete courses",
-  "site.landing.featureCoursesText":
-    "Study by topic, with explanations next to the board and spaced repetition.",
-  "site.landing.featurePuzzlesTitle": "Tactics puzzles",
-  "site.landing.featurePuzzlesText":
-    "Train your calculation with daily problems, sequences and timed modes.",
-  "site.landing.publishedCourses": "Published courses",
-  "site.landing.viewAllCourses": "View all courses",
+  "site.landing.heroFreeNote": "Free during early access · no credit card required",
+  "site.landing.footerTagline":
+    "Made for people who study chess in Brazil. Puzzles from the open Lichess database (CC0) · Stockfish analysis.",
+  "site.landing.footerNavLabel": "Footer",
   "site.title.home": "{name} – chess analysis with engine",
   "site.title.courses": "Courses",
   "site.title.puzzles": "Puzzles",
@@ -137,28 +124,20 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.notFound.title": "Página não encontrada",
   "site.notFound.body": "A página que você procura não existe ou foi movida.",
   "site.notFound.home": "Início",
-  "site.landing.heroTitle": "Analise partidas, estude aberturas e treine xadrez",
-  // Brand spelling "Studio" (see the dedicated i18n test for the rule).
+  "site.landing.heroPill": "Acesso antecipado · 100% no navegador",
+  "site.landing.heroTitle": "Estude xadrez",
+  "site.landing.heroTitleAccent": "a partir das suas partidas.",
   "site.landing.heroBody":
-    "O Xadrez Digital é um Studio de análise com engine e explorador de aberturas, com cursos completos e exercícios de tática — tudo no navegador, sem instalar nada.",
+    "Traga suas partidas do Lichess, do Chess.com ou do torneio e revise todas com Stockfish, sem limite. Depois, explore aberturas, faça cursos e treine exercícios — em português.",
+  // The human-move engine is "Pinokio" in user-facing text (never "Maia").
+  "site.landing.heroImageAlt":
+    "Studio do Xadrez Digital analisando uma partida: tabuleiro, linhas do Stockfish, lances do Pinokio, notação e a Base Xadrez Digital.",
   "site.landing.openStudio": "Abrir o Studio",
   "site.landing.viewCourses": "Ver cursos",
-  "site.landing.trainPuzzles": "Treinar exercícios",
-  "site.landing.featuresLabel": "Recursos",
-  "site.landing.featureStudioTitle": "Studio de análise com engine",
-  "site.landing.featureStudioText":
-    "Analise partidas e posições lance a lance, com a melhor continuação na tela.",
-  "site.landing.featureExplorerTitle": "Explorador de aberturas",
-  "site.landing.featureExplorerText":
-    "Navegue pelo livro de aberturas e veja quais lances os mestres jogam em cada posição.",
-  "site.landing.featureCoursesTitle": "Cursos completos",
-  "site.landing.featureCoursesText":
-    "Estude por temas, com explicação ao lado do tabuleiro e revisão espaçada.",
-  "site.landing.featurePuzzlesTitle": "Exercícios de tática",
-  "site.landing.featurePuzzlesText":
-    "Treine cálculo com exercícios diários, sequências e modos cronometrados.",
-  "site.landing.publishedCourses": "Cursos publicados",
-  "site.landing.viewAllCourses": "Ver todos os cursos",
+  "site.landing.heroFreeNote": "Grátis durante o acesso antecipado · sem cartão de crédito",
+  "site.landing.footerTagline":
+    "Feito para quem estuda xadrez no Brasil. Exercícios do banco aberto do Lichess (CC0) · análise com Stockfish.",
+  "site.landing.footerNavLabel": "Rodapé",
   "site.title.home": "{name} – análise de xadrez com engine",
   "site.title.courses": "Cursos",
   "site.title.puzzles": "Exercícios",
