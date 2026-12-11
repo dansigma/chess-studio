@@ -155,3 +155,20 @@ describe("createAnalyticsReporter.trackOnce", () => {
     assert.equal(t.fetches.length, 0);
   });
 });
+
+it("caps events per page load at MAX_FUNNEL_EVENTS_PER_LOAD", async () => {
+  const { createAnalyticsReporter, MAX_FUNNEL_EVENTS_PER_LOAD } = await import("./analytics-reporter.ts");
+  let beacons = 0;
+  const reporter = createAnalyticsReporter({
+    sendBeacon: () => {
+      beacons += 1;
+      return true;
+    },
+    fetchFn: null,
+    storage: null,
+  });
+  for (let i = 0; i < MAX_FUNNEL_EVENTS_PER_LOAD + 5; i += 1) {
+    reporter.track({ event: "cta_click", cta: "hero_open_studio" });
+  }
+  assert.equal(beacons, MAX_FUNNEL_EVENTS_PER_LOAD);
+});

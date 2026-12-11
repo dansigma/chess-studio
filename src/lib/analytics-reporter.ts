@@ -125,6 +125,9 @@ function defaultDevice(): string {
   }
 }
 
+/** Upper bound on events one page load may send. */
+export const MAX_FUNNEL_EVENTS_PER_LOAD = 30;
+
 export function analyticsOnceKey(event: FunnelEvent): string {
   return `xd-analytics-once:${event}`;
 }
@@ -133,6 +136,8 @@ export function createAnalyticsReporter(deps: AnalyticsReporterDeps = {}): Analy
   // In-memory once-tracking: covers the page-load double-fire when storage
   // is unavailable, and is a second guard alongside the localStorage flag.
   const seenOnce = new Set<string>();
+  // Per-load cap: repeated clicks can't burst past the /api/events quota.
+  let sentThisLoad = 0;
 
   function resolveStorage(): AnalyticsStorage | null {
     return deps.storage !== undefined ? deps.storage : defaultStorage();
@@ -155,6 +160,10 @@ export function createAnalyticsReporter(deps: AnalyticsReporterDeps = {}): Analy
       if (!sendBeacon && !fetchFn) {
         return false;
       }
+      if (sentThisLoad >= MAX_FUNNEL_EVENTS_PER_LOAD) {
+        return false;
+      }
+      sentThisLoad += 1;
       const body = JSON.stringify({
         event: input.event,
         cta: input.event === "cta_click" ? (input.cta ?? "") : "",
