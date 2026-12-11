@@ -37,8 +37,10 @@ export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
  * SIG-1772: the hero keeps only the primary Studio CTA and the secondary
  * courses link; the puzzles/feature/course-card ids were removed with the
  * old features grid and published-courses block (nothing else used them).
+ * SIG-1773: the puzzles benefit link and the account-block signup CTA
+ * below the hero join with their own ids.
  */
-export const CTA_IDS = ["hero_open_studio", "hero_courses"] as const;
+export const CTA_IDS = ["hero_open_studio", "hero_courses", "benefit_puzzles", "account_signup"] as const;
 export type CtaId = (typeof CTA_IDS)[number];
 
 export type AnalyticsDevice = "mobile" | "desktop";
