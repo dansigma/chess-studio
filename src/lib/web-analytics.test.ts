@@ -28,3 +28,9 @@ describe("Cloudflare Web Analytics beacon (SIG-1736)", () => {
     assert.ok(connectSrc.includes("https://cloudflareinsights.com"));
   });
 });
+
+describe("beacon token", () => {
+  it("is the site_token, not the site_tag", () => {
+    assert.equal(CLOUDFLARE_WEB_ANALYTICS_TOKEN, "582c0e7317964d829db85afaa368c766");
+  });
+});
