@@ -32,6 +32,7 @@ export const PRIVACY_PT: LegalText = {
         "Comunidade dos cursos: o nome de exibição público que você escolher para comentários e ranking (nunca seu nome real, e-mail ou identificador interno), comentários que você publica nas linhas de um curso (públicos, visíveis aos alunos do curso, ou notas privadas que só você vê) e denúncias de comentários. Antes da publicação, os comentários públicos e o nome de exibição passam por moderação automática (veja a seção 4); notas privadas não são enviadas para essa verificação. Se você optar por entrar no ranking, seus pontos (lances aprendidos e revisados) também ficam visíveis sob esse nome de exibição.",
         "Pergunte ao Mestre: as perguntas que você envia sobre uma posição, a posição consultada e as respostas recebidas, salvas na sua conta como histórico de conversas, que você pode apagar. Ao fazer uma pergunta, também enviamos a posição, o histórico da conversa e o nível escolhido a um provedor de IA contratado (seção 4), sem o seu e-mail ou o identificador da sua conta.",
         "Dados técnicos: endereço IP e cabeçalhos da requisição, tratados pela infraestrutura de hospedagem e usados no limite de tentativas de login (rate limiting) e nos registros (logs) de operação e segurança. Não usamos o IP para criar perfil de comportamento.",
+        "Uso agregado e eventos anônimos de produto: contagem agregada de visualizações de página e de origem (referenciador) pelo Cloudflare Web Analytics, sem cookies, e eventos anônimos de primeira parte sobre o uso do Serviço — por exemplo, a visualização da página inicial, o clique em um botão (identificado apenas pelo botão, nunca por você) e a primeira aula, análise ou puzzle neste navegador — gravados em nossa infraestrutura Cloudflare (Workers Analytics Engine). Esses eventos não contêm seu e-mail, identificador de conta, endereço IP ou texto livre; o navegador guarda apenas, em localStorage, a marca de que um evento de “primeira vez” já foi enviado.",
         "Termos pesquisados: quando você busca um jogador ou consulta aberturas, o nome de usuário buscado ou a posição consultada é enviado pelo nosso servidor a serviços de terceiros (veja a seção 4). Não enviamos seu e-mail ou identificador de conta a eles.",
         "Índice de jogadores online: mantemos um índice com dados dos perfis públicos do Chess.com e do Lichess — nome de usuário, nome real, título, país, última vez online, vínculo com o perfil da FIDE (quando houver) e nomes de usuário antigos — incluindo de pessoas que não têm conta no Serviço, para que seja possível encontrar as contas online de um jogador pelo nome real (veja a seção 3).",
       ],
@@ -47,6 +48,7 @@ export const PRIVACY_PT: LegalText = {
         "Salvar suas preferências, seu progresso e seu idioma. Base legal: execução de contrato (art. 7º, V).",
         "Enviar e-mails transacionais de autenticação (confirmação de cadastro e redefinição de senha). Base legal: execução de contrato (art. 7º, V).",
         "Proteger o Serviço contra abuso e tentativas de acesso indevido, incluindo limite de tentativas de login por IP e por e-mail. Base legal: legítimo interesse (art. 7º, IX).",
+        "Medir o uso agregado do Serviço e o funil da página inicial (visualização → clique em botão → cadastro → primeira aula, análise ou puzzle), de forma agregada e sem cookies, para saber se as páginas funcionam e melhorá-las. Base legal: legítimo interesse (art. 7º, IX). Não criamos perfil individual nem usamos os eventos para publicidade.",
         "Cumprir obrigações legais ou regulatórias e exercer direitos em processos. Base legal: art. 7º, II e VI.",
         "Cursos publicados por autores: o progresso de aula do aluno é tratado para exibir seu andamento (execução de contrato).",
         "Comunidade dos cursos: exibir seus comentários públicos com seu nome de exibição aos alunos do curso, permitir denúncias e a moderação por administradores (execução de contrato e legítimo interesse, art. 7º, V e IX). Erros por lance são somados de forma anônima entre os alunos e só aparecem quando pelo menos 3 alunos erraram o mesmo lance; nunca mostramos quem errou. O ranking é opcional: só entra quem escolhe participar (consentimento, art. 7º, I), sob seu nome de exibição público, e pode sair a qualquer momento, o que remove sua participação e seus pontos do ranking.",
@@ -67,7 +69,7 @@ export const PRIVACY_PT: LegalText = {
       paragraphs: ["Não vendemos seus dados pessoais. Usamos prestadores que tratam dados em nosso nome ou que você aciona ao usar o Serviço:"],
       items: [
         "Supabase: banco de dados e autenticação (armazena sua conta e o conteúdo salvo na conta).",
-        `Cloudflare: hospedagem e rede de entrega (Workers/CDN), armazenamento de arquivos da engine de análise (R2) e limite de requisições. Recebe seu IP ao processar o tráfego. As mensagens enviadas para ${P.contact} também são roteadas pelo Cloudflare Email Routing.`,
+        `Cloudflare: hospedagem e rede de entrega (Workers/CDN), armazenamento de arquivos da engine de análise (R2) e limite de requisições. Recebe seu IP ao processar o tráfego. Também processa, sem cookies, as contagens agregadas de visualizações de página do Cloudflare Web Analytics e os eventos anônimos de produto descritos na seção 2, armazenados no Workers Analytics Engine. As mensagens enviadas para ${P.contact} também são roteadas pelo Cloudflare Email Routing.`,
         "Google: somente se você escolher “Continuar com o Google”; o login é feito na página do Google, sujeita à política de privacidade do Google.",
         "Resend: envio dos e-mails transacionais de autenticação (confirmação de cadastro e redefinição de senha), que o Supabase Auth envia por meio do Resend. O Resend recebe o endereço do destinatário e a mensagem, incluindo o link de confirmação ou de redefinição.",
         "Pergunte ao Mestre — provedor de IA contratado: recebe sua pergunta, a posição consultada (em notação FEN, com um conjunto de informações sobre a posição), o histórico da conversa e o nível escolhido, identificados apenas pelo código da conversa (um identificador aleatório), sem seu e-mail ou identificador de conta, para gerar a resposta.",
@@ -77,7 +79,7 @@ export const PRIVACY_PT: LegalText = {
       ],
       after: [
         "Também podemos compartilhar dados por determinação legal ou de autoridade competente, ou, de forma agregada e sem identificar você, para fins estatísticos.",
-        "Não usamos cookies ou ferramentas de publicidade, de análise de audiência ou de rastreamento de terceiros.",
+        "Não usamos cookies ou ferramentas de publicidade ou de rastreamento para publicidade. A medição de audiência é agregada e sem cookies (Cloudflare Web Analytics) e os eventos de produto são anônimos e de primeira parte (seção 2).",
       ],
     },
     {
@@ -128,9 +130,10 @@ export const PRIVACY_PT: LegalText = {
         "Cookies de sessão de autenticação (Supabase), necessários para mantê-lo conectado.",
         "localStorage do navegador: configurações (incluindo idioma do site), layout dos painéis, arquivos e partidas do modo visitante, favoritos e cache de progresso de cursos e repertórios.",
         "IndexedDB do navegador: cache local das revisões de partidas.",
+        "localStorage do navegador: apenas a marca de que um evento anônimo de “primeira vez” (primeira aula, análise ou puzzle) já foi enviado neste navegador; nenhum identificador é guardado.",
       ],
       after: [
-        "Esses dados ficam no seu dispositivo e podem ser apagados nas configurações do navegador (isso pode remover seus dados de visitante). Não usamos cookies de publicidade nem de análise.",
+        "Esses dados ficam no seu dispositivo e podem ser apagados nas configurações do navegador (isso pode remover seus dados de visitante). Não usamos cookies de publicidade nem de análise: o Cloudflare Web Analytics e os eventos anônimos de produto da seção 2 funcionam sem cookies e não identificam você.",
       ],
     },
     {
@@ -179,6 +182,7 @@ export const PRIVACY_EN: LegalText = {
         "Course community: the public display name you choose for comments and the leaderboard (never your real name, email, or internal identifier), comments you post on a course line (public, visible to the course's students, or private notes only you can see), and reports of comments. Before publication, public comments and the display name go through automatic moderation (see section 4); private notes are not sent for that check. If you choose to join the leaderboard, your points (moves learned and reviewed) are also shown under that display name.",
         "Ask the Master: the questions you send about a position, the consulted position and the answers received, saved to your account as conversation history, which you can delete. When you ask a question, we also send the position, the conversation history and the chosen level to a contracted AI provider (section 4), without your email or account identifier.",
         "Technical data: IP address and request headers, handled by the hosting infrastructure and used for login rate limiting and for operational and security logs. We do not use IP addresses to build behavioral profiles.",
+        "Aggregate usage and anonymous product events: aggregate page-view and referrer counts from Cloudflare Web Analytics, with no cookies, and first-party anonymous product events about use of the Service — for example, viewing the home page, clicking a button (identified only by the button, never by you), and the first lesson, analysis or puzzle in this browser — stored on our Cloudflare infrastructure (Workers Analytics Engine). These events contain no email, account identifier, IP address or free text; the browser stores only, in localStorage, a flag that a “first time” event was already sent.",
         "Search terms: when you search for a player or look up openings, the searched username or position is sent by our server to third-party services (section 4). We do not send your email or account identifier to them.",
         "Online players index: we keep an index of data from public Chess.com and Lichess profiles — username, real name, title, country, last online, FIDE profile link (when available) and former usernames — including people who do not have an account with the Service, so that a player's online accounts can be found by real name (see section 3).",
       ],
@@ -194,6 +198,7 @@ export const PRIVACY_EN: LegalText = {
         "Save your preferences, progress and language. Legal basis: performance of a contract (art. 7, V).",
         "Send transactional authentication emails (sign-up confirmation and password reset). Legal basis: performance of a contract (art. 7, V).",
         "Protect the Service against abuse and unauthorized access, including login rate limiting by IP and email. Legal basis: legitimate interest (art. 7, IX).",
+        "Measure aggregate Service usage and the home-page funnel (view → button click → sign-up → first lesson, analysis or puzzle), in aggregate and without cookies, to know whether the pages work and to improve them. Legal basis: legitimate interest (art. 7, IX). We build no individual profile and do not use the events for advertising.",
         "Comply with legal or regulatory obligations and exercise rights in proceedings. Legal basis: art. 7, II and VI.",
         "Courses published by authors: a student's lesson progress is processed to show their progress (performance of a contract).",
         "Course community: show your public comments with your display name to the course's students, allow reports and moderation by administrators (performance of a contract and legitimate interest, art. 7, V and IX). Mistakes per move are added up anonymously across students and shown only when at least 3 students missed the same move; we never show who. The leaderboard is optional: only students who choose to take part appear (consent, art. 7, I), under their public display name, and can leave at any time, which removes their entry and points from the ranking.",
@@ -214,7 +219,7 @@ export const PRIVACY_EN: LegalText = {
       paragraphs: ["We do not sell personal data. We use providers that process data on our behalf, or that you trigger when using the Service:"],
       items: [
         "Supabase: database and authentication (stores your account and saved content).",
-        `Cloudflare: hosting and delivery network (Workers/CDN), storage of analysis-engine files (R2) and request rate limiting. It receives your IP address when handling traffic. Messages sent to ${P.contact} are also routed by Cloudflare Email Routing.`,
+        `Cloudflare: hosting and delivery network (Workers/CDN), storage of analysis-engine files (R2) and request rate limiting. It receives your IP address when handling traffic. It also processes, without cookies, the aggregate page-view counts from Cloudflare Web Analytics and the anonymous product events described in section 2, stored in Workers Analytics Engine. Messages sent to ${P.contact} are also routed by Cloudflare Email Routing.`,
         "Google: only if you choose “Continue with Google”; sign-in happens on Google's page, under Google's privacy policy.",
         "Resend: delivery of transactional authentication emails (sign-up confirmation and password reset), which Supabase Auth sends through Resend. Resend receives the recipient address and the message, including the confirmation or reset link.",
         "Ask the Master — contracted AI provider: receives your question, the consulted position (in FEN notation, with a pack of information about the position), the conversation history and the chosen level, identified only by the conversation code (a random identifier), without your email or account identifier, to generate the answer.",
@@ -224,7 +229,7 @@ export const PRIVACY_EN: LegalText = {
       ],
       after: [
         "We may also disclose data when required by law or a competent authority, or in aggregated form that does not identify you.",
-        "We do not use advertising, audience-analytics or third-party tracking cookies or tools.",
+        "We do not use advertising or ad-tracking cookies or tools. Audience measurement is aggregate and cookieless (Cloudflare Web Analytics) and product events are anonymous and first-party (section 2).",
       ],
     },
     {
@@ -275,9 +280,10 @@ export const PRIVACY_EN: LegalText = {
         "Authentication session cookies (Supabase), needed to keep you signed in.",
         "Browser localStorage: settings (including site language), panel layout, guest files and games, bookmarks, and cached course and repertoire progress.",
         "Browser IndexedDB: local cache of game reviews.",
+        "Browser localStorage: only a flag that an anonymous “first time” event (first lesson, analysis or puzzle) was already sent in this browser; no identifier is stored.",
       ],
       after: [
-        "This data stays on your device and can be cleared in your browser settings (this may remove your guest data). We do not use advertising or analytics cookies.",
+        "This data stays on your device and can be cleared in your browser settings (this may remove your guest data). We do not use advertising or analytics cookies: Cloudflare Web Analytics and the anonymous product events in section 2 work without cookies and do not identify you.",
       ],
     },
     {

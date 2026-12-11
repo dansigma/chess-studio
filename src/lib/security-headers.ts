@@ -25,6 +25,15 @@ export const LICHESS_API_HOSTS = [
   "https://tablebase.lichess.ovh",
 ] as const;
 export const VIDEO_EMBED_HOSTS = ["https://www.youtube-nocookie.com", "https://player.vimeo.com"] as const;
+/**
+ * SIG-1736: Cloudflare Web Analytics. The zone enables automatic beacon
+ * injection after this ships (no snippet is shipped from this repo), but
+ * without these hosts CSP would block the beacon script
+ * (`static.cloudflareinsights.com/beacon.min.js`) and its RUM reports to
+ * `cloudflareinsights.com/cdn-cgi/rum`. Cookieless, aggregated page views.
+ */
+export const CLOUDFLARE_INSIGHTS_SCRIPT_HOSTS = ["https://static.cloudflareinsights.com"] as const;
+export const CLOUDFLARE_INSIGHTS_CONNECT_HOSTS = ["https://cloudflareinsights.com"] as const;
 
 function origin(value: string | undefined): string | null {
   if (!value) {
@@ -54,7 +63,7 @@ export function buildCsp({ isDev = false, supabaseUrl }: CspOptions = {}): strin
     // No nonce: a nonce needs every page rendered per request, which would drop the ISR cache on the
     // course pages. 'unsafe-inline' covers Next's inline bootstrap/flight scripts and LANG_BOOTSTRAP;
     // 'wasm-unsafe-eval' is for Stockfish WASM. Moving to a nonce or hashes is a separate decision.
-    ["script-src", list("'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", isDev ? "'unsafe-eval'" : null)],
+    ["script-src", list("'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", CLOUDFLARE_INSIGHTS_SCRIPT_HOSTS, isDev ? "'unsafe-eval'" : null)],
     // React/Tailwind inline style attributes need 'unsafe-inline'.
     ["style-src", ["'self'", "'unsafe-inline'"]],
     // Any https host: published course covers predate the publish-time host allowlist
@@ -63,7 +72,7 @@ export function buildCsp({ isDev = false, supabaseUrl }: CspOptions = {}): strin
     ["img-src", ["'self'", "blob:", "data:", "https:"]],
     ["font-src", ["'self'", "data:"]],
     // html-to-image re-fetches piece SVGs (CDN) when exporting the board.
-    ["connect-src", list("'self'", PIECE_IMAGE_HOSTS, LICHESS_API_HOSTS, "https://api.chess.com", supabase, supabaseWs, isDev ? ["ws:", "http:"] : null)],
+    ["connect-src", list("'self'", PIECE_IMAGE_HOSTS, LICHESS_API_HOSTS, CLOUDFLARE_INSIGHTS_CONNECT_HOSTS, "https://api.chess.com", supabase, supabaseWs, isDev ? ["ws:", "http:"] : null)],
     // Lesson videos of kind "file" (`courseVideo`: any https .mp4/.webm) play in <video>, which
     // media-src governs (not frame-src); https: also covers redirects to another https host.
     ["media-src", ["'self'", "blob:", "https:"]],

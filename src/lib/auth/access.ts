@@ -1,3 +1,4 @@
+import { recordFunnelEvent } from "@/src/lib/analytics-server";
 import { createServiceSupabase } from "@/src/lib/supabase/admin";
 import { emailIsCourseAdmin } from "./course-permissions";
 
@@ -59,6 +60,14 @@ export async function finishSignIn(
       return;
     }
     if (listed) {
+      // SIG-1736: `signup_completed` = an account actually created. The
+      // upsert below cannot tell new from existing, so check first; when
+      // the check itself fails we skip the event (never block the grant).
+      const { data: existingProfile, error: existingError } = await admin
+        .from("profiles")
+        .select("id")
+        .eq("id", userId)
+        .maybeSingle();
       const { error: profileError } = await admin.from("profiles").upsert({ id: userId, role: "admin" });
       if (profileError) {
         console.error("[auth] finishSignIn: profile admin upsert failed", { userId, error: profileError });
@@ -68,6 +77,9 @@ export async function finishSignIn(
       });
       if (metaError) {
         console.error("[auth] finishSignIn: app_metadata admin grant failed", { userId, error: metaError });
+      }
+      if (!profileError && !existingError && !existingProfile) {
+        await recordFunnelEvent("signup_completed");
       }
       return;
     }
@@ -79,6 +91,12 @@ export async function finishSignIn(
       const { error } = await admin.from("profiles").insert({ id: userId, role: "student" });
       if (error) {
         console.error("[auth] finishSignIn: profile student insert failed", { userId, error });
+      } else {
+        // SIG-1736: first profile insert = the account was actually
+        // created (covers the email-confirm, OAuth-callback and first
+        // password sign-in paths, which all funnel through here).
+        // Anonymous: no user id/email is written (analytics-server.ts).
+        await recordFunnelEvent("signup_completed");
       }
     }
     const profile = data as { role?: string; role_source?: string } | null;

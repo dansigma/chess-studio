@@ -42,6 +42,7 @@ import {
   saveVariationProgress,
 } from "./store";
 import { recordEnrollment } from "./enrollment";
+import { trackFunnelEventOnce } from "@/src/lib/analytics-reporter";
 import { loginHref } from "@/src/lib/auth/redirect-path";
 import { createBrowserSupabase } from "@/src/lib/supabase/client";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -252,6 +253,16 @@ export function LessonView({
     }
     void recordEnrollment(supabase, userId, course.id);
   }, [isPreview, isAdmin, signedIn, userId, course.builtin, course.id, course.status, contentReadable]);
+
+  // SIG-1736: first lesson started in this browser (once per browser via a
+  // localStorage flag; the reporter swallows all failures). Fires for any
+  // readable lesson — signed-in or guest — but not in admin preview.
+  useEffect(() => {
+    if (isPreview || !contentReadable || !loaded) {
+      return;
+    }
+    trackFunnelEventOnce({ event: "first_lesson_started", locale });
+  }, [isPreview, contentReadable, loaded, locale]);
 
   function persist() {
     const advanced = lessonSessionReducer(session, { type: "advance", lastStep });

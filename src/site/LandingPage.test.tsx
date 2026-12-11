@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LandingPage } from "./LandingPage.tsx";
 import { landingCourseCardDataById } from "./landing-course-labels.ts";
 import { usePreferencesStore } from "@/src/store/preferences-store";
@@ -130,6 +130,53 @@ test("omits the course section when there are no published courses", () => {
     assert.equal(screen.queryByRole("heading", { name: "Cursos publicados" }), null);
     assert.equal(screen.queryByRole("link", { name: /Começar/ }), null);
   } finally {
+    cleanup();
+  }
+});
+
+// SIG-1736: mounting fires one cookieless landing_view beacon and clicking
+// a hero CTA fires cta_click with its stable id (both to /api/events).
+test("SIG-1736: fires landing_view on mount and cta_click for hero CTAs", () => {
+  const sent: Array<{ url: string; body: string }> = [];
+  const original = navigator.sendBeacon;
+  // The reporter only uses transports on http(s) locations (a relative
+  // same-origin URL cannot resolve on about:blank); stub a web location
+  // for this test (the reporter reads only protocol/pathname from it).
+  const originalLocation = window.location;
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: {
+      protocol: "https:",
+      pathname: "/",
+      href: "https://xadrez.digital/",
+      origin: "https://xadrez.digital",
+    },
+  });
+  Object.defineProperty(navigator, "sendBeacon", {
+    configurable: true,
+    value: (url: string, data: string) => {
+      sent.push({ url, body: String(data) });
+      return true;
+    },
+  });
+  try {
+    render(<LandingPage courses={[]} cardData={landingCourseCardDataById([])} />);
+    fireEvent.click(screen.getByRole("link", { name: "Abrir o Studio" }));
+    fireEvent.click(screen.getByRole("link", { name: "Ver cursos" }));
+    const events = sent.map((s) => JSON.parse(s.body) as Record<string, unknown>);
+    assert.ok(sent.every((s) => s.url === "/api/events"));
+    assert.deepEqual(
+      events.map((e) => [e.event, e.cta ?? ""]),
+      [
+        ["landing_view", ""],
+        ["cta_click", "hero_open_studio"],
+        ["cta_click", "hero_courses"],
+      ],
+    );
+    assert.ok(events.every((e) => typeof e.path === "string" && e.path.startsWith("/")));
+  } finally {
+    Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: original });
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
     cleanup();
   }
 });

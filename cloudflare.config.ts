@@ -47,6 +47,11 @@ export default defineConfig({
       RL_60_MIN: bindings.rateLimit({ namespace: "1001", simple: { limit: 60, period: 60 } }),
       RL_30_MIN: bindings.rateLimit({ namespace: "1002", simple: { limit: 30, period: 60 } }),
       RL_AUTH: bindings.rateLimit({ namespace: "1003", simple: { limit: 10, period: 60 } }),
+      // SIG-1736: cookie-less funnel events (POST /api/events →
+      // src/lib/analytics-server.ts). The `xd_funnel` Analytics Engine
+      // dataset is created automatically on first write; query it with
+      // scripts/analytics/funnel.mjs. No user ids/IPs/emails are written.
+      FUNNEL: bindings.analyticsEngineDataset({ name: "xd_funnel" }),
     },
   }),
 });

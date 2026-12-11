@@ -34,6 +34,7 @@ import {
   reviewCacheKey,
   setCachedReview,
 } from "./review-cache";
+import { trackFunnelEventOnce } from "@/src/lib/analytics-reporter";
 import { formatScore } from "@/src/engine/stockfish-client";
 import { isMatePawns } from "./review-chart";
 import { getReviewStore } from "./review-store";
@@ -352,6 +353,9 @@ export function useGameReview({ tree, points, setupMode, userSide }: Options) {
   }, [running, setupMode, preset, cacheKey]);
 
   const start = useCallback(() => {
+    // SIG-1736: first game review started in this browser = first analysis
+    // (once per browser via a localStorage flag; never throws).
+    trackFunnelEventOnce({ event: "first_analysis" });
     // Destructive fresh start: drop the partial (SIG-966, no confirm).
     resumeRef.current = null;
     bookPliesSeenRef.current = false;
