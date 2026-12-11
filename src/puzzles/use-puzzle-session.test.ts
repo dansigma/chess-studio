@@ -9,6 +9,7 @@ import {
   clock,
   elapsedMs,
   loadWindowedCatalog,
+  loadWindowStages,
   nextSessionScore,
   nextViewPly,
   pickPuzzle,
@@ -246,6 +247,15 @@ test("resolveSessionUserId warns when getSession throws or errors, keeping the f
       },
     };
     assert.equal(await resolveSessionUserId(errored as never), "validated-user");
+    // OCR r7: an error without a message must not degrade to "null"/
+    // "undefined"/"[object Object]" in the reduced production payload.
+    const messageless = {
+      auth: {
+        getSession: async () => ({ data: { session: null }, error: { status: 503 } }),
+        getUser: async () => ({ data: { user: { id: "validated-user" } }, error: null }),
+      },
+    };
+    assert.equal(await resolveSessionUserId(messageless as never), "validated-user");
     // Production gating: only the reduced summary is logged, no full error.
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
     assert.equal(await resolveSessionUserId(throwing as never), "validated-user");
@@ -258,15 +268,16 @@ test("resolveSessionUserId warns when getSession throws or errors, keeping the f
       env.NODE_ENV = originalEnv;
     }
   }
-  assert.equal(warnings.length, 3);
+  assert.equal(warnings.length, 4);
   assert.match(String(warnings[0]?.[0]), /^\[puzzles\] resolveSessionUserId: getSession threw/);
   assert.match(String(warnings[1]?.[0]), /^\[puzzles\] resolveSessionUserId: getSession failed/);
   assert.deepEqual(warnings[0]?.[1], { message: "storage boom", status: undefined });
   assert.deepEqual(warnings[1]?.[1], { message: "refresh boom", status: undefined });
+  assert.deepEqual(warnings[2]?.[1], { message: "unknown error", status: 503 });
   // Outside production the full error follows the summary; in production it does not.
   assert.ok(warnings[0]?.[2] instanceof Error);
-  assert.equal(warnings[2]?.length, 2);
-  assert.deepEqual(warnings[2]?.[1], { message: "storage boom", status: undefined });
+  assert.equal(warnings[3]?.length, 2);
+  assert.deepEqual(warnings[3]?.[1], { message: "storage boom", status: undefined });
 });
 
 // SIG-1780: rating windows fire in parallel stages of two (per-window seed), and
@@ -550,6 +561,31 @@ test("loadWindowedCatalog returns [] when all windows fulfill empty", async () =
   const loader = async () => [];
   const catalog = await loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
   assert.deepEqual(catalog, []);
+});
+
+// SIG-1780 (PR #809 OCR r7): zero requested windows is an invariant
+// violation, not an empty pool — intentional change from the old path that
+// returned [] (exhausted). Both current derivations always yield ≥1 window,
+// so the stage runner throws loudly before any loader call; in the init
+// effect that surfaces via the generic catch as loadError, instead of
+// masquerading as an exhausted pool. Pinned here on the exported stage
+// runner (loadWindowedCatalog computes windows internally and cannot
+// produce an empty list today).
+test("loadWindowStages throws on zero windows requested, without calling the loader", async () => {
+  let calls = 0;
+  const loader = async () => {
+    calls += 1;
+    return [];
+  };
+  await assert.rejects(
+    loadWindowStages([], null, [], loader as never),
+    (error: Error) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /no puzzle windows were requested/);
+      return true;
+    },
+  );
+  assert.equal(calls, 0);
 });
 
 // SIG-1179: a fully-seen pool yields no pick (the session surfaces the

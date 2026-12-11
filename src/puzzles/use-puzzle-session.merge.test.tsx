@@ -1,6 +1,8 @@
-// SIG-1780 (PR #809 OCR r6, finding 8A): a mergeLocalSeenToAccount rejection
-// is isolated to an empty seen set — it must not reject the init Promise.all,
-// discard the already-resolved progress hydrate, or surface as loadError.
+// SIG-1780 (PR #809 OCR r6/r7): a mergeLocalSeenToAccount rejection is
+// isolated to the LOCAL seen set (loadSeenIds fallback, r7 — not an empty
+// set, which would drop the local seen ledger from `exclude` and could
+// re-serve seen puzzles) — it must not reject the init Promise.all, discard
+// the already-resolved progress hydrate, or surface as loadError.
 import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "../test-utils/dom.ts";
@@ -9,11 +11,15 @@ import { compilePuzzle, emptyProgress, type CompiledPuzzle } from "./engine.ts";
 
 const { PUZZLE_CATALOG } = await import("./catalog.ts");
 const PUZZLE = compilePuzzle(PUZZLE_CATALOG[0]!);
+const SEEN_PUZZLE = compilePuzzle(PUZZLE_CATALOG[1]!);
 
 const ctl = {
   loaded: { ...emptyProgress(), rating: 1500, xp: 42 },
   catalog: [PUZZLE] as CompiledPuzzle[],
   mergeCalls: 0,
+  // Local seen ledger the merge-failure fallback must preserve (OCR r7).
+  localSeen: [] as string[],
+  excludeCalls: [] as string[][],
 };
 
 const fakeSupabase = {
@@ -53,13 +59,17 @@ mock.module("./seen.ts", {
       ctl.mergeCalls += 1;
       throw new Error("seen merge boom");
     },
+    loadSeenIds: () => new Set(ctl.localSeen),
     recordSeen: () => {},
   },
 });
 
 mock.module("./puzzle-client.ts", {
   namedExports: {
-    loadPuzzleCatalog: async () => ctl.catalog,
+    loadPuzzleCatalog: async (options?: { exclude?: string[] }) => {
+      ctl.excludeCalls.push(options?.exclude ?? []);
+      return ctl.catalog;
+    },
   },
 });
 
@@ -84,8 +94,10 @@ beforeEach(() => {
   cleanup();
   window.localStorage.clear();
   ctl.loaded = { ...emptyProgress(), rating: 1500, xp: 42 };
-  ctl.catalog = [PUZZLE];
+  ctl.catalog = [SEEN_PUZZLE, PUZZLE];
   ctl.mergeCalls = 0;
+  ctl.localSeen = [SEEN_PUZZLE.id];
+  ctl.excludeCalls = [];
 });
 
 test("usePuzzleSession hydrates progress and shows a puzzle when the seen merge rejects (no loadError)", async () => {
@@ -102,6 +114,10 @@ test("usePuzzleSession hydrates progress and shows a puzzle when the seen merge 
   assert.equal(ctl.mergeCalls, 1);
   // Progress hydrate landed despite the merge rejection...
   assert.equal(result.current.progress, ctl.loaded);
+  // OCR r7: the fallback kept the local seen ledger — the already-seen
+  // puzzle was sent as excluded on every catalog call and never re-served.
+  assert.ok(ctl.excludeCalls.length >= 1);
+  assert.ok(ctl.excludeCalls.every((ids) => ids.includes(SEEN_PUZZLE.id)));
   assert.equal(result.current.puzzle?.id, PUZZLE.id);
   // ...and the failure did not become a load error.
   assert.equal(result.current.loadError, false);

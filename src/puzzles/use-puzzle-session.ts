@@ -34,7 +34,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/src/lib/supabase/database.types";
 import { loadPuzzleCatalog } from "./puzzle-client";
 import { hydratePuzzleProgress } from "./progress";
-import { mergeLocalSeenToAccount, recordSeen } from "./seen";
+import { loadSeenIds, mergeLocalSeenToAccount, recordSeen } from "./seen";
 import { summaryVisible as isSummaryVisible, type SessionAttempt } from "./session-summary";
 import type { PuzzleMode, PuzzleTheme } from "./types";
 import type { PuzzleScoring } from "./use-puzzle-scoring";
@@ -137,7 +137,14 @@ function warnSessionResolve(message: string, error: unknown): void {
   const record =
     error && typeof error === "object" ? (error as { message?: unknown; status?: unknown }) : null;
   const summary = {
-    message: record && typeof record.message === "string" ? record.message : String(error),
+    // OCR r7: never degrade to "null"/"undefined"/"[object Object]" — the
+    // production payload omits the full error, so fall back explicitly.
+    message:
+      record && typeof record.message === "string" && record.message.length > 0
+        ? record.message
+        : typeof error === "string" && error.length > 0
+          ? error
+          : "unknown error",
     status: record && typeof record.status === "number" ? record.status : undefined,
   };
   if (process.env.NODE_ENV === "production") {
@@ -218,24 +225,13 @@ export async function resolveSessionUserId(
 }
 
 /**
- * SIG-1780: load rating windows in parallel stages of two, selecting in window order.
- *
- * Error/selection contract (last non-empty fulfilled wins): the narrowest window
- * with at least 5 puzzles wins; otherwise the last non-empty fulfilled window in
- * window order is returned even when later windows/stages reject. Only with no
- * non-empty candidate does the outcome depend on failures: if every window
- * fulfilled (all empty) it returns `[]`; if there was a rejection it rethrows the
- * first rejection in window order (normalized to an `Error`), stopping before
- * later stages once a stage fully rejects with no candidate to fall back on.
- * Seed is per window: each call passes its own random seed, not one shared per load.
- * Stage promises are awaited in window order, so reaching a window with at least
- * 5 returns without waiting for later siblings in the same stage; those unawaited
- * siblings are aborted via their `AbortSignal` (the request already sent still
- * counts toward the server rate limit — aborting only cuts the late response).
- * Silent degradation is intentional: if the narrowest window rejects but a wider
- * window fulfills non-empty and later stages fail, the wider-band puzzles are
- * served instead of failing the session (the old sequential code propagated that
- * first-window failure as an error).
+ * Load rating windows in parallel stages of two, selecting in window order.
+ * Contract: the narrowest window with at least 5 puzzles wins; otherwise the
+ * last non-empty fulfilled window wins (silent degradation is intentional —
+ * serve wider-band puzzles rather than fail when a candidate exists);
+ * otherwise rethrow the first rejection in window order, or return `[]` when
+ * every window fulfilled empty. Per-window seed; the ≥5 early return aborts
+ * unawaited stage siblings via `AbortSignal`.
  */
 export async function loadWindowedCatalog(
   mode: PuzzleMode,
@@ -250,10 +246,23 @@ export async function loadWindowedCatalog(
   const windows = difficulty
     ? [DIFFICULTY_BANDS[difficulty]]
     : ratingWindowRequests(sessionTarget(rating, solvedInSession, mode));
+  return loadWindowStages(windows, theme, capExcludeIds(exclude), loader);
+}
+
+/** Stage runner for `loadWindowedCatalog`; exported so its empty-windows guard is directly testable. */
+export async function loadWindowStages(
+  windows: readonly RatingWindow[],
+  theme: PuzzleTheme | null,
+  excludeIds: string[],
+  loader: typeof loadPuzzleCatalog,
+): Promise<CompiledPuzzle[]> {
+  // Intentional (OCR r7): empty windows is an invariant violation, not an
+  // empty pool — both derivations above always yield ≥1 window (band
+  // singleton / rating windows), so throw loudly (the init effect's generic
+  // catch surfaces it as loadError) instead of masquerading as exhausted [].
   if (windows.length === 0) {
     throw new Error("loadWindowedCatalog: no puzzle windows were requested");
   }
-  const excludeIds = capExcludeIds(exclude);
   // SIG-1780: fetch windows in parallel stages of two; the narrowest with at
   // least 5 wins in window order, else the last non-empty fulfilled window.
   // A fully rejected stage with no non-empty fallback rethrows immediately.
@@ -661,13 +670,17 @@ export function usePuzzleSession({
         // only discards the settled result at the check below — both calls were
         // already fired.
         // Daily/mistakes keep an empty seen set; server-side unseen uses the JWT, not this id.
-        // OCR r6: a merge rejection is isolated to an empty seen set so it cannot
-        // reject the whole Promise.all and discard the already-resolved progress.
+        // OCR r6/r7: a merge rejection is isolated so it cannot reject the whole
+        // Promise.all and discard the already-resolved progress. The fallback is
+        // the local seen set, not empty: mergeLocalSeenToAccount already swallows
+        // remote-upsert failures and returns local, so this catch only covers
+        // unexpected rejections — degrading to empty would drop the local seen
+        // ledger from `exclude` below and could re-serve seen puzzles.
         const [loaded, seenLocal] = await Promise.all([
           hydratePuzzleProgress(userId),
           mode === "daily" || mode === "mistakes"
             ? Promise.resolve(new Set<string>())
-            : mergeLocalSeenToAccount(userId).catch(() => new Set<string>()),
+            : mergeLocalSeenToAccount(userId).catch(() => loadSeenIds()),
         ]);
         if (cancel) {
           return;
