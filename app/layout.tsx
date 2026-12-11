@@ -8,6 +8,11 @@ import { COLOR_SCHEME_BOOTSTRAP } from "@/src/studio/color-scheme";
 import { LocaleSync } from "@/src/i18n/LocaleSync";
 import { ClientErrorReporter } from "@/src/observability/ClientErrorReporter";
 import { LANG_BOOTSTRAP } from "@/src/i18n/locale";
+import {
+  CLOUDFLARE_WEB_ANALYTICS_SRC,
+  webAnalyticsBeaconConfig,
+  webAnalyticsEnabled,
+} from "@/src/lib/web-analytics";
 import { SITE_NAME } from "@/src/site/sections";
 import { SITE_URL } from "@/src/site/sitemap";
 import { PAGE_LOCALE } from "@/src/site/page-metadata";
@@ -72,6 +77,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {/* SIG-1735: global window error / unhandled-rejection reporting. */}
         <ClientErrorReporter />
         {children}
+        {/* SIG-1736: cookieless Cloudflare Web Analytics (prod only). */}
+        {webAnalyticsEnabled() ? (
+          <script defer src={CLOUDFLARE_WEB_ANALYTICS_SRC} data-cf-beacon={webAnalyticsBeaconConfig()} />
+        ) : null}
       </body>
     </html>
   );
