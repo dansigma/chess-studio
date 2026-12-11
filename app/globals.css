@@ -1,7 +1,11 @@
 @import "tailwindcss";
 @import "dockview-react/dist/styles/dockview.css";
 
-:root {
+/* SIG-1772: `.landing-shell` shares the dark tokens so `/` stays dark under
+   html[data-color-scheme="light"] (values set on the wrapper win over the
+   inherited light ones). One source: no copy to drift. */
+:root,
+.landing-shell {
   --studio-bg: #0d0e10;
   --studio-chrome: #15161a;
   --studio-panel: #1b1c20;
@@ -172,7 +176,7 @@ html[data-color-scheme="light"] {
 }
 
 /* SIG-1772: always-dark landing shell (`/` only, mockup SIG-1770). The
-   wrapper in app/page.tsx re-declares every dark `:root` token above, so
+   wrapper in app/page.tsx gets every dark token via `:root, .landing-shell`, so
    header/hero/footer keep the dark values even under
    `html[data-color-scheme="light"]` — custom properties resolve from the
    nearest ancestor, and the scope is server-rendered, so there is no
@@ -180,71 +184,6 @@ html[data-color-scheme="light"] {
    following the toggle. Landing-only colours (near-black canvas, glow)
    live here as --landing-* tokens, not in the Studio tokens. */
 .landing-shell {
-  --studio-bg: #0d0e10;
-  --studio-chrome: #15161a;
-  --studio-panel: #1b1c20;
-  --studio-elevated: #22242a;
-  --studio-piece-white: #f4f4f5;
-  --studio-piece-white-fg: #18181b;
-  --studio-piece-black: #2a2b30;
-  --studio-piece-black-fg: #f4f4f5;
-  --studio-selected: #2b2e35;
-  --studio-tab: #353942;
-  --studio-fg: #f4f4f5;
-  --studio-fg-secondary: #d4d4d8;
-  --studio-muted: #a1a1aa;
-  --studio-faint: #8a8a94;
-  --studio-disabled: #52525b;
-  --studio-border: rgb(255 255 255 / 0.08);
-  --studio-border-subtle: rgb(255 255 255 / 0.05);
-  --studio-border-strong: rgb(255 255 255 / 0.14);
-  --studio-hover: rgb(255 255 255 / 0.08);
-  --studio-hover-subtle: rgb(255 255 255 / 0.05);
-  --studio-hover-strong: rgb(255 255 255 / 0.12);
-  --studio-accent: #3b82f6;
-  --studio-accent-strong: #2563eb;
-  --studio-accent-solid: #2563eb;
-  --studio-accent-hover: #1d4ed8;
-  --studio-accent-soft: rgb(59 130 246 / 0.18);
-  --studio-accent-text: #93c5fd;
-  --studio-accent-fg: #ffffff;
-  --studio-accent-move: var(--studio-accent-strong);
-  --studio-comment: #8fb4d0;
-  --studio-warning-fg: #fcd34d;
-  --studio-warning-bg: rgb(245 158 11 / 0.1);
-  --studio-success: #34d399;
-  --studio-danger: #f87171;
-  --studio-win: #f4f4f5;
-  --studio-draw: #959aa3;
-  --studio-loss: #2a2b30;
-  --studio-result-black: #34363c;
-  --studio-track: rgb(255 255 255 / 0.06);
-  --studio-scrim: rgb(0 0 0 / 0.55);
-  --studio-tier-brilliant: #22d3ee;
-  --studio-tier-brilliant-fg: #0d0e10;
-  --studio-tier-great: #60a5fa;
-  --studio-tier-great-fg: #0d0e10;
-  --studio-tier-best: #22c55e;
-  --studio-tier-best-fg: #0d0e10;
-  --studio-tier-very-good: #a3e635;
-  --studio-tier-very-good-fg: #0d0e10;
-  --studio-tier-decent: #7dbf9f;
-  --studio-tier-decent-fg: #0d0e10;
-  --studio-tier-book: #c9a46c;
-  --studio-tier-book-fg: #0d0e10;
-  --studio-tier-inaccuracy: #facc15;
-  --studio-tier-inaccuracy-fg: #0d0e10;
-  --studio-tier-mistake: #fb923c;
-  --studio-tier-mistake-fg: #0d0e10;
-  --studio-tier-miss: #f472b6;
-  --studio-tier-miss-fg: #0d0e10;
-  --studio-tier-blunder: #f87171;
-  --studio-tier-blunder-fg: #0d0e10;
-  --studio-tier-forced: #71717a;
-  --studio-tier-forced-fg: #ffffff;
-  --background: var(--studio-chrome);
-  --foreground: var(--studio-fg);
-  color-scheme: dark;
   /* Landing-only tokens from the approved mockup (SIG-1770). */
   --landing-canvas: #080a10;
   --landing-surface: #111620;

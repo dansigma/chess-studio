@@ -16,7 +16,7 @@ function block(startMarker: string): string {
   return css.slice(start, css.indexOf("\n}", start));
 }
 const THEMES = {
-  dark: block(":root {"),
+  dark: block(":root,\n.landing-shell {"),
   light: block('html[data-color-scheme="light"] {'),
 };
 
