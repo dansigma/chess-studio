@@ -272,7 +272,7 @@ const EN: Record<SiteChromeStringKey, string> = {
     "They are kept. When early access ends, your account, boards and progress stay saved — you do not lose what you have already studied.",
   "site.landing.faqAccountQuestion": "Do I need an account?",
   "site.landing.faqAccountAnswer":
-    "Not to get started: much of the Studio and the exercises works as a guest, right in your browser. An account saves your progress and syncs it across devices.",
+    "Not to get started: much of the Studio and the puzzles work without an account, right in your browser. An account saves your progress and syncs it across devices.",
   "site.landing.faqWhoQuestion": "Who makes Xadrez Digital?",
   "site.landing.faqWhoAnswer": "Xadrez Digital is made by {company}, in Brazil. Reach us at {contact}.",
   "site.landing.finalTitle": "Ready to review your next game?",
