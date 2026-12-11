@@ -28,10 +28,12 @@ export const PLENTYCHESS_URLS = {
   build: "https://github.com/dansigma/chess-studio/tree/master/scripts/engine/plentychess",
 } as const;
 
-/** SIG-1501: Maia-3 human move predictions in the Engine panel. */
+/** SIG-1501: Maia-3 human move predictions in the Engine panel. SIG-1778: shown to users as
+ * Pinokio, our retrained model; Maia-3 stays only in this credit. The deployed base is the 23M
+ * weights (HF `UofTCSSLab/Maia3-23M`, see `scripts/maia/quantize_23m/README.md`). */
 export const MAIA_URLS = {
   source: "https://github.com/CSSLab/maia3",
-  weights: "https://huggingface.co/UofTCSSLab/Maia3-5M",
+  weights: "https://huggingface.co/UofTCSSLab/Maia3-23M",
   agpl: "https://www.gnu.org/licenses/agpl-3.0.html",
 } as const;
 
@@ -200,6 +202,7 @@ type Copy = {
   plentychessBuild: string;
   and: string;
   maia: string;
+  pinokioBefore: string;
   maiaBefore: string;
   maiaAfter: string;
   explorerBefore: string;
@@ -231,9 +234,10 @@ const COPY: Record<SiteLocale, Copy> = {
     plentychessBefore: "PlentyChess by Yoshie2000, runs locally when turned on. License ",
     plentychessBuild: "our build script and patches",
     and: " and ",
-    maia: "Human moves",
+    maia: "Pinokio",
+    pinokioBefore: "Pinokio, based on ",
     maiaBefore: " by CSSLab, University of Toronto (",
-    maiaAfter: "), runs locally. Code license ",
+    maiaAfter: "), retrained by Xadrez Digital, runs locally. Code license ",
     explorerBefore: "Public ",
     explorerAfter: " explorer (masters and online database).",
     bookBefore: "Built by Xadrez Digital from ",
@@ -260,9 +264,10 @@ const COPY: Record<SiteLocale, Copy> = {
     plentychessBefore: "PlentyChess, de Yoshie2000, roda localmente quando ativado. Licença ",
     plentychessBuild: "nosso script de build e patches",
     and: " e ",
-    maia: "Lances humanos",
+    maia: "Pinokio",
+    pinokioBefore: "Pinokio, baseado no ",
     maiaBefore: ", da CSSLab, Universidade de Toronto (",
-    maiaAfter: "), executado localmente. Licença do código ",
+    maiaAfter: "), retreinado pelo Xadrez Digital, executado localmente. Licença do código ",
     explorerBefore: "Explorador público do ",
     explorerAfter: " (masters e base online).",
     bookBefore: "Construído pelo Xadrez Digital a partir de ",
@@ -357,9 +362,10 @@ export function creditRows(locale: SiteLocale, manifest: BookManifestLike = OPEN
       id: "maia",
       label: copy.maia,
       segments: [
+        copy.pinokioBefore,
         { text: "Maia-3", href: MAIA_URLS.source },
         copy.maiaBefore,
-        { text: "Maia3-5M", href: MAIA_URLS.weights },
+        { text: "Maia3-23M", href: MAIA_URLS.weights },
         copy.maiaAfter,
         { text: "AGPLv3", href: MAIA_URLS.agpl },
         ".",

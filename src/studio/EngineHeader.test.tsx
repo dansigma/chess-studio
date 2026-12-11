@@ -36,7 +36,7 @@ function Harness() {
           <button type="button">Inside popover</button>
           <input type="range" aria-label="CPU cores" min={1} max={8} defaultValue={4} />
           <label>
-            Maia
+            Pinokio
             <input type="checkbox" role="switch" />
           </label>
         </>
@@ -65,7 +65,7 @@ test("resolveEngineSettingsPosition places below the trigger when it fits", () =
 
 test("resolveEngineSettingsPosition flips above and clamps horizontally near the bottom-right corner", () => {
   // Default-layout engine panel sits low on a 1440x900 viewport: below would
-  // clip the Maia/PlentyChess rows off-screen, so the popover flips above.
+  // clip the Pinokio/PlentyChess rows off-screen, so the popover flips above.
   assert.deepEqual(
     resolveEngineSettingsPosition(
       { top: 700, bottom: 724, right: 1400 },

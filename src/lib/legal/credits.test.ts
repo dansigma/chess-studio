@@ -138,14 +138,15 @@ test("Base Xadrez Digital credits the commercial license and broadcast material"
   }
 });
 
-test("Maia-3 is credited to CSSLab with its source, weights and AGPLv3 license", () => {
+test("Pinokio is credited as based on Maia-3 by CSSLab, retrained by Xadrez Digital, with its source, 23M weights and AGPLv3 license", () => {
   for (const locale of ["en", "pt-br"] as const) {
     const row = creditRows(locale).find(({ id }) => id === "maia");
     assert.ok(row);
-    assert.match(text(row.segments), /CSSLab/);
+    assert.equal(row.label, "Pinokio");
+    assert.match(text(row.segments), /^Pinokio, based on Maia-3 by CSSLab, University of Toronto \(Maia3-23M\), retrained by Xadrez Digital, runs locally\. Code license AGPLv3\.$|^Pinokio, baseado no Maia-3, da CSSLab, Universidade de Toronto \(Maia3-23M\), retreinado pelo Xadrez Digital, executado localmente\. Licença do código AGPLv3\.$/);
     assert.deepEqual(links(row.segments), {
       "Maia-3": "https://github.com/CSSLab/maia3",
-      "Maia3-5M": "https://huggingface.co/UofTCSSLab/Maia3-5M",
+      "Maia3-23M": "https://huggingface.co/UofTCSSLab/Maia3-23M",
       AGPLv3: "https://www.gnu.org/licenses/agpl-3.0.html",
     });
   }

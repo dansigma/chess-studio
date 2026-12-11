@@ -175,7 +175,7 @@ export function MaiaLines({ onPlay }: { onPlay: (moves: string[]) => void }) {
   return (
     <section className="border-t border-studio-border-strong">
       <div className="flex items-center gap-2 px-2 py-1">
-        <span className="text-dense font-semibold text-studio-fg">Maia</span>
+        <span className="text-dense font-semibold text-studio-fg">Pinokio</span>
         <span className="min-w-0 flex-1 truncate text-caption text-studio-faint">{tPanels(locale, "maia.subtitle")}</span>
         <select
           aria-label={tPanels(locale, "maia.rating")}
