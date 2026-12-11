@@ -108,25 +108,100 @@ test("ratingWindowRequests clamps the lower bound at zero", () => {
   assert.deepEqual(ratingWindowRequests(50)[0], { minRating: 0, maxRating: 150 });
 });
 
-test("loadWindowedCatalog stops at the first window with enough puzzles", async () => {
-  const calls: Array<{ minRating?: number; maxRating?: number }> = [];
-  const loader = async (options?: { minRating?: number; maxRating?: number }) => {
-    calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });
-    return calls.length === 1 ? [candidate("thin", 1200)] : [1, 2, 3, 4, 5, 6].map((n) => candidate(`p${n}`, 1200 + n));
+// SIG-1780: all four rating windows fire at once (same seed), and the
+// narrowest window with at least 5 puzzles wins — the same pick the old
+// sequential widening made, in one round-trip.
+test("loadWindowedCatalog requests all windows in parallel and returns the narrowest with enough puzzles", async () => {
+  const calls: Array<{ minRating?: number; maxRating?: number; limit?: number; seed?: number }> = [];
+  const resolvers: Array<(catalog: CompiledPuzzle[]) => void> = [];
+  const loader = (options?: { minRating?: number; maxRating?: number; limit?: number; seed?: number }) => {
+    calls.push({
+      minRating: options?.minRating,
+      maxRating: options?.maxRating,
+      limit: options?.limit,
+      seed: options?.seed,
+    });
+    return new Promise<CompiledPuzzle[]>((resolve) => {
+      resolvers.push(resolve);
+    });
   };
-  const catalog = await loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  const pending = loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  // Nothing has resolved yet, but every window must already be in flight.
+  assert.equal(calls.length, 4);
+  assert.deepEqual(
+    calls.map(({ minRating, maxRating }) => ({ minRating, maxRating })),
+    [
+      { minRating: 1100, maxRating: 1300 },
+      { minRating: 1000, maxRating: 1400 },
+      { minRating: 900, maxRating: 1500 },
+      { minRating: 800, maxRating: 1600 },
+    ],
+  );
+  assert.ok(calls.every((call) => call.limit === 50));
+  assert.equal(new Set(calls.map((call) => call.seed)).size, 1);
+  const byWindow: CompiledPuzzle[][] = [
+    [candidate("w0-thin", 1200)],
+    [1, 2, 3, 4, 5, 6].map((n) => candidate(`w1-p${n}`, 1200 + n)),
+    [1, 2, 3, 4, 5, 6].map((n) => candidate(`w2-p${n}`, 1200 + n)),
+    [1, 2, 3, 4, 5, 6].map((n) => candidate(`w3-p${n}`, 1200 + n)),
+  ];
+  // Resolve widest-first: selection follows window order, not arrival order.
+  for (let index = 3; index >= 0; index -= 1) {
+    const resolve = resolvers[index];
+    assert.ok(resolve);
+    resolve(byWindow[index] ?? []);
+  }
+  const catalog = await pending;
   assert.equal(catalog.length, 6);
-  assert.deepEqual(calls, [
-    { minRating: 1100, maxRating: 1300 },
-    { minRating: 1000, maxRating: 1400 },
-  ]);
+  assert.deepEqual(
+    catalog.map((puzzle) => puzzle.id),
+    [1, 2, 3, 4, 5, 6].map((n) => `w1-p${n}`),
+  );
 });
 
 test("loadWindowedCatalog returns the widest window when all are thin", async () => {
-  const loader = async () => [candidate("only", 1200)];
+  const calls: Array<{ minRating?: number; maxRating?: number }> = [];
+  const loader = async (options?: { minRating?: number; maxRating?: number }) => {
+    calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });
+    const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
+    return [candidate(`w${index}-only`, 1200)];
+  };
   const catalog = await loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  assert.equal(calls.length, 4);
   assert.equal(catalog.length, 1);
-  assert.equal(catalog[0]?.id, "only");
+  assert.equal(catalog[0]?.id, "w3-only");
+});
+
+// SIG-1780: one failing window must not discard the others.
+test("loadWindowedCatalog tolerates one rejected window and returns the narrowest successful window with enough puzzles", async () => {
+  const loader = async (options?: { minRating?: number; maxRating?: number }) => {
+    const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
+    if (index === 1) {
+      throw new Error("window-1 failed");
+    }
+    if (index === 0) {
+      return [candidate("w0-thin", 1200)];
+    }
+    return [1, 2, 3, 4, 5].map((n) => candidate(`w${index}-p${n}`, 1200 + n));
+  };
+  const catalog = await loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  assert.deepEqual(
+    catalog.map((puzzle) => puzzle.id),
+    [1, 2, 3, 4, 5].map((n) => `w2-p${n}`),
+  );
+});
+
+// SIG-1780: when every window rejects, the first rejection (in window order)
+// propagates, matching the old sequential error path.
+test("loadWindowedCatalog rethrows the first rejection when all windows fail", async () => {
+  const loader = async (options?: { minRating?: number; maxRating?: number }) => {
+    const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
+    throw new Error(`window-${index} failed`);
+  };
+  await assert.rejects(
+    loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never),
+    /window-0 failed/,
+  );
 });
 
 // SIG-1179: a fully-seen pool yields no pick (the session surfaces the
@@ -184,6 +259,22 @@ test("loadWindowedCatalog with a difficulty requests exactly the band, once when
   };
   await loadWindowedCatalog("rated", null, 1000, 0, new Set(), loader as never, "advanced");
   assert.deepEqual(calls, [{ minRating: 1800, maxRating: 3000 }]);
+});
+
+// SIG-1780: the difficulty band never widens — a thin band still makes exactly
+// one call and returns what it got, never the parallel rating windows.
+test("loadWindowedCatalog with a difficulty makes exactly one call even when thin", async () => {
+  const calls: Array<{ minRating?: number; maxRating?: number }> = [];
+  const loader = async (options?: { minRating?: number; maxRating?: number }) => {
+    calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });
+    return [candidate("band-only", 1900)];
+  };
+  const catalog = await loadWindowedCatalog("rated", null, 1000, 0, new Set(), loader as never, "advanced");
+  assert.deepEqual(calls, [{ minRating: 1800, maxRating: 3000 }]);
+  assert.deepEqual(
+    catalog.map((puzzle) => puzzle.id),
+    ["band-only"],
+  );
 });
 
 test("pickPuzzle with a difficulty targets the band midpoint and ignores out-of-band puzzles", () => {

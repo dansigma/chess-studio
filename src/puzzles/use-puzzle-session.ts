@@ -77,9 +77,12 @@ export function pickPuzzle(
 }
 
 /**
- * SIG-1102: rating windows for the windowed table load, widest last. The
- * session tries each window in order and stops at the first with enough
- * puzzles, so rated mode draws within ±100 whenever the table has them.
+ * SIG-1102: rating windows for the windowed table load, widest last. Rated
+ * mode draws within ±100 whenever the table has them.
+ *
+ * SIG-1780: the windows are requested in parallel (see loadWindowedCatalog)
+ * and the narrowest one with enough puzzles wins — same selection as the old
+ * sequential widening, in one round-trip.
  */
 export function ratingWindowRequests(
   target: number,
@@ -128,26 +131,50 @@ export async function loadWindowedCatalog(
   difficulty: Difficulty | null = null,
 ): Promise<CompiledPuzzle[]> {
   const seed = (Math.random() * 0xffffffff) >>> 0;
-  let widest: CompiledPuzzle[] = [];
   // SIG-1256: a band is one fixed window; it never widens past the band.
   const windows = difficulty
     ? [DIFFICULTY_BANDS[difficulty]]
     : ratingWindowRequests(sessionTarget(rating, solvedInSession, mode));
-  for (const window of windows) {
-    const catalog = await loader({
-      minRating: window.minRating,
-      maxRating: window.maxRating,
-      theme: theme ?? undefined,
-      limit: 50,
-      exclude: capExcludeIds(exclude),
-      seed,
-    });
-    widest = catalog;
-    if (catalog.length >= 5) {
-      return catalog;
+  // SIG-1780: fire every window in parallel with the same seed, then pick by
+  // window order — the narrowest with at least 5 puzzles, else the widest
+  // successful one. All four fire at once (not 2+2) so shallow pools still
+  // cost one sequential round-trip; the accepted price is 4 parallel
+  // /api/puzzles hits (each re-does server-side auth + query) instead of the
+  // 1 sequential hit typical when the narrowest window already had enough.
+  // The difficulty path has a single window, so it stays exactly one call.
+  // allSettled keeps one failing window from discarding the others; if every
+  // window rejects, the first rejection (in window order) rethrows, matching
+  // the old sequential error path (and the refetch caller's .catch).
+  const results = await Promise.allSettled(
+    windows.map((window) =>
+      loader({
+        minRating: window.minRating,
+        maxRating: window.maxRating,
+        theme: theme ?? undefined,
+        limit: 50,
+        exclude: capExcludeIds(exclude),
+        seed,
+      }),
+    ),
+  );
+  let widest: CompiledPuzzle[] | null = null;
+  let firstRejection: unknown = null;
+  let hasRejection = false;
+  for (const result of results) {
+    if (result.status === "fulfilled") {
+      widest = result.value;
+      if (result.value.length >= 5) {
+        return result.value;
+      }
+    } else if (!hasRejection) {
+      hasRejection = true;
+      firstRejection = result.reason;
     }
   }
-  return widest;
+  if (widest !== null) {
+    return widest;
+  }
+  throw firstRejection;
 }
 
 export function rushAfterMiss(strikes: number, secondsLeft: number): { strikes: number; over: boolean } {
@@ -469,18 +496,30 @@ export function usePuzzleSession({
       setExhausted(false);
       try {
         const supabase = createBrowserSupabase();
-        const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+        // SIG-1780: getSession() reads the locally stored session — no network
+        // round-trip, unlike getUser(), which validates against the auth
+        // server. Safe here because the id only selects the user's own rows
+        // (progress/seen) and RLS enforces ownership server-side; privileged
+        // actions elsewhere keep using getUser().
+        const user = supabase ? (await supabase.auth.getSession()).data.session?.user ?? null : null;
         const userId = user?.id ?? null;
         sessionUserIdRef.current = userId;
-        const loaded = await hydratePuzzleProgress(userId);
-        if (cancel) {
-          return;
-        }
+        // SIG-1780: progress hydration and the seen merge are independent, so
+        // run them concurrently instead of one after the other. Daily and
+        // mistakes modes keep their immediate empty seen set (no merge).
         // SIG-1179: merge the anonymous buffer into the account ledger, then
         // seed the session exclude with the local set. Signed-in users rely
         // on the puzzles_unseen RPC for the account ledger (never downloaded)
-        // plus this seeded set + in-session ids sent as `exclude`.
-        const seenLocal = mode === "daily" || mode === "mistakes" ? new Set<string>() : await mergeLocalSeenToAccount(userId);
+        // plus this seeded set + in-session ids sent as `exclude`. Safe to
+        // overlap with hydration: mergeLocalSeenToAccount returns the local
+        // seen set regardless of the upsert outcome, and those ids are passed
+        // to the catalog as `exclude` below either way.
+        const [loaded, seenLocal] = await Promise.all([
+          hydratePuzzleProgress(userId),
+          mode === "daily" || mode === "mistakes"
+            ? Promise.resolve(new Set<string>())
+            : mergeLocalSeenToAccount(userId),
+        ]);
         if (cancel) {
           return;
         }
