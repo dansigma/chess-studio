@@ -80,9 +80,9 @@ export function pickPuzzle(
  * SIG-1102: rating windows for the windowed table load, widest last. Rated
  * mode draws within ±100 whenever the table has them.
  *
- * SIG-1780: the windows are requested in parallel (see loadWindowedCatalog)
- * and the narrowest one with enough puzzles wins — same selection as the old
- * sequential widening, in one round-trip.
+ * SIG-1780: the windows are requested in parallel stages (see
+ * loadWindowedCatalog) and the narrowest one with enough puzzles wins —
+ * same selection as the old sequential widening.
  */
 export function ratingWindowRequests(
   target: number,
@@ -106,8 +106,8 @@ export function nextSessionScore(success: boolean, solved: number): number {
 
 /**
  * SIG-1102: load the rating window around the session target, widening on
- * thin results. Daily mode is excluded by the caller (date-keyed identity
- * comes from the full catalog).
+ * thin results (SIG-1780: in parallel stages of two windows). Daily mode is
+ * excluded by the caller (date-keyed identity comes from the full catalog).
  *
  * SIG-1179: when the session exclude set is large (persistent seen history),
  * callers cap what they send — anonymous clients pass at most
@@ -135,46 +135,59 @@ export async function loadWindowedCatalog(
   const windows = difficulty
     ? [DIFFICULTY_BANDS[difficulty]]
     : ratingWindowRequests(sessionTarget(rating, solvedInSession, mode));
-  // SIG-1780: fire every window in parallel with the same seed, then pick by
-  // window order — the narrowest with at least 5 puzzles, else the widest
-  // successful one. All four fire at once (not 2+2) so shallow pools still
-  // cost one sequential round-trip; the accepted price is 4 parallel
-  // /api/puzzles hits (each re-does server-side auth + query) instead of the
-  // 1 sequential hit typical when the narrowest window already had enough.
-  // The difficulty path has a single window, so it stays exactly one call.
-  // allSettled keeps one failing window from discarding the others; if every
-  // window rejects, the first rejection (in window order) rethrows, matching
-  // the old sequential error path (and the refetch caller's .catch).
-  const results = await Promise.allSettled(
-    windows.map((window) =>
-      loader({
-        minRating: window.minRating,
-        maxRating: window.maxRating,
-        theme: theme ?? undefined,
-        limit: 50,
-        exclude: capExcludeIds(exclude),
-        seed,
-      }),
-    ),
-  );
-  let widest: CompiledPuzzle[] | null = null;
+  const excludeIds = capExcludeIds(exclude);
+  // SIG-1780: fetch the rating windows in parallel stages of two, with the
+  // same seed, then pick by window order — the narrowest with at least 5
+  // puzzles, else the last fulfilled window in window order (i.e. the widest
+  // window that succeeded; if the widest window itself rejected, the widest
+  // successful one). Staging two-at-a-time is a rework after PR #809 CI:
+  // firing all four windows at once made a typical session init cost 4
+  // /api/puzzles hits instead of the old 1, and that extra volume exhausted
+  // the route's 60 req/min/IP rate limit (429 → the client's fallback
+  // catalog, which has no advanced puzzles at all, comes back empty for an
+  // advanced+fork session → exhausted state). Two-at-a-time keeps the
+  // typical case at 2 parallel hits in a single sequential round-trip for
+  // this stage; shallow pools (both stage-1 windows thin) pay a second
+  // catalog stage. The difficulty path has a single window, so it stays
+  // exactly one call. allSettled keeps one failing window from discarding
+  // the others; if every window rejects, the first rejection (in window
+  // order) is rethrown — normalized to an Error — matching the old
+  // sequential error path (and the refetch caller's .catch).
+  let lastFulfilled: CompiledPuzzle[] | null = null;
   let firstRejection: unknown = null;
   let hasRejection = false;
-  for (const result of results) {
-    if (result.status === "fulfilled") {
-      widest = result.value;
-      if (result.value.length >= 5) {
-        return result.value;
+  const fetchWindow = async (window: { minRating: number; maxRating: number }): Promise<CompiledPuzzle[]> =>
+    loader({
+      minRating: window.minRating,
+      maxRating: window.maxRating,
+      theme: theme ?? undefined,
+      limit: 50,
+      exclude: excludeIds,
+      seed,
+    });
+  for (let start = 0; start < windows.length; start += 2) {
+    const results = await Promise.allSettled(windows.slice(start, start + 2).map(fetchWindow));
+    for (const result of results) {
+      if (result.status === "fulfilled") {
+        lastFulfilled = result.value;
+        if (result.value.length >= 5) {
+          return result.value;
+        }
+      } else if (!hasRejection) {
+        hasRejection = true;
+        firstRejection = result.reason;
       }
-    } else if (!hasRejection) {
-      hasRejection = true;
-      firstRejection = result.reason;
     }
   }
-  if (widest !== null) {
-    return widest;
+  if (lastFulfilled !== null) {
+    return lastFulfilled;
   }
-  throw firstRejection;
+  if (hasRejection) {
+    throw firstRejection instanceof Error
+      ? firstRejection
+      : new Error(`loadWindowedCatalog: puzzle catalog request failed: ${String(firstRejection)}`);
+  }
+  throw new Error("loadWindowedCatalog: no puzzle windows were requested");
 }
 
 export function rushAfterMiss(strikes: number, secondsLeft: number): { strikes: number; over: boolean } {
@@ -499,8 +512,16 @@ export function usePuzzleSession({
         // SIG-1780: getSession() reads the locally stored session — no network
         // round-trip, unlike getUser(), which validates against the auth
         // server. Safe here because the id only selects the user's own rows
-        // (progress/seen) and RLS enforces ownership server-side; privileged
-        // actions elsewhere keep using getUser().
+        // (progress/seen, via RLS-guarded queries) and feeds recordSeen's
+        // fire-and-forget upsert and the mistakes-exercises lookup below —
+        // server-side RLS enforces ownership (auth.uid() must match), so a
+        // stale/tampered local id can at worst miss its own rows and fall
+        // back to local data, never read or write another user's. This is
+        // deliberately NOT standardized with Dashboard.tsx, which keeps
+        // getUser(): the Dashboard surfaces signedIn to the UI (it gates
+        // whole sections on it), so it needs the server-validated user,
+        // while the Trainer never displays signed-in state — it only needs
+        // the row-selection id. Privileged actions keep using getUser().
         const user = supabase ? (await supabase.auth.getSession()).data.session?.user ?? null : null;
         const userId = user?.id ?? null;
         sessionUserIdRef.current = userId;
@@ -513,7 +534,15 @@ export function usePuzzleSession({
         // plus this seeded set + in-session ids sent as `exclude`. Safe to
         // overlap with hydration: mergeLocalSeenToAccount returns the local
         // seen set regardless of the upsert outcome, and those ids are passed
-        // to the catalog as `exclude` below either way.
+        // to the catalog as `exclude` below either way. The two functions
+        // share no mutable state (PR #809 OCR rework): progress.ts reads/
+        // writes only PUZZLE_PROGRESS_KEY ("xadrez-digital.puzzles") and its
+        // ":owner" marker, while seen.ts reads/writes only PUZZLE_SEEN_KEY
+        // ("xadrez-digital.puzzles.seen") and its ":owner" marker — disjoint
+        // localStorage keys (src/lib/local-cache.ts) — and their module
+        // state is separate (puzzleAccountUserId/puzzleOnAccount vs
+        // seenAccountUserId). Hydration writing the local progress cache
+        // therefore cannot affect the seen merge's reads or writes.
         const [loaded, seenLocal] = await Promise.all([
           hydratePuzzleProgress(userId),
           mode === "daily" || mode === "mistakes"

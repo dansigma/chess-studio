@@ -108,10 +108,12 @@ test("ratingWindowRequests clamps the lower bound at zero", () => {
   assert.deepEqual(ratingWindowRequests(50)[0], { minRating: 0, maxRating: 150 });
 });
 
-// SIG-1780: all four rating windows fire at once (same seed), and the
-// narrowest window with at least 5 puzzles wins — the same pick the old
-// sequential widening made, in one round-trip.
-test("loadWindowedCatalog requests all windows in parallel and returns the narrowest with enough puzzles", async () => {
+// SIG-1780: rating windows fire in parallel stages of two (same seed), and
+// the narrowest window with at least 5 puzzles wins — the same pick the old
+// sequential widening made. Staging two-at-a-time (PR #809 rework) came from
+// CI evidence that firing all four at once burns the /api/puzzles rate
+// limit (60 req/min/IP): the typical session now costs 2 parallel hits.
+test("loadWindowedCatalog requests rating windows in parallel stages and returns the narrowest with enough puzzles", async () => {
   const calls: Array<{ minRating?: number; maxRating?: number; limit?: number; seed?: number }> = [];
   const resolvers: Array<(catalog: CompiledPuzzle[]) => void> = [];
   const loader = (options?: { minRating?: number; maxRating?: number; limit?: number; seed?: number }) => {
@@ -126,27 +128,42 @@ test("loadWindowedCatalog requests all windows in parallel and returns the narro
     });
   };
   const pending = loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
-  // Nothing has resolved yet, but every window must already be in flight.
-  assert.equal(calls.length, 4);
+  // Nothing has resolved yet, but both stage-1 windows must already be in flight.
+  assert.equal(calls.length, 2);
   assert.deepEqual(
     calls.map(({ minRating, maxRating }) => ({ minRating, maxRating })),
     [
       { minRating: 1100, maxRating: 1300 },
       { minRating: 1000, maxRating: 1400 },
-      { minRating: 900, maxRating: 1500 },
-      { minRating: 800, maxRating: 1600 },
     ],
   );
   assert.ok(calls.every((call) => call.limit === 50));
   assert.equal(new Set(calls.map((call) => call.seed)).size, 1);
   const byWindow: CompiledPuzzle[][] = [
     [candidate("w0-thin", 1200)],
-    [1, 2, 3, 4, 5, 6].map((n) => candidate(`w1-p${n}`, 1200 + n)),
+    [candidate("w1-thin", 1200)],
     [1, 2, 3, 4, 5, 6].map((n) => candidate(`w2-p${n}`, 1200 + n)),
     [1, 2, 3, 4, 5, 6].map((n) => candidate(`w3-p${n}`, 1200 + n)),
   ];
-  // Resolve widest-first: selection follows window order, not arrival order.
-  for (let index = 3; index >= 0; index -= 1) {
+  // Stage-1 both thin → only then does stage 2 fire.
+  for (let index = 1; index >= 0; index -= 1) {
+    const resolve = resolvers[index];
+    assert.ok(resolve);
+    resolve(byWindow[index] ?? []);
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 4);
+  assert.deepEqual(
+    calls.slice(2).map(({ minRating, maxRating }) => ({ minRating, maxRating })),
+    [
+      { minRating: 900, maxRating: 1500 },
+      { minRating: 800, maxRating: 1600 },
+    ],
+  );
+  assert.equal(new Set(calls.map((call) => call.seed)).size, 1);
+  // Resolve widest-first within the stage: selection follows window order,
+  // not arrival order, so the narrowest with enough (w2) wins over w3.
+  for (let index = 3; index >= 2; index -= 1) {
     const resolve = resolvers[index];
     assert.ok(resolve);
     resolve(byWindow[index] ?? []);
@@ -155,7 +172,25 @@ test("loadWindowedCatalog requests all windows in parallel and returns the narro
   assert.equal(catalog.length, 6);
   assert.deepEqual(
     catalog.map((puzzle) => puzzle.id),
-    [1, 2, 3, 4, 5, 6].map((n) => `w1-p${n}`),
+    [1, 2, 3, 4, 5, 6].map((n) => `w2-p${n}`),
+  );
+});
+
+test("loadWindowedCatalog does not request wider windows when a stage-1 window has enough puzzles", async () => {
+  const calls: Array<{ minRating?: number; maxRating?: number }> = [];
+  const loader = async (options?: { minRating?: number; maxRating?: number }) => {
+    calls.push({ minRating: options?.minRating, maxRating: options?.maxRating });
+    const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
+    if (index === 0) {
+      return [candidate("w0-thin", 1200)];
+    }
+    return [1, 2, 3, 4, 5].map((n) => candidate(`w${index}-p${n}`, 1200 + n));
+  };
+  const catalog = await loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(
+    catalog.map((puzzle) => puzzle.id),
+    [1, 2, 3, 4, 5].map((n) => `w1-p${n}`),
   );
 });
 
@@ -191,6 +226,23 @@ test("loadWindowedCatalog tolerates one rejected window and returns the narrowes
   );
 });
 
+// SIG-1780 (PR #809 OCR low): with no window reaching 5 puzzles, the result
+// is the last fulfilled window in window order — the widest window that
+// succeeded. When the widest window (w3) itself rejects, that is w2, pinned
+// here so the semantics stay explicit.
+test("loadWindowedCatalog returns the last fulfilled window when the widest window rejects", async () => {
+  const loader = async (options?: { minRating?: number; maxRating?: number }) => {
+    const index = ((options?.maxRating ?? 0) - (options?.minRating ?? 0)) / 200 - 1;
+    if (index === 3) {
+      throw new Error("window-3 failed");
+    }
+    return [candidate(`w${index}-only`, 1200)];
+  };
+  const catalog = await loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never);
+  assert.equal(catalog.length, 1);
+  assert.equal(catalog[0]?.id, "w2-only");
+});
+
 // SIG-1780: when every window rejects, the first rejection (in window order)
 // propagates, matching the old sequential error path.
 test("loadWindowedCatalog rethrows the first rejection when all windows fail", async () => {
@@ -201,6 +253,24 @@ test("loadWindowedCatalog rethrows the first rejection when all windows fail", a
   await assert.rejects(
     loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never),
     /window-0 failed/,
+  );
+});
+
+// SIG-1780 (PR #809 OCR medium): a non-Error rejection (or no windows at
+// all) must never surface as `throw null`/a bare value to the caller — the
+// helper always throws a real Error with a useful message.
+test("loadWindowedCatalog normalizes a non-Error rejection into an Error", async () => {
+  const loader = async () => {
+    // A bare-string rejection pins the normalization of foreign rejections.
+    throw "catalog boom";
+  };
+  await assert.rejects(
+    loadWindowedCatalog("rated", null, 1200, 0, new Set(), loader as never),
+    (error: Error) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /catalog boom/);
+      return true;
+    },
   );
 });
 
