@@ -18,6 +18,7 @@
     "valset:split": "node --import ./scripts/test-resolve.mjs scripts/valset/split.mjs",
     "valset:run": "node --import ./scripts/test-resolve.mjs scripts/valset/run.mjs",
     "covers:backfill": "node --import ./scripts/test-resolve.mjs scripts/backfill-course-cover-variants.mjs",
+    "screenshots:landing": "node scripts/landing-screenshots.mjs",
     "askmaster:eval": "node --import ./scripts/test-resolve.mjs scripts/ask-master-eval/run.mjs",
     "askmaster:compare": "node --import ./scripts/test-resolve.mjs scripts/ask-master-eval/compare.mjs",
     "moderation:eval": "node scripts/moderation-eval.mjs",
