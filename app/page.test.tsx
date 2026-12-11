@@ -64,7 +64,7 @@ test("metadata is pt-BR with a canonical root and the page ISR-revalidates", () 
       width: 1200,
       height: 630,
       type: "image/jpeg",
-      alt: "Studio do Xadrez Digital analisando Sindarov contra Gukesh: tabuleiro, linhas do Stockfish, lances humanos, notação e a Base Xadrez Digital.",
+      alt: "Xadrez Digital: Estude xadrez a partir das suas partidas, com o tabuleiro, o Stockfish e o Pinokio.",
     },
   ]);
   const twitter = metadata.twitter as Record<string, unknown>;

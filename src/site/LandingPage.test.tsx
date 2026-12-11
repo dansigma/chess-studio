@@ -136,13 +136,26 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     assert.equal(liveImg.getAttribute("height"), "1036");
     assert.equal(liveImg.getAttribute("loading"), "lazy");
     assert.match(liveImg.alt, /Campeonato Brasileiro/);
+    // SIG-1784: alt matches the window (3 boards, clocks, eval bars) — no games list.
+    assert.match(liveImg.alt, /relógios e barras de avaliação/);
+    assert.doesNotMatch(liveImg.alt, /lista de partidas/);
     const liveSources = [...container.querySelectorAll(".landing-live-window picture source")];
     assert.deepEqual(
       liveSources.map((s) => s.getAttribute("type")),
-      ["image/avif", "image/webp"],
+      ["image/avif", "image/webp", "image/avif", "image/webp"],
     );
-    for (const source of liveSources) {
+    // Mobile art-direction sources first, then the desktop sources.
+    for (const source of liveSources.slice(0, 2)) {
+      assert.equal(source.getAttribute("media"), "(max-width: 760px)");
+      assert.match(source.getAttribute("srcset") ?? "", /live-mobile-w440/);
+      assert.equal(source.getAttribute("sizes"), "(max-width: 480px) calc(100vw - 40px), 440px");
+      assert.equal(source.getAttribute("width"), "440");
+      assert.equal(source.getAttribute("height"), "506");
+    }
+    for (const source of liveSources.slice(2)) {
+      assert.equal(source.getAttribute("media"), null);
       assert.match(source.getAttribute("srcset") ?? "", /live-w1872/);
+      assert.equal(source.getAttribute("sizes"), "(max-width: 1180px) 140vw, 1570px");
     }
     const puzzleImg = container.querySelector<HTMLImageElement>(".landing-puzzle-window img");
     assert.ok(puzzleImg, "puzzle screenshot renders");
@@ -160,10 +173,20 @@ test("renders the pt-BR hero: pill, headline, one primary CTA, one secondary lin
     const sources = [...container.querySelectorAll(".landing-studio-window picture source")];
     assert.deepEqual(
       sources.map((s) => s.getAttribute("type")),
-      ["image/avif", "image/webp"],
+      ["image/avif", "image/webp", "image/avif", "image/webp"],
     );
-    for (const source of sources) {
+    // SIG-1784: mobile art-direction sources first, then the desktop sources.
+    for (const source of sources.slice(0, 2)) {
+      assert.equal(source.getAttribute("media"), "(max-width: 760px)");
+      assert.match(source.getAttribute("srcset") ?? "", /studio-mobile-w740/);
+      assert.equal(source.getAttribute("sizes"), "calc(100vw - 40px)");
+      assert.equal(source.getAttribute("width"), "740");
+      assert.equal(source.getAttribute("height"), "990");
+    }
+    for (const source of sources.slice(2)) {
+      assert.equal(source.getAttribute("media"), null);
       assert.match(source.getAttribute("srcset") ?? "", /studio-w1872/);
+      assert.equal(source.getAttribute("sizes"), "(max-width: 1180px) calc(100vw - 40px), 1120px");
     }
     // Shared footer links stay (SIG-1743).
     assert.equal(screen.getByRole("link", { name: "Privacidade" }).getAttribute("href"), "/privacidade");
@@ -307,6 +330,11 @@ test("SIG-1744: renders in English when the preferences store locale is en", () 
     const img = container.querySelector<HTMLImageElement>(".landing-studio-window img");
     assert.ok(img);
     assert.match(img.alt, /Pinokio/);
+    // SIG-1784: English live alt matches the window (no games list).
+    const liveImgEn = container.querySelector<HTMLImageElement>(".landing-live-window img");
+    assert.ok(liveImgEn);
+    assert.match(liveImgEn.alt, /clocks and eval bars/);
+    assert.doesNotMatch(liveImgEn.alt, /games list/);
     // SIG-1773 sections in English, Pinokio tagline included; never "Maia".
     assert.ok(screen.getByRole("heading", { name: "Review all your games, with no limits." }));
     assert.ok(screen.getByText("Pinokio — The engine that wants to be human."));
