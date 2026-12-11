@@ -23,6 +23,8 @@ function floorToStep(value: number, step: number): number {
   return Math.floor(value / step) * step;
 }
 
+export const LANDING_PUZZLE_FLOOR = floorToStep(LANDING_PUZZLE_COUNT - 1, 10_000);
+
 /**
  * Template vars for the trust-strip strings: {value} is the rounded-down
  * puzzle count fully formatted for the locale ("50,000" / "50.000"), and
@@ -33,9 +35,8 @@ export function landingTrustVars(locale: SiteLocale): Record<string, string | nu
   // 60000"), so the claim floors to the step strictly below it: with a
   // 60,000 documented subset the landing says "mais de 50.000", which
   // stays true even if the loaded table falls slightly short.
-  const puzzlesFloor = floorToStep(LANDING_PUZZLE_COUNT - 1, 10_000);
   return {
-    value: new Intl.NumberFormat(locale === "en" ? "en" : "pt-BR").format(puzzlesFloor),
+    value: new Intl.NumberFormat(locale === "en" ? "en" : "pt-BR").format(LANDING_PUZZLE_FLOOR),
     millions: Math.floor(LANDING_EXPLORER_GAME_COUNT / 1_000_000),
   };
 }

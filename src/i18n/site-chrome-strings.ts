@@ -139,11 +139,7 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.landing.trustExplorerSource",
   "site.landing.trustEngineStat",
   "site.landing.trustEngineSource",
-  // SIG-1775: early-access FAQ (native <details>, no JS) after the trust
-  // strip. Business rules are strict: "free during early access" only —
-  // no duration, no prices, no whole-site free promise; only unlimited
-  // game review and engine analysis are promised on the free plan. The
-  // "who makes the site" answer takes {company}/{contact} vars from
+  // The FAQ entry for "who makes the site" answer takes {company}/{contact} vars from
   // LEGAL_COMPANY (src/lib/legal/config.ts) in LandingPage.
   "site.landing.faqEyebrow",
   "site.landing.faqTitle",
@@ -158,9 +154,6 @@ export const SITE_CHROME_STRING_KEYS = [
   "site.landing.faqAccountAnswer",
   "site.landing.faqWhoQuestion",
   "site.landing.faqWhoAnswer",
-  // SIG-1775: final call-to-action block before the footer. It repeats
-  // the primary action (site.landing.openStudio) and the free note
-  // (site.landing.heroFreeNote) instead of duplicating those strings.
   "site.landing.finalTitle",
   "site.landing.finalBody",
   "site.title.home",
@@ -200,37 +193,36 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.notFound.title": "Page not found",
   "site.notFound.body": "The page you're looking for doesn't exist or was moved.",
   "site.notFound.home": "Home",
-  "site.landing.heroPill": "Early access · 100% in your browser",
-  "site.landing.heroTitle": "Study chess",
-  "site.landing.heroTitleAccent": "from your own games.",
-  // SIG-1782: omit "in Portuguese" in EN so English UI copy does not contradict
-  // itself; PT-BR keeps "em português" as a differentiator for Brazil.
+  "site.landing.heroPill": "EARLY ACCESS · 100% IN YOUR BROWSER",
+  "site.landing.heroTitle": "Your personal",
+  "site.landing.heroTitleAccent": "chess lab.",
   "site.landing.heroBody":
-    "Bring your games from Lichess, Chess.com or a tournament and review them all with Stockfish, with no limits. Then explore openings, take courses and train puzzles.",
+    "Import your games from Lichess, Chess.com, or over-the-board tournaments. Analyze with Stockfish and Pinokio, explore 11 million real games, and turn your own blunders into daily training.",
   "site.landing.heroImageAlt":
-    "The Xadrez Digital Studio analyzing a game with board, Stockfish lines and Pinokio moves.",
-  "site.landing.openStudio": "Open the Studio",
-  "site.landing.viewCourses": "View courses",
-  "site.landing.heroFreeNote": "Free during early access · no credit card required",
+    "Sicilian Defense. Pinokio highlights the knight fork from d4 to e6.",
+  "site.landing.openStudio": "Open Studio",
+  "site.landing.viewCourses": "Browse courses",
+  "site.landing.heroFreeNote": "Free access · Runs directly in your browser, nothing to install",
   "site.landing.footerTagline":
     "Made for people who study chess in Brazil. Puzzles from the open Lichess database (CC0) · Stockfish analysis.",
   "site.landing.footerNavLabel": "Footer",
-  "site.landing.reviewEyebrow": "Game review",
-  "site.landing.reviewTitle": "Review all your games, with no limits.",
+  "site.landing.reviewEyebrow": "UNLIMITED GAME REVIEW",
+  "site.landing.reviewTitle": "See why you won—and the exact move it slipped away.",
   "site.landing.reviewBody":
-    "Link your account and your games arrive on their own. Club or tournament games come in by pasting the PGN. Stockfish analyses them in your own browser and shows where the game turned.",
-  "site.landing.reviewItemAccountsTitle": "Lichess and Chess.com",
-  "site.landing.reviewItemAccountsBody": "Import straight from your account — no copy and paste.",
+    "Connect your account and your online games arrive ready for analysis. Played an OTB tournament? Paste the PGN or enter the moves on a fresh board. Stockfish runs locally in your browser and pinpoints every turning point.",
+  "site.landing.reviewItemAccountsTitle": "Lichess & Chess.com",
+  "site.landing.reviewItemAccountsBody":
+    "Pull games straight from your account in one click, no copy-pasting.",
   "site.landing.reviewItemOtbTitle": "Over-the-board games",
-  "site.landing.reviewItemOtbBody": "Paste the PGN or enter the moves on a new board.",
-  "site.landing.reviewItemMomentsTitle": "Key moments",
+  "site.landing.reviewItemOtbBody": "Paste your club PGN or input classical games straight onto the board.",
+  "site.landing.reviewItemMomentsTitle": "Turning-point map",
   "site.landing.reviewItemMomentsBody":
-    "Mistakes, blunders and the best move at every turning point, with the eval graph.",
-  "site.landing.reviewItemPinokioTitle": "Pinokio — The engine that wants to be human.",
+    "Inaccuracies, blunders, and best moves at every swing, paired with a full evaluation graph.",
+  "site.landing.reviewItemPinokioTitle": "Pinokio — The engine that plays human",
   "site.landing.reviewItemPinokioBody":
-    "It shows the moves a player at your rating would play — and the real win / draw / loss chances for each side.",
-  "site.landing.reviewFreeNote": "✓ Game review and engine analysis stay free, including on the free plan.",
-  "site.landing.reviewCta": "Review a game",
+    "Shows the moves a player at your rating actually plays—along with realistic win, draw, and loss probabilities.",
+  "site.landing.reviewFreeNote": "✓ Unlimited analysis with Stockfish and Pinokio, right in your browser.",
+  "site.landing.reviewCta": "Review a game now",
   "site.landing.reviewVisualTournament": "Tournament (PGN)",
   "site.landing.reviewVisualFlow": "→ review",
   "site.landing.reviewVisualTitle": "Game review",
@@ -246,10 +238,10 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.reviewMomentBestMove": "31. Rf7",
   "site.landing.reviewMomentBestTag": "Best move",
   "site.landing.reviewMomentBestEval": "+3.1",
-  "site.landing.liveEyebrow": "Live broadcasts",
-  "site.landing.liveTitle": "Follow the biggest tournaments live.",
+  "site.landing.liveEyebrow": "LIVE TOURNAMENTS",
+  "site.landing.liveTitle": "Follow major boards from the front row.",
   "site.landing.liveBody":
-    "From the Brazilian Championship to the World Championship: up to six boards side by side, with eval bars, clocks and standings — data from Lichess broadcasts. Spotted an interesting move? Open the game in the Studio and analyse it with the engine.",
+    "From national championships to the World Championship: open up to six live games side by side with evaluation bars, real-time clocks, and standings. Spot an intriguing middlegame idea? Send the position straight to the Studio and test variations with the engine.",
   "site.landing.liveChipLive": "Live",
   "site.landing.liveChipBoards": "Up to 6 boards",
   "site.landing.liveChipStandings": "Standings",
@@ -257,49 +249,53 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.liveCta": "Watch live tournaments",
   "site.landing.liveImageAlt":
     "Final round of the Brazilian Absolute Championship live, with clocks and eval bars.",
-  "site.landing.puzzlesEyebrow": "Puzzles",
-  "site.landing.puzzlesTitle": "Train your tactical eye every day.",
+  "site.landing.puzzlesEyebrow": "TACTICAL TRAINING",
+  "site.landing.puzzlesTitle": "Sharpen your eye on the patterns that decide your games.",
   "site.landing.puzzlesBody":
-    "Real positions from the open Lichess database, at your level. And mistakes from your own games become puzzles to review.",
-  "site.landing.puzzlesItemModesTitle": "Daily puzzle, Streak and Rush",
-  "site.landing.puzzlesItemModesBody": "One position a day, progressive series, or three minutes against the clock.",
-  "site.landing.puzzlesItemThemesTitle": "By theme",
-  "site.landing.puzzlesItemThemesBody": "Mate, fork, pin, discovered attack, sacrifice and endgames.",
-  "site.landing.puzzlesItemMistakesTitle": "My mistakes",
-  "site.landing.puzzlesItemMistakesBody": "Moves you missed in review come back as puzzles.",
-  "site.landing.puzzlesCta": "Train puzzles",
+    "Real positions from Lichess's open database calibrated to your rating—plus the missed tactics from your own games automatically turned into review puzzles.",
+  "site.landing.puzzlesItemModesTitle": "At your pace",
+  "site.landing.puzzlesItemModesBody":
+    "Daily puzzle, progressive streaks, or three minutes against the clock in Rush mode.",
+  "site.landing.puzzlesItemThemesTitle": "By tactical motif",
+  "site.landing.puzzlesItemThemesBody":
+    "Isolate mates, forks, pins, discovered attacks, sacrifices, and rook endgames.",
+  "site.landing.puzzlesItemMistakesTitle": "Your blunders become training",
+  "site.landing.puzzlesItemMistakesBody":
+    "Critical positions you missed during game review automatically return as puzzles.",
+  "site.landing.puzzlesCta": "Train tactics",
   "site.landing.puzzlesImageAlt": "Rated puzzle: mate in two, with the rating and level panel.",
-  "site.landing.databaseEyebrow": "Xadrez Digital Database",
-  "site.landing.databaseTitle": "Explore more than {millions} million games.",
+  "site.landing.databaseEyebrow": "XADREZ DIGITAL DATABASE",
+  "site.landing.databaseTitle": "Build your repertoire on {millions} million real games.",
   "site.landing.databaseBody":
-    "Search any position in the opening book, open grandmaster games from the database and build your repertoire in the Studio — with Ask the Master to explain any position.",
+    "Look up any position in the opening explorer, study model Grandmaster games, and build your repertoire inside the Studio—with Ask the Master ready to explain strategic ideas in any position.",
   "site.landing.databaseChipBook": "Opening book",
   "site.landing.databaseChipGames": "Games database",
   "site.landing.databaseChipRepertoire": "Repertoire",
   "site.landing.databaseChipAskMaster": "Ask the Master",
   "site.landing.databaseCta": "Explore openings",
-  "site.landing.databaseBookTitle": "Opening book",
+  "site.landing.databaseBookTitle": "Opening Book",
   "site.landing.databaseBookBody":
-    "See the most played moves from over-the-board games, with real win, draw and loss rates plus rating, year and color filters.",
+    "See the most played moves in over-the-board games with real win, draw, and loss rates, filtered by rating, year, and color.",
   "site.landing.databaseBookImageAlt":
     "Xadrez Digital Database Opening Book panel showing more than {millions} million games, opening moves like e4, d4, Nf3 and c4, and win, draw and loss bars.",
-  "site.landing.databaseGamesTitle": "Games database",
+  "site.landing.databaseGamesTitle": "Game Database & Repertoire",
   "site.landing.databaseGamesBody":
-    "Open GM model games from the current position to study middlegame plans, save lines to your library or use Ask the Master (signed-in, daily limit).",
+    "Open full GM games in the same pawn structure to learn middlegame plans, save lines to your library, or query Ask the Master.",
   "site.landing.databaseGamesImageAlt":
     "Xadrez Digital Games Database panel listing grandmaster games such as Carlsen, Firouzja and Ding Liren, with result, event, date and ECO code.",
-  "site.landing.accountEyebrow": "Your account",
-  "site.landing.accountTitle": "Why create an account?",
+  "site.landing.accountEyebrow": "YOUR PROGRESS",
+  "site.landing.accountTitle": "One workspace for everything you study.",
   "site.landing.accountBody":
-    "Keep your progress saved and pick up where you left off — on your computer, phone or tablet.",
-  "site.landing.accountItemProgressTitle": "Saved progress",
-  "site.landing.accountItemProgressBody": "Rating, day streak and your boards stay saved in your account.",
-  "site.landing.accountItemSpacedTitle": "Spaced review",
-  "site.landing.accountItemSpacedBody": "Lessons and mistakes come back at the right time, so what you studied sticks.",
-  "site.landing.accountItemSyncTitle": "On every device",
-  "site.landing.accountItemSyncBody":
-    "Start a review or study session on your phone and pick up on your computer: everything syncs.",
-  "site.landing.accountCta": "Create a free account",
+    "Start reviewing a game on your desktop and drill your missed tactics on your phone. Everything stays saved and synced.",
+  "site.landing.accountItemProgressTitle": "Personal library",
+  "site.landing.accountItemProgressBody":
+    "Your rating, daily streak, repertoires, and saved boards all in one place.",
+  "site.landing.accountItemSpacedTitle": "Spaced repetition",
+  "site.landing.accountItemSpacedBody":
+    "Lessons and puzzles from your own mistakes resurface right before you forget them.",
+  "site.landing.accountItemSyncTitle": "Seamless across devices",
+  "site.landing.accountItemSyncBody": "Start on mobile and pick up on desktop right where you left off.",
+  "site.landing.accountCta": "Create free account",
   "site.landing.accountSignedInTitle": "Your account is connected",
   "site.landing.accountSignedInBody":
     "Your progress, boards and reviews stay saved and synced across your devices.",
@@ -313,13 +309,12 @@ const EN: Record<SiteChromeStringKey, string> = {
   "site.landing.trustEngineSource": "Engine analysis and human moves, in your browser",
   "site.landing.faqEyebrow": "Early access",
   "site.landing.faqTitle": "Frequently asked questions",
-  "site.landing.faqIntro": "No fine print: what it costs, whether you need an account, and what changes when early access ends.",
+  "site.landing.faqIntro": "How to get started, save your work, and follow early access updates.",
   "site.landing.faqFreeQuestion": "Is it free?",
-  "site.landing.faqFreeAnswer":
-    "Yes. Free during early access — no credit card required. Open the Studio and start reviewing games without paying anything.",
+  "site.landing.faqFreeAnswer": "Yes. Open Studio and analyze your games for free in your browser.",
   "site.landing.faqAfterQuestion": "What happens when early access ends?",
   "site.landing.faqAfterAnswer":
-    "A free plan will remain, with unlimited game review and unlimited engine analysis — that is what stays free. A paid plan, with the databases updated weekly, will be added and announced in advance by email.",
+    "Game review and engine analysis will be unlimited. We’ll email you before introducing a paid option for weekly database updates.",
   "site.landing.faqProgressQuestion": "What happens to my account and saved progress?",
   "site.landing.faqProgressAnswer":
     "They are kept. When early access ends, your account, boards and progress stay saved — you do not lose what you have already studied.",
@@ -328,10 +323,9 @@ const EN: Record<SiteChromeStringKey, string> = {
     "Not to get started: much of the Studio and the puzzles work without an account, right in your browser. An account saves your progress and syncs it across devices.",
   "site.landing.faqWhoQuestion": "Who makes Xadrez Digital?",
   "site.landing.faqWhoAnswer": "Xadrez Digital is made by {company}, in Brazil. Reach us at {contact}.",
-  "site.landing.finalTitle": "Ready to review your next game?",
-  // SIG-1782: omit "in Portuguese" in EN (see heroBody above).
+  "site.landing.finalTitle": "Your next win starts with reviewing your last game.",
   "site.landing.finalBody":
-    "Bring in your games, review them with Stockfish and Pinokio, and turn your mistakes into exercises — all in your browser.",
+    "Import your games, analyze with Stockfish and Pinokio, and turn mistakes into repertoire—all in your browser.",
   "site.title.home": "{name} – Chess Game Review, Stockfish & Puzzles",
   "site.title.courses": "Courses",
   "site.title.puzzles": "Puzzles",
@@ -366,36 +360,38 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.notFound.title": "Página não encontrada",
   "site.notFound.body": "A página que você procura não existe ou foi movida.",
   "site.notFound.home": "Início",
-  "site.landing.heroPill": "Acesso antecipado · 100% no navegador",
-  "site.landing.heroTitle": "Estude xadrez",
-  "site.landing.heroTitleAccent": "a partir das suas partidas.",
+  "site.landing.heroPill": "ACESSO ANTECIPADO · 100% NO NAVEGADOR",
+  "site.landing.heroTitle": "Seu laboratório",
+  "site.landing.heroTitleAccent": "de xadrez.",
   "site.landing.heroBody":
-    "Traga suas partidas do Lichess, do Chess.com ou do torneio e revise todas com Stockfish, sem limite. Depois, explore aberturas, faça cursos e treine exercícios — em português.",
+    "Importe suas partidas do Lichess, do Chess.com ou de torneios presenciais. Analise com Stockfish e Pinokio, explore 11 milhões de partidas reais e transforme seus erros em treino diário.",
   // The human-move engine is "Pinokio" in user-facing text (never "Maia").
   "site.landing.heroImageAlt":
-    "Studio do Xadrez Digital analisando uma partida com tabuleiro, linhas do Stockfish e lances do Pinokio.",
+    "Defesa Siciliana. Pinokio destaca o garfo do cavalo de d4 em e6.",
   "site.landing.openStudio": "Abrir o Studio",
   "site.landing.viewCourses": "Ver cursos",
-  "site.landing.heroFreeNote": "Grátis durante o acesso antecipado · sem cartão de crédito",
+  "site.landing.heroFreeNote": "Acesso grátis · Direto no navegador, sem instalar nada",
   "site.landing.footerTagline":
     "Feito para quem estuda xadrez no Brasil. Exercícios do banco aberto do Lichess (CC0) · análise com Stockfish.",
   "site.landing.footerNavLabel": "Rodapé",
-  "site.landing.reviewEyebrow": "Revisão de partidas",
-  "site.landing.reviewTitle": "Revise todas as suas partidas, sem limite.",
+  "site.landing.reviewEyebrow": "REVISÃO ILIMITADA DE PARTIDAS",
+  "site.landing.reviewTitle": "Entenda por que você venceu ou em que lance a vitória escapou.",
   "site.landing.reviewBody":
-    "Vincule sua conta e suas partidas chegam sozinhas. A do clube ou do torneio entra colando o PGN. O Stockfish analisa no seu próprio navegador e aponta onde a partida virou.",
+    "Conecte sua conta e receba suas partidas online prontas para análise. Jogou um torneio presencial? Cole o PGN ou faça os lances em um novo tabuleiro. O Stockfish roda no seu navegador e identifica cada virada da partida.",
   "site.landing.reviewItemAccountsTitle": "Lichess e Chess.com",
-  "site.landing.reviewItemAccountsBody": "Importe direto da sua conta, sem copiar e colar.",
+  "site.landing.reviewItemAccountsBody":
+    "Importe partidas direto da sua conta em um clique, sem copiar e colar.",
   "site.landing.reviewItemOtbTitle": "Partidas presenciais",
-  "site.landing.reviewItemOtbBody": "Cole o PGN ou digite os lances num tabuleiro novo.",
-  "site.landing.reviewItemMomentsTitle": "Momentos-chave",
+  "site.landing.reviewItemOtbBody":
+    "Cole o PGN do clube ou reproduza suas partidas clássicas direto no tabuleiro.",
+  "site.landing.reviewItemMomentsTitle": "Mapa das viradas",
   "site.landing.reviewItemMomentsBody":
-    "Erros, capivaradas e o melhor lance em cada virada, com o gráfico da avaliação.",
-  "site.landing.reviewItemPinokioTitle": "Pinokio — O motor que quer ser humano.",
+    "Veja imprecisões, erros graves e os melhores lances em cada virada, com o gráfico completo da avaliação.",
+  "site.landing.reviewItemPinokioTitle": "Pinokio — O motor que joga como gente",
   "site.landing.reviewItemPinokioBody":
-    "Mostra os lances que um jogador do seu rating faria — e as chances reais de vitória, empate e derrota para cada lado.",
-  "site.landing.reviewFreeNote": "✓ Revisão e análise com engine continuam grátis, também no plano gratuito.",
-  "site.landing.reviewCta": "Revisar uma partida",
+    "Mostra os lances que um jogador do seu rating costuma fazer e as chances reais de vitória, empate e derrota.",
+  "site.landing.reviewFreeNote": "✓ Análise ilimitada com Stockfish e Pinokio, direto no navegador.",
+  "site.landing.reviewCta": "Revisar uma partida agora",
   "site.landing.reviewVisualTournament": "Torneio (PGN)",
   "site.landing.reviewVisualFlow": "→ revisão",
   "site.landing.reviewVisualTitle": "Revisão da partida",
@@ -411,10 +407,10 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.reviewMomentBestMove": "31. Tf7",
   "site.landing.reviewMomentBestTag": "Melhor lance",
   "site.landing.reviewMomentBestEval": "+3.1",
-  "site.landing.liveEyebrow": "Transmissões ao vivo",
-  "site.landing.liveTitle": "Acompanhe os grandes torneios ao vivo.",
+  "site.landing.liveEyebrow": "TORNEIOS AO VIVO",
+  "site.landing.liveTitle": "Veja de perto as partidas das principais mesas.",
   "site.landing.liveBody":
-    "Do Campeonato Brasileiro ao Mundial: até seis tabuleiros lado a lado, com barra de avaliação, relógios e classificação — dados das transmissões do Lichess. Viu um lance interessante? Abra a partida no Studio e analise com a engine.",
+    "Dos campeonatos nacionais ao Mundial, abra até seis partidas ao vivo lado a lado, com barras de avaliação, relógios em tempo real e classificação. Viu uma ideia interessante no meio-jogo? Envie a posição direto para o Studio e teste variantes com o motor.",
   "site.landing.liveChipLive": "Ao vivo",
   "site.landing.liveChipBoards": "Até 6 tabuleiros",
   "site.landing.liveChipStandings": "Classificação",
@@ -422,24 +418,26 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.liveCta": "Ver torneios ao vivo",
   "site.landing.liveImageAlt":
     "Rodada final do Campeonato Brasileiro Absoluto ao vivo, com relógios e barras de avaliação.",
-  "site.landing.puzzlesEyebrow": "Exercícios",
-  "site.landing.puzzlesTitle": "Treine seu olho tático todos os dias.",
+  "site.landing.puzzlesEyebrow": "TREINO TÁTICO",
+  "site.landing.puzzlesTitle": "Treine o olhar para os padrões que decidem suas partidas.",
   "site.landing.puzzlesBody":
-    "Posições reais do banco aberto do Lichess, no seu nível. E os erros das suas próprias partidas viram exercícios para revisar.",
-  "site.landing.puzzlesItemModesTitle": "Exercício do dia, Sequência e Rush",
+    "Resolva posições reais da base aberta do Lichess no seu nível. As táticas que você deixou passar nas suas partidas viram exercícios de revisão automaticamente.",
+  "site.landing.puzzlesItemModesTitle": "No seu ritmo",
   "site.landing.puzzlesItemModesBody":
-    "Uma posição por dia, séries progressivas ou três minutos contra o relógio.",
-  "site.landing.puzzlesItemThemesTitle": "Por tema",
-  "site.landing.puzzlesItemThemesBody": "Mate, garfo, cravada, ataque à descoberta, sacrifício e finais.",
-  "site.landing.puzzlesItemMistakesTitle": "Meus erros",
-  "site.landing.puzzlesItemMistakesBody": "Os lances que você errou na revisão voltam como exercício.",
-  "site.landing.puzzlesCta": "Treinar exercícios",
+    "Escolha o exercício do dia, encare sequências progressivas ou jogue três minutos contra o relógio no modo Rush.",
+  "site.landing.puzzlesItemThemesTitle": "Por tema tático",
+  "site.landing.puzzlesItemThemesBody":
+    "Treine mates, garfos, cravadas, ataques à descoberta, sacrifícios e finais de torre.",
+  "site.landing.puzzlesItemMistakesTitle": "Seus erros viram exercícios",
+  "site.landing.puzzlesItemMistakesBody":
+    "As posições críticas em que você errou na revisão voltam automaticamente como exercícios.",
+  "site.landing.puzzlesCta": "Treinar tática",
   "site.landing.puzzlesImageAlt":
     "Exercício com rating: mate em dois lances, com o painel de rating e nível.",
-  "site.landing.databaseEyebrow": "Base Xadrez Digital",
-  "site.landing.databaseTitle": "Explore mais de {millions} milhões de partidas.",
+  "site.landing.databaseEyebrow": "BASE XADREZ DIGITAL",
+  "site.landing.databaseTitle": "Monte seu repertório com {millions} milhões de partidas reais.",
   "site.landing.databaseBody":
-    "Pesquise qualquer posição no livro de aberturas, abra partidas de grandes mestres na base e monte seu repertório no Studio — com o Pergunte ao Mestre para tirar dúvidas sobre qualquer posição.",
+    "Consulte qualquer posição no explorador de aberturas, estude partidas de referência de grandes mestres e monte seu repertório no Studio. Use o Pergunte ao Mestre para entender as ideias estratégicas de cada posição.",
   "site.landing.databaseChipBook": "Livro de aberturas",
   "site.landing.databaseChipGames": "Base de partidas",
   "site.landing.databaseChipRepertoire": "Repertório",
@@ -447,27 +445,27 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.databaseCta": "Explorar aberturas",
   "site.landing.databaseBookTitle": "Livro de aberturas",
   "site.landing.databaseBookBody":
-    "Veja os lances mais jogados em partidas presenciais, com percentuais reais de vitórias, empates e derrotas e filtros por rating, ano e cor.",
+    "Veja os lances mais jogados em partidas presenciais e os percentuais reais de vitórias, empates e derrotas. Filtre por rating, ano e cor.",
   "site.landing.databaseBookImageAlt":
     "Painel Livro de Aberturas da Base Xadrez Digital mostrando mais de {millions} milhões de partidas, lances iniciais como e4, d4, Cf3 e c4 e barras de vitórias, empates e derrotas.",
-  "site.landing.databaseGamesTitle": "Base de partidas",
+  "site.landing.databaseGamesTitle": "Base de partidas e repertório",
   "site.landing.databaseGamesBody":
-    "Abra partidas modelo de GMs na mesma posição para estudar os planos do meio-jogo, salve linhas na sua biblioteca ou use o Pergunte ao Mestre (com conta, limite diário).",
+    "Abra partidas completas de GMs com a mesma estrutura de peões para estudar planos de meio-jogo, salve variantes na biblioteca ou consulte o Pergunte ao Mestre.",
   "site.landing.databaseGamesImageAlt":
     "Painel Base de Partidas do Xadrez Digital exibindo partidas de grandes mestres como Carlsen, Firouzja e Ding Liren, com resultado, evento, data e código ECO.",
-  "site.landing.accountEyebrow": "Sua conta",
-  "site.landing.accountTitle": "Por que criar uma conta?",
+  "site.landing.accountEyebrow": "SEU PROGRESSO",
+  "site.landing.accountTitle": "Tudo o que você estuda em um só lugar.",
   "site.landing.accountBody":
-    "Guarde seu progresso e volte de onde parou — no computador, no celular ou no tablet.",
-  "site.landing.accountItemProgressTitle": "Progresso salvo",
+    "Comece a revisar uma partida no computador e treine no celular as táticas que deixou passar. Tudo fica salvo e sincronizado.",
+  "site.landing.accountItemProgressTitle": "Biblioteca pessoal",
   "site.landing.accountItemProgressBody":
-    "Rating, ofensiva de dias e seus tabuleiros ficam guardados na sua conta.",
-  "site.landing.accountItemSpacedTitle": "Revisão espaçada",
+    "Seu rating, sua sequência de dias de treino, seus repertórios e tabuleiros salvos em um só lugar.",
+  "site.landing.accountItemSpacedTitle": "Repetição espaçada",
   "site.landing.accountItemSpacedBody":
-    "As lições e os erros voltam na hora certa, para fixar o que você estudou.",
-  "site.landing.accountItemSyncTitle": "Em todos os dispositivos",
+    "Lições e exercícios baseados nos seus erros voltam para revisão pouco antes de você esquecer o que aprendeu.",
+  "site.landing.accountItemSyncTitle": "Do celular ao computador",
   "site.landing.accountItemSyncBody":
-    "Comece uma revisão ou estudo no celular e continue no computador: tudo sincronizado.",
+    "Comece no celular e continue no computador exatamente de onde parou.",
   "site.landing.accountCta": "Criar conta grátis",
   "site.landing.accountSignedInTitle": "Sua conta já está conectada",
   "site.landing.accountSignedInBody":
@@ -483,13 +481,12 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
   "site.landing.faqEyebrow": "Acesso antecipado",
   "site.landing.faqTitle": "Perguntas frequentes",
   "site.landing.faqIntro":
-    "Sem letras miúdas: quanto custa, se precisa de conta e o que muda quando o acesso antecipado terminar.",
+    "Como começar, salvar seus estudos e acompanhar as novidades do acesso antecipado.",
   "site.landing.faqFreeQuestion": "É grátis?",
-  "site.landing.faqFreeAnswer":
-    "Sim. Grátis durante o acesso antecipado — sem cartão de crédito. Abra o Studio e comece a revisar suas partidas sem pagar nada.",
+  "site.landing.faqFreeAnswer": "Sim. Abra o Studio e analise suas partidas de graça no navegador.",
   "site.landing.faqAfterQuestion": "O que acontece quando o acesso antecipado terminar?",
   "site.landing.faqAfterAnswer":
-    "Um plano gratuito continua, com revisão de partidas ilimitada e análise com engine ilimitada — é isso que fica grátis. Um plano pago, com as bases de dados atualizadas semanalmente, será adicionado e anunciado antes por e-mail.",
+    "Você poderá revisar partidas e usar a análise do motor sem limites. Vamos avisar por e-mail antes de oferecer uma opção paga com atualizações semanais das bases de dados.",
   "site.landing.faqProgressQuestion": "O que acontece com a minha conta e meu progresso?",
   "site.landing.faqProgressAnswer":
     "Continuam guardados. Quando o acesso antecipado terminar, sua conta, seus tabuleiros e seu progresso são mantidos — você não perde o que já estudou.",
@@ -498,9 +495,9 @@ const PT_BR: Record<SiteChromeStringKey, string> = {
     "Não para começar: boa parte do Studio e dos exercícios funciona como visitante, direto no navegador. A conta serve para salvar seu progresso e sincronizar entre dispositivos.",
   "site.landing.faqWhoQuestion": "Quem faz o Xadrez Digital?",
   "site.landing.faqWhoAnswer": "O Xadrez Digital é feito pela {company}, no Brasil. Fale com a gente em {contact}.",
-  "site.landing.finalTitle": "Pronto para revisar a próxima partida?",
+  "site.landing.finalTitle": "Sua próxima vitória começa na revisão da última partida.",
   "site.landing.finalBody":
-    "Traga suas partidas, revise com Stockfish e Pinokio e transforme os erros em exercícios — tudo no navegador, em português.",
+    "Importe suas partidas, analise com Stockfish e Pinokio e transforme erros em repertório. Tudo no navegador.",
   "site.title.home": "{name} – Revisão de Partidas, Stockfish e Exercícios",
   "site.title.courses": "Cursos",
   "site.title.puzzles": "Exercícios",

@@ -98,8 +98,8 @@ test("renders the always-dark shell: header, hero and footer inside the landing 
     assert.ok(shell.querySelector("footer"), "footer is inside the dark scope");
     // Hero copy and actions (pt-BR server render).
     const heading = screen.getByRole("heading", { level: 1 });
-    assert.match(heading.textContent ?? "", /Estude xadrez/);
-    assert.match(heading.textContent ?? "", /a partir das suas partidas\./);
+    assert.match(heading.textContent ?? "", /Seu laboratório/);
+    assert.match(heading.textContent ?? "", /de xadrez\./);
     // SIG-1775: "Abrir o Studio" appears twice now — hero and final CTA.
     const studioLinks = screen.getAllByRole("link", { name: "Abrir o Studio" });
     assert.equal(studioLinks.length, 2, "hero + final CTAs");
@@ -107,30 +107,25 @@ test("renders the always-dark shell: header, hero and footer inside the landing 
       assert.equal(link.getAttribute("href"), "/studio");
     }
     assert.equal(screen.getByRole("link", { name: "Ver cursos" }).getAttribute("href"), "/courses");
-    // SIG-1775: the early-access note repeats under the final CTA.
-    assert.equal(
-      screen.getAllByText("Grátis durante o acesso antecipado · sem cartão de crédito").length,
-      2,
-      "hero + final CTA notes",
-    );
+    assert.ok(screen.getByText("Acesso grátis · Direto no navegador, sem instalar nada"));
     // SIG-1773: server-rendered benefit sections below the hero (pt-BR
     // indexable HTML), Pinokio named as such — never "Maia".
-    assert.ok(screen.getByRole("heading", { name: "Revise todas as suas partidas, sem limite." }));
-    assert.ok(screen.getByText("Pinokio — O motor que quer ser humano."));
-    assert.equal(screen.getByRole("link", { name: "Treinar exercícios" }).getAttribute("href"), "/puzzles");
+    assert.ok(screen.getByRole("heading", { name: "Entenda por que você venceu ou em que lance a vitória escapou." }));
+    assert.ok(screen.getByText("Pinokio — O motor que joga como gente"));
+    assert.equal(screen.getByRole("link", { name: "Treinar tática" }).getAttribute("href"), "/puzzles");
     // SIG-1786: database section renders server-side (pt-BR indexable HTML).
-    assert.ok(screen.getByRole("heading", { name: "Explore mais de 11 milhões de partidas." }));
+    assert.ok(screen.getByRole("heading", { name: "Monte seu repertório com 11 milhões de partidas reais." }));
     assert.ok(screen.getAllByText("Livro de aberturas").length >= 2);
-    assert.ok(screen.getAllByText("Base de partidas").length >= 2);
+    assert.ok(screen.getByText("Base de partidas e repertório"));
     assert.ok(screen.getAllByText(/Pergunte ao Mestre/).length >= 2);
     assert.equal(screen.getByRole("link", { name: "Explorar aberturas" }).getAttribute("href"), "/studio");
-    assert.ok(screen.getByText("mais de 50.000 exercícios"));
+    assert.ok(screen.getByText("50k+"));
     assert.doesNotMatch(container.textContent ?? "", /Maia/);
     // SIG-1775: FAQ (native details, SSR text) + final CTA after trust.
     assert.ok(screen.getByRole("heading", { name: "Perguntas frequentes" }));
     assert.equal(container.querySelectorAll("details.landing-faq-item").length, 5);
-    assert.match(container.textContent ?? "", /Grátis durante o acesso antecipado/);
-    assert.ok(screen.getByRole("heading", { name: "Pronto para revisar a próxima partida?" }));
+    assert.match(container.textContent ?? "", /Acesso grátis/);
+    assert.ok(screen.getByRole("heading", { name: "Sua próxima vitória começa na revisão da última partida." }));
     // Shared footer links.
     assert.equal(screen.getByRole("link", { name: "Privacidade" }).getAttribute("href"), "/privacidade");
     assert.equal(screen.getByRole("link", { name: "Termos" }).getAttribute("href"), "/termos");

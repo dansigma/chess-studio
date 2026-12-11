@@ -28,19 +28,19 @@ test("site header settings label renders in both locales", () => {
 });
 
 test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
-  assert.equal(tSiteChrome("pt-br", "site.landing.heroPill"), "Acesso antecipado · 100% no navegador");
-  assert.equal(tSiteChrome("en", "site.landing.heroPill"), "Early access · 100% in your browser");
-  assert.equal(tSiteChrome("pt-br", "site.landing.heroTitle"), "Estude xadrez");
-  assert.equal(tSiteChrome("en", "site.landing.heroTitle"), "Study chess");
-  assert.equal(tSiteChrome("pt-br", "site.landing.heroTitleAccent"), "a partir das suas partidas.");
-  assert.equal(tSiteChrome("en", "site.landing.heroTitleAccent"), "from your own games.");
+  assert.equal(tSiteChrome("pt-br", "site.landing.heroPill"), "ACESSO ANTECIPADO · 100% NO NAVEGADOR");
+  assert.equal(tSiteChrome("en", "site.landing.heroPill"), "EARLY ACCESS · 100% IN YOUR BROWSER");
+  assert.equal(tSiteChrome("pt-br", "site.landing.heroTitle"), "Seu laboratório");
+  assert.equal(tSiteChrome("en", "site.landing.heroTitle"), "Your personal");
+  assert.equal(tSiteChrome("pt-br", "site.landing.heroTitleAccent"), "de xadrez.");
+  assert.equal(tSiteChrome("en", "site.landing.heroTitleAccent"), "chess lab.");
   assert.equal(tSiteChrome("pt-br", "site.landing.openStudio"), "Abrir o Studio");
-  assert.equal(tSiteChrome("en", "site.landing.openStudio"), "Open the Studio");
+  assert.equal(tSiteChrome("en", "site.landing.openStudio"), "Open Studio");
   assert.equal(tSiteChrome("pt-br", "site.landing.viewCourses"), "Ver cursos");
-  assert.equal(tSiteChrome("en", "site.landing.viewCourses"), "View courses");
+  assert.equal(tSiteChrome("en", "site.landing.viewCourses"), "Browse courses");
   // SIG-1783: contextual CTAs, eval chip, signed-in account copy, language toggle.
-  assert.equal(tSiteChrome("pt-br", "site.landing.reviewCta"), "Revisar uma partida");
-  assert.equal(tSiteChrome("en", "site.landing.reviewCta"), "Review a game");
+  assert.equal(tSiteChrome("pt-br", "site.landing.reviewCta"), "Revisar uma partida agora");
+  assert.equal(tSiteChrome("en", "site.landing.reviewCta"), "Review a game now");
   assert.equal(tSiteChrome("pt-br", "site.landing.liveCta"), "Ver torneios ao vivo");
   assert.equal(tSiteChrome("en", "site.landing.liveCta"), "Watch live tournaments");
   assert.equal(tSiteChrome("pt-br", "site.landing.liveChipEval"), "Barra de avaliação");
@@ -63,25 +63,25 @@ test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
   assert.equal(tSiteChrome("en", "site.header.languageToggleToPt"), "Switch language to Portuguese");
   assert.equal(
     tSiteChrome("pt-br", "site.landing.heroFreeNote"),
-    "Grátis durante o acesso antecipado · sem cartão de crédito",
+    "Acesso grátis · Direto no navegador, sem instalar nada",
   );
-  assert.equal(tSiteChrome("en", "site.landing.heroFreeNote"), "Free during early access · no credit card required");
+  assert.equal(tSiteChrome("en", "site.landing.heroFreeNote"), "Free access · Runs directly in your browser, nothing to install");
   // The human-move engine is "Pinokio" in user-facing text (never "Maia").
   assert.match(tSiteChrome("pt-br", "site.landing.heroImageAlt"), /Pinokio/);
   assert.match(tSiteChrome("en", "site.landing.heroImageAlt"), /Pinokio/);
   // Base Xadrez Digital & Pergunte ao Mestre (interpolated {millions}).
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseEyebrow"), "Base Xadrez Digital");
-  assert.equal(tSiteChrome("en", "site.landing.databaseEyebrow"), "Xadrez Digital Database");
+  assert.equal(tSiteChrome("pt-br", "site.landing.databaseEyebrow"), "BASE XADREZ DIGITAL");
+  assert.equal(tSiteChrome("en", "site.landing.databaseEyebrow"), "XADREZ DIGITAL DATABASE");
   assert.equal(
     tSiteChrome("pt-br", "site.landing.databaseTitle", { millions: 11 }),
-    "Explore mais de 11 milhões de partidas.",
+    "Monte seu repertório com 11 milhões de partidas reais.",
   );
   assert.equal(
     tSiteChrome("en", "site.landing.databaseTitle", { millions: 11 }),
-    "Explore more than 11 million games.",
+    "Build your repertoire on 11 million real games.",
   );
-  assert.match(tSiteChrome("pt-br", "site.landing.databaseBody"), /livro de aberturas/);
-  assert.match(tSiteChrome("en", "site.landing.databaseBody"), /opening book/);
+  assert.match(tSiteChrome("pt-br", "site.landing.databaseBody"), /explorador de aberturas/);
+  assert.match(tSiteChrome("en", "site.landing.databaseBody"), /opening explorer/);
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseChipBook"), "Livro de aberturas");
   assert.equal(tSiteChrome("en", "site.landing.databaseChipBook"), "Opening book");
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseChipGames"), "Base de partidas");
@@ -93,11 +93,11 @@ test("SIG-1744/SIG-1772: landing copy renders in both locales", () => {
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseCta"), "Explorar aberturas");
   assert.equal(tSiteChrome("en", "site.landing.databaseCta"), "Explore openings");
   assert.equal(tSiteChrome("pt-br", "site.landing.databaseBookTitle"), "Livro de aberturas");
-  assert.equal(tSiteChrome("en", "site.landing.databaseBookTitle"), "Opening book");
+  assert.equal(tSiteChrome("en", "site.landing.databaseBookTitle"), "Opening Book");
   assert.match(tSiteChrome("pt-br", "site.landing.databaseBookImageAlt", { millions: 11 }), /mais de 11 milhões/);
   assert.match(tSiteChrome("en", "site.landing.databaseBookImageAlt", { millions: 11 }), /more than 11 million/);
-  assert.equal(tSiteChrome("pt-br", "site.landing.databaseGamesTitle"), "Base de partidas");
-  assert.equal(tSiteChrome("en", "site.landing.databaseGamesTitle"), "Games database");
+  assert.equal(tSiteChrome("pt-br", "site.landing.databaseGamesTitle"), "Base de partidas e repertório");
+  assert.equal(tSiteChrome("en", "site.landing.databaseGamesTitle"), "Game Database & Repertoire");
   assert.match(tSiteChrome("pt-br", "site.landing.databaseGamesBody"), /Pergunte ao Mestre/);
   assert.match(tSiteChrome("en", "site.landing.databaseGamesBody"), /Ask the Master/);
   assert.match(tSiteChrome("pt-br", "site.landing.databaseGamesImageAlt"), /Carlsen/);

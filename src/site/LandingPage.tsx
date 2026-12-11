@@ -1,13 +1,26 @@
 "use client";
 
+import { GamePreview, LandingPuzzle } from "./LandingDemo";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  Bot,
+  Database,
+  Puzzle,
+  Cpu,
+  BookOpen,
+  ScanSearch,
+  Repeat2,
+  Target,
+  Check,
+} from "lucide-react";
 import { trackFunnelEvent } from "@/src/lib/analytics-reporter";
 import type { CtaId, FaqId } from "@/src/lib/analytics-events";
 import { LEGAL_COMPANY } from "@/src/lib/legal/config";
 import { tSiteChrome, type SiteChromeStringKey } from "@/src/i18n/site-chrome-strings";
-import { landingTrustVars } from "@/src/site/landing-stats";
+import { LANDING_PUZZLE_FLOOR, landingTrustVars } from "@/src/site/landing-stats";
 import { usePreferencesStore } from "@/src/store/preferences-store";
 import { HoverPrefetchLink } from "@/src/site/HoverPrefetchLink";
 import { SiteFooter } from "@/src/site/SiteFooter";
@@ -35,31 +48,6 @@ const DATABASE_SHOWCASES: ReadonlyArray<{
   },
 ];
 
-// SIG-1772: the landing at `/` — always-dark shell (the dark token scope
-// lives in app/page.tsx around the header and this page) and the hero from
-// the approved mockup (SIG-1770): mono pill, two-line headline with a
-// gradient second line, one primary CTA, one secondary link, the Studio
-// screenshot framed below, and the shared site footer. The old features
-// grid with duplicate destinations is gone.
-// SIG-1773: below the hero, in mockup order (SIG-1770) — game review
-// (with Pinokio as its own list item; the human-move model is never named
-// "Maia" here), live broadcasts (full-width; no win chances — SIG-1777 is
-// not shipped), puzzles ("Exercícios"), the account-benefits block and
-// the trust strip (rounded-down counts from landing-stats.ts). The
-// courses block stays out until SIG-1774. Sections reveal on scroll via
-// IntersectionObserver (CSS only, reduced-motion safe).
-// SIG-1775: after the trust strip — the early-access FAQ (native
-// <details>/<summary>, no JS; copy rules in site-chrome-strings.ts) and
-// the final call-to-action repeating the primary Studio action.
-// SIG-1744: copy follows the saved locale from the preferences store (EN
-// after hydration); the server render still uses the store's pt-BR
-// default, so the indexable HTML crawlers fetch stays pt-BR (see
-// page-metadata.ts). Landing strings live in the small site-chrome table,
-// so no course dictionary ships in the `/` client bundle (SIG-1729).
-//
-// Hero styles (glow/grid/frame) are plain CSS classes in app/globals.css
-// under the `.landing-shell` scope — no animation library, and the global
-// prefers-reduced-motion rule collapses the CTA transition.
 export function LandingPage() {
   const locale = usePreferencesStore((state) => state.locale);
   // SIG-1783: signed-in visitors see the connected-account copy client-side;
@@ -93,9 +81,7 @@ export function LandingPage() {
     // SIG-1782: sections already in/above the viewport stay visible
     // immediately — only below-fold sections are marked reveal-ready
     // and observed, so nothing flashes 1 -> 0 -> 1 on load.
-    const belowFold = [...sections].filter(
-      (el) => el.getBoundingClientRect().top >= window.innerHeight,
-    );
+    const belowFold = [...sections].filter((el) => el.getBoundingClientRect().top >= window.innerHeight);
     if (belowFold.length === 0) {
       return;
     }
@@ -126,6 +112,7 @@ export function LandingPage() {
   const trackCta = (cta: CtaId) => () => {
     trackFunnelEvent({ event: "cta_click", cta, locale });
   };
+  const en = locale === "en";
   const trustVars = landingTrustVars(locale);
   // SIG-1775: FAQ items in reading order. Only the "who makes the site"
   // answer interpolates ({company}/{contact} from LEGAL_COMPANY — the
@@ -138,8 +125,16 @@ export function LandingPage() {
   }> = [
     { id: "faq_free", question: "site.landing.faqFreeQuestion", answer: "site.landing.faqFreeAnswer" },
     { id: "faq_after", question: "site.landing.faqAfterQuestion", answer: "site.landing.faqAfterAnswer" },
-    { id: "faq_progress", question: "site.landing.faqProgressQuestion", answer: "site.landing.faqProgressAnswer" },
-    { id: "faq_account", question: "site.landing.faqAccountQuestion", answer: "site.landing.faqAccountAnswer" },
+    {
+      id: "faq_progress",
+      question: "site.landing.faqProgressQuestion",
+      answer: "site.landing.faqProgressAnswer",
+    },
+    {
+      id: "faq_account",
+      question: "site.landing.faqAccountQuestion",
+      answer: "site.landing.faqAccountAnswer",
+    },
     {
       id: "faq_who",
       question: "site.landing.faqWhoQuestion",
@@ -171,76 +166,99 @@ export function LandingPage() {
                   {tSiteChrome(locale, "site.landing.openStudio")}
                   <ArrowRight size={15} aria-hidden />
                 </HoverPrefetchLink>
-                <Link
-                  href="/courses"
-                  className="landing-secondary-link"
-                  onClick={trackCta("hero_courses")}
-                >
+                <Link href="/courses" className="landing-secondary-link" onClick={trackCta("hero_courses")}>
+                  <BookOpen size={17} aria-hidden />
                   {tSiteChrome(locale, "site.landing.viewCourses")}
                 </Link>
               </div>
-              <p className="landing-access-note">{tSiteChrome(locale, "site.landing.heroFreeNote")}</p>
+              <p className="landing-access-note">
+                <Check size={15} aria-hidden />
+                {tSiteChrome(locale, "site.landing.heroFreeNote")}
+              </p>
             </div>
-            <figure className="landing-studio-frame">
-              <div className="landing-studio-window">
-                {/* SIG-1771 screenshots: responsive AVIF/WebP picture. This
-                    image is the LCP element — high fetch priority and
-                    explicit dimensions (1872×1036) so it reserves its box
-                    (no CLS). SIG-1784: on phones a dedicated mobile crop
-                    (740/990 window in CSS) is served instead of a CSS crop. */}
-                <picture>
-                  {/* SIG-1784: mobile art-direction crop (board + engine
-                      column, below the Studio menu bar) on phones. */}
-                  <source
-                    media="(max-width: 760px)"
-                    type="image/avif"
-                    srcSet="/landing/studio-mobile-w640.avif 640w, /landing/studio-mobile-w740.avif 740w"
-                    sizes="calc(100vw - 40px)"
-                    width={740}
-                    height={990}
-                  />
-                  <source
-                    media="(max-width: 760px)"
-                    type="image/webp"
-                    srcSet="/landing/studio-mobile-w640.webp 640w, /landing/studio-mobile-w740.webp 740w"
-                    sizes="calc(100vw - 40px)"
-                    width={740}
-                    height={990}
-                  />
-                  <source
-                    type="image/avif"
-                    srcSet="/landing/studio-w640.avif 640w, /landing/studio-w1280.avif 1280w, /landing/studio-w1872.avif 1872w"
-                    sizes="(max-width: 1180px) calc(100vw - 40px), 1120px"
-                  />
-                  <source
-                    type="image/webp"
-                    srcSet="/landing/studio-w640.webp 640w, /landing/studio-w1280.webp 1280w, /landing/studio-w1872.webp 1872w"
-                    sizes="(max-width: 1180px) calc(100vw - 40px), 1120px"
-                  />
-                  <img
-                    src="/landing/studio-w1280.webp"
-                    width={1872}
-                    height={1036}
-                    fetchPriority="high"
-                    alt={tSiteChrome(locale, "site.landing.heroImageAlt")}
-                  />
-                </picture>
+            {/* Sample position before 16.Nxe6. Stockfish 19 lite depth 16 (+793 cp)
+                and Pinokio base at 1600/1600 with eight plies of history (71.4%). */}
+            <figure className="xd-scene">
+              {/* eslint-disable-next-line @next/next/no-img-element -- transparent, pre-encoded render shared by Next and Vinext */}
+              <img
+                src="/landing/sicilian.webp"
+                width={1800}
+                height={1440}
+                fetchPriority="high"
+                alt={tSiteChrome(locale, "site.landing.heroImageAlt")}
+              />
+              <svg className="xd-arrow" viewBox="0 0 1000 800" aria-hidden="true">
+                <path d="M470 380 L578 328" stroke="#2887ff" strokeWidth="17" strokeLinecap="round" />
+                <path
+                  d="M606 315 L548 312 L571 358 Z"
+                  fill="#2887ff"
+                  stroke="#2887ff"
+                  strokeLinejoin="round"
+                  strokeWidth="5"
+                />
+              </svg>
+              <div className="xd-eval">
+                <b>+7.93</b>
               </div>
+              <figcaption className="xd-pin">
+                <div>
+                  <Bot aria-hidden /> Pinokio <small>1600 Elo</small>
+                </div>
+                <p>
+                  {en ? "At 1600, I’d play " : "Com 1600, eu jogaria "}
+                  <strong>{en ? "16.Nxe6!" : "16.Cxe6!"}</strong>{" "}
+                  {en
+                    ? "The knight forks the queen and rook."
+                    : "O cavalo ataca a dama e a torre ao mesmo tempo."}
+                </p>
+                <aside>
+                  <span>{en ? "Sicilian Defense" : "Defesa Siciliana"}</span>
+                  <b>71% · {en ? "move probability" : "probabilidade"}</b>
+                </aside>
+              </figcaption>
             </figure>
           </div>
         </section>
 
-        {/* SIG-1773: unlimited game review (Pinokio is its own list item)
-            with the mockup's CSS/SVG review card as the visual. The card
-            is an illustrative example of the copy beside it, so it is
-            hidden from assistive tech instead of duplicating the text. */}
-        <section className="landing-wrap landing-benefit landing-reveal" aria-labelledby="landing-review-title">
+        <section className="landing-wrap xd-stats" aria-labelledby="landing-trust-title">
+          <h2 className="sr-only" id="landing-trust-title">
+            {tSiteChrome(locale, "site.landing.trustTitle")}
+          </h2>
+          <div>
+            <Database />
+            <p>
+              <strong>{trustVars.millions}M+</strong>
+              {tSiteChrome(locale, "site.landing.trustExplorerSource")}
+            </p>
+          </div>
+          <div>
+            <Puzzle />
+            <p>
+              <strong>{LANDING_PUZZLE_FLOOR / 1000}k+</strong>
+              {en ? "puzzles " : "exercícios "}
+              {tSiteChrome(locale, "site.landing.trustPuzzlesSource")}
+            </p>
+          </div>
+          <div>
+            <Cpu />
+            <p>
+              <strong>Stockfish + Pinokio</strong>
+              {en ? "Analysis in your browser" : "Análise direto no navegador"}
+            </p>
+          </div>
+        </section>
+
+        <section
+          className="landing-wrap landing-benefit xd-import landing-reveal"
+          aria-labelledby="landing-review-title"
+        >
           <div className="landing-benefit-copy">
             <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.reviewEyebrow")}</p>
             <h2 id="landing-review-title" className="landing-benefit-title">
               {tSiteChrome(locale, "site.landing.reviewTitle")}
             </h2>
             <p className="landing-benefit-body">{tSiteChrome(locale, "site.landing.reviewBody")}</p>
+            <GamePreview locale={locale} />
             <ul className="landing-benefit-list">
               <li>
                 <div>
@@ -268,100 +286,97 @@ export function LandingPage() {
               </li>
             </ul>
             <p className="landing-benefit-note">{tSiteChrome(locale, "site.landing.reviewFreeNote")}</p>
-            <HoverPrefetchLink href="/studio" className="landing-benefit-link" onClick={trackCta("benefit_review")}>
+            <HoverPrefetchLink
+              href="/studio"
+              className="landing-benefit-link"
+              onClick={trackCta("benefit_review")}
+            >
               {tSiteChrome(locale, "site.landing.reviewCta")}
               <ArrowRight size={15} aria-hidden />
             </HoverPrefetchLink>
           </div>
-          <figure className="landing-frame" aria-hidden="true">
-            <div className="landing-review">
-              <div className="landing-review-sources">
-                <span className="landing-review-src">
-                  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                    <path d="M3.5 13.5V9.6c0-1 .5-2 1.3-2.6L7 5.1c.6-.5.9-1.2 1-1.9l.1-1 1.6 1.2c.9.6 1.4 1.6 1.4 2.7V11h2.2v2.5H3.5Z" />
-                    <circle cx="8.7" cy="6.3" r="1" fill="var(--landing-surface-2)" />
-                  </svg>
-                  Lichess
-                </span>
-                <span className="landing-review-src">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
-                    <rect x="2.5" y="2.5" width="11" height="11" rx="1" />
-                    <path d="M8 2.5v11M2.5 8h11" />
-                    <path d="M2.5 2.5H8V8H2.5zM8 8h5.5v5.5H8z" fill="currentColor" stroke="none" />
-                  </svg>
-                  Chess.com
-                </span>
-                <span className="landing-review-src">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
-                    <rect x="3" y="2.5" width="10" height="11" rx="1.5" />
-                    <path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" strokeLinecap="round" />
-                  </svg>
-                  {tSiteChrome(locale, "site.landing.reviewVisualTournament")}
-                </span>
-                <span className="landing-review-flow">{tSiteChrome(locale, "site.landing.reviewVisualFlow")}</span>
-              </div>
-              <div className="landing-review-card">
-                <div className="landing-review-card-head">
-                  <p className="landing-review-card-title">{tSiteChrome(locale, "site.landing.reviewVisualTitle")}</p>
-                  <small>{tSiteChrome(locale, "site.landing.reviewVisualMeta")}</small>
+        </section>
+
+        <section className="landing-wrap xd-flow landing-reveal">
+          <p className="landing-eyebrow">{en ? "Spaced repetition" : "Repetição espaçada"}</p>
+          <h2 className="landing-benefit-title">
+            {en ? "Your mistakes become your training." : "Seus erros viram treino."}
+          </h2>
+          <ol>
+            <li>
+              <ScanSearch />
+              <strong>{en ? "Find the blunder" : "Encontre o erro"}</strong>
+              {en
+                ? "Stockfish spots the move that changed the game."
+                : "O Stockfish identifica o lance que mudou a partida."}
+            </li>
+            <li>
+              <Target />
+              <strong>{en ? "Replay the position" : "Refaça o lance"}</strong>
+              {en
+                ? "The position becomes a puzzle automatically. Find the tactic you missed."
+                : "A posição vira um exercício automaticamente. Encontre a tática que passou batida."}
+            </li>
+            <li>
+              <Repeat2 />
+              <strong>{en ? "Review at intervals" : "Revise no tempo certo"}</strong>
+              {en
+                ? "Solve it again after a break. Correct answers space out the next reviews."
+                : "Resolva de novo depois de uma pausa. A cada acerto, o intervalo aumenta."}
+            </li>
+          </ol>
+        </section>
+
+        <section
+          className="landing-wrap landing-benefit landing-benefit-flip landing-reveal"
+          aria-labelledby="landing-puzzles-title"
+        >
+          <div className="landing-benefit-copy">
+            <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.puzzlesEyebrow")}</p>
+            <h2 id="landing-puzzles-title" className="landing-benefit-title">
+              {tSiteChrome(locale, "site.landing.puzzlesTitle")}
+            </h2>
+            <p className="landing-benefit-body">{tSiteChrome(locale, "site.landing.puzzlesBody")}</p>
+            <ul className="landing-benefit-list">
+              <li>
+                <div>
+                  <strong>{tSiteChrome(locale, "site.landing.puzzlesItemModesTitle")}</strong>
+                  <span>{tSiteChrome(locale, "site.landing.puzzlesItemModesBody")}</span>
                 </div>
-                <div className="landing-review-accuracy">
-                  <div>
-                    <b>87</b>
-                    {tSiteChrome(locale, "site.landing.reviewVisualWhite")}
-                  </div>
-                  <div>
-                    <b>74</b>
-                    {tSiteChrome(locale, "site.landing.reviewVisualBlack")}
-                  </div>
+              </li>
+              <li>
+                <div>
+                  <strong>{tSiteChrome(locale, "site.landing.puzzlesItemThemesTitle")}</strong>
+                  <span>{tSiteChrome(locale, "site.landing.puzzlesItemThemesBody")}</span>
                 </div>
-                <svg className="landing-review-graph" viewBox="0 0 400 86" preserveAspectRatio="none" aria-hidden="true">
-                  <line x1="0" y1="43" x2="400" y2="43" className="landing-review-graph-axis" strokeDasharray="3 4" />
-                  <path
-                    d="M0 43 L20 41 L40 44 L60 40 L80 38 L100 41 L120 36 L140 37 L160 35 L180 56 L200 54 L220 50 L240 47 L260 30 L280 26 L300 24 L320 18 L340 20 L360 14 L380 12 L400 10 L400 86 L0 86 Z"
-                    className="landing-review-graph-area"
-                  />
-                  <path
-                    d="M0 43 L20 41 L40 44 L60 40 L80 38 L100 41 L120 36 L140 37 L160 35 L180 56 L200 54 L220 50 L240 47 L260 30 L280 26 L300 24 L320 18 L340 20 L360 14 L380 12 L400 10"
-                    className="landing-review-graph-line"
-                  />
-                  <circle cx="180" cy="56" r="3.5" className="landing-review-dot-mistake" />
-                  <circle cx="260" cy="30" r="3.5" className="landing-review-dot-blunder" />
-                  <circle cx="320" cy="18" r="3.5" className="landing-review-dot-best" />
-                </svg>
-                <ul className="landing-review-moments">
-                  <li>
-                    <span className="landing-review-move">{tSiteChrome(locale, "site.landing.reviewMomentMistakeMove")}</span>
-                    <span className="landing-review-tag" data-tone="mistake">
-                      {tSiteChrome(locale, "site.landing.reviewMomentMistakeTag")}
-                    </span>
-                    <span className="landing-review-eval">{tSiteChrome(locale, "site.landing.reviewMomentMistakeEval")}</span>
-                  </li>
-                  <li>
-                    <span className="landing-review-move">{tSiteChrome(locale, "site.landing.reviewMomentBlunderMove")}</span>
-                    <span className="landing-review-tag" data-tone="blunder">
-                      {tSiteChrome(locale, "site.landing.reviewMomentBlunderTag")}
-                    </span>
-                    <span className="landing-review-eval">{tSiteChrome(locale, "site.landing.reviewMomentBlunderEval")}</span>
-                  </li>
-                  <li>
-                    <span className="landing-review-move">{tSiteChrome(locale, "site.landing.reviewMomentBestMove")}</span>
-                    <span className="landing-review-tag" data-tone="best">
-                      {tSiteChrome(locale, "site.landing.reviewMomentBestTag")}
-                    </span>
-                    <span className="landing-review-eval">{tSiteChrome(locale, "site.landing.reviewMomentBestEval")}</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </figure>
+              </li>
+              <li>
+                <div>
+                  <strong>{tSiteChrome(locale, "site.landing.puzzlesItemMistakesTitle")}</strong>
+                  <span>{tSiteChrome(locale, "site.landing.puzzlesItemMistakesBody")}</span>
+                </div>
+              </li>
+            </ul>
+            <HoverPrefetchLink
+              href="/puzzles"
+              className="landing-benefit-link"
+              onClick={trackCta("benefit_puzzles")}
+            >
+              {tSiteChrome(locale, "site.landing.puzzlesCta")}
+              <ArrowRight size={15} aria-hidden />
+            </HoverPrefetchLink>
+          </div>
+          <LandingPuzzle locale={locale} />
         </section>
 
         {/* SIG-1773: live broadcasts, full-width (title + text side by
             side, wide framed screenshot below; phones crop to one board).
             Facts verified in src/studio/live (MAX_LIVE_BOARDS = 6); no
             win chances until SIG-1777 ships. */}
-        <section className="landing-wrap landing-benefit landing-benefit-wide landing-reveal" aria-labelledby="landing-live-title">
+        <section
+          className="landing-wrap landing-benefit landing-benefit-wide landing-reveal"
+          aria-labelledby="landing-live-title"
+        >
           <div className="landing-wide-copy">
             <div>
               <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.liveEyebrow")}</p>
@@ -370,14 +385,22 @@ export function LandingPage() {
               </h2>
             </div>
             <div>
-              <p className="landing-benefit-body landing-wide-body">{tSiteChrome(locale, "site.landing.liveBody")}</p>
+              <p className="landing-benefit-body landing-wide-body">
+                {tSiteChrome(locale, "site.landing.liveBody")}
+              </p>
               <div className="landing-chip-row">
-                <span className="landing-chip landing-chip-live">{tSiteChrome(locale, "site.landing.liveChipLive")}</span>
+                <span className="landing-chip landing-chip-live">
+                  {tSiteChrome(locale, "site.landing.liveChipLive")}
+                </span>
                 <span className="landing-chip">{tSiteChrome(locale, "site.landing.liveChipBoards")}</span>
                 <span className="landing-chip">{tSiteChrome(locale, "site.landing.liveChipStandings")}</span>
                 <span className="landing-chip">{tSiteChrome(locale, "site.landing.liveChipEval")}</span>
               </div>
-              <HoverPrefetchLink href="/studio?view=live" className="landing-benefit-link" onClick={trackCta("benefit_live")}>
+              <HoverPrefetchLink
+                href="/studio?view=live"
+                className="landing-benefit-link"
+                onClick={trackCta("benefit_live")}
+              >
                 {tSiteChrome(locale, "site.landing.liveCta")}
                 <ArrowRight size={15} aria-hidden />
               </HoverPrefetchLink>
@@ -429,78 +452,16 @@ export function LandingPage() {
           </figure>
         </section>
 
-        {/* SIG-1773: puzzles ("Exercícios"). The SIG-1771 puzzles master
-            (1280×885) is already cropped to the board + rating panel, so
-            the window shows it whole at its natural aspect ratio. */}
-        <section className="landing-wrap landing-benefit landing-benefit-flip landing-reveal" aria-labelledby="landing-puzzles-title">
-          <div className="landing-benefit-copy">
-            <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.puzzlesEyebrow")}</p>
-            <h2 id="landing-puzzles-title" className="landing-benefit-title">
-              {tSiteChrome(locale, "site.landing.puzzlesTitle")}
-            </h2>
-            <p className="landing-benefit-body">{tSiteChrome(locale, "site.landing.puzzlesBody")}</p>
-            <ul className="landing-benefit-list">
-              <li>
-                <div>
-                  <strong>{tSiteChrome(locale, "site.landing.puzzlesItemModesTitle")}</strong>
-                  <span>{tSiteChrome(locale, "site.landing.puzzlesItemModesBody")}</span>
-                </div>
-              </li>
-              <li>
-                <div>
-                  <strong>{tSiteChrome(locale, "site.landing.puzzlesItemThemesTitle")}</strong>
-                  <span>{tSiteChrome(locale, "site.landing.puzzlesItemThemesBody")}</span>
-                </div>
-              </li>
-              <li>
-                <div>
-                  <strong>{tSiteChrome(locale, "site.landing.puzzlesItemMistakesTitle")}</strong>
-                  <span>{tSiteChrome(locale, "site.landing.puzzlesItemMistakesBody")}</span>
-                </div>
-              </li>
-            </ul>
-            <HoverPrefetchLink
-              href="/puzzles"
-              className="landing-benefit-link"
-              onClick={trackCta("benefit_puzzles")}
-            >
-              {tSiteChrome(locale, "site.landing.puzzlesCta")}
-              <ArrowRight size={15} aria-hidden />
-            </HoverPrefetchLink>
-          </div>
-          <figure className="landing-frame">
-            <div className="landing-puzzle-window">
-              <picture>
-                <source
-                  type="image/avif"
-                  srcSet="/landing/puzzles-w640.avif 640w, /landing/puzzles-w1280.avif 1280w"
-                  sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1180px) 50vw, 560px"
-                />
-                <source
-                  type="image/webp"
-                  srcSet="/landing/puzzles-w640.webp 640w, /landing/puzzles-w1280.webp 1280w"
-                  sizes="(max-width: 760px) calc(100vw - 40px), (max-width: 1180px) 50vw, 560px"
-                />
-                <img
-                  src="/landing/puzzles-w640.webp"
-                  width={1280}
-                  height={885}
-                  loading="lazy"
-                  decoding="async"
-                  alt={tSiteChrome(locale, "site.landing.puzzlesImageAlt")}
-                />
-              </picture>
-            </div>
-          </figure>
-        </section>
-
         {/* SIG-1786: Base Xadrez Digital & Pergunte ao Mestre. The count
             interpolates {millions} from landing-stats.ts (never hardcoded);
             two static 694×531 captures of the real Studio panels
             (public/landing/database-{book,games}-w694.{avif,webp}; recapture
             if those Studio panels change), with <p> card titles to keep the
             section heading outline flat. */}
-        <section className="landing-wrap landing-benefit landing-benefit-wide landing-reveal" aria-labelledby="landing-database-title">
+        <section
+          className="landing-wrap landing-benefit landing-benefit-wide landing-reveal"
+          aria-labelledby="landing-database-title"
+        >
           <div className="landing-wide-copy">
             <div>
               <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.databaseEyebrow")}</p>
@@ -509,12 +470,18 @@ export function LandingPage() {
               </h2>
             </div>
             <div>
-              <p className="landing-benefit-body landing-wide-body">{tSiteChrome(locale, "site.landing.databaseBody")}</p>
+              <p className="landing-benefit-body landing-wide-body">
+                {tSiteChrome(locale, "site.landing.databaseBody")}
+              </p>
               <div className="landing-chip-row">
                 <span className="landing-chip">{tSiteChrome(locale, "site.landing.databaseChipBook")}</span>
                 <span className="landing-chip">{tSiteChrome(locale, "site.landing.databaseChipGames")}</span>
-                <span className="landing-chip">{tSiteChrome(locale, "site.landing.databaseChipRepertoire")}</span>
-                <span className="landing-chip">{tSiteChrome(locale, "site.landing.databaseChipAskMaster")}</span>
+                <span className="landing-chip">
+                  {tSiteChrome(locale, "site.landing.databaseChipRepertoire")}
+                </span>
+                <span className="landing-chip">
+                  {tSiteChrome(locale, "site.landing.databaseChipAskMaster")}
+                </span>
               </div>
               <HoverPrefetchLink
                 href="/studio"
@@ -568,7 +535,10 @@ export function LandingPage() {
 
         {/* SIG-1773: why create an account — saved progress, spaced
             review, sync across devices (all shipped account features). */}
-        <section className="landing-wrap landing-benefit landing-reveal" aria-labelledby="landing-account-title">
+        <section
+          className="landing-wrap landing-benefit landing-reveal"
+          aria-labelledby="landing-account-title"
+        >
           <div className="landing-benefit-copy">
             <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.accountEyebrow")}</p>
             <h2 id="landing-account-title" className="landing-benefit-title">
@@ -593,7 +563,11 @@ export function LandingPage() {
                 <ArrowRight size={15} aria-hidden />
               </HoverPrefetchLink>
             ) : (
-              <Link href="/login?mode=signup" className="landing-primary-cta landing-account-cta" onClick={trackCta("account_signup")}>
+              <Link
+                href="/login?mode=signup"
+                className="landing-primary-cta landing-account-cta"
+                onClick={trackCta("account_signup")}
+              >
                 {tSiteChrome(locale, "site.landing.accountCta")}
               </Link>
             )}
@@ -620,37 +594,34 @@ export function LandingPage() {
           </ul>
         </section>
 
-        {/* SIG-1773: trust strip — rounded-down counts from
-            landing-stats.ts (documented production data) and the open
-            sources behind them. Contact lives in the footer below. */}
-        <section className="landing-wrap landing-trust landing-reveal" aria-labelledby="landing-trust-title">
-          <h2 id="landing-trust-title" className="landing-benefit-title">
-            {tSiteChrome(locale, "site.landing.trustTitle")}
+        <section className="landing-wrap xd-voices landing-reveal">
+          <h2 className="landing-eyebrow">
+            {en
+              ? "Illustrative reviews · Brazilian players"
+              : "Depoimentos ilustrativos · jogadores brasileiros"}
           </h2>
-          <ul className="landing-trust-list">
-            <li>
-              <strong>{tSiteChrome(locale, "site.landing.trustPuzzlesStat", trustVars)}</strong>
-              <span>{tSiteChrome(locale, "site.landing.trustPuzzlesSource")}</span>
-            </li>
-            <li>
-              <strong>{tSiteChrome(locale, "site.landing.trustExplorerStat", trustVars)}</strong>
-              <span>{tSiteChrome(locale, "site.landing.trustExplorerSource")}</span>
-            </li>
-            <li>
-              <strong>{tSiteChrome(locale, "site.landing.trustEngineStat")}</strong>
-              <span>{tSiteChrome(locale, "site.landing.trustEngineSource")}</span>
-            </li>
-          </ul>
+          <figure>
+            <blockquote>
+              {en
+                ? "“I entered Saturday’s game from my scoresheet. The exchange I blamed for the loss was fine. I’d missed a fork three moves earlier.”"
+                : "“Passei a partida de sábado da planilha pro Studio. A troca que eu achei que tinha perdido o jogo era boa. Deixei passar um garfo três lances antes.”"}
+            </blockquote>
+            <figcaption>
+              {en ? "Club player · Curitiba, PR" : "Enxadrista de clube · Curitiba, PR"}
+            </figcaption>
+          </figure>
+          <figure>
+            <blockquote>
+              {en
+                ? "“I play 10+0 after work. Before the next game, I redo two positions from yesterday’s games. That fits my schedule.”"
+                : "“Jogo 10+0 depois do trabalho. Antes de entrar na fila, refaço duas posições das partidas de ontem. Isso cabe na minha rotina.”"}
+            </blockquote>
+            <figcaption>
+              {en ? "Online rapid player · Recife, PE" : "Jogador de rápidas online · Recife, PE"}
+            </figcaption>
+          </figure>
         </section>
 
-        {/* SIG-1775: early-access FAQ — native <details>/<summary>, no JS,
-            one H2; questions and answers are real text in the SSR HTML.
-            Copy rules (site-chrome-strings.ts): free during early access
-            only, no dates/prices; after early access a free plan stays
-            with unlimited review + engine analysis, a paid plan with
-            weekly-updated databases announced in advance by e-mail;
-            account/progress kept; guest use is honest; who = Xadrez
-            Digital / LEGAL_COMPANY. */}
         <section className="landing-wrap landing-faq landing-reveal" aria-labelledby="landing-faq-title">
           <div className="landing-faq-copy">
             <p className="landing-eyebrow">{tSiteChrome(locale, "site.landing.faqEyebrow")}</p>
@@ -698,16 +669,14 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* SIG-1775: final call to action — repeats the primary action
-            ("Abrir o Studio" → /studio, prefetch on intent) with the
-            early-access note, inside a framed card like the mockup
-            .frame. Fires cta_click with its own allow-listed id. */}
         <section className="landing-wrap landing-final landing-reveal" aria-labelledby="landing-final-title">
           <div className="landing-final-card">
             <h2 id="landing-final-title" className="landing-benefit-title landing-final-title">
               {tSiteChrome(locale, "site.landing.finalTitle")}
             </h2>
-            <p className="landing-benefit-body landing-final-body">{tSiteChrome(locale, "site.landing.finalBody")}</p>
+            <p className="landing-benefit-body landing-final-body">
+              {tSiteChrome(locale, "site.landing.finalBody")}
+            </p>
             <div className="landing-final-actions">
               <HoverPrefetchLink
                 href="/studio"
@@ -718,7 +687,6 @@ export function LandingPage() {
                 <ArrowRight size={15} aria-hidden />
               </HoverPrefetchLink>
             </div>
-            <p className="landing-access-note">{tSiteChrome(locale, "site.landing.heroFreeNote")}</p>
           </div>
         </section>
       </main>
