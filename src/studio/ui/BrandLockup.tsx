@@ -1,10 +1,11 @@
+// The landing header sizes .brand-lockup and .brand-mark in app/globals.css.
 export function BrandLockup({ size = "sm", compact = false }: { size?: "sm" | "lg"; compact?: boolean }) {
   const large = size === "lg";
   return (
-    <span className={`inline-flex items-center gap-2 ${large ? "text-title" : "text-body"}`}>
+    <span className={`brand-lockup inline-flex items-center gap-2 ${large ? "text-title" : "text-body"}`}>
       <span
         aria-hidden
-        className={`grid grid-cols-2 overflow-hidden ${large ? "h-5 w-5 rounded-[5px]" : "h-4 w-4 rounded"}`}
+        className={`brand-mark grid grid-cols-2 overflow-hidden ${large ? "h-5 w-5 rounded-[5px]" : "h-4 w-4 rounded"}`}
       >
         <i className="bg-studio-accent" />
         <i className="bg-studio-accent-soft" />

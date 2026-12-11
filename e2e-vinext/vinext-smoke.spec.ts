@@ -94,14 +94,14 @@ test("home: bot HTML carries landing SEO metadata and the landing renders", asyn
   });
   // SIG-1773: the benefit sections are part of the indexable server HTML
   // (raw request above, no JS), with Pinokio named as such.
-  expect(html, "bot HTML carries the review section").toContain("Revise todas as suas partidas");
-  expect(html, "bot HTML carries the Pinokio tagline").toContain("O motor que quer ser humano");
+  expect(html, "bot HTML carries the review section").toContain("Entenda por que você venceu");
+  expect(html, "bot HTML carries the Pinokio tagline").toContain("O motor que joga como gente");
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Estude xadrez a partir das suas partidas." }),
+    page.getByRole("heading", { level: 1, name: "Seu laboratório de xadrez." }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { level: 2, name: "Acompanhe os grandes torneios ao vivo." }),
+    page.getByRole("heading", { level: 2, name: "Veja de perto as partidas das principais mesas." }),
   ).toBeVisible();
 });
 
