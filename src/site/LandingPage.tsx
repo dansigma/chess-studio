@@ -48,7 +48,7 @@ export function LandingPage() {
   // double-invoke); every revisit counts again. Never throws (reporter
   // swallows all failures) and sets no cookies.
   const landingViewSent = useRef(false);
-  // SIG-1785: each FAQ fires `faq_open` at most once per page load, even
+  // SIG-1785: each FAQ fires `faq_open` at most once per mount, even
   // if the visitor collapses and reopens it.
   const openedFaqsRef = useRef(new Set<FaqId>());
   const mainRef = useRef<HTMLElement>(null);

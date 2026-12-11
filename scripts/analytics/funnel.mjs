@@ -98,7 +98,7 @@ export function formatReport(days, events, ctas, faqs = []) {
     }
   }
   lines.push("", "FAQ opens:");
-  if (!faqs || faqs.length === 0) {
+  if (faqs.length === 0) {
     lines.push("  (no FAQ opens)");
   } else {
     for (const row of faqs) {

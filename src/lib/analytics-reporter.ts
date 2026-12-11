@@ -214,6 +214,9 @@ export function createAnalyticsReporter(deps: AnalyticsReporterDeps = {}): Analy
         if (!isFunnelEvent(input.event)) {
           return false;
         }
+        if (!resolveEventCta(input.event, input.cta).ok) {
+          return false;
+        }
         if (seenOnce.has(input.event)) {
           return false;
         }

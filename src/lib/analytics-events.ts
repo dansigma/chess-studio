@@ -198,7 +198,7 @@ export function sanitizeAnalyticsDevice(value: unknown): AnalyticsDevice {
 export function resolveEventCta(
   event: FunnelEvent,
   rawCta: unknown,
-): { ok: true; cta: string } | { ok: false } {
+): { ok: true; cta: CtaId | FaqId | "" } | { ok: false } {
   const hasCta = rawCta !== undefined && rawCta !== null && rawCta !== "";
   if (event === "faq_open") {
     return hasCta && isFaqId(rawCta) ? { ok: true, cta: rawCta } : { ok: false };
@@ -218,9 +218,9 @@ export function resolveEventCta(
  * `cta_click`/`faq_open` without its allow-listed id. Secondary fields
  * (path/locale/referrerHost/device) are sanitized rather than rejected:
  * they are descriptive, and a stray bad value should not lose the funnel
- * step. A `cta` sent with any other event is validated against `CTA_IDS`
- * but then dropped (stored as "") — the CTA column is only meaningful for
- * `cta_click` (and, via `FAQ_IDS`, for `faq_open`, SIG-1785).
+ * step. For events other than `cta_click`/`faq_open`, a provided `cta` is
+ * validated against `CTA_IDS` and dropped (stored as ""); `FAQ_IDS` are
+ * only accepted on `faq_open` (SIG-1785).
  */
 export function parseAnalyticsEvent(text: string): ParsedAnalyticsEvent | null {
   let data: unknown;
