@@ -338,6 +338,96 @@ describe("lesson session", () => {
     assert.equal(guideComment(frames, 1), "");
   });
 
+  // SIG-1792: immediate retry spends wrong attempts in place. The first
+  // miss marks the mistake and the again/scheduling flag exactly once; the
+  // answer is revealed only when the attempt limit is spent, and a correct
+  // retry still schedules (againByStep) like a first-attempt miss.
+  it("immediate retry keeps the student on the position until the attempt limit, then reveals", () => {
+    const wrong = { type: "wrong", immediateRetry: true, maxAttempts: 3 } as const;
+    let state = run([{ type: "start", mode: "train", lastStep: 3 }, wrong]);
+    assert.equal(state.revealing, false);
+    assert.equal(state.reachedStep, 0);
+    assert.equal(state.mistakes, 1);
+    assert.deepEqual(state.againByStep, { 0: 1 });
+    assert.equal(state.attemptsAtStep, 1);
+
+    state = lessonSessionReducer(state, wrong);
+    assert.equal(state.revealing, false);
+    // Later attempts at the same presentation are not new mistakes.
+    assert.equal(state.mistakes, 1);
+    assert.equal(state.attemptsAtStep, 2);
+
+    state = lessonSessionReducer(state, wrong);
+    assert.equal(state.revealing, true);
+    assert.equal(state.mistakes, 1);
+    assert.deepEqual(state.againByStep, { 0: 1 });
+  });
+
+  it("immediate retry: a correct retry advances, resets attempts and keeps the first-miss scheduling", () => {
+    const wrong = { type: "wrong", immediateRetry: true, maxAttempts: 5 } as const;
+    const advance = { type: "advance", lastStep: 3 } as const;
+    const frames = [frame(true), frame(false), frame(true), frame(false)];
+    let state = run([{ type: "start", mode: "train", lastStep: 3 }, wrong, wrong]);
+    assert.equal(state.mistakes, 1);
+    state = lessonSessionReducer(state, advance);
+    assert.equal(state.reachedStep, 1);
+    assert.equal(state.attemptsAtStep, undefined);
+    assert.deepEqual(state.againByStep, { 0: 1 });
+    assert.deepEqual(quizResults(state, frames), { rightFirstTime: 1, neededRetry: 1 });
+  });
+
+  it("immediate retry with one attempt, or off, reveals on the first miss exactly as before", () => {
+    const oneAttempt = run([
+      { type: "start", mode: "train", lastStep: 3 },
+      { type: "wrong", immediateRetry: true, maxAttempts: 1 },
+    ]);
+    assert.equal(oneAttempt.revealing, true);
+
+    const off = run([
+      { type: "start", mode: "train", lastStep: 3 },
+      { type: "wrong", immediateRetry: false, maxAttempts: 5 },
+    ]);
+    assert.equal(off.revealing, true);
+    assert.equal(off.mistakes, 1);
+
+    // The legacy bare action (existing callers/tests) also reveals at once.
+    const bare = run([{ type: "start", mode: "train", lastStep: 3 }, { type: "wrong" }]);
+    assert.equal(bare.revealing, true);
+  });
+
+  it("immediate retry never reveals in Learn, where wrong moves keep counting as before", () => {
+    const state = run([
+      { type: "start", mode: "learn", lastStep: 3 },
+      { type: "wrong", immediateRetry: true, maxAttempts: 1 },
+      { type: "wrong", immediateRetry: true, maxAttempts: 1 },
+    ]);
+    assert.equal(state.revealing, false);
+    assert.equal(state.mistakes, 2);
+  });
+
+  it("guided arrows follow the per-mode preferences and never guide a pending Test question", () => {
+    const learning = run([{ type: "start", mode: "learn", lastStep: 3 }]);
+    assert.equal(guideArrows(learning, frame(true)).length, 1);
+    assert.deepEqual(guideArrows(learning, frame(true), { guidedWhileLearning: false }), []);
+
+    const training = run([{ type: "start", mode: "train", lastStep: 3 }]);
+    assert.deepEqual(guideArrows(training, frame(true)), []);
+    assert.equal(
+      guideArrows(training, frame(true), { guidedWhileReviewing: true }).length,
+      1,
+    );
+    // A Test chapter's pending question gets no arrow even when reviewing
+    // guidance is on — it would leak the answer.
+    assert.deepEqual(
+      guideArrows(training, frame(true), { guidedWhileReviewing: true, testChapter: true }),
+      [],
+    );
+    assert.deepEqual(
+      guideArrows(learning, frame(true), { guidedWhileLearning: true, testChapter: true }),
+      [],
+    );
+  });
+
   it("browsing never goes past the reached frame or before the start", () => {
     const state = run([
       { type: "open", mode: "learn", step: 1, lastStep: 3 },
