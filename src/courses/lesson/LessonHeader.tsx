@@ -40,6 +40,7 @@ export function LessonHeader({
   filter = "all",
   fixed = true,
   displayControls,
+  sidebarButton,
 }: {
   locale: SiteLocale;
   courseSlug: string;
@@ -63,6 +64,8 @@ export function LessonHeader({
   fixed?: boolean;
   /** SIG-1799: the display-settings trigger, rendered before the "⋯" menu. */
   displayControls?: ReactNode;
+  /** SIG-1787: the chapter-drawer trigger, rendered before the display settings. */
+  sidebarButton?: ReactNode;
 }) {
   const total = segments.length;
   const current = segments.find((segment) => segment.current);
@@ -154,6 +157,7 @@ export function LessonHeader({
             })}
           </span>
         ) : null}
+        {sidebarButton}
         {displayControls}
         <LessonActionsMenu label={tCourse(locale, "course.lesson.menu")} actions={menu} />
       </div>

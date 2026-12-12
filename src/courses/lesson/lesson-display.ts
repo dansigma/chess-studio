@@ -12,6 +12,9 @@ import { useDisplayPreference } from "./stored-width";
  */
 export const BOARD_SIZE_KEY = "courses.lessonBoardSize";
 export const FIXED_HEADER_KEY = "courses.lessonFixedHeader";
+export const LESSON_SIDEBAR_MIN_WIDTH = 1280; // Tailwind xl
+/** SIG-1787: the chapter sidebar starts expanded; only an explicit "1" collapses it. */
+export const SIDEBAR_COLLAPSED_KEY = "courses.lessonSidebarCollapsed";
 
 export const BOARD_SIZE_MIN = 360;
 export const BOARD_SIZE_MAX = 780;
@@ -54,6 +57,11 @@ export function parseFixedHeader(raw: string | null): boolean {
   return LESSON_DISPLAY_DEFAULTS.fixedHeader;
 }
 
+/** Strict parse of the stored sidebar-collapse flag; anything but "1" keeps it expanded. */
+export function parseSidebarCollapsed(raw: string | null): boolean {
+  return raw === "1";
+}
+
 /**
  * The board size that can actually be shown in `available` px: the preferred
  * size bounded to the space (never below the minimum, except that the CSS
@@ -75,9 +83,10 @@ export function boardSizeForSpace(preferred: number | null, available: number): 
  * divider — bounded to the board's own range. Used as the slider's max (and
  * to disable the size controls when the window is below the `lg` layout).
  */
-export function boardSizeMaxForViewport(viewportWidth: number, panelWidth: number): number {
+export function boardSizeMaxForViewport(viewportWidth: number, panelWidth: number, sidebarWidth = 0): number {
   const panel = Number.isFinite(panelWidth) ? panelWidth : 0;
-  const available = Math.floor(viewportWidth) - panel - 64;
+  const sidebar = Number.isFinite(sidebarWidth) && sidebarWidth > 0 ? sidebarWidth : 0;
+  const available = Math.floor(viewportWidth) - panel - sidebar - 64;
   return Math.max(BOARD_SIZE_MIN, Math.min(available, BOARD_SIZE_MAX));
 }
 
@@ -92,4 +101,10 @@ export function useStoredBoardSize() {
 export function useFixedHeader() {
   const [raw, write] = useDisplayPreference(FIXED_HEADER_KEY);
   return [parseFixedHeader(raw), (fixed: boolean) => write(fixed ? "1" : "0"), () => write(null)] as const;
+}
+
+/** SIG-1787: whether the chapter sidebar column is collapsed on this device. */
+export function useSidebarCollapsed() {
+  const [raw, write] = useDisplayPreference(SIDEBAR_COLLAPSED_KEY);
+  return [parseSidebarCollapsed(raw), (collapsed: boolean) => write(collapsed ? "1" : "0"), () => write(null)] as const;
 }

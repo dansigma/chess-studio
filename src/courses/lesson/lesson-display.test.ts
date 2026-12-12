@@ -14,6 +14,7 @@ const {
   clampBoardSize,
   parseBoardSize,
   parseFixedHeader,
+  parseSidebarCollapsed,
 } = await import("./lesson-display.ts");
 
 test("the default display is automatic sizing with a fixed header", () => {
@@ -60,6 +61,14 @@ test("boardSizeForSpace keeps automatic and bounds the shown size to the space",
   assert.equal(boardSizeForSpace(700, Number.NaN), 700);
 });
 
+// SIG-1787: the sidebar starts expanded; only an explicit "1" collapses it.
+test("parseSidebarCollapsed only honours an explicit 1", () => {
+  assert.equal(parseSidebarCollapsed("1"), true);
+  for (const raw of [null, "", "0", "true", "2", "yes"]) {
+    assert.equal(parseSidebarCollapsed(raw), false, JSON.stringify(raw));
+  }
+});
+
 test("boardSizeMaxForViewport leaves room for the panel, gutters and divider", () => {
   // 1366px laptop with the default 460px panel: plenty of board room.
   assert.equal(boardSizeMaxForViewport(1366, 460), BOARD_SIZE_MAX);
@@ -67,4 +76,7 @@ test("boardSizeMaxForViewport leaves room for the panel, gutters and divider", (
   assert.equal(boardSizeMaxForViewport(1024, 460), 500);
   // Very narrow windows never offer a slider max below the board minimum.
   assert.equal(boardSizeMaxForViewport(390, 420), BOARD_SIZE_MIN);
+  // SIG-1787: an expanded 220px sidebar column (+ its gap) comes out too.
+  assert.equal(boardSizeMaxForViewport(1366, 460, 228), 614);
+  assert.equal(boardSizeMaxForViewport(1024, 460, 228), BOARD_SIZE_MIN);
 });

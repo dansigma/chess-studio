@@ -240,6 +240,11 @@ test("informational lines ignore train mode and browse without recording progres
   assert.ok(readerFooter.className.includes("lg:flex"));
   assert.equal(container.querySelector("[data-lesson-mode]"), null);
   assert.ok(screen.getAllByText("Introduction.").length > 0);
+  assert.ok(container.querySelector('[data-sidebar-line="v1"][aria-current="step"]'));
+  fireEvent.click(screen.getByRole("button", { name: "Open chapter list" }));
+  fireEvent.keyDown(window, { key: "ArrowRight" });
+  assert.equal(container.querySelector("[data-move-step='1'][aria-current='step']"), null);
+  fireEvent.keyDown(window, { key: "Escape" });
   fireEvent.keyDown(window, { key: "ArrowRight" });
   assert.equal(container.querySelector("[data-move-step='1'][aria-current='step']")?.textContent, "e4");
   assert.ok(screen.getAllByText("Control the center.").length > 0);
@@ -961,4 +966,214 @@ test("SIG-1798: visiting an alternative pauses a pending opponent reply", async 
   assert.ok(container.querySelector("[data-lesson-sideline-browsing]"));
   assert.equal(container.querySelector("[data-lesson-move-list] [aria-current=step]")?.getAttribute("data-move-step"), "1");
   assert.equal(saveProgressCalls, saves);
+});
+
+// SIG-1787: every chapter of the course sits in the left sidebar, expandable,
+// with the current chapter open; tabs, cover fallback and author head it.
+test("SIG-1787: the sidebar lists all chapters with the current one expanded", () => {
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    authorName: "Ana Coach",
+    chapters: [
+      {
+        id: "ch1",
+        title: "Open Sicilian",
+        variations: [
+          { id: "v1", title: "Line One", pgn: "1. e4 c5" },
+          { id: "v2", title: "Line Two", pgn: "1. e4 c6" },
+        ],
+      },
+      {
+        id: "ch2",
+        title: "Closed Sicilian",
+        variations: [{ id: "v3", title: "Line Three", pgn: "1. e4 e6" }],
+      },
+    ],
+  };
+  setTestUrl(`/courses/${course.slug}/v3`);
+  const { container } = render(<LessonView course={course} variationId="v3" />);
+  const sidebar = container.querySelector("[data-lesson-chapter-sidebar]");
+  assert.ok(sidebar, "desktop sidebar renders");
+  assert.ok(sidebar.querySelector('[data-testid="course-cover-fallback"]'), "cover fallback shows without a cover");
+  assert.match(sidebar.textContent ?? "", /by Ana Coach/);
+  assert.match(sidebar.textContent ?? "", /0% learned · 0\/1/);
+  // Current chapter expanded, the other collapsed until toggled.
+  assert.equal(sidebar.querySelector('[data-sidebar-chapter-toggle="ch2"]')?.getAttribute("aria-expanded"), "true");
+  assert.equal(sidebar.querySelector('[data-sidebar-chapter-toggle="ch1"]')?.getAttribute("aria-expanded"), "false");
+  assert.equal(sidebar.querySelector('a[data-sidebar-line="v1"]'), null);
+  const current = sidebar.querySelector('a[data-sidebar-line="v3"]');
+  assert.ok(current);
+  assert.equal(current.getAttribute("aria-current"), "step");
+  assert.equal(current.getAttribute("href"), `/courses/${course.slug}/v3`);
+  fireEvent.click(sidebar.querySelector('[data-sidebar-chapter-toggle="ch1"]')!);
+  assert.equal(sidebar.querySelector('a[data-sidebar-line="v1"]')?.getAttribute("href"), `/courses/${course.slug}/v1`);
+  // Learn/Review tabs: Learn marks the current section, Review links out.
+  assert.equal(sidebar.querySelector('[data-sidebar-tab="learn"]')?.getAttribute("aria-current"), "page");
+  assert.equal(screen.getByRole("link", { name: "Review" }).getAttribute("href"), `/courses/${course.slug}/revisar`);
+});
+
+// SIG-1787: the header button opens the chapter drawer (narrow windows);
+// Escape closes it and following a line closes it too.
+test("SIG-1787: the chapter drawer opens from the header and closes on navigate/Escape", () => {
+  setTestUrl(`/courses/${COURSE.slug}/v1`);
+  render(<LessonView course={{ ...COURSE, color: "white" }} variationId="v1" />);
+  const trigger = screen.getByRole<HTMLButtonElement>("button", { name: "Open chapter list" });
+  assert.equal(trigger.getAttribute("aria-haspopup"), "dialog");
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  fireEvent.click(trigger);
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  const dialog = screen.getByRole("dialog", { name: "Course chapters" });
+  assert.equal(dialog.getAttribute("aria-modal"), "true");
+  assert.ok(dialog.querySelector('a[data-sidebar-line="v2"]'), "drawer lists the other line");
+  fireEvent.keyDown(window, { key: "?" });
+  assert.equal(screen.getAllByRole("dialog").length, 1, "lesson shortcuts are suspended inside the drawer");
+  // Following a line closes the drawer.
+  fireEvent.click(dialog.querySelector('a[data-sidebar-line="v2"]')!);
+  assert.equal(screen.queryByRole("dialog"), null);
+  // Reopen and close with Escape; focus returns toward the trigger.
+  fireEvent.click(screen.getByRole("button", { name: "Open chapter list" }));
+  assert.ok(screen.getByRole("dialog"));
+  fireEvent.keyDown(window, { key: "Escape" });
+  assert.equal(screen.queryByRole("dialog"), null);
+});
+
+test("SIG-1787: resizing to desktop closes the drawer and focuses the active line", () => {
+  const width = window.innerWidth;
+  try {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 });
+    setTestUrl(`/courses/${COURSE.slug}/v1`);
+    const { container } = render(<LessonView course={{ ...COURSE, color: "white" }} variationId="v1" />);
+    const trigger = screen.getByRole("button", { name: "Open chapter list" });
+    assert.equal(trigger.hasAttribute("aria-controls"), false);
+    fireEvent.click(trigger);
+    assert.ok(screen.getByRole("dialog"));
+    window.innerWidth = 1280;
+    fireEvent.resize(window);
+    assert.equal(screen.queryByRole("dialog"), null);
+    const line = container.querySelector('[data-study-grid] [data-sidebar-line="v1"]');
+    assert.ok(line && document.activeElement === line);
+  } finally {
+    window.innerWidth = width;
+  }
+});
+
+// SIG-1787: the sidebar collapse persists per device and is driven from the
+// display controls (expand/collapse row + reset).
+test("SIG-1787: a persisted sidebar collapse is honoured and reversible in display settings", () => {
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1366 });
+  window.localStorage.setItem("courses.lessonSidebarCollapsed", "1");
+  try {
+    setTestUrl(`/courses/${COURSE.slug}/v1`);
+    const { container } = render(<LessonView course={{ ...COURSE, color: "white" }} variationId="v1" />);
+    const grid = container.querySelector("[data-study-grid]") as HTMLElement;
+    assert.ok(grid);
+    assert.equal(grid.className.includes("xl:grid-cols-[minmax(0,220px)"), false, "no sidebar track while collapsed");
+    fireEvent.click(screen.getByRole("button", { name: "Display settings" }));
+    const expand = screen.getByLabelText<HTMLInputElement>("Expand chapter sidebar");
+    assert.equal(expand.checked, false, "checked means the sidebar is showing");
+    fireEvent.click(expand);
+    assert.equal(window.localStorage.getItem("courses.lessonSidebarCollapsed"), "0");
+    assert.match(grid.className, /xl:grid-cols-\[minmax\(0,220px\)/);
+    assert.ok(container.querySelector("[data-lesson-chapter-sidebar]"), "sidebar column renders again");
+  } finally {
+    window.innerWidth = width;
+    window.localStorage.removeItem("courses.lessonSidebarCollapsed");
+  }
+});
+
+// SIG-1787: the study filter rides along on sidebar, transport and exit links.
+test("SIG-1787: the study filter is preserved across sidebar and transport links", () => {
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{
+      ...COURSE.chapters[0],
+      variations: [
+        { id: "v1", title: "Line One", pgn: "1. e4", priority: true },
+        { id: "v2", title: "Line Two", pgn: "1. d4", priority: true },
+      ],
+    }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1?linhas=priority`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  const sidebar = container.querySelector("[data-lesson-chapter-sidebar]");
+  assert.ok(sidebar);
+  assert.equal(sidebar.querySelector('a[data-sidebar-line="v2"]')?.getAttribute("href"), `/courses/${course.slug}/v2?linhas=priority`);
+  assert.equal(screen.getByRole("link", { name: "Review" }).getAttribute("href"), `/courses/${course.slug}/revisar?linhas=priority`);
+  const controls = container.querySelector("[data-board-controls]");
+  assert.ok(controls);
+  assert.equal(controls.querySelector("a[data-transport-next-variation]")?.getAttribute("href"), `/courses/${course.slug}/v2?linhas=priority`);
+  assert.equal(controls.querySelector("a[data-transport-exit]")?.getAttribute("href"), `/courses/${course.slug}?linhas=priority`);
+});
+
+// SIG-1787: the transport below the board is complete and contextual —
+// repeat restarts the pass, next variation follows course order, exit
+// leaves to the course; at the course end the next-variation link is gone.
+test("SIG-1787: transport repeat restarts the line and next variation is contextual", () => {
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{
+      ...COURSE.chapters[0],
+      variations: [
+        { id: "v1", title: "Line One", pgn: "1. e4 e5 2. Nf3" },
+        { id: "v2", title: "Line Two", pgn: "1. d4" },
+      ],
+    }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  const controls = container.querySelector("[data-board-controls]");
+  assert.ok(controls);
+  const repeat = screen.getByRole<HTMLButtonElement>("button", { name: "Repeat line" });
+  assert.ok(controls.contains(repeat));
+  assert.equal(repeat.disabled, true, "nothing to repeat at the first frame");
+  assert.equal(controls.querySelector("a[data-transport-next-variation]")?.getAttribute("href"), `/courses/${course.slug}/v2`);
+  assert.equal(controls.querySelector("a[data-transport-exit]")?.getAttribute("href"), `/courses/${course.slug}`);
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  clickSquare("e2");
+  clickSquare("e4");
+  assert.equal(repeat.disabled, false, "repeat arms once the pass has advanced");
+  fireEvent.click(repeat);
+  assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Learn");
+  assert.match(container.querySelector("section")?.textContent ?? "", /1 \/ 4/);
+  assert.equal(repeat.disabled, true, "repeat disarms back at the first frame");
+});
+
+// SIG-1787: the summary reports the chapter tally (the finished line counts)
+// plus moves, mistakes and hints.
+test("SIG-1787: the summary shows chapter completed X/Y with moves, mistakes and hints", () => {
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{
+      ...COURSE.chapters[0],
+      variations: [
+        { id: "v1", title: "Line One", pgn: "1. e4" },
+        { id: "v2", title: "Line Two", pgn: "1. d4" },
+      ],
+    }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  clickSquare("e2");
+  clickSquare("e4"); // Learn completes and drops into Train.
+  clickSquare("e2");
+  clickSquare("e4"); // Train completes: summary.
+  assert.ok(container.querySelector("[data-lesson-summary]"), "summary shows");
+  assert.equal(container.querySelector("[data-lesson-summary-chapter]")?.textContent, "Completed · 1/2 variations in this chapter");
+  assert.ok(screen.getByText("Moves played: 1"));
+  assert.ok(screen.getByText("Mistakes: 0"));
+  assert.ok(screen.getByText("Hints: 0"));
 });

@@ -193,6 +193,41 @@ test("resizing reclamps the shown board size but keeps the stored preference", (
   assert.equal(window.localStorage.getItem(BOARD_SIZE_KEY), "700");
 });
 
+// SIG-1787: with the sidebar expanded at `xl`, its column width comes out
+// of the board slider's budget (1366 − 460 panel − 64 gutters − 228 sidebar).
+test("an expanded sidebar shrinks the board slider maximum at 1366px", () => {
+  window.localStorage.setItem(STUDY_PANEL_WIDTH_KEY, "460");
+  renderControls({ onToggleSidebar: () => {} });
+  openControls();
+  const slider = screen.getByLabelText<HTMLInputElement>("Board size");
+  assert.equal(slider.max, "614");
+  cleanup();
+
+  renderControls({ onToggleSidebar: () => {}, sidebarCollapsed: true });
+  openControls();
+  assert.equal(screen.getByLabelText<HTMLInputElement>("Board size").max, "780");
+});
+
+test("reset restores desktop sidebar preferences even after resizing to drawer width", () => {
+  let resets = 0;
+  render(
+    <LessonDisplayControls
+      locale="en"
+      sidebarCollapsed
+      onToggleSidebar={() => {}}
+      onResetSidebar={() => {
+        resets += 1;
+      }}
+    />,
+  );
+  openControls();
+  setViewportWidth(1024);
+  fireEvent.resize(window);
+  assert.equal(screen.queryByLabelText("Expand chapter sidebar"), null);
+  fireEvent.click(screen.getByRole("button", { name: "Reset display settings" }));
+  assert.equal(resets, 1);
+});
+
 test("the sidebar toggle row only appears when a parent supplies the handler (SIG-1787 seam)", () => {
   renderControls();
   openControls();
@@ -210,6 +245,16 @@ test("the sidebar toggle row only appears when a parent supplies the handler (SI
   renderControls({ onToggleSidebar: () => toggles++, sidebarCollapsed: true });
   openControls();
   assert.ok(screen.getByLabelText("Expand chapter sidebar"));
+});
+
+test("sidebar controls follow the desktop column breakpoint", () => {
+  setViewportWidth(1024);
+  renderControls({ onToggleSidebar: () => {} });
+  openControls();
+  assert.equal(screen.queryByLabelText("Collapse chapter sidebar"), null);
+  setViewportWidth(1280);
+  fireEvent.resize(window);
+  assert.ok(screen.getByLabelText("Collapse chapter sidebar"));
 });
 
 function SessionProbe() {

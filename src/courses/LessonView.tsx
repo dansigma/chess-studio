@@ -60,7 +60,14 @@ import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { StudyBoard } from "./ui/StudyBoard";
 import { LessonHeader } from "./lesson/LessonHeader";
 import { LessonDisplayControls } from "./lesson/LessonDisplayControls";
-import { useFixedHeader } from "./lesson/lesson-display";
+import {
+  LessonChapterDrawer,
+  LessonChapterSidebar,
+  LessonSidebarTrigger,
+} from "./lesson/LessonChapterSidebar";
+import { useFixedHeader, useSidebarCollapsed } from "./lesson/lesson-display";
+import { chapterSummary } from "./progress-summary";
+import { reviewHref } from "./review-queue";
 import { StudyLayout } from "./lesson/StudyLayout";
 import { useLessonVideos } from "./lesson/use-lesson-videos";
 import { courseMoveNavLabels, StudyTransport } from "./lesson/StudyTransport";
@@ -132,6 +139,10 @@ export function LessonView({
   // SIG-1799: the header's fixed preference (per device); toggling it only
   // re-renders the bar — the session above is never reset by display changes.
   const [fixedHeader] = useFixedHeader();
+  // SIG-1787: the chapter sidebar's persisted collapse (display controls)
+  // and the below-`xl` drawer that serves the same list on narrow windows.
+  const [sidebarCollapsed, setSidebarCollapsed, clearSidebarCollapsed] = useSidebarCollapsed();
+  const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false);
   const [addToRepertoire, setAddToRepertoire] = useState(false);
   const [lessonKey, setLessonKey] = useState<string | null>(null);
   // SIG-1700: panel tabs live in session state only (never persisted).
@@ -227,6 +238,7 @@ export function LessonView({
     setSidelineTrail([]);
     setPanelTab("lesson");
     setDiscussionCount(null);
+    setSidebarDrawerOpen(false);
   }
 
   const frame = frames[Math.min(session.viewStep, lastStep)];
@@ -475,7 +487,7 @@ export function LessonView({
       nextHref,
       endStep,
       ready: Boolean(frame) && effectiveReady && contentReadable && !informational,
-      dialogOpen: showShortcuts,
+      dialogOpen: showShortcuts || sidebarDrawerOpen,
     };
   });
 
@@ -543,6 +555,7 @@ export function LessonView({
     lessonKey === currentLessonKey &&
     effectiveReady &&
     !informational &&
+    !sidebarDrawerOpen &&
     !browsedSideline &&
     autoAdvance(session, frame);
   useEffect(() => {
@@ -664,6 +677,44 @@ export function LessonView({
     );
   }
 
+  // SIG-1787: all chapters of the course, expandable, in the left sidebar
+  // (and in the drawer below `xl`). Preview has no review route, so its
+  // Review tab is omitted there, matching the line cards' preview rule.
+  const sidebarContent = (
+    <LessonChapterSidebar
+      locale={locale}
+      course={loaded.course}
+      courseHref={courseHref}
+      currentVariationId={variationId}
+      filter={filter}
+      progress={effectiveProgress}
+      reviewHref={isPreview ? undefined : withStudyFilter(reviewHref(loaded.course.slug), filter)}
+      onNavigate={() => setSidebarDrawerOpen(false)}
+    />
+  );
+  const sidebarButton = (
+    <span className="xl:hidden">
+      <LessonSidebarTrigger
+        locale={locale}
+        open={sidebarDrawerOpen}
+        onClick={() => setSidebarDrawerOpen(true)}
+      />
+    </span>
+  );
+  const displayControls = (
+    <LessonDisplayControls
+      locale={locale}
+      sidebarCollapsed={sidebarCollapsed}
+      onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+      onResetSidebar={clearSidebarCollapsed}
+    />
+  );
+  const sidebarDrawer = sidebarDrawerOpen ? (
+    <LessonChapterDrawer locale={locale} onClose={() => setSidebarDrawerOpen(false)}>
+      {sidebarContent}
+    </LessonChapterDrawer>
+  ) : null;
+
   if (informational) {
     return (
       <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
@@ -671,6 +722,7 @@ export function LessonView({
         {previewBanner}
         <VariationReader
           key={variationId}
+          navigation={{ sidebarContent, sidebarCollapsed, sidebarButton, sidebarDrawerOpen, sidebarDrawer, displayControls }}
           id={variationId}
           title={loaded.variation.title}
           courseTitle={loaded.course.title}
@@ -734,6 +786,15 @@ export function LessonView({
   const segments = chapterSegments({
     variations: loaded.chapter.variations.filter((line) => isTrainable(line) && matchesStudyFilter(line, filter)),
   }, effectiveProgress, variationId);
+  // SIG-1787: the summary's chapter tally. `chapterSummary` reads the saved
+  // progress snapshot, which may not include the pass that just finished,
+  // so a finished line this pass counts itself when it is not counted yet.
+  let chapterCompleted;
+  if (summary) {
+    const { learned, total } = chapterSummary(loaded.chapter, effectiveProgress, new Date());
+    const justLearned = finished && isTrainable(loaded.variation) && !effectiveProgress[variationId]?.learned;
+    chapterCompleted = { learned: justLearned ? learned + 1 : learned, total };
+  }
 
   // SIG-1700: the guidance line lives only in the pinned block; the footer
   // renders only when it holds an interactive control. Tabs appear only
@@ -787,7 +848,8 @@ export function LessonView({
         progress={effectiveProgress}
         onShortcuts={() => setShowShortcuts(true)}
         fixed={fixedHeader}
-        displayControls={<LessonDisplayControls locale={locale} />}
+        sidebarButton={sidebarButton}
+        displayControls={displayControls}
         actions={[
           ...(hasCustomStart(frames[0]?.fen ?? START_FEN) ? [] : [{
             id: "add-to-repertoire",
@@ -844,6 +906,8 @@ export function LessonView({
       ) : null}
       <StudyLayout
         locale={locale}
+        sidebar={sidebarContent}
+        sidebarCollapsed={sidebarCollapsed}
         videoUrl={loaded.chapter.videoUrl}
         videoTitle={loaded.chapter.title}
         videos={lessonVideos.videos}
@@ -896,6 +960,10 @@ export function LessonView({
               locale={locale}
               onFlip={() => setFlipped((value) => !value)}
               onHelp={() => setShowShortcuts(true)}
+              onRepeat={session.revealing ? undefined : () => startMode(session.mode)}
+              repeatDisabled={session.viewStep === 0 && session.reachedStep === 0 && !finished}
+              nextHref={browsedSideline || atCourseEnd ? undefined : nextHref}
+              exitHref={backHref}
             />
           </>
         }
@@ -1089,6 +1157,8 @@ export function LessonView({
                 locale={locale}
                 moves={summary.moves}
                 mistakes={summary.mistakes}
+                hints={summary.hints}
+                chapterCompleted={chapterCompleted}
                 quiz={session.mode === "train" ? quizResults(session, frames) : undefined}
                 comment={summary.comment}
                 guestSignupHref={!signedIn && !isPreview ? loginHref(backHref, "signup") : undefined}
@@ -1107,6 +1177,7 @@ export function LessonView({
           </div>
         ) : null}
       </StudyLayout>
+      {sidebarDrawer}
       </main>
       {/* SIG-1743 review: h-dvh shell — footer from lg up only. */}
       <SiteFooter hideBelowLg />
