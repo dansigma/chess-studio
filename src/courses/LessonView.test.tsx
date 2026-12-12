@@ -921,3 +921,26 @@ test("SIG-1798: a Test chapter never exposes the pending question's sideline", a
     window.matchMedia = originalMatchMedia;
   }
 });
+
+test("SIG-1798: visiting an alternative pauses a pending opponent reply", async () => {
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{
+      ...COURSE.chapters[0],
+      variations: [{ id: "v1", title: "Line One", pgn: "1. e4 (1. d4 {Alternative.}) e5 2. Nf3" }],
+    }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  for (const square of ["e2", "e4"]) {
+    fireEvent.click(container.querySelector(`[data-square="${square}"]`)!);
+  }
+  const saves = saveProgressCalls;
+  fireEvent.click(screen.getByRole("button", { name: "Show position after 1. d4" }));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 550));
+  });
+  assert.ok(container.querySelector("[data-lesson-sideline-browsing]"));
+  assert.equal(saveProgressCalls, saves);
+});

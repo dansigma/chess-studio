@@ -50,10 +50,10 @@ export function VariationReader({
   watched?: Readonly<Record<string, { percent: number } | undefined>>;
   onWatched?: (id: string, percent: number) => void;
 }) {
+  const [sidelineTrail, setSidelineTrail] = useState<SidelineTrail>([]);
   const [step, setStep] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const [sidelineTrail, setSidelineTrail] = useState<SidelineTrail>([]);
   const last = Math.max(frames.length - 1, 0);
   const frame = frames[Math.min(step, last)];
   const browsedSideline = sidelineTrailTop(sidelineTrail);

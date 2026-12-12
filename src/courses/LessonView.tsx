@@ -382,7 +382,7 @@ export function LessonView({
   }
 
   function tryStudentMove(from: string, to: string): boolean {
-    if (!waiting || !frame?.move?.student || from === to) {
+    if (browsedSideline || !waiting || !frame?.move?.student || from === to) {
       return false;
     }
     const result = classifyStudentMove(frame, from, to);
@@ -538,6 +538,7 @@ export function LessonView({
     lessonKey === currentLessonKey &&
     effectiveReady &&
     !informational &&
+    !browsedSideline &&
     autoAdvance(session, frame);
   useEffect(() => {
     if (!shouldAutoAdvance) {
@@ -857,7 +858,7 @@ export function LessonView({
                     ? frame.marks
                     : undefined
               }
-              squareStyles={squareStyles}
+              squareStyles={browsedSideline ? undefined : squareStyles}
               interactive={waiting && !browsedSideline}
               canDragPiece={({ piece }) =>
                 (piece.pieceType.startsWith("w") ? "w" : "b") === studentSide
