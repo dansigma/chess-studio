@@ -160,7 +160,7 @@ export function LessonDisplayControls({
     clearBoardSize();
     clearStoredPanelWidth();
     clearFixedHeader();
-    if (canShowSidebar) onResetSidebar?.();
+    onResetSidebar?.();
   };
 
   const sliderClass =

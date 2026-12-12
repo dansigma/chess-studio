@@ -208,7 +208,7 @@ test("an expanded sidebar shrinks the board slider maximum at 1366px", () => {
   assert.equal(screen.getByLabelText<HTMLInputElement>("Board size").max, "780");
 });
 
-test("reset expands the sidebar again through onResetSidebar", () => {
+test("reset restores desktop sidebar preferences even after resizing to drawer width", () => {
   let resets = 0;
   render(
     <LessonDisplayControls
@@ -221,6 +221,9 @@ test("reset expands the sidebar again through onResetSidebar", () => {
     />,
   );
   openControls();
+  setViewportWidth(1024);
+  fireEvent.resize(window);
+  assert.equal(screen.queryByLabelText("Expand chapter sidebar"), null);
   fireEvent.click(screen.getByRole("button", { name: "Reset display settings" }));
   assert.equal(resets, 1);
 });

@@ -321,6 +321,8 @@ export function LessonChapterSidebar({
                 // eslint-disable-next-line @next/next/no-img-element -- author photos are supplied as HTTPS URLs
                 <img
                   src={photo}
+                  width={16}
+                  height={16}
                   alt=""
                   className="size-4 shrink-0 rounded-full object-cover"
                 />

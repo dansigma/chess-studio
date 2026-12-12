@@ -44,6 +44,7 @@ export function VariationReader({
     sidebarContent: ReactNode;
     sidebarButton: ReactNode;
     sidebarCollapsed: boolean;
+    sidebarDrawerOpen: boolean;
     sidebarDrawer: ReactNode;
     displayControls: ReactNode;
   };
@@ -82,7 +83,7 @@ export function VariationReader({
     [last],
   );
 
-  const dialogOpen = showShortcuts || Boolean(navigation?.sidebarDrawer);
+  const dialogOpen = showShortcuts || (navigation?.sidebarDrawerOpen ?? false);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const action = lessonShortcut(event, { dialogOpen });

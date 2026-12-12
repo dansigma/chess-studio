@@ -722,7 +722,7 @@ export function LessonView({
         {previewBanner}
         <VariationReader
           key={variationId}
-          navigation={{ sidebarContent, sidebarCollapsed, sidebarButton, sidebarDrawer, displayControls }}
+          navigation={{ sidebarContent, sidebarCollapsed, sidebarButton, sidebarDrawerOpen, sidebarDrawer, displayControls }}
           id={variationId}
           title={loaded.variation.title}
           courseTitle={loaded.course.title}
@@ -789,13 +789,12 @@ export function LessonView({
   // SIG-1787: the summary's chapter tally. `chapterSummary` reads the saved
   // progress snapshot, which may not include the pass that just finished,
   // so a finished line this pass counts itself when it is not counted yet.
-  const currentChapterSummary = chapterSummary(loaded.chapter, effectiveProgress, new Date());
-  const summaryChapterLearned = Math.min(
-    currentChapterSummary.total,
-    currentChapterSummary.learned +
-      (finished && isTrainable(loaded.variation) && !effectiveProgress[variationId]?.learned ? 1 : 0),
-  );
-
+  let chapterCompleted;
+  if (summary) {
+    const { learned, total } = chapterSummary(loaded.chapter, effectiveProgress, new Date());
+    const justLearned = finished && isTrainable(loaded.variation) && !effectiveProgress[variationId]?.learned;
+    chapterCompleted = { learned: justLearned ? learned + 1 : learned, total };
+  }
 
   // SIG-1700: the guidance line lives only in the pinned block; the footer
   // renders only when it holds an interactive control. Tabs appear only
@@ -1159,7 +1158,7 @@ export function LessonView({
                 moves={summary.moves}
                 mistakes={summary.mistakes}
                 hints={summary.hints}
-                chapterCompleted={{ learned: summaryChapterLearned, total: currentChapterSummary.total }}
+                chapterCompleted={chapterCompleted}
                 quiz={session.mode === "train" ? quizResults(session, frames) : undefined}
                 comment={summary.comment}
                 guestSignupHref={!signedIn && !isPreview ? loginHref(backHref, "signup") : undefined}

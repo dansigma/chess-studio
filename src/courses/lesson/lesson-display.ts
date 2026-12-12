@@ -12,8 +12,8 @@ import { useDisplayPreference } from "./stored-width";
  */
 export const BOARD_SIZE_KEY = "courses.lessonBoardSize";
 export const FIXED_HEADER_KEY = "courses.lessonFixedHeader";
-/** SIG-1787: the chapter sidebar starts expanded; only an explicit "1" collapses it. */
 export const LESSON_SIDEBAR_MIN_WIDTH = 1280; // Tailwind xl
+/** SIG-1787: the chapter sidebar starts expanded; only an explicit "1" collapses it. */
 export const SIDEBAR_COLLAPSED_KEY = "courses.lessonSidebarCollapsed";
 
 export const BOARD_SIZE_MIN = 360;
