@@ -1,6 +1,5 @@
 // Tests for the explorer API route: validation, curated book, Supabase cache,
-// live Lichess fallback, filter forwarding, offline notice, and rate limiting
-// (see `.artifacts/plans/issue-932.md` Phase 3).
+// live Lichess fallback, filter forwarding, offline notice, and rate limiting.
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {

@@ -29,29 +29,13 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## Environment Variables
 
-Copy `.env.example` to `.env.local` to configure environment variables:
-
 ```bash
 cp .env.example .env.local
 ```
 
-| Variable | Scope | Required / Optional | Description |
-| --- | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Client & Server | Required in production (if using Supabase) | Supabase project URL (e.g. `https://your-project.supabase.co`). |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Client & Server | Required in production (if using Supabase) | Supabase publishable/anon key used by client-side browser requests. |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Client & Server | Optional fallback | Backward-compatibility alias for `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. |
-| `NEXT_PUBLIC_SITE_URL` | Client & Server | Required in production | Canonical base URL used for Google OAuth and auth email redirects, e.g. `https://your-app.example`. In local development, falls back to the request `Origin` header or `http://localhost:3000`. Must be set at build time as it is inlined into client bundles. |
-| `SUPABASE_URL` | Server-only | Optional | Supabase project URL read by `@supabase/server`. If unset, defaults to `NEXT_PUBLIC_SUPABASE_URL`. |
-| `SUPABASE_PUBLISHABLE_KEY` | Server-only | Optional | Supabase key read by `@supabase/server`. If unset, defaults to `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. |
-| `SUPABASE_SECRET_KEY` | Server-only | Required for course publishing | Secret/service role key for administrative server actions (e.g. publishing courses). Never expose to the client or prefix with `NEXT_PUBLIC_`. |
-| `GOOGLE_OAUTH_CLIENT_ID` | Server-only | Optional | Set with `GOOGLE_OAUTH_CLIENT_SECRET` to use the site's Google OAuth callback. Register `${NEXT_PUBLIC_SITE_URL}/auth/google/callback` in Google Cloud. |
-| `GOOGLE_OAUTH_CLIENT_SECRET` | Server-only | Optional | Google OAuth client secret. If either credential is missing, Google sign-in uses Supabase OAuth. |
-| `COURSE_ADMINS` | Server-only | Optional | Comma-separated list of email addresses permitted to create and publish courses (e.g. `admin@example.com,coach@example.com`). Also validated against `public.course_admins`. |
-| `SUPABASE_JWKS_URL` | Server-only | Optional | Supabase auth JWKS endpoint for JWT verification (e.g. `https://your-project.supabase.co/auth/v1/.well-known/jwks.json`). |
-| `LICHESS_TOKEN` | Server / Client | Optional | Personal OAuth token from [lichess.org/account/oauth/token](https://lichess.org/account/oauth/token) (no scopes required). Without it, live Lichess explorer stats return 401 and the app falls back to the built-in master sample book, and the review runs without its opening book (every position is scored). |
-| `RESEND_API_KEY` | Server-only | Optional | Resend API key for transactional email (coach invites, receipts, reminders). Without it, `sendEmail()` is a no-op that logs once and returns `{ ok: false, reason: "not_configured" }`. |
-| `EMAIL_FROM` | Server-only | Optional | Override for the email sender identity. Defaults to `"Xadrez Digital" <no-reply@xadrez.digital>`. |
-| `EMAIL_REPLY_TO` | Server-only | Optional | Override for the email reply-to address. Defaults to `contato@xadrez.digital`. |
+`.env.example` lists every variable the app reads, with what it does
+(`scripts/env-contract.test.mjs` keeps it complete and keeps secrets out of
+`NEXT_PUBLIC_*`).
 
 ## Supabase & Database Migrations
 
@@ -77,26 +61,8 @@ All database schemas, RLS policies, and triggers are tracked sequentially under 
    ```
 
 ### Applying Migrations to Remote Supabase
-If applying migrations to a hosted Supabase project without the CLI, execute all SQL scripts in `supabase/migrations/` sequentially in chronological order via the Supabase SQL editor:
-- `20260317120000_init_studio.sql` (initial schema, user profiles, saved boards, opening databases)
-- `20260918003000_files_write_policies.sql` (file and directory write policies)
-- `20260918120000_player_bookmarks.sql` (player bookmarks)
-- `20260921120000_position_index_policies.sql` (position index RLS policies)
-- `20260928170000_courses.sql` (courses, chapters, and enrollment)
-- `20260928200000_course_media.sql` (course media attachments)
-- `20260928210000_profiles_and_admins.sql` (profile admin flags and `course_admins` table)
-- `20260928220000_course_theme.sql` (course theme styling options)
-- `20260930120000_explorer_cache_lock_writes.sql` (cache lock writes)
-- `20261002120000_game_positions_seq_pk.sql` (game position primary keys)
-- `20261005120000_puzzle_progress.sql` (puzzle solving progress and streaks)
-- `20261007120000_sig861_rls_indexes_drafts.sql` (RLS index optimizations and course drafts)
-- `20261013000000_nested_folders.sql` (hierarchical folder structure for saved games)
-- `20261013120000_repertoire_progress.sql` (opening repertoire training progress)
-- `20261021250000_puzzles.sql` (curated Lichess puzzle subset table, read-only for clients)
-
-(Migrations after `20261021250000_puzzles.sql` follow the same rule — every
-file in `supabase/migrations/` in chronological order; the list above is the
-original sequence, not an exhaustive inventory.)
+Without the CLI, run every file in `supabase/migrations/` in filename order in
+the Supabase SQL editor.
 
 ### How production migrations are applied today
 
@@ -200,7 +166,6 @@ The application supports two Stockfish 19 engine builds:
 2. **Stockfish 19 full (NNUE)**:
    - Files: `stockfish-19-single.wasm` and `full/stockfish-19.wasm` (~95 MB each).
    - Because Cloudflare Workers static assets have a 25 MiB file size limit, full WASM binaries are **not** committed to git or bundled in static assets. Instead, in production they are served dynamically from the Cloudflare R2 bucket `chess-studio-engine` via `app/engine/[...path]/route.ts`.
-   - `public/engine/full/stockfish.worker.js` looks like a duplicate of `stockfish-19.js` but must stay next to it: the threaded build spawns its pthread workers by that filename (guarded by `src/engine/engine-assets.test.ts`).
 
 **Game Review engine (SIG-1223):** the review does not use either setting above. It always runs the lite
 network on the single-thread build (`public/engine/stockfish.js`, Threads 1) in its own worker pool
@@ -215,8 +180,6 @@ npx wrangler r2 object get chess-studio-engine/engine/stockfish-19-single.wasm -
 npx wrangler r2 object get chess-studio-engine/engine/full/stockfish-19.wasm --file public/engine/full/stockfish-19.wasm
 ```
 
-*(These binaries are listed in `.gitignore` and must remain untracked).*
-
 ### Local Opening Book (SIG-1226)
 Game Review marks opening theory from a book built offline from the Lichess open database. The file lives in the same R2 bucket under `book/` (served by `app/book/[...path]/route.ts`) and is not in git; `public/book/` only holds a tiny synthetic fixture (`NEXT_PUBLIC_OPENING_BOOK_FILE=opening-book-fixture-v1.bin.gz` selects it in dev). Build, verify and upload steps: [docs/opening-book.md](docs/opening-book.md).
 
@@ -230,20 +193,9 @@ npx wrangler r2 object put chess-studio-engine/engine/full/stockfish-19.wasm --f
 
 ## Testing & Code Quality
 
-Run tests and verification commands locally before committing or deploying:
-
 ```bash
-# Run unit and integration tests (Node test runner with resolve mocks)
-npm test
-
-# Run ESLint check
-npm run lint
-
-# Run TypeScript compiler check
-npx tsc --noEmit
-
-# Run Playwright end-to-end smoke tests
-npm run test:e2e
+npm run check      # unit/component tests, lint, typecheck (what CI runs first)
+npm run test:e2e   # Playwright smoke tests
 ```
 
 ### Vinext smoke tests (SIG-1765)
@@ -308,22 +260,8 @@ dispatch after each deploy is the expected procedure.
 
 ### Component tests
 
-React component and hook tests run under the same `node --test` runner — no
-second runner. The loader (`scripts/test-resolve.mjs`) transpiles `.tsx`, and
-`src/test-utils/dom.ts` installs a happy-dom `Window` as the process globals.
-Import that helper **before** `@testing-library/react` (Testing Library binds
-its `screen` queries to `document.body` at import time):
-
-```tsx
-import { setupDom, teardownDom } from "@/src/test-utils/dom.ts";
-import { render, screen } from "@testing-library/react";
-
-before(() => setupDom());
-after(() => teardownDom());
-```
-
-Hooks use Testing Library's `renderHook`; `setupDom()` sets
-`IS_REACT_ACT_ENVIRONMENT = true` so `act()` warnings stay silent.
+React component and hook tests run under the same `node --test` runner, on
+happy-dom via `src/test-utils/dom.ts` (see an existing `*.test.tsx`).
 
 ## Dependency audit
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { buildPageMetadata } from "./page-metadata.ts";
 import {
   buildSitemapEntries,
   SITE_URL,
@@ -157,5 +158,32 @@ describe("sitemap entries (SIG-1707)", () => {
       "2026-01-05T00:00:00.000Z",
     );
     assert.equal(bySlug.get("https://xadrez.digital/courses/invalid-date")?.lastModified, undefined);
+  });
+
+  // Agents writing this module emitted "https://xadrez.digital" for "/",
+  // which does not match the page's own canonical URL.
+  it("lists each static page under exactly its canonical URL", () => {
+    const urls = buildSitemapEntries([]).map((entry) => entry.url);
+    for (const path of STATIC_SITEMAP_PATHS) {
+      const canonical = buildPageMetadata({ title: "t", description: "d", path }).alternates?.canonical;
+      assert.ok(urls.includes(String(canonical)), `${path}: sitemap has no ${String(canonical)}`);
+    }
+  });
+
+  it("accepts Date inputs and falls back past an invalid Date", () => {
+    const bySlug = new Map(buildSitemapEntries([
+      { slug: "dates", status: "published", published_at: new Date("2026-01-01T00:00:00.000Z"), updated_at: new Date("2026-03-01T00:00:00.000Z") },
+      { slug: "bad-date", status: "published", published_at: new Date("2026-01-01T00:00:00.000Z"), updated_at: new Date("nope") },
+    ]).map((entry) => [entry.url, entry]));
+    assert.equal(bySlug.get("https://xadrez.digital/courses/dates")?.lastModified, "2026-03-01T00:00:00.000Z");
+    assert.equal(bySlug.get("https://xadrez.digital/courses/bad-date")?.lastModified, "2026-01-01T00:00:00.000Z");
+  });
+
+  it("percent-encodes non-ASCII slugs and lesson ids", () => {
+    const urls = buildSitemapEntries([
+      { slug: "aberturas-básicas", status: "published", access_tier: "free", published_at: "2026-01-01T00:00:00.000Z", variationIds: ["lição 1"] },
+    ]).map((entry) => entry.url);
+    assert.ok(urls.includes("https://xadrez.digital/courses/aberturas-b%C3%A1sicas"));
+    assert.ok(urls.includes("https://xadrez.digital/courses/aberturas-b%C3%A1sicas/li%C3%A7%C3%A3o%201"));
   });
 });

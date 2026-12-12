@@ -1,6 +1,5 @@
 // Tests for the players/fide API route: query validation, upstream
-// pass-through, error fallback, and rate limiting
-// (see `.artifacts/plans/issue-932.md` Phase 3).
+// pass-through, error fallback, and rate limiting.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

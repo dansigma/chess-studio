@@ -7,6 +7,8 @@
     "build": "NEXT_ALIAS_WORKERD_STUB=1 next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "check": "npm test && npm run lint && npm run typecheck",
     "test": "node --experimental-test-module-mocks --import ./scripts/test-resolve.mjs --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\" \"app/**/*.test.ts\" \"app/**/*.test.tsx\" \"scripts/**/*.test.mjs\"",
     "test:e2e": "playwright test",
     "test:e2e:vinext": "playwright test --config playwright.vinext.config.ts",

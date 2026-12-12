@@ -1,4 +1,4 @@
-// Unit tests for `finishSignIn` (see `.artifacts/plans/issue-932.md` Phase 2):
+// Unit tests for `finishSignIn`:
 // admin role is granted only to listed admins with a confirmed email.
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
