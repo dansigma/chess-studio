@@ -406,9 +406,10 @@ test("an invalid stored board size falls back to automatic; out-of-range clamps"
   assert.equal((wide.container.firstElementChild as HTMLElement).style.getPropertyValue("--study-board-size"), "780px");
 });
 
-// SIG-1799 seam: the optional sidebar slot (SIG-1787) widens the lg grid only
-// while rendered and expanded; without it the two-column track is unchanged.
-test("the sidebar slot renders a third lg column only when present and expanded", () => {
+// SIG-1799 seam, wired by SIG-1787: the sidebar slot adds its column only
+// from `xl` (below that a 220px column would squeeze the board, so narrow
+// windows use the drawer); without it the two-column track is unchanged.
+test("the sidebar slot renders a third xl column only when present and expanded", () => {
   const collapsed = render(
     <StudyLayout
       locale="en"
@@ -437,5 +438,13 @@ test("the sidebar slot renders a third lg column only when present and expanded"
     </StudyLayout>,
   );
   assert.ok(expanded.container.querySelector("[data-testid=sidebar]"), "the sidebar renders");
-  assert.match((expanded.container.firstElementChild as HTMLElement).className, /lg:grid-cols-\[minmax\(0,220px\)_minmax\(0,1fr\)_auto_min\(var\(--study-panel-w,420px\),45vw\)\]/);
+  const gridClass = (expanded.container.firstElementChild as HTMLElement).className;
+  assert.match(gridClass, /xl:grid-cols-\[minmax\(0,220px\)_minmax\(0,1fr\)_auto_min\(var\(--study-panel-w,420px\),45vw\)\]/);
+  // Below `xl` the plain lg two-column track still applies.
+  assert.match(gridClass, /lg:grid-cols-\[minmax\(0,1fr\)_auto_min\(var\(--study-panel-w,420px\),45vw\)\]/);
+  const sidebarWrapper = expanded.container.querySelector("[data-testid=sidebar]")?.parentElement;
+  assert.ok(sidebarWrapper);
+  assert.match(sidebarWrapper.className, /(^|\s)hidden(\s|$)/);
+  assert.match(sidebarWrapper.className, /(^|\s)xl:block(\s|$)/);
+  assert.equal(/(^|\s)lg:block(\s|$)/.test(sidebarWrapper.className), false);
 });

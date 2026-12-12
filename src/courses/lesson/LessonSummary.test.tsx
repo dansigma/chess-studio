@@ -74,6 +74,60 @@ test("SIG-1721: no guest invite for signed-in students", () => {
   assert.equal(screen.queryByText(/Crie uma conta grátis/), null);
 });
 
+// SIG-1787: the chapter tally heads the summary and the stat cards carry
+// moves, mistakes and hints.
+test("summary shows the chapter tally and the hints card in both locales", () => {
+  const { container } = render(
+    <LessonSummaryPanel
+      locale="pt-br"
+      moves={7}
+      mistakes={2}
+      hints={3}
+      chapterCompleted={{ learned: 2, total: 5 }}
+      comment="Plano."
+    />,
+  );
+  const tally = container.querySelector("[data-lesson-summary-chapter]");
+  assert.ok(tally);
+  assert.equal(tally.textContent, "Concluído · 2/5 variações neste capítulo");
+  screen.getByText("Dicas: 3");
+  screen.getByText("Lances jogados: 7");
+  screen.getByText("Erros: 2");
+  cleanup();
+
+  render(
+    <LessonSummaryPanel
+      locale="en"
+      moves={0}
+      mistakes={0}
+      hints={0}
+      chapterCompleted={{ learned: 5, total: 5 }}
+      comment=""
+    />,
+  );
+  screen.getByText("Completed · 5/5 variations in this chapter");
+  screen.getByText("Hints: 0");
+});
+
+test("Train summary keeps the quiz result alongside moves, mistakes and hints", () => {
+  render(
+    <LessonSummaryPanel
+      locale="en"
+      moves={9}
+      mistakes={1}
+      hints={2}
+      chapterCompleted={{ learned: 1, total: 4 }}
+      quiz={{ rightFirstTime: 3, neededRetry: 1 }}
+      comment=""
+    />,
+  );
+  screen.getByText("Right first time: 3");
+  screen.getByText("Needed a retry: 1");
+  screen.getByText("Moves played: 9");
+  screen.getByText("Mistakes: 1");
+  screen.getByText("Hints: 2");
+});
+
 test("summary omits an empty plan comment and renders English labels", () => {
   render(<LessonSummaryPanel locale="en" moves={0} mistakes={0} comment="" />);
   screen.getByRole("heading", { name: "Line complete" });

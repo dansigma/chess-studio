@@ -16,6 +16,13 @@ export const STUDY_PANEL_MIN_WIDTH = 340;
 export const STUDY_PANEL_MAX_WIDTH = 620;
 /** SIG-1699 `lg` panel width; also the pre-hydration/SSR width. */
 export const STUDY_PANEL_DEFAULT_WIDTH = 420;
+/**
+ * SIG-1787: width of the `xl+` chapter-sidebar column (the grid track below
+ * repeats the literal). The column only appears from `xl` (1280px): at plain
+ * `lg` widths a 220px sidebar beside the reading panel would squeeze the
+ * board, so narrower windows reach the same list through the phone drawer.
+ */
+export const STUDY_SIDEBAR_WIDTH = 220;
 
 export function clampStudyPanelWidth(width: number): number {
   if (!Number.isFinite(width)) {
@@ -81,10 +88,14 @@ export function studyPanelDefaultWidth(): number {
  * only — the `min(100cqw, 100cqh − nav, var)` keeps the board square and
  * inside the available space, so a narrow window, a wider panel or a
  * future sidebar clamps the shown board without overwriting the stored
- * preference. Automatic (nothing stored) keeps the 780px cap. The
- * optional `sidebar` slot is the reusable seam for SIG-1787: a three-
- * column track on `lg+` while it is rendered and not collapsed; no
- * current consumer passes one, so the two-column layout is unchanged.
+ * preference. Automatic (nothing stored) keeps the 780px cap.
+ *
+ * SIG-1787: the optional `sidebar` slot is the chapter list. While rendered
+ * and not collapsed it adds a 220px `xl+` column before the board (the board
+ * track is `1fr`, so the board — sized from its own column with container
+ * queries — gives way instead of the stored panel/board preferences being
+ * rewritten). Below `xl` the wrapper stays hidden and the lesson reaches
+ * the same content through its drawer button, keeping `lg` boards usable.
  */
 export function StudyLayout({
   locale,
@@ -105,8 +116,8 @@ export function StudyLayout({
   locale: SiteLocale;
   board: ReactNode;
   /**
-   * SIG-1799 seam for SIG-1787: the chapter sidebar, rendered as the first
-   * `lg+` column while present and not collapsed. No consumer passes one yet.
+   * SIG-1787: the chapter sidebar, rendered as the first `xl+` column while
+   * present and not collapsed (hidden below `xl`, where the drawer is used).
    */
   sidebar?: ReactNode;
   sidebarCollapsed?: boolean;
@@ -180,11 +191,11 @@ export function StudyLayout({
       }
       className={`mx-auto grid min-h-0 w-full max-w-[1480px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-y-auto px-3 pb-3 pt-4 lg:grid-rows-1 lg:gap-x-2 lg:overflow-hidden lg:px-6 lg:pb-4 ${
         showSidebar
-          ? "lg:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)]"
+          ? "lg:grid-cols-[minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)] xl:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)]"
           : "lg:grid-cols-[minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)]"
       }`}
     >
-      {showSidebar ? <div className="hidden min-h-0 min-w-0 overflow-auto lg:block">{sidebar}</div> : null}
+      {showSidebar ? <div className="hidden min-h-0 min-w-0 overflow-hidden xl:block">{sidebar}</div> : null}
       <div
         data-board-column=""
         className="flex min-h-0 w-full flex-col items-center lg:h-full lg:items-end lg:[container-type:size]"

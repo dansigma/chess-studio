@@ -30,6 +30,7 @@ import {
   STUDY_PANEL_MAX_WIDTH,
   STUDY_PANEL_MIN_WIDTH,
   STUDY_PANEL_WIDTH_KEY,
+  STUDY_SIDEBAR_WIDTH,
 } from "./StudyLayout";
 
 function subscribeViewport(notify: () => void): () => void {
@@ -52,18 +53,23 @@ function subscribeViewport(notify: () => void): () => void {
  * the stored desktop preferences are kept untouched. Escape (or the backdrop)
  * closes the popover; Escape returns focus to the trigger.
  *
- * The optional sidebar toggle is the reusable seam for SIG-1787: a parent
- * that owns a chapter sidebar passes `onToggleSidebar`/`sidebarCollapsed`
- * and the row appears; until then it is not rendered.
+ * SIG-1787 wires the sidebar seam: a parent that owns a chapter sidebar
+ * passes `onToggleSidebar`/`sidebarCollapsed` (persisted by the parent)
+ * and the row appears; reset expands it again through `onResetSidebar`.
+ * While the `xl+` sidebar column is expanded it also takes its width out
+ * of the board-size slider's maximum, so the offered sizes stay usable at
+ * 1366px instead of promising room the sidebar already occupies.
  */
 export function LessonDisplayControls({
   locale,
   sidebarCollapsed = false,
   onToggleSidebar,
+  onResetSidebar,
 }: {
   locale: SiteLocale;
   sidebarCollapsed?: boolean;
   onToggleSidebar?: () => void;
+  onResetSidebar?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -97,7 +103,13 @@ export function LessonDisplayControls({
   const panelWidth = Math.min(storedPanelWidth ?? viewportDefaultPanelWidth, panelMax);
 
   const narrow = viewportWidth !== null && viewportWidth < LESSON_DESKTOP_MIN_WIDTH;
-  const boardSpaceMax = boardSizeMaxForViewport(viewportWidth ?? LESSON_DESKTOP_MIN_WIDTH, panelWidth);
+  // The sidebar column only joins the grid at `xl` (see StudyLayout); its
+  // width plus the extra column gap come out of the board's budget there.
+  const sidebarSpace =
+    onToggleSidebar && !sidebarCollapsed && viewportWidth !== null && viewportWidth >= 1280
+      ? STUDY_SIDEBAR_WIDTH + 8
+      : 0;
+  const boardSpaceMax = boardSizeMaxForViewport(viewportWidth ?? LESSON_DESKTOP_MIN_WIDTH, panelWidth, sidebarSpace);
   const automatic = preferredBoardSize === null;
   // Leaving automatic mode starts at the current limit. Resizing alone never writes.
   const shownBoardSize = boardSizeForSpace(preferredBoardSize, boardSpaceMax) ?? boardSpaceMax;
@@ -146,6 +158,7 @@ export function LessonDisplayControls({
     clearBoardSize();
     clearStoredPanelWidth();
     clearFixedHeader();
+    onResetSidebar?.();
   };
 
   const sliderClass =

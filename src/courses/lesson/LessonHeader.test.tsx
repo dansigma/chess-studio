@@ -164,3 +164,29 @@ test("LessonHeader honours the fixed-header preference and renders the display s
   assert.equal(header.className.includes("sticky"), false);
   assert.equal(header.getAttribute("data-fixed-header"), null);
 });
+
+// SIG-1787: the chapter-drawer trigger sits in the bar before the display
+// settings, so narrow windows can reach the chapter list.
+test("LessonHeader renders the sidebar button slot before the display controls", () => {
+  const { container } = render(
+    <LessonHeader
+      locale="en"
+      courseSlug="caro"
+      courseTitle="Caro-Kann"
+      chapterTitle="Advance"
+      lineTitle="Line 2"
+      mode="learn"
+      segments={[]}
+      progress={{}}
+      sidebarButton={<button type="button" data-testid="sidebar-slot">Chapters</button>}
+      displayControls={<span data-testid="display-slot" />}
+    />,
+  );
+  const header = container.querySelector("[data-lesson-header]");
+  assert.ok(header);
+  const sidebar = container.querySelector("[data-testid=sidebar-slot]");
+  const display = container.querySelector("[data-testid=display-slot]");
+  assert.ok(sidebar && display);
+  assert.ok(header.contains(sidebar));
+  assert.equal(sidebar.compareDocumentPosition(display) & 4, 4);
+});
