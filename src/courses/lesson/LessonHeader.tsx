@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
-import { ArrowLeft, Dumbbell, GraduationCap, Keyboard, ListRestart } from "lucide-react";
+import { ArrowLeft, BookOpen, Dumbbell, GraduationCap, Keyboard, ListRestart } from "lucide-react";
+import { IconButton } from "@/src/studio/ui/Button";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -41,6 +42,8 @@ export function LessonHeader({
   fixed = true,
   displayControls,
   sidebarButton,
+  reading = false,
+  onToggleReadMode,
 }: {
   locale: SiteLocale;
   courseSlug: string;
@@ -66,6 +69,10 @@ export function LessonHeader({
   displayControls?: ReactNode;
   /** SIG-1787: the chapter-drawer trigger, rendered before the display settings. */
   sidebarButton?: ReactNode;
+  /** SIG-1788: Read Mode is on — the badge and the book toggle reflect it. */
+  reading?: boolean;
+  /** SIG-1788: enter/leave Read Mode; the book toggle renders before the "⋯" menu. */
+  onToggleReadMode?: () => void;
 }) {
   const total = segments.length;
   const current = segments.find((segment) => segment.current);
@@ -121,12 +128,14 @@ export function LessonHeader({
             data-lesson-mode
             className="inline-flex min-w-0 shrink-[0.05] items-center gap-1 truncate whitespace-nowrap rounded-full bg-studio-hover px-2 py-0.5 text-caption font-medium text-studio-accent-text"
           >
-            {quiz || mode === "train" ? (
+            {reading ? (
+              <BookOpen size={12} aria-hidden="true" className="shrink-0" />
+            ) : quiz || mode === "train" ? (
               <Dumbbell size={12} aria-hidden="true" className="shrink-0" />
             ) : (
               <GraduationCap size={12} aria-hidden="true" className="shrink-0" />
             )}
-            {quiz ? tCourse(locale, quiz.color === "white" ? "course.lesson.quiz.white" : "course.lesson.quiz.black", {
+            {reading ? tCourse(locale, "course.lesson.readMode") : quiz ? tCourse(locale, quiz.color === "white" ? "course.lesson.quiz.white" : "course.lesson.quiz.black", {
               current: formatInteger(locale, quiz.current),
               total: formatInteger(locale, quiz.total),
             }) : tCourse(
@@ -159,6 +168,17 @@ export function LessonHeader({
         ) : null}
         {sidebarButton}
         {displayControls}
+        {onToggleReadMode ? (
+          <span data-lesson-read-toggle="" className="contents">
+            <IconButton
+              label={tCourse(locale, reading ? "course.lesson.exitReadMode" : "course.lesson.readMode")}
+              active={reading}
+              onClick={onToggleReadMode}
+            >
+              <BookOpen size={16} aria-hidden="true" />
+            </IconButton>
+          </span>
+        ) : null}
         <LessonActionsMenu label={tCourse(locale, "course.lesson.menu")} actions={menu} />
       </div>
       {total ? (

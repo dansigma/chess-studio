@@ -165,6 +165,38 @@ test("LessonHeader honours the fixed-header preference and renders the display s
   assert.equal(header.getAttribute("data-fixed-header"), null);
 });
 
+// SIG-1788: the book toggle in the panel header enters/exits Read Mode in
+// both locales, presses down while reading, and swaps the mode badge.
+test("LessonHeader renders the Read Mode book toggle in PT-BR and EN", () => {
+  const calls: string[] = [];
+  const base = {
+    courseSlug: "caro",
+    courseTitle: "Caro-Kann",
+    chapterTitle: "Advance",
+    lineTitle: "Line 2",
+    mode: "train" as const,
+    segments: [{ id: "a", index: 1, learned: false, current: true }],
+    progress: {},
+    onToggleReadMode: () => calls.push("toggle"),
+  };
+  const { container, rerender } = render(<LessonHeader locale="pt-br" {...base} />);
+  const toggle = screen.getByRole("button", { name: "Modo leitura" });
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
+  assert.ok(container.querySelector("[data-lesson-read-toggle]"));
+  fireEvent.click(toggle);
+  assert.deepEqual(calls, ["toggle"]);
+
+  rerender(<LessonHeader locale="pt-br" {...base} reading />);
+  const active = screen.getByRole("button", { name: "Sair do modo leitura" });
+  assert.equal(active.getAttribute("aria-pressed"), "true");
+  assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Modo leitura");
+  cleanup();
+
+  render(<LessonHeader locale="en" {...base} />);
+  assert.ok(screen.getByRole("button", { name: "Read Mode" }));
+  assert.equal(screen.queryByRole("button", { name: "Modo leitura" }), null);
+});
+
 // SIG-1787: the chapter-drawer trigger sits in the bar before the display
 // settings, so narrow windows can reach the chapter list.
 test("LessonHeader renders the sidebar button slot before the display controls", () => {

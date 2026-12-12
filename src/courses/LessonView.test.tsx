@@ -294,7 +294,9 @@ test("the lesson header keeps add to repertoire, play from here and open in Stud
   for (const name of ["Add line to my repertoire", "Play from here", "Open in Studio", "Keyboard shortcuts"]) {
     assert.ok(items.includes(name), `${name} is in the menu`);
   }
-  assert.deepEqual(items.slice(0, 3), ["Add line to my repertoire", "Play from here", "Open in Studio"]);
+  // SIG-1788: Read Mode leads the menu; the Studio actions follow.
+  assert.equal(items[0], "Read Mode");
+  assert.deepEqual(items.slice(1, 4), ["Add line to my repertoire", "Play from here", "Open in Studio"]);
   fireEvent.click(screen.getByRole("menuitem", { name: "Add line to my repertoire" }));
   assert.equal(screen.queryByRole("menu"), null);
   assert.ok(screen.getByRole("dialog"));
@@ -1176,4 +1178,219 @@ test("SIG-1787: the summary shows chapter completed X/Y with moves, mistakes and
   assert.ok(screen.getByText("Moves played: 1"));
   assert.ok(screen.getByText("Mistakes: 0"));
   assert.ok(screen.getByText("Hints: 0"));
+});
+
+// SIG-1788: Read Mode freezes a Train session mid-quiz (mistake revealed,
+// hint taken, retry queued) and restores it exactly — same step, rung and
+// mistakes — while writing no progress and counting nothing.
+test("SIG-1788: Read Mode freezes and restores a Train session with zero progress writes", async () => {
+  const chapter = COURSE.chapters[0];
+  const variation = {
+    ...chapter.variations[0],
+    pgn: "1. e4 {Control the center. [%cal Ge2e4]} (1. d4 {Sideline d4 note.}) e5 {Reply.} 2. Nf3 {Develops the knight.} Nc6 {The plan.}",
+  };
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [variation] }],
+  };
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  try {
+    setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element, square);
+      fireEvent.click(element);
+    };
+    const tick = async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    };
+    const currentStep = () =>
+      container.querySelector("[data-move-step][aria-current='step']")?.getAttribute("data-move-step");
+
+    // One mistake on the first question: revealing, Continue focused.
+    // (Nf3, not the d4 sideline below — that one is a free alternative.)
+    clickSquare("g1");
+    clickSquare("f3");
+    assert.ok(screen.getByRole("button", { name: "Continue" }));
+    assert.equal(saveProgressCalls, 0);
+
+    // Enter reading: the session freezes behind the fully annotated line.
+    fireEvent.click(screen.getByRole("button", { name: "Read Mode" }));
+    assert.equal(screen.getByRole("button", { name: "Exit Read Mode" }).getAttribute("aria-pressed"), "true");
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Read Mode");
+    assert.equal(new URLSearchParams(window.location.search).get("modo"), "leitura");
+    assert.equal(screen.queryByRole("button", { name: "Continue" }), null);
+    assert.equal(screen.queryByRole("alert"), null);
+    assert.ok(screen.getAllByText("Control the center.").length > 0, "author comments read in Train");
+
+    // Free navigation past the frontier, with the author's marks on the board.
+    fireEvent.keyDown(window, { key: "End" });
+    assert.equal(currentStep(), "4");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    assert.equal(currentStep(), "4", "reading past the last frame does not finish the line");
+    assert.equal(container.querySelector("[data-lesson-summary]"), null);
+    fireEvent.keyDown(window, { key: "Home" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    assert.equal(currentStep(), "1");
+    assert.ok(container.querySelector('[id*="-arrowhead-"][id$="-e2-e4"]'), "authored arrow mark shows");
+
+    // Sidelines read from the board, and playing squares counts nothing.
+    const sideline = container.querySelector("[data-sideline-id]");
+    assert.ok(sideline, "sideline position is offered");
+    fireEvent.click(sideline);
+    assert.ok(container.querySelector("[data-lesson-sideline-browsing]"), "sideline position on the board");
+    fireEvent.keyDown(window, { key: "End" });
+    assert.equal(container.querySelector("[data-lesson-sideline-browsing]"), null);
+    clickSquare("d2");
+    clickSquare("d4");
+    assert.equal(screen.queryByRole("alert"), null);
+    assert.equal(saveProgressCalls, 0, "reading writes no progress");
+
+    // Exit: the revealed mistake is exactly where it was, focus on the board.
+    fireEvent.click(screen.getByRole("button", { name: "Exit Read Mode" }));
+    assert.equal(screen.getByRole("button", { name: "Read Mode" }).getAttribute("aria-pressed"), "false");
+    assert.equal(new URLSearchParams(window.location.search).get("modo"), "treinar");
+    assert.ok(screen.getByRole("button", { name: "Continue" }), "revealing state restored");
+    assert.equal(document.activeElement, container.querySelector("[data-lesson-board]"));
+    assert.equal(saveProgressCalls, 0);
+
+    // Continue past the opponent reply, take a hint, read again mid-question.
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await tick();
+    const hint = () => container.querySelector("[data-lesson-hint]");
+    assert.equal(hint()?.getAttribute("data-hint-level"), "0");
+    fireEvent.click(screen.getByRole("button", { name: "Hint" }));
+    assert.equal(hint()?.getAttribute("data-hint-level"), "1");
+    fireEvent.click(screen.getByRole("button", { name: "Read Mode" }));
+    fireEvent.keyDown(window, { key: "End" });
+    assert.equal(currentStep(), "4");
+    fireEvent.click(screen.getByRole("button", { name: "Exit Read Mode" }));
+    assert.equal(hint()?.getAttribute("data-hint-level"), "1", "hint rung restored");
+    assert.equal(saveProgressCalls, 0);
+
+    // Finish: opponent reply, the queued retry, then the summary keeps the
+    // one mistake and the one hint taken before reading.
+    clickSquare("g1");
+    clickSquare("f3");
+    await tick();
+    clickSquare("e2");
+    clickSquare("e4");
+    assert.ok(container.querySelector("[data-lesson-summary]"), "summary after the retry");
+    assert.ok(screen.getByText("Mistakes: 1"));
+    assert.ok(screen.getByText("Hints: 1"));
+    // The hinted Nf3 question also counts as needing a retry, so neither
+    // question was right first time.
+    assert.ok(screen.getByText("Right first time: 0"));
+    assert.ok(screen.getByText("Needed a retry: 2"));
+    assert.equal(saveProgressCalls, 1, "only the finished pass writes progress");
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+// SIG-1788: `?modo=leitura` opens Learn straight into the annotated line;
+// exiting hands the opening position and the plain address back.
+test("SIG-1788: ?modo=leitura opens reading from Learn and exit restores the address", () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. e4 {Control.} e5" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1?modo=leitura`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  const currentStep = () =>
+    container.querySelector("[data-move-step][aria-current='step']")?.getAttribute("data-move-step");
+
+  assert.equal(screen.getByRole("button", { name: "Exit Read Mode" }).getAttribute("aria-pressed"), "true");
+  assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Read Mode");
+  fireEvent.keyDown(window, { key: "End" });
+  assert.equal(currentStep(), "2");
+  assert.equal(saveProgressCalls, 0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Exit Read Mode" }));
+  assert.equal(new URLSearchParams(window.location.search).get("modo"), null);
+  assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Learn");
+  assert.equal(
+    container.querySelector("[data-move-step][aria-current='step']"),
+    null,
+    "back at the opening frame (no move is current there)",
+  );
+  assert.equal(saveProgressCalls, 0);
+
+  // The header toggle re-enters from Learn just the same.
+  fireEvent.click(screen.getByRole("button", { name: "Read Mode" }));
+  assert.equal(new URLSearchParams(window.location.search).get("modo"), "leitura");
+  fireEvent.click(screen.getByRole("button", { name: "Exit Read Mode" }));
+  assert.equal(new URLSearchParams(window.location.search).get("modo"), null);
+  assert.equal(saveProgressCalls, 0);
+});
+
+// SIG-1788: a Test chapter never leaks its solution through reading — the
+// URL and the toggle are blocked with a notice until the quiz is finished,
+// after which the annotated line opens and the summary waits behind it.
+test("SIG-1788: Test chapters block Read Mode until answered, then read and restore the summary", async () => {
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{
+      ...COURSE.chapters[0],
+      kind: "test",
+      variations: [{ id: "v1", title: "Line One", pgn: "1. e4 {Solution text.} e5 {Reply text.}" }],
+    }],
+  };
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  try {
+    setTestUrl(`/courses/${course.slug}/v1?modo=leitura`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element, square);
+      fireEvent.click(element);
+    };
+
+    assert.equal(screen.getByRole("button", { name: "Read Mode" }).getAttribute("aria-pressed"), "false");
+    assert.equal(
+      screen.getByRole("alert").textContent,
+      "Read Mode is available after you answer the test questions.",
+    );
+    assert.equal(screen.queryByText("Solution text."), null, "the solution stays hidden");
+    assert.equal(saveProgressCalls, 0);
+
+    // The toggle itself is blocked the same way, and self-heals the address.
+    fireEvent.click(screen.getByRole("button", { name: "Read Mode" }));
+    assert.equal(screen.getByRole("button", { name: "Read Mode" }).getAttribute("aria-pressed"), "false");
+    assert.equal(new URLSearchParams(window.location.search).get("modo"), "treinar");
+
+    // Answer the test: the solution appears with the summary.
+    clickSquare("e2");
+    clickSquare("e4");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.ok(container.querySelector("[data-lesson-summary]"), "test summary");
+    assert.equal(saveProgressCalls, 1);
+
+    // Now reading opens; exiting returns to the summary, untouched.
+    fireEvent.click(screen.getByRole("button", { name: "Read Mode" }));
+    assert.equal(screen.getByRole("button", { name: "Exit Read Mode" }).getAttribute("aria-pressed"), "true");
+    assert.ok(screen.getAllByText("Solution text.").length > 0);
+    assert.equal(container.querySelector("[data-lesson-summary]"), null, "summary waits behind reading");
+    fireEvent.keyDown(window, { key: "End" });
+    assert.equal(
+      container.querySelector("[data-move-step='2'][aria-current='step']")?.textContent,
+      "e5",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Exit Read Mode" }));
+    assert.ok(container.querySelector("[data-lesson-summary]"), "summary restored");
+    assert.equal(saveProgressCalls, 1, "reading the test wrote nothing");
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
 });

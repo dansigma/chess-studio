@@ -161,6 +161,20 @@ test("line menu closes on Escape and on an outside click", async () => {
   assert.equal(trigger.getAttribute("aria-expanded"), "false");
 });
 
+// SIG-1788: the line menu links straight into Read Mode for trainable
+// lines; informational lines already open the reader, so they get no entry.
+test("line menu offers Read line into ?modo=leitura for trainable lines only", () => {
+  const c = one({ onPause: async () => null });
+  fireEvent.click(screen.getByRole("button", { name: "Options for Abertura" }));
+  const read = screen.getByRole("menuitem", { name: "Read line" });
+  assert.equal(read.getAttribute("href"), "/courses/caro/a?modo=leitura");
+  assert.ok(c.querySelector("a[data-line-read]"));
+  cleanup();
+
+  one({ onPause: async () => null }, { id: "i", title: "Plano", pgn: "", kind: "informational" });
+  assert.equal(screen.queryByRole("button", { name: "Options for Plano" }), null);
+});
+
 test("a paused line offers Resume and no Learn/Review", () => {
   const c = one({ newMoveCount: 2, onPause: async () => null }, { ...variations[0], id: "p" });
   assert.ok(c.querySelector("a[data-line-learn]"));

@@ -29,6 +29,23 @@ export type LessonSession = {
   phase: LessonPhase;
 };
 
+/**
+ * SIG-1788: an exact copy of the session for Read Mode to freeze and later
+ * restore. The reducer never mutates in place, but its containers (the
+ * question set, the per-step records, the retry queue) are shared between
+ * states, so the snapshot copies them: nothing that happens after the
+ * snapshot — or after the restore — can alias the other side.
+ */
+export function snapshotLessonSession(state: LessonSession): LessonSession {
+  return {
+    ...state,
+    ...(state.newSteps ? { newSteps: new Set(state.newSteps) } : {}),
+    ...(state.mistakesByStep ? { mistakesByStep: { ...state.mistakesByStep } } : {}),
+    ...(state.againByStep ? { againByStep: { ...state.againByStep } } : {}),
+    ...(state.retryQueue ? { retryQueue: [...state.retryQueue] } : {}),
+  };
+}
+
 export const INITIAL_LESSON_SESSION: LessonSession = {
   mode: "learn",
   reachedStep: 0,

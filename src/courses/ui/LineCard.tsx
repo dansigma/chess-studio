@@ -152,6 +152,23 @@ export function LineCard({
                   onClose={closeMenu}
                   className="absolute right-0 top-[calc(100%+5px)] z-20 w-64 max-w-[calc(100vw-3rem)]"
                 >
+                  {/* SIG-1788: straight into the fully annotated line; the
+                      lesson itself guards Test chapters until answered. */}
+                  <Link
+                    href={withStudyFilter(`${base}/${variation.id}?modo=leitura`, filter)}
+                    role="menuitem"
+                    data-line-read=""
+                    onClick={closeMenu}
+                    className="grid h-7 w-full grid-cols-[18px_1fr_auto] items-center gap-1.5 rounded-md pl-1.5 pr-2 text-left text-body text-studio-fg hover:bg-studio-hover-strong"
+                  >
+                    <span className="flex items-center text-studio-accent-text">
+                      <BookOpen size={14} aria-hidden="true" />
+                    </span>
+                    <span className="flex min-w-0 items-center gap-2 truncate">
+                      {tCourse(locale, "course.lesson.readLine")}
+                    </span>
+                    <span className="flex items-center pl-6" />
+                  </Link>
                   {onPause ? (
                     <MenuItem
                       label={tCourse(locale, paused ? "course.line.resume" : "course.line.pause")}

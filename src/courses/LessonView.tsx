@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Chess, type Square } from "chess.js";
-import { Dumbbell, ExternalLink, GitBranch, GraduationCap, Lightbulb, Swords } from "lucide-react";
+import { BookOpen, Dumbbell, ExternalLink, GitBranch, GraduationCap, Lightbulb, Swords } from "lucide-react";
 import { formatSanForLocale } from "@/src/chess/move-notation";
 import { importPgn } from "@/src/chess/pgn";
 import { START_FEN } from "@/src/chess/tree";
@@ -34,7 +34,7 @@ import {
   sidelineCommentForMove,
   studentMoveSan,
 } from "./lesson.ts";
-import { canReadSidelinesAt, sidelineTrailTop, type SidelineTrail } from "./lesson/commentary-model";
+import { canReadSidelinesAt, fullReadingVisibility, sidelineTrailTop, type SidelineTrail } from "./lesson/commentary-model";
 import {
   PROGRESS_BROWSER_ONLY,
   findVariation,
@@ -90,10 +90,29 @@ import {
   lessonWaiting,
   quizCounter,
   quizResults,
+  snapshotLessonSession,
   type LessonMode,
   type LessonSession,
 } from "./lesson/session.ts";
 import type { Course, CourseChapter, CourseVariation } from "./types";
+
+type PlayedMove = { san: string; sidelineComment: string };
+
+/**
+ * SIG-1788: everything Read Mode freezes on entry and puts back on exit —
+ * the lesson session itself plus the view state around it, so leaving
+ * reading lands exactly where the student was (same mode, step, mistakes,
+ * hints, retries and board orientation) and focus returns to the board.
+ */
+type ReadSnapshot = {
+  session: LessonSession;
+  notice: string;
+  playedMove: PlayedMove | null;
+  selected: string | null;
+  sidelineTrail: SidelineTrail;
+  panelTab: "lesson" | "discussion";
+  flipped: boolean;
+};
 
 export function LessonView({
   course,
@@ -132,7 +151,7 @@ export function LessonView({
   // SIG-1756: the rejected move at the open question (wrong or accepted
   // alternative) and the author's sideline comment on it, if any. Cleared
   // wherever `notice` is cleared (advance, browse, restart, reopen).
-  const [playedMove, setPlayedMove] = useState<{ san: string; sidelineComment: string } | null>(null);
+  const [playedMove, setPlayedMove] = useState<PlayedMove | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -150,6 +169,14 @@ export function LessonView({
   // SIG-1798: sideline positions entered from the commentary panel, deepest
   // last. View-only browse state — it never writes progress (see `go`).
   const [sidelineTrail, setSidelineTrail] = useState<SidelineTrail>([]);
+  // SIG-1788: Read Mode — non-null while reading. The session state above is
+  // never touched in that time (navigation works on `readStep` instead), so
+  // exiting restores the snapshot exactly; `persist` and friends refuse to
+  // run while reading, which keeps progress writes at zero.
+  const [readSnapshot, setReadSnapshot] = useState<ReadSnapshot | null>(null);
+  const [readStep, setReadStep] = useState(0);
+  const [readSidelineTrail, setReadSidelineTrail] = useState<SidelineTrail>([]);
+  const returnFocusToBoardRef = useRef(false);
   const [discussionCount, setDiscussionCount] = useState<number | null>(null);
   // Moves first learned here keep the first-pass Train scheduling rule.
   const learnedInSession = useRef(new Map<string, Set<string>>());
@@ -218,18 +245,17 @@ export function LessonView({
     // SIG-1757: a fully known line is training material, not new learning —
     // reopening it starts in Treinar instead of "Aprender · 0 lances novos".
     const mode: LessonMode = isTest || allKnown ? "train" : lessonModeFromUrl();
-    setSession(
-      lessonSessionReducer(INITIAL_LESSON_SESSION, {
-        type: "open",
-        mode,
-        // Fresh passes animate the opening. Resumes open at the later frontier.
-        step: allKnown && mode === "learn"
-          ? lastStep
-          : lessonOpenStep(mode, saved, lastStep, saved?.step ? firstNewStep : undefined),
-        newSteps: allKnown && mode === "train" ? undefined : steps,
-        lastStep,
-      }),
-    );
+    const opened = lessonSessionReducer(INITIAL_LESSON_SESSION, {
+      type: "open",
+      mode,
+      // Fresh passes animate the opening. Resumes open at the later frontier.
+      step: allKnown && mode === "learn"
+        ? lastStep
+        : lessonOpenStep(mode, saved, lastStep, saved?.step ? firstNewStep : undefined),
+      newSteps: allKnown && mode === "train" ? undefined : steps,
+      lastStep,
+    });
+    setSession(opened);
     setFlipped(false);
     setShowShortcuts(false);
     setNotice("");
@@ -239,6 +265,27 @@ export function LessonView({
     setPanelTab("lesson");
     setDiscussionCount(null);
     setSidebarDrawerOpen(false);
+    setReadSnapshot(null);
+    setReadSidelineTrail([]);
+    // SIG-1788: `?modo=leitura` deep-links straight into the annotated line.
+    // A Test chapter keeps its quiz-first rule: the link only explains why
+    // reading is unavailable until the questions are answered.
+    if (lessonReadFromUrl()) {
+      if (isTest && opened.phase !== "summary") {
+        setNotice(tCourse(locale, "course.lesson.readTestBlocked"));
+      } else {
+        setReadSnapshot({
+          session: snapshotLessonSession(opened),
+          notice: "",
+          playedMove: null,
+          selected: null,
+          sidelineTrail: [],
+          panelTab: "lesson",
+          flipped: false,
+        });
+        setReadStep(opened.viewStep);
+      }
+    }
   }
 
   const frame = frames[Math.min(session.viewStep, lastStep)];
@@ -250,6 +297,7 @@ export function LessonView({
     (frame, step) => frame.move?.student && !session.newSteps?.has(step),
   ));
   const finished = session.phase === "summary";
+  const reading = readSnapshot !== null;
   // SIG-1718/SIG-1798: sideline reading in Learn and, once the quiz is
   // finished, in the summary — never while a (non-test) question is open.
   // The panel additionally only offers sidelines branching before the
@@ -292,6 +340,11 @@ export function LessonView({
   }, [isPreview, isAdmin, contentReadable, loaded, locale]);
 
   function persist() {
+    // SIG-1788: reading never writes progress — the frozen session only
+    // moves again after Read Mode hands it back.
+    if (reading) {
+      return;
+    }
     // SIG-1798: advancing the real session leaves any sideline browse behind.
     setSidelineTrail([]);
     const advanced = lessonSessionReducer(session, { type: "advance", lastStep });
@@ -367,9 +420,74 @@ export function LessonView({
     setSidelineTrail(next);
   }
 
+  /**
+   * SIG-1788: enter Read Mode. The session is snapshotted (mode, steps,
+   * mistakes, hints, retry queue — everything `snapshotLessonSession`
+   * copies) and then left untouched while reading moves `readStep` freely
+   * over every frame. A Test chapter only opens reading once its quiz is
+   * finished; before that the toggle explains instead of leaking the
+   * solution.
+   */
+  function enterReadMode() {
+    if (reading || informational) {
+      return;
+    }
+    if (isTest && !finished) {
+      setNotice(tCourse(locale, "course.lesson.readTestBlocked"));
+      syncReadUrl(false, session.mode);
+      return;
+    }
+    setReadSnapshot({
+      session: snapshotLessonSession(session),
+      notice,
+      playedMove,
+      selected,
+      sidelineTrail,
+      panelTab,
+      flipped,
+    });
+    setReadStep(session.viewStep);
+    setReadSidelineTrail([]);
+    setPanelTab("lesson");
+    syncReadUrl(true);
+  }
+
+  /** SIG-1788: put the frozen session and view state back, and refocus the board. */
+  function exitReadMode() {
+    if (!readSnapshot) {
+      return;
+    }
+    const snapshot = readSnapshot;
+    setSession(snapshot.session);
+    setNotice(snapshot.notice);
+    setPlayedMove(snapshot.playedMove);
+    setSelected(snapshot.selected);
+    setSidelineTrail(snapshot.sidelineTrail);
+    setPanelTab(snapshot.panelTab);
+    setFlipped(snapshot.flipped);
+    setReadSnapshot(null);
+    setReadSidelineTrail([]);
+    syncReadUrl(false, snapshot.session.mode);
+    returnFocusToBoardRef.current = true;
+  }
+
+  function toggleReadMode() {
+    if (reading) {
+      exitReadMode();
+    } else {
+      enterReadMode();
+    }
+  }
+
+  /** SIG-1788: free main-line navigation while reading — every frame, no frontier lock. */
+  function readGo(nextStep: number) {
+    setReadSidelineTrail([]);
+    setReadStep(Math.max(0, Math.min(nextStep, lastStep)));
+  }
+
   // Navigation only: never persists, never reveals frames past the reached one.
   function go(nextStep: number) {
-    if (session.revealing) {
+    if (reading || session.revealing) {
       return;
     }
     // SIG-1798: main-line navigation exits any browsed sideline.
@@ -387,7 +505,7 @@ export function LessonView({
 
   function playExpected() {
     // The toolbar, keyboard and pending opponent timer share this action.
-    if (browsedSideline) return;
+    if (reading || browsedSideline) return;
     if (session.viewStep < session.reachedStep) {
       go(session.viewStep + 1);
       return;
@@ -398,7 +516,7 @@ export function LessonView({
   }
 
   function tryStudentMove(from: string, to: string): boolean {
-    if (browsedSideline || !waiting || !frame?.move?.student || from === to) {
+    if (reading || browsedSideline || !waiting || !frame?.move?.student || from === to) {
       return false;
     }
     const result = classifyStudentMove(frame, from, to);
@@ -441,12 +559,14 @@ export function LessonView({
   }
 
   function revealHint() {
+    if (reading) return;
     setSidelineTrail([]);
     setSession((state) => lessonSessionReducer(state, { type: "hint" }));
   }
 
   // The address keeps the selected mode on reload.
   function startMode(requested: LessonMode, wholeLine = session.newSteps?.size === 0) {
+    if (reading) return;
     setSidelineTrail([]);
     const mode: LessonMode = isTest ? "train" : requested;
     setSession((state) =>
@@ -459,12 +579,16 @@ export function LessonView({
   }
 
   const endStep = session.reachedStep;
-  const quiz = session.mode === "train" && !finished ? quizCounter(session, frames) : undefined;
+  const quiz = !reading && session.mode === "train" && !finished ? quizCounter(session, frames) : undefined;
   const actions = useRef({
     go,
+    readGo,
     playExpected,
     startTrain: () => startMode("train"),
     step: session.viewStep,
+    readStep,
+    lastStep,
+    reading,
     waiting,
     revealing: Boolean(session.revealing),
     done: finished,
@@ -477,9 +601,13 @@ export function LessonView({
   useEffect(() => {
     actions.current = {
       go,
+      readGo,
       playExpected,
       startTrain: () => startMode("train"),
       step: session.viewStep,
+      readStep,
+      lastStep,
+      reading,
       waiting,
       revealing: Boolean(session.revealing),
       done: finished,
@@ -502,12 +630,28 @@ export function LessonView({
         return;
       }
       // Space / Enter act as Continue after a mistake or the summary's primary
-      // button; otherwise they keep their normal browser behaviour.
-      if (action === "primary" && !current.done && !current.revealing) {
+      // button; otherwise they keep their normal browser behaviour. Reading
+      // has no primary action either: nothing there may advance the session.
+      if (action === "primary" && (current.reading || (!current.done && !current.revealing))) {
         return;
       }
       event.preventDefault();
-      if (action === "start") {
+      if (current.reading) {
+        // SIG-1788: free navigation over every frame while reading.
+        if (action === "start") {
+          current.readGo(0);
+        } else if (action === "back") {
+          current.readGo(current.readStep - 1);
+        } else if (action === "forward") {
+          current.readGo(current.readStep + 1);
+        } else if (action === "end") {
+          current.readGo(current.lastStep);
+        } else if (action === "flip") {
+          setFlipped((value) => !value);
+        } else if (action === "help") {
+          setShowShortcuts(true);
+        }
+      } else if (action === "start") {
         current.go(0);
       } else if (action === "back") {
         current.go(current.step - 1);
@@ -548,6 +692,15 @@ export function LessonView({
     wasRevealingRef.current = Boolean(session.revealing);
   }, [session.revealing]);
 
+  // SIG-1788: leaving Read Mode returns focus to the board (checked on
+  // every render, like `actions.current`, so it lands after the restore).
+  useEffect(() => {
+    if (returnFocusToBoardRef.current) {
+      returnFocusToBoardRef.current = false;
+      boardContainerRef.current?.focus();
+    }
+  });
+
   // SIG-1373: the opponent answers by itself after a short pause. SIG-1374
   // keeps that rule in Treinar, where only the student's own moves wait.
   // Reduced motion means no pause animation: advance right away.
@@ -555,6 +708,7 @@ export function LessonView({
     lessonKey === currentLessonKey &&
     effectiveReady &&
     !informational &&
+    !reading &&
     !sidebarDrawerOpen &&
     !browsedSideline &&
     autoAdvance(session, frame);
@@ -743,8 +897,13 @@ export function LessonView({
     );
   }
 
-  const showMarks = session.mode === "learn" || finished;
-  const displayedPosition = browsedSideline ?? frame;
+  const showMarks = reading || session.mode === "learn" || finished;
+  // SIG-1788: while reading the board shows the read frame (or the sideline
+  // browsed from it), never the frozen session's frame.
+  const readFrame = frames[Math.min(readStep, lastStep)];
+  const browsedReadSideline = sidelineTrailTop(readSidelineTrail);
+  const displayedPosition = reading ? (browsedReadSideline ?? readFrame ?? frame) : (browsedSideline ?? frame);
+  const panelFrame = reading ? (readFrame ?? frame) : frame;
   const previous =
     session.viewStep > 0 ? frames[session.viewStep - 1]?.move : null;
   const squareStyles: Record<
@@ -752,26 +911,27 @@ export function LessonView({
     { backgroundColor?: string; backgroundImage?: string; boxShadow?: string }
   > = {};
   // Treinar hides every guide while playing; only the hint ladder may light
-  // a square, and the plan comes back on the summary.
-  if (previous && session.mode === "learn") {
+  // a square, and the plan comes back on the summary. Reading shows only
+  // the author's marks, so no guide or hint styling leaks into it.
+  if (!reading && previous && session.mode === "learn") {
     squareStyles[previous.from] = {
       backgroundColor: "rgba(186, 202, 68, 0.72)",
     };
     squareStyles[previous.to] = { backgroundColor: "rgba(186, 202, 68, 0.72)" };
   }
-  for (const square of hintSquares(session, frame)) {
+  for (const square of reading ? [] : hintSquares(session, frame)) {
     squareStyles[square] = {
       ...(squareStyles[square] ?? {}),
       backgroundColor: MARK_FILL.B,
     };
   }
-  if (selected) {
+  if (selected && !reading) {
     squareStyles[selected] = {
       ...(squareStyles[selected] ?? {}),
       boxShadow: "inset 0 0 0 3px rgba(255, 255, 255, 0.55)",
     };
   }
-  for (const square of dests) {
+  for (const square of reading ? [] : dests) {
     squareStyles[square] = {
       ...(squareStyles[square] ?? {}),
       backgroundImage:
@@ -779,7 +939,7 @@ export function LessonView({
     };
   }
   // Aprender's blue guide arrow and Treinar's second hint/mistake reveal never overlap.
-  const arrows = [...guideArrows(session, frame), ...hintArrows(session, frame)];
+  const arrows = reading ? [] : [...guideArrows(session, frame), ...hintArrows(session, frame)];
   const revealComment = session.revealing ? guideComment(frames, session.viewStep) : "";
   const orientation =
     (studentColor === "white") !== flipped ? "white" : "black";
@@ -803,10 +963,10 @@ export function LessonView({
   const showCommunityTabs = Boolean(
     communityUserId && !loaded.course.builtin && loaded.course.status === "published",
   );
-  const activePanelTab = showCommunityTabs ? panelTab : "lesson";
+  const activePanelTab = reading || !showCommunityTabs ? "lesson" : panelTab;
   const lessonGuide =
-    waiting && session.mode === "learn" ? guideComment(frames, session.viewStep) : undefined;
-  const guidance = waiting
+    !reading && waiting && session.mode === "learn" ? guideComment(frames, session.viewStep) : undefined;
+  const guidance = reading ? null : waiting
     ? tCourse(
         locale,
         session.mode === "train" && session.hintLevel === 0
@@ -840,8 +1000,10 @@ export function LessonView({
         // SIG-1757: `newSteps` is the snapshot of new moves at open and stays
         // Train's question set after Learn completes, when those moves are no
         // longer new — the count belongs to Aprender only.
-        newMoveCount={session.mode === "learn" ? session.newSteps?.size : undefined}
-        onPlayWholeLine={canPlayWholeLine ? () => startMode(session.mode, true) : undefined}
+        newMoveCount={reading ? undefined : session.mode === "learn" ? session.newSteps?.size : undefined}
+        reading={reading}
+        onToggleReadMode={toggleReadMode}
+        onPlayWholeLine={!reading && canPlayWholeLine ? () => startMode(session.mode, true) : undefined}
         quiz={quiz && quiz.total > 0 ? { ...quiz, color: studentColor } : undefined}
         deferQuizHref={quiz ? backHref : undefined}
         segments={segments}
@@ -851,6 +1013,12 @@ export function LessonView({
         sidebarButton={sidebarButton}
         displayControls={displayControls}
         actions={[
+          {
+            id: "read-mode",
+            label: tCourse(locale, reading ? "course.lesson.exitReadMode" : "course.lesson.readMode"),
+            icon: <BookOpen size={14} aria-hidden="true" />,
+            onSelect: toggleReadMode,
+          },
           ...(hasCustomStart(frames[0]?.fen ?? START_FEN) ? [] : [{
             id: "add-to-repertoire",
             label: tCourse(locale, "course.studio.addLineToRepertoire"),
@@ -914,20 +1082,21 @@ export function LessonView({
         watched={lessonVideos.watched}
         onWatched={lessonVideos.onWatched}
         board={
-          <div ref={boardContainerRef} tabIndex={-1} className="size-full outline-none">
+          <div ref={boardContainerRef} data-lesson-board="" tabIndex={-1} className="size-full outline-none">
             <StudyBoard
               id={`lesson-${variationId}`}
               fen={displayedPosition.fen}
               orientation={orientation}
-              arrows={browsedSideline ? [] : arrows}
+              arrows={reading || browsedSideline ? [] : arrows}
               marks={showMarks ? displayedPosition.marks : undefined}
-              squareStyles={browsedSideline ? undefined : squareStyles}
-              interactive={waiting && !browsedSideline}
+              squareStyles={reading || browsedSideline ? undefined : squareStyles}
+              interactive={waiting && !browsedSideline && !reading}
               canDragPiece={({ piece }) =>
                 (piece.pieceType.startsWith("w") ? "w" : "b") === studentSide
               }
               onMove={tryStudentMove}
               onSquareClick={({ square, piece }) => {
+                if (reading) return;
                 if (selected && dests.includes(square)) {
                   tryStudentMove(selected, square);
                   return;
@@ -947,29 +1116,29 @@ export function LessonView({
         boardControls={
           <>
             <MoveNavBar
-              atStart={session.viewStep === 0}
-              canForward={!browsedSideline && !waiting && !finished}
-              canEnd={endStep > session.viewStep}
+              atStart={reading ? readStep === 0 : session.viewStep === 0}
+              canForward={reading ? readStep < lastStep : !browsedSideline && !waiting && !finished}
+              canEnd={reading ? readStep < lastStep : endStep > session.viewStep}
               labels={courseMoveNavLabels(locale)}
-              onStart={() => go(0)}
-              onBack={() => go(session.viewStep - 1)}
-              onForward={playExpected}
-              onEnd={() => go(endStep)}
+              onStart={() => (reading ? readGo(0) : go(0))}
+              onBack={() => (reading ? readGo(readStep - 1) : go(session.viewStep - 1))}
+              onForward={reading ? () => readGo(readStep + 1) : playExpected}
+              onEnd={() => (reading ? readGo(lastStep) : go(endStep))}
             />
             <StudyTransport
               locale={locale}
               onFlip={() => setFlipped((value) => !value)}
               onHelp={() => setShowShortcuts(true)}
-              onRepeat={session.revealing ? undefined : () => startMode(session.mode)}
+              onRepeat={reading || session.revealing ? undefined : () => startMode(session.mode)}
               repeatDisabled={session.viewStep === 0 && session.reachedStep === 0 && !finished}
-              nextHref={browsedSideline || atCourseEnd ? undefined : nextHref}
+              nextHref={reading || browsedSideline || atCourseEnd ? undefined : nextHref}
               exitHref={backHref}
             />
           </>
         }
         controls={
           <>
-            {showCommunityTabs ? (
+            {!reading && showCommunityTabs ? (
               <Segmented
                 compact
                 ariaLabel={tCourse(locale, "course.lesson.panelTabs")}
@@ -986,7 +1155,7 @@ export function LessonView({
             ) : null}
             <span className="ml-auto px-2 text-caption tabular-nums text-studio-muted">
               {tCourse(locale, "course.lesson.stepCounter", {
-                current: formatInteger(locale, session.viewStep + 1),
+                current: formatInteger(locale, (reading ? readStep : session.viewStep) + 1),
                 total: formatInteger(locale, frames.length),
               })}
             </span>
@@ -994,6 +1163,18 @@ export function LessonView({
         }
         pinned={
           activePanelTab === "lesson" ? (
+            reading ? (
+              <LessonPinnedComment
+                locale={locale}
+                frames={frames}
+                reachedStep={lastStep}
+                viewStep={readStep}
+                finished
+                sidelineTrail={readSidelineTrail}
+                onSidelineTrailChange={setReadSidelineTrail}
+                onSelectStep={readGo}
+              />
+            ) : (
             <LessonPinnedComment
               locale={locale}
               frames={frames}
@@ -1009,10 +1190,11 @@ export function LessonView({
               onSidelineTrailChange={handleSidelineTrailChange}
               onSelectStep={go}
             />
+            )
           ) : undefined
         }
         footer={
-          browsedSideline ? undefined : summary ? (
+          reading || browsedSideline ? undefined : summary ? (
             <div className="flex flex-wrap gap-2">
               {session.mode === "train" ? (
                 <>
@@ -1100,38 +1282,62 @@ export function LessonView({
         }
       >
         <div className={activePanelTab === "lesson" ? undefined : "hidden"}>
-          <LessonMoveList
-            locale={locale}
-            frames={frames}
-            reachedStep={session.reachedStep}
-            viewStep={session.viewStep}
-            onSelect={go}
-            showComments={session.mode === "learn" || isTest}
-            showOpening={session.mode === "learn" || (isTest && finished)}
-            showSidelines={showSidelines}
-            finished={finished}
-            guide={lessonGuide}
-            sidelineTrail={sidelineTrail}
-            onSidelineTrailChange={handleSidelineTrailChange}
-          />
-          <LessonMoveStrip
-            locale={locale}
-            frames={frames}
-            reachedStep={session.reachedStep}
-            viewStep={session.viewStep}
-            onSelect={go}
-          />
+          {reading ? (
+            <>
+              <LessonMoveList
+                locale={locale}
+                frames={frames}
+                reachedStep={lastStep}
+                viewStep={readStep}
+                onSelect={readGo}
+                {...fullReadingVisibility()}
+                sidelineTrail={readSidelineTrail}
+                onSidelineTrailChange={setReadSidelineTrail}
+              />
+              <LessonMoveStrip
+                locale={locale}
+                frames={frames}
+                reachedStep={lastStep}
+                viewStep={readStep}
+                onSelect={readGo}
+              />
+            </>
+          ) : (
+            <>
+              <LessonMoveList
+                locale={locale}
+                frames={frames}
+                reachedStep={session.reachedStep}
+                viewStep={session.viewStep}
+                onSelect={go}
+                showComments={session.mode === "learn" || isTest}
+                showOpening={session.mode === "learn" || (isTest && finished)}
+                showSidelines={showSidelines}
+                finished={finished}
+                guide={lessonGuide}
+                sidelineTrail={sidelineTrail}
+                onSidelineTrailChange={handleSidelineTrailChange}
+              />
+              <LessonMoveStrip
+                locale={locale}
+                frames={frames}
+                reachedStep={session.reachedStep}
+                viewStep={session.viewStep}
+                onSelect={go}
+              />
+            </>
+          )}
           <div className="space-y-3 p-4 text-body leading-relaxed text-studio-fg">
-            {frame.alternatives?.length ? (
+            {panelFrame?.alternatives?.length ? (
               <p className="text-caption text-studio-muted">
                 {tCourse(locale, "course.lesson.alsoAccepted", {
-                  moves: frame.alternatives
+                  moves: panelFrame.alternatives
                     .map(({ san }) => formatSanForLocale(san, locale))
                     .join(", "),
                 })}
               </p>
             ) : null}
-            {notice ? (
+            {!reading && notice ? (
               <p
                 role="alert"
                 className="rounded-lg bg-studio-warning-bg px-3 py-2 text-studio-warning-fg"
@@ -1139,12 +1345,12 @@ export function LessonView({
                 {notice}
               </p>
             ) : null}
-            {revealComment ? (
+            {!reading && revealComment ? (
               <p data-lesson-reveal-comment className="text-studio-comment">
                 {revealComment}
               </p>
             ) : null}
-            {playedMove?.sidelineComment ? (
+            {!reading && playedMove?.sidelineComment ? (
               <p data-lesson-wrong-sideline-comment className="text-studio-comment">
                 {tCourse(locale, "course.lesson.quiz.wrongSideline", {
                   move: formatSanForLocale(playedMove.san, locale),
@@ -1152,7 +1358,7 @@ export function LessonView({
                 })}
               </p>
             ) : null}
-            {summary ? (
+            {!reading && summary ? (
               <LessonSummaryPanel
                 locale={locale}
                 moves={summary.moves}
@@ -1164,7 +1370,7 @@ export function LessonView({
                 guestSignupHref={!signedIn && !isPreview ? loginHref(backHref, "signup") : undefined}
               />
             ) : null}
-            {finished && !summary ? (
+            {!reading && finished && !summary ? (
               <p className="rounded-lg bg-studio-hover px-3 py-2 text-studio-success">
                 {tCourse(locale, "course.lesson.complete")}
               </p>
@@ -1188,6 +1394,34 @@ export function LessonView({
         />
       ) : null}
     </div>
+  );
+}
+
+/** SIG-1788: `?modo=leitura` opens the lesson straight into Read Mode. */
+function lessonReadFromUrl(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  return new URLSearchParams(window.location.search).get("modo") === "leitura";
+}
+
+/** SIG-1788: `?modo=leitura` while reading; the underlying mode otherwise. */
+function syncReadUrl(isReading: boolean, mode?: LessonMode) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const url = new URL(window.location.href);
+  if (isReading) {
+    url.searchParams.set("modo", "leitura");
+  } else if (mode === "train") {
+    url.searchParams.set("modo", "treinar");
+  } else {
+    url.searchParams.delete("modo");
+  }
+  window.history.replaceState(
+    null,
+    "",
+    `${url.pathname}${url.search}${url.hash}`,
   );
 }
 
