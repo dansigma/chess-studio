@@ -75,17 +75,18 @@ export function applyStudioEntryImport(
       // boards untouched) and scope the Explorer panel to the course tree.
       // The payload was already cleared above; the panel state is in-memory.
       try {
-        setCourseExploreContext(courseImport.courseExplore);
         useStudioStore.getState().openListedGame({
           title: courseImport.title,
-          pgn: courseImport.pgn,
-          atFen: courseImport.courseExplore.roots[0]?.startFen,
+          pgn: courseImport.courseExplore.roots[0].pgn,
+          atFen: courseImport.courseExplore.roots[0].startFen,
+          saveNewBoard: false,
           openInNewBoard: true,
           orientation: courseImport.orientation,
         });
         const next = useStudioStore.getState();
         openBoardPanel(next.active().id, boardTitle(next.settings.locale, next.active().title));
         openStudioPanel("explorer");
+        setCourseExploreContext(courseImport.courseExplore, next.active().id);
       } catch {
         const locale = useStudioStore.getState().settings.locale;
         useStudioStore.setState({ statusMessage: tStudioChrome(locale, "chrome.shell.courseLineFailed") });

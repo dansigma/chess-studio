@@ -31,6 +31,8 @@ import { useStudioStore } from "@/src/store/studio-store";
 import { Button } from "./ui/Button";
 import { Segmented } from "./ui/Controls";
 import {
+  courseBoardId,
+  registerCourseBoard,
   courseExplorerCurrentPosition,
   setCourseExplorerMode,
   setCourseExplorerNavigation,
@@ -66,27 +68,50 @@ function syncBoardToPosition(payload: CourseExplorePayload, rootKey: string, fen
   const root = payload.roots.find((candidate) => fenKey(candidate.startFen) === rootKey) ?? payload.roots[0];
   if (!root) return;
   const store = useStudioStore.getState();
-  if (fenKey(store.active().tree.startFen) !== fenKey(root.startFen)) {
-    // Reuse an already-open merged board for this root instead of piling up
-    // a new board on every root switch.
-    const existing = store.boards.find(
-      (board) => board.title === payload.courseTitle && fenKey(board.tree.startFen) === fenKey(root.startFen),
-    );
-    if (existing) {
-      store.setActiveBoard(existing.id);
-    } else {
-      store.openListedGame({
-        title: payload.courseTitle,
-        pgn: root.pgn,
-        atFen: fen,
-        openInNewBoard: true,
-        orientation: payload.color,
-      });
-    }
+  const id = courseBoardId(rootKey);
+  const existing = store.boards.find(board => board.id === id && fenKey(board.tree.startFen) === rootKey);
+  if (!existing) {
+    store.openListedGame({
+      title: payload.courseTitle,
+      pgn: root.pgn,
+      atFen: fen,
+      openInNewBoard: true,
+      saveNewBoard: false,
+      orientation: payload.color,
+    });
+    registerCourseBoard(rootKey, useStudioStore.getState().active().id);
+  } else if (store.active().id !== existing.id) {
+    store.setActiveBoard(existing.id);
   }
   const board = useStudioStore.getState().active();
   const path = findPathForFen(board.tree, fen);
   if (path) useStudioStore.getState().goPath(path);
+}
+
+export function CourseExplorerSwitch() {
+  const context = useCourseExplorerContext();
+  const locale = useStudioStore(state => state.settings.locale);
+  if (!context) return null;
+  return (
+    <div className="mt-2">
+      <Segmented
+        compact
+        ariaLabel={tPanels(locale, "explorer.course.title")}
+        value={context.mode}
+        options={[
+          { value: "course", label: tPanels(locale, "explorer.courseData") },
+          { value: "database", label: tPanels(locale, "explorer.gameDatabase") },
+        ]}
+        onChange={(mode) => {
+          if (mode === "course") {
+            const fen = context.payload.model.fenByPosition[courseExplorerCurrentPosition(context)];
+            syncBoardToPosition(context.payload, context.root, fen);
+          }
+          setCourseExplorerMode(mode);
+        }}
+      />
+    </div>
+  );
 }
 
 export function CourseExplorerPanel() {
@@ -153,18 +178,7 @@ export function CourseExplorerPanel() {
             {payload.courseTitle}
           </span>
         </div>
-        <div className="mt-2">
-          <Segmented
-            compact
-            ariaLabel={tPanels(locale, "explorer.course.title")}
-            value="course"
-            options={[
-              { value: "course", label: tPanels(locale, "explorer.courseData") },
-              { value: "database", label: tPanels(locale, "explorer.gameDatabase") },
-            ]}
-            onChange={(value) => setCourseExplorerMode(value)}
-          />
-        </div>
+        <CourseExplorerSwitch />
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {model.roots.length > 1 ? (
             <label className="flex min-w-0 flex-1 items-center gap-1.5 text-caption text-studio-muted">

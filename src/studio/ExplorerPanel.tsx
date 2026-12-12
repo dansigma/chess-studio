@@ -29,7 +29,7 @@ import { indexCatalogOpenings, resolveLineOpening } from "@/src/lib/line-opening
 import { loadCatalog } from "@/src/lib/openings-catalog";
 // SIG-1794: a course handoff scopes this panel to the merged course tree
 // until the student toggles back to the game database.
-import { CourseExplorerPanel } from "./CourseExplorerPanel";
+import { CourseExplorerPanel, CourseExplorerSwitch } from "./CourseExplorerPanel";
 import { useCourseExplorerContext } from "./course-explorer-context";
 
 const ROW_GRID = "grid grid-cols-[64px_minmax(0,1fr)_minmax(170px,220px)] items-center gap-3 px-3";
@@ -116,6 +116,7 @@ function BareExplorerPanel() {
   return (
     <ExplorerChrome
       position={position}
+      showCourseSwitch={Boolean(courseContext)}
       effectiveSource={source}
       databases={databases}
       explorer={position.locked ? lockedExplorerData(own.explorer, explorer, position.fen) : explorer}
@@ -129,6 +130,7 @@ function BareExplorerPanel() {
 }
 
 function ExplorerChrome({
+  showCourseSwitch,
   position,
   effectiveSource,
   databases,
@@ -139,6 +141,7 @@ function ExplorerChrome({
   onSourceChange,
   onDuplicate,
 }: {
+  showCourseSwitch?: boolean;
   position: LockablePosition;
   effectiveSource: ExplorerSource;
   databases: Array<{ id: string; name: string }>;
@@ -215,6 +218,7 @@ function ExplorerChrome({
 
   return (
     <div ref={rootRef} className="flex h-full flex-col bg-studio-panel text-body text-studio-fg">
+      {showCourseSwitch ? <div className="shrink-0 px-3"><CourseExplorerSwitch /></div> : null}
       {/* SIG-1194: two rows (64px) instead of four bordered strips (~137px).
           Row 1 is the context — the opening — row 2 the source and filters. */}
       <div className="relative shrink-0 border-b border-studio-border-subtle">

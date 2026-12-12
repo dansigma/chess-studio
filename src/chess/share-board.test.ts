@@ -172,6 +172,27 @@ test("SIG-1794: a course-explore handoff round-trips its merged tree", () => {
   }
 });
 
+test("SIG-1794: reject broken graph references and invalid frame indices", () => {
+  const restore = stubSessionStorage(new Map());
+  try {
+    for (const mutate of [
+      (model: ReturnType<typeof courseExplorePayload>["model"]) => { model.roots[0] = "unknown"; },
+      (model: ReturnType<typeof courseExplorePayload>["model"]) => { model.children[START_KEY][0] = "missing"; },
+      (model: ReturnType<typeof courseExplorePayload>["model"]) => { Object.values(model.edges)[0].lines[0].lineId = "missing"; },
+      ...[-1, 0.5].map(frame => (model: ReturnType<typeof courseExplorePayload>["model"]) => {
+        Object.values(model.edges)[0].lines[0].frame = frame;
+      }),
+    ]) {
+      const courseExplore = courseExplorePayload();
+      mutate(courseExplore.model);
+      assert.ok(writeCourseStudyImport({ title: "Caro", pgn: "1. e4 *", intent: "course-explore", courseExplore }));
+      assert.equal(readCourseStudyImport()?.intent, "analyze");
+    }
+  } finally {
+    restore();
+  }
+});
+
 test("SIG-1794: a malformed course-explore payload falls back to a plain analysis handoff", () => {
   const store = new Map<string, string>();
   const restore = stubSessionStorage(store);

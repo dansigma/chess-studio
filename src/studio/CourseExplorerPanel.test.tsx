@@ -15,9 +15,8 @@ import {
   clearCourseExplorerContext,
   getCourseExplorerContext,
   setCourseExploreContext,
-  setCourseExplorerMode,
 } from "./course-explorer-context.ts";
-import { CourseExplorerPanel } from "./CourseExplorerPanel.tsx";
+import { ExplorerPanel } from "./ExplorerPanel.tsx";
 
 const NOW = new Date("2026-01-10T12:00:00Z");
 const PAST = "2026-01-09T00:00:00Z";
@@ -111,9 +110,11 @@ test("SIG-1794: panel shows the legend and merged moves, walks with the board, a
     openInNewBoard: true,
     orientation: "white",
   });
-  setCourseExploreContext(payload.courseExplore!);
+  const courseBoard = useStudioStore.getState().active();
+  setCourseExploreContext(payload.courseExplore!, courseBoard.id);
+  useStudioStore.getState().setActiveBoard(placeholder.id);
 
-  const { container } = render(<CourseExplorerPanel />);
+  const { container } = render(<ExplorerPanel />);
   const text = container.textContent ?? "";
   for (const label of ["Not learned", "Learning", "Mature", "Difficult", "Paused", "Due now"]) {
     assert.ok(text.includes(label), `legend shows ${label}`);
@@ -127,6 +128,7 @@ test("SIG-1794: panel shows the legend and merged moves, walks with the board, a
   fireEvent.click(e4);
   assert.equal(getCourseExplorerContext()?.trail.length, 1);
   const boardAfterE4 = useStudioStore.getState().active();
+  assert.equal(boardAfterE4.id, courseBoard.id);
   assert.deepEqual(boardAfterE4.path, [0], "the board follows the panel move");
 
   fireEvent.click(container.querySelector('[data-course-move="e7e5"]') as HTMLButtonElement);
@@ -156,6 +158,6 @@ test("SIG-1794: panel shows the legend and merged moves, walks with the board, a
   // Toggling to the game database hands the panel back (mode recorded).
   fireEvent.click(screen.getByRole("radio", { name: "Game database" }));
   assert.equal(getCourseExplorerContext()?.mode, "database");
-  setCourseExplorerMode("course");
+  fireEvent.click(screen.getByRole("radio", { name: "Course data" }));
   assert.equal(getCourseExplorerContext()?.mode, "course");
 });

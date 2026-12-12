@@ -20,6 +20,7 @@ export type CourseExplorerContext = {
   trail: string[];
 };
 
+const boardIds = new Map<string, string>();
 let state: CourseExplorerContext | null = null;
 const listeners = new Set<() => void>();
 
@@ -27,13 +28,24 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-export function setCourseExploreContext(payload: CourseExplorePayload): void {
+export function courseBoardId(root: string): string | undefined {
+  return boardIds.get(root);
+}
+
+export function registerCourseBoard(root: string, boardId: string): void {
+  boardIds.set(root, boardId);
+}
+
+export function setCourseExploreContext(payload: CourseExplorePayload, boardId: string): void {
   const root = payload.model.roots[0] ?? fenKey(payload.roots[0]?.startFen ?? "");
+  boardIds.clear();
+  registerCourseBoard(root, boardId);
   state = { payload, mode: "course", root, trail: [] };
   emit();
 }
 
 export function clearCourseExplorerContext(): void {
+  boardIds.clear();
   state = null;
   emit();
 }
@@ -64,8 +76,8 @@ export function getCourseExplorerContext(): CourseExplorerContext | null {
 export function useCourseExplorerContext(): CourseExplorerContext | null {
   return useSyncExternalStore(
     subscribe,
-    () => state,
-    () => state,
+    getCourseExplorerContext,
+    () => null,
   );
 }
 

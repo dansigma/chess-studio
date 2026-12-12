@@ -1,3 +1,4 @@
+import { fenKey } from "./tree";
 import { Chess } from "chess.js";
 import { isLegalSetupFen } from "./setup-fen";
 import type { CourseExplorePayload } from "@/src/courses/course-explorer";
@@ -71,26 +72,32 @@ function parseCourseExplorePayload(value: unknown): CourseExplorePayload | null 
   if (!isRecordValue(lines) || !isStringRecord(fenByPosition) || !isRecordValue(children) || !isRecordValue(edges)) return null;
   if (!Array.isArray(modelRoots) || !modelRoots.every((root) => typeof root === "string")) return null;
   if (!isRecordValue(rootLines)) return null;
-  for (const line of Object.values(lines)) {
-    if (!isRecordValue(line)) return null;
+  if (modelRoots.length !== roots.length || modelRoots.some((key, index) =>
+    key !== fenKey(roots[index].startFen) || !Object.hasOwn(fenByPosition, key) || !Object.hasOwn(rootLines, key)
+  )) return null;
+  for (const [id, line] of Object.entries(lines)) {
+    if (!isRecordValue(line) || line.id !== id) return null;
     if (typeof line.id !== "string" || typeof line.chapterId !== "string" || typeof line.chapterTitle !== "string" || typeof line.title !== "string") return null;
   }
-  for (const childKeys of Object.values(children)) {
-    if (!Array.isArray(childKeys) || !childKeys.every((key) => typeof key === "string")) return null;
+  for (const [from, childKeys] of Object.entries(children)) {
+    if (!Array.isArray(childKeys) || !childKeys.every((key) => typeof key === "string" && isRecordValue(edges[key]) && edges[key].from === from)) return null;
   }
-  for (const edge of Object.values(edges)) {
+  for (const [key, edge] of Object.entries(edges)) {
     if (!isRecordValue(edge)) return null;
     if (typeof edge.key !== "string" || typeof edge.from !== "string" || typeof edge.to !== "string") return null;
     if (typeof edge.uci !== "string" || typeof edge.san !== "string" || typeof edge.toFen !== "string") return null;
+    if (edge.key !== key || key !== `${edge.from}:${edge.uci}` || fenKey(edge.toFen) !== edge.to ||
+        !Object.hasOwn(fenByPosition, edge.from) || !Object.hasOwn(fenByPosition, edge.to)) return null;
     if (typeof edge.student !== "boolean") return null;
     if (edge.status !== null && !(typeof edge.status === "string" && COURSE_EXPLORER_STATUSES.has(edge.status))) return null;
     if (!Array.isArray(edge.lines)) return null;
     for (const occurrence of edge.lines) {
-      if (!isRecordValue(occurrence) || typeof occurrence.lineId !== "string" || typeof occurrence.frame !== "number") return null;
+      if (!isRecordValue(occurrence) || typeof occurrence.lineId !== "string" || !Object.hasOwn(lines, occurrence.lineId) ||
+          typeof occurrence.frame !== "number" || !Number.isSafeInteger(occurrence.frame) || occurrence.frame < 0) return null;
     }
   }
   for (const lineIds of Object.values(rootLines)) {
-    if (!Array.isArray(lineIds) || !lineIds.every((id) => typeof id === "string")) return null;
+    if (!Array.isArray(lineIds) || !lineIds.every((id) => typeof id === "string" && Object.hasOwn(lines, id))) return null;
   }
   return value as unknown as CourseExplorePayload;
 }
