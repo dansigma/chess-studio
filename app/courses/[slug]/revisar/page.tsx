@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { LINE_PARAM } from "@/src/courses/review-queue";
+import { LINE_PARAM, POSITION_PARAM } from "@/src/courses/review-queue";
 import { CHAPTER_PARAM } from "@/src/courses/chapter-param";
 import { ReviewSession } from "@/src/courses/lesson/ReviewSession";
 import { loadCourse } from "@/src/courses/load-course";
@@ -45,6 +45,8 @@ export default async function ReviewPage({
     typeof rawChapter === "string" ? rawChapter : undefined;
   const rawLine = query[LINE_PARAM];
   const lineParam = typeof rawLine === "string" ? rawLine : undefined;
+  const rawPosition = query[POSITION_PARAM];
+  const positionParam = typeof rawPosition === "string" ? rawPosition : undefined;
   const { course, notice } = await loadCourse(slug);
   if (!course) {
     notFound();
@@ -56,7 +58,7 @@ export default async function ReviewPage({
           {notice}
         </p>
       ) : null}
-      <ReviewSession course={course} chapterParam={chapterParam} lineParam={lineParam} filter={studyFilter(query[STUDY_FILTER_PARAM])} />
+      <ReviewSession course={course} chapterParam={chapterParam} lineParam={lineParam} positionParam={positionParam} filter={studyFilter(query[STUDY_FILTER_PARAM])} />
     </>
   );
 }

@@ -38,8 +38,9 @@ import {
  * reader has no progress to write.
  */
 export function VariationReader({
-  navigation, id, title, courseTitle, courseHref, color, frames, locale, videoUrl, videoTitle, videos, watched, onWatched,
+  initialStep = 0, navigation, id, title, courseTitle, courseHref, color, frames, locale, videoUrl, videoTitle, videos, watched, onWatched,
 }: {
+  initialStep?: number;
   navigation?: {
     sidebarContent: ReactNode;
     sidebarButton: ReactNode;
@@ -62,7 +63,7 @@ export function VariationReader({
   onWatched?: (id: string, percent: number) => void;
 }) {
   const [sidelineTrail, setSidelineTrail] = useState<SidelineTrail>([]);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => Math.max(0, Math.min(initialStep, frames.length - 1)));
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   // SIG-1799: same per-device fixed-header preference as the lesson header.

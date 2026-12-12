@@ -86,6 +86,7 @@ import {
   hintSquares,
   lessonOpenStep,
   lessonSessionReducer,
+  lessonStepParam,
   lessonSummary,
   lessonWaiting,
   quizCounter,
@@ -205,11 +206,18 @@ export function LessonView({
   const isTest = isTestChapter(loaded?.chapter);
   // SIG-1714: study filter from URL state (CourseView pattern) — reading it
   // via useSearchParams bailed this tree out of the ISR prerender.
-  const filterParam = useUrlSearchParams().get(STUDY_FILTER_PARAM);
+  const params = useUrlSearchParams();
+  const filterParam = params.get(STUDY_FILTER_PARAM);
+  // An explorer link previews a position. Opening a session at that step
+  // would credit skipped moves when the next opponent reply auto-plays.
+  const previewStep = !isTest && !informational && params.get("modo") !== "treinar"
+    ? lessonStepParam(params.get("passo"))
+    : undefined;
+  const readerOnly = informational || previewStep !== undefined;
   const filter = useMemo(() => studyFilter(filterParam), [filterParam]);
   const lastStep = Math.max(frames.length - 1, 0);
   const currentLessonKey = `${course.slug}/${variationId}`;
-  if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded && !informational) {
+  if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded && !readerOnly) {
     setLessonKey(currentLessonKey);
     const saved = effectiveProgress[variationId];
     const steps = newMoveSteps(frames, saved?.studentMoves);
@@ -471,7 +479,7 @@ export function LessonView({
     mode: session.mode,
     nextHref,
     endStep,
-    ready: Boolean(frame) && effectiveReady && contentReadable && !informational,
+    ready: Boolean(frame) && effectiveReady && contentReadable && !readerOnly,
     dialogOpen: false,
   });
   useEffect(() => {
@@ -486,7 +494,7 @@ export function LessonView({
       mode: session.mode,
       nextHref,
       endStep,
-      ready: Boolean(frame) && effectiveReady && contentReadable && !informational,
+      ready: Boolean(frame) && effectiveReady && contentReadable && !readerOnly,
       dialogOpen: showShortcuts || sidebarDrawerOpen,
     };
   });
@@ -554,7 +562,7 @@ export function LessonView({
   const shouldAutoAdvance =
     lessonKey === currentLessonKey &&
     effectiveReady &&
-    !informational &&
+    !readerOnly &&
     !sidebarDrawerOpen &&
     !browsedSideline &&
     autoAdvance(session, frame);
@@ -715,13 +723,14 @@ export function LessonView({
     </LessonChapterDrawer>
   ) : null;
 
-  if (informational) {
+  if (readerOnly) {
     return (
       <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
         <CourseChrome admin={admin} isAdmin={isAdmin} />
         {previewBanner}
         <VariationReader
-          key={variationId}
+          key={JSON.stringify([variationId, previewStep])}
+          initialStep={previewStep}
           navigation={{ sidebarContent, sidebarCollapsed, sidebarButton, sidebarDrawerOpen, sidebarDrawer, displayControls }}
           id={variationId}
           title={loaded.variation.title}
@@ -1206,6 +1215,8 @@ function syncModeUrl(mode: LessonMode) {
     return;
   }
   const url = new URL(window.location.href);
+  // SIG-1794: a one-shot explorer deep link must not survive a mode switch.
+  url.searchParams.delete("passo");
   if (mode === "train") {
     url.searchParams.set("modo", "treinar");
   } else {

@@ -3,7 +3,8 @@ import test from "node:test";
 import { applyMerge } from "../chess/repertoire-merge.ts";
 import { importPgn } from "../chess/pgn.ts";
 import { START_FEN, type GameTree, type TreeNode } from "../chess/tree.ts";
-import { bookFromPgns, playFromHereImport, repertoireImport } from "./studio-bridge.ts";
+import { bookFromPgns, courseExploreImport, playFromHereImport, repertoireImport } from "./studio-bridge.ts";
+import type { Course } from "./types.ts";
 
 function count(nodes: TreeNode[]): number {
   return nodes.reduce((sum, node) => sum + 1 + count(node.children), 0);
@@ -53,6 +54,85 @@ test("repertoireImport carries the lines and the course color; empty lines make 
   assert.equal(payload?.orientation, "black");
   assert.equal(payload?.intent, "repertoire");
   assert.equal(repertoireImport("Curso", "white", [lines[1]]), null);
+});
+
+function exploreCourse(overrides: Partial<Course> = {}): Course {
+  return {
+    id: "course-1",
+    slug: "caro",
+    title: "Caro",
+    color: "white",
+    status: "published",
+    chapters: [
+      {
+        id: "ch1",
+        title: "One",
+        variations: [
+          { id: "a", title: "A", pgn: "1. e4 e5 2. Nf3 Nc6 *" },
+          { id: "b", title: "B", pgn: "1. e4 e5 2. Nf3 Nf6 *" },
+        ],
+      },
+    ],
+    ...overrides,
+  } as unknown as Course;
+}
+
+test("SIG-1794: courseExploreImport carries the merged tree and one board PGN per root", () => {
+  const payload = courseExploreImport(exploreCourse(), {});
+  assert.ok(payload);
+  assert.equal(payload.intent, "course-explore");
+  assert.equal(payload.orientation, "white");
+  assert.ok(payload.courseExplore);
+  assert.equal(payload.courseExplore.courseSlug, "caro");
+  assert.equal(payload.courseExplore.roots.length, 1);
+  const board = importPgn(payload.courseExplore.roots[0].pgn).tree;
+  assert.equal(board.startFen, START_FEN);
+  assert.deepEqual(board.children[0].children[0].children[0].children.map((n) => n.san).sort(), ["Nc6", "Nf6"]);
+  assert.deepEqual(Object.keys(payload.courseExplore.model.lines).sort(), ["a", "b"]);
+});
+
+test("SIG-1794: courseExploreImport is null for outlines, locked content and test-only courses", () => {
+  assert.equal(courseExploreImport(exploreCourse({ contentLoaded: false }), {}), null);
+  assert.equal(courseExploreImport(exploreCourse({
+    chapters: [{ id: "ch1", title: "One", variations: [{ id: "a", title: "A", pgn: "" }] }],
+  }), {}), null);
+  const testOnly = exploreCourse({
+    chapters: [{ id: "t", title: "Test", kind: "test", variations: [{ id: "quiz", title: "Quiz", pgn: "1. f3 e5 2. g4 Qh4# *" }] }],
+  });
+  assert.equal(courseExploreImport(testOnly, {}), null);
+});
+
+test("SIG-1794: a test chapter's solution never enters the explore payload", () => {
+  const course = exploreCourse({
+    chapters: [
+      ...exploreCourse().chapters,
+      { id: "t", title: "Test", kind: "test", variations: [{ id: "quiz-1", title: "Quiz", pgn: "1. f3 e5 2. g4 Qh4# *" }] },
+    ],
+  });
+  const payload = courseExploreImport(course, {});
+  assert.ok(payload);
+  const serialized = JSON.stringify(payload);
+  assert.ok(!serialized.includes("Qh4"), "the quiz solution SAN is absent");
+  assert.ok(!serialized.includes("quiz-1"), "the quiz line id is absent");
+});
+
+test("SIG-1794: custom-FEN lines become their own root board in the payload", () => {
+  const fen = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3";
+  const course = exploreCourse({
+    chapters: [{
+      id: "ch1",
+      title: "One",
+      variations: [
+        { id: "a", title: "A", pgn: "1. e4 e5 *" },
+        { id: "custom", title: "Custom", pgn: `[SetUp "1"]\n[FEN "${fen}"]\n\n3. Bb5 a6 *` },
+      ],
+    }],
+  });
+  const payload = courseExploreImport(course, {});
+  assert.ok(payload?.courseExplore);
+  assert.equal(payload.courseExplore.roots.length, 2);
+  assert.equal(payload.courseExplore.roots[1].startFen, fen);
+  assert.equal(importPgn(payload.courseExplore.roots[1].pgn).tree.startFen, fen);
 });
 
 test("playFromHereImport opens a game from the position with the student's side", () => {

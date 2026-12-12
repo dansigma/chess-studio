@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { Pause, Play, Trash2 } from "lucide-react";
+import { Compass, Pause, Play, Trash2 } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
@@ -48,6 +48,8 @@ export function CourseStudyRail({
   onResetLines,
   notice,
   onNotice: report,
+  onExploreCourse,
+  exploreAvailable = false,
 }: {
   /** The whole, unfiltered course — actions and counts never follow the study filter. */
   course: Course;
@@ -62,6 +64,11 @@ export function CourseStudyRail({
   onResetLines?: (ids: string[]) => Promise<string | null>;
   notice: string | null;
   onNotice: (message: string | null) => void;
+  /** SIG-1794: opens the merged course tree in the Studio. Shown only when
+   * the caller built a payload from accessible content (never for outline
+   * or locked courses, and never under a preview base path). */
+  onExploreCourse?: () => void;
+  exploreAvailable?: boolean;
 }) {
   const [confirming, setConfirming] = useState<CourseAction | null>(null);
   const [pending, setPending] = useState(false);
@@ -168,6 +175,17 @@ export function CourseStudyRail({
           </ul>
         </div>
       </Panel>
+
+      {onExploreCourse && exploreAvailable && !isCustomBase ? (
+        <Panel as="section" aria-label={tCourse(locale, "course.explore.course")} className="border border-studio-border p-4" data-study-rail-explore>
+          <h2 className="font-medium text-studio-fg">{tCourse(locale, "course.explore.course")}</h2>
+          <p className="mt-1 text-caption text-studio-muted">{tCourse(locale, "course.explore.hint")}</p>
+          <Button variant="secondary" size="sm" block className="mt-3" onClick={onExploreCourse}>
+            <Compass size={14} aria-hidden="true" />
+            {tCourse(locale, "course.explore.course")}
+          </Button>
+        </Panel>
+      ) : null}
 
       {showLeaderboard && userId ? (
         <Panel className="border border-studio-border p-4" data-study-rail-leaderboard>

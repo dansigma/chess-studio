@@ -12,6 +12,7 @@ import {
   hintSquares,
   lessonOpenStep,
   lessonSessionReducer,
+  lessonStepParam,
   lessonSummary,
   lessonWaiting,
   quizCounter,
@@ -36,6 +37,18 @@ function run(actions: LessonSessionAction[]): LessonSession {
 }
 
 describe("lesson session", () => {
+  it("SIG-1794: parses the explorer ?passo= frame link and rejects junk", () => {
+    assert.equal(lessonStepParam("0"), 0);
+    assert.equal(lessonStepParam("7"), 7);
+    assert.equal(lessonStepParam(" 3 "), 3);
+    assert.equal(lessonStepParam(null), undefined);
+    assert.equal(lessonStepParam(undefined), undefined);
+    assert.equal(lessonStepParam(""), undefined);
+    assert.equal(lessonStepParam("-1"), undefined);
+    assert.equal(lessonStepParam("1.5"), undefined);
+    assert.equal(lessonStepParam("abc"), undefined);
+  });
+
   it("resumes Learn at the later of the saved step and the first new move", () => {
     assert.equal(lessonOpenStep("learn", { step: 2, learned: false }, 9, 4), 4);
     assert.equal(lessonOpenStep("learn", { step: 6, learned: false }, 9, 4), 6);

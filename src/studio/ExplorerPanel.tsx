@@ -27,6 +27,10 @@ import { EXPLORER_COMPACT_MAX_HEIGHT, EXPLORER_NARROW_MIN_WIDTH, usePanelSize } 
 import { localizeOpeningName } from "@/src/lib/opening-names";
 import { indexCatalogOpenings, resolveLineOpening } from "@/src/lib/line-opening";
 import { loadCatalog } from "@/src/lib/openings-catalog";
+// SIG-1794: a course handoff scopes this panel to the merged course tree
+// until the student toggles back to the game database.
+import { CourseExplorerPanel, CourseExplorerSwitch } from "./CourseExplorerPanel";
+import { useCourseExplorerContext } from "./course-explorer-context";
 
 const ROW_GRID = "grid grid-cols-[64px_minmax(0,1fr)_minmax(170px,220px)] items-center gap-3 px-3";
 // SIG-1746: below EXPLORER_NARROW_MIN_WIDTH the bar column shrinks (and the
@@ -102,11 +106,17 @@ function BareExplorerPanel() {
   // SIG-1455: the shared feed always follows the board, so a locked bare
   // panel runs its own query for the locked FEN until it is unlocked.
   const position = useLockablePosition();
+  const courseContext = useCourseExplorerContext();
+  const courseMode = Boolean(courseContext && courseContext.mode === "course");
   const [retryTick, setRetryTick] = useState(0);
-  const own = useExplorerData(source, retryTick, false, position.fen, position.locked);
+  const own = useExplorerData(source, retryTick, false, position.fen, position.locked && !courseMode);
+  if (courseMode) {
+    return <CourseExplorerPanel />;
+  }
   return (
     <ExplorerChrome
       position={position}
+      showCourseSwitch={Boolean(courseContext)}
       effectiveSource={source}
       databases={databases}
       explorer={position.locked ? lockedExplorerData(own.explorer, explorer, position.fen) : explorer}
@@ -120,6 +130,7 @@ function BareExplorerPanel() {
 }
 
 function ExplorerChrome({
+  showCourseSwitch,
   position,
   effectiveSource,
   databases,
@@ -130,6 +141,7 @@ function ExplorerChrome({
   onSourceChange,
   onDuplicate,
 }: {
+  showCourseSwitch?: boolean;
   position: LockablePosition;
   effectiveSource: ExplorerSource;
   databases: Array<{ id: string; name: string }>;
@@ -206,6 +218,7 @@ function ExplorerChrome({
 
   return (
     <div ref={rootRef} className="flex h-full flex-col bg-studio-panel text-body text-studio-fg">
+      {showCourseSwitch ? <div className="shrink-0 px-3"><CourseExplorerSwitch /></div> : null}
       {/* SIG-1194: two rows (64px) instead of four bordered strips (~137px).
           Row 1 is the context — the opening — row 2 the source and filters. */}
       <div className="relative shrink-0 border-b border-studio-border-subtle">
