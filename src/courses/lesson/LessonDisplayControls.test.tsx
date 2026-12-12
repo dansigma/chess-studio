@@ -298,8 +298,32 @@ test("a failed write overrides a stale readable preference until reset", () => {
     fireEvent.change(slider, { target: { value: "600" } });
     assert.equal(slider.value, "600");
     assert.equal(window.localStorage.getItem(BOARD_SIZE_KEY), "500");
+    storage.setItem(BOARD_SIZE_KEY, "540");
+    fireEvent(window, new window.StorageEvent("storage", { key: BOARD_SIZE_KEY, newValue: "540" }));
+    assert.equal(slider.value, "540", "a newer write from another tab supersedes the failed write");
   } finally {
     Object.defineProperty(window, "localStorage", original);
     fireEvent.click(screen.getByLabelText("Automatic"));
+  }
+});
+
+test("the last confirmed display choice survives temporary read failures", () => {
+  renderControls();
+  openControls();
+  fireEvent.click(screen.getByLabelText("Automatic"));
+  const slider = screen.getByLabelText<HTMLInputElement>("Board size");
+  fireEvent.change(slider, { target: { value: "580" } });
+  assert.equal(window.localStorage.getItem(BOARD_SIZE_KEY), "580");
+  const original = Object.getOwnPropertyDescriptor(window, "localStorage")!;
+  try {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() { throw new Error("storage blocked"); },
+    });
+    setViewportWidth(1500);
+    fireEvent.resize(window);
+    assert.equal(slider.value, "580");
+  } finally {
+    Object.defineProperty(window, "localStorage", original);
   }
 });
