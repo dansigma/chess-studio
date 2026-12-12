@@ -34,6 +34,7 @@ beforeEach(() => {
 
 const { StudyLayout, VIDEO_COLLAPSED_KEY, STUDY_PANEL_WIDTH_KEY, STUDY_PANEL_DEFAULT_WIDTH } =
   await import("./StudyLayout.tsx");
+const { BOARD_SIZE_KEY } = await import("./lesson-display.ts");
 
 const VIDEO_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 
@@ -219,7 +220,7 @@ test("boardControls render right under the board, outside the panel", () => {
   const boardWrapper = container.querySelector("[data-testid=board]")?.parentElement;
   assert.ok(boardWrapper);
   assert.equal(boardWrapper.nextElementSibling, row);
-  assert.match(boardWrapper.className, /(^|\s)lg:size-\[min\(100cqw,calc\(100cqh-3rem\),780px\)\](\s|$)/);
+  assert.match(boardWrapper.className, /(^|\s)lg:size-\[min\(100cqw,calc\(100cqh-3rem\),var\(--study-board-size,780px\)\)\](\s|$)/);
   assert.match(row.className, /(^|\s)justify-center(\s|$)/);
   // Phones: bigger touch targets and 16px icons.
   assert.match(row.className, /max-sm:\[&_button\]:size-9/);
@@ -233,7 +234,7 @@ test("without boardControls the board keeps its full size and no row renders", (
   assert.equal(container.querySelector("[data-board-controls]"), null);
   const boardWrapper = container.querySelector("[data-testid=board]")?.parentElement;
   assert.ok(boardWrapper);
-  assert.match(boardWrapper.className, /(^|\s)lg:size-\[min\(100cqw,100cqh,780px\)\](\s|$)/);
+  assert.match(boardWrapper.className, /(^|\s)lg:size-\[min\(100cqw,100cqh,var\(--study-board-size,780px\)\)\](\s|$)/);
 });
 
 test("without controls the panel has no header row", () => {
@@ -371,4 +372,70 @@ test("arrow keys resize in 16px steps, persist, and a double-click resets and cl
   fireEvent.doubleClick(handle);
   assert.equal(handle.getAttribute("aria-valuenow"), String(STUDY_PANEL_DEFAULT_WIDTH));
   assert.equal(window.localStorage.getItem(STUDY_PANEL_WIDTH_KEY), null);
+});
+
+// SIG-1799: the preferred board size caps the board through the CSS variable
+// (automatic = no variable, so the 780px fallback in the `lg:size-[min(...)]`
+// class applies); the phone size class is untouched by the preference.
+test("a stored board size sets --study-board-size; automatic leaves it unset", () => {
+  const automatic = renderLayout();
+  const autoGrid = automatic.container.firstElementChild as HTMLElement;
+  assert.equal(autoGrid.style.getPropertyValue("--study-board-size"), "");
+  const autoBoard = automatic.container.querySelector("[data-study-board]");
+  assert.equal(autoBoard?.getAttribute("data-board-size"), "auto");
+  cleanup();
+
+  window.localStorage.setItem(BOARD_SIZE_KEY, "560");
+  const manual = renderLayout();
+  const grid = manual.container.firstElementChild as HTMLElement;
+  assert.equal(grid.style.getPropertyValue("--study-board-size"), "560px");
+  const board = manual.container.querySelector("[data-study-board]");
+  assert.equal(board?.getAttribute("data-board-size"), "560");
+  assert.match(board?.className ?? "", /var\(--study-board-size,780px\)/);
+  // Phones keep the stacked size regardless of the desktop preference.
+  assert.match(board?.className ?? "", /(^|\s)size-\[min\(calc\(100vw-24px\),46dvh\)\](\s|$)/);
+});
+
+test("an invalid stored board size falls back to automatic; out-of-range clamps", () => {
+  window.localStorage.setItem(BOARD_SIZE_KEY, "not-a-size");
+  const broken = renderLayout();
+  assert.equal((broken.container.firstElementChild as HTMLElement).style.getPropertyValue("--study-board-size"), "");
+  cleanup();
+  window.localStorage.setItem(BOARD_SIZE_KEY, "9999");
+  const wide = renderLayout();
+  assert.equal((wide.container.firstElementChild as HTMLElement).style.getPropertyValue("--study-board-size"), "780px");
+});
+
+// SIG-1799 seam: the optional sidebar slot (SIG-1787) widens the lg grid only
+// while rendered and expanded; without it the two-column track is unchanged.
+test("the sidebar slot renders a third lg column only when present and expanded", () => {
+  const collapsed = render(
+    <StudyLayout
+      locale="en"
+      board={<div data-testid="board" />}
+      sidebar={<p data-testid="sidebar">Chapters</p>}
+      sidebarCollapsed
+      videoUrl={undefined}
+      videoTitle="Chapter"
+    >
+      <p>Body</p>
+    </StudyLayout>,
+  );
+  assert.equal(collapsed.container.querySelector("[data-testid=sidebar]"), null);
+  assert.match((collapsed.container.firstElementChild as HTMLElement).className, /lg:grid-cols-\[minmax\(0,1fr\)_auto_min\(var\(--study-panel-w,420px\),45vw\)\]/);
+  cleanup();
+
+  const expanded = render(
+    <StudyLayout
+      locale="en"
+      board={<div data-testid="board" />}
+      sidebar={<p data-testid="sidebar">Chapters</p>}
+      videoUrl={undefined}
+      videoTitle="Chapter"
+    >
+      <p>Body</p>
+    </StudyLayout>,
+  );
+  assert.ok(expanded.container.querySelector("[data-testid=sidebar]"), "the sidebar renders");
+  assert.match((expanded.container.firstElementChild as HTMLElement).className, /lg:grid-cols-\[minmax\(0,220px\)_minmax\(0,1fr\)_auto_min\(var\(--study-panel-w,420px\),45vw\)\]/);
 });

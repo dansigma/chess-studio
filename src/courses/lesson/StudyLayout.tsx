@@ -6,6 +6,7 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { ResizeHandle } from "@/src/studio/ui/ResizeHandle";
 import { LessonVideoPanel, VIDEO_COLLAPSED_KEY, type LessonVideo } from "./LessonVideoPanel";
 import { useStoredNumber } from "./stored-width";
+import { useStoredBoardSize } from "./lesson-display";
 
 export { VIDEO_COLLAPSED_KEY };
 
@@ -74,6 +75,16 @@ export function studyPanelDefaultWidth(): number {
  * SIG-1720: the pinned wrapper clips and lets the pinned root scroll only
  * its comments area, so a guidance line rendered outside that area stays
  * fully visible on phones without scrolling inside the pinned block.
+ *
+ * SIG-1799: a stored preferred board size (the display controls' slider,
+ * `lesson-display`) caps the board through `--study-board-size` on `lg+`
+ * only — the `min(100cqw, 100cqh − nav, var)` keeps the board square and
+ * inside the available space, so a narrow window, a wider panel or a
+ * future sidebar clamps the shown board without overwriting the stored
+ * preference. Automatic (nothing stored) keeps the 780px cap. The
+ * optional `sidebar` slot is the reusable seam for SIG-1787: a three-
+ * column track on `lg+` while it is rendered and not collapsed; no
+ * current consumer passes one, so the two-column layout is unchanged.
  */
 export function StudyLayout({
   locale,
@@ -87,10 +98,18 @@ export function StudyLayout({
   watched,
   onWatched,
   footer,
+  sidebar,
+  sidebarCollapsed = false,
   children,
 }: {
   locale: SiteLocale;
   board: ReactNode;
+  /**
+   * SIG-1799 seam for SIG-1787: the chapter sidebar, rendered as the first
+   * `lg+` column while present and not collapsed. No consumer passes one yet.
+   */
+  sidebar?: ReactNode;
+  sidebarCollapsed?: boolean;
   /** SIG-1698: the row centered right under the board (move bar + board tools). */
   boardControls?: ReactNode;
   /** The panel header (e.g. the step counter); omitted → no header row. */
@@ -122,12 +141,20 @@ export function StudyLayout({
   const viewportDefaultWidth = useSyncExternalStore(
     (notify) => {
       window.addEventListener("resize", notify);
-      return () => window.removeEventListener("resize", notify);
+      window.addEventListener("orientationchange", notify);
+      return () => {
+        window.removeEventListener("resize", notify);
+        window.removeEventListener("orientationchange", notify);
+      };
     },
     () => studyPanelDefaultWidth(),
     () => STUDY_PANEL_DEFAULT_WIDTH,
   );
   const panelWidth = storedPanelWidth ?? viewportDefaultWidth;
+  // SIG-1799: the preferred desktop board size (`null` = automatic). The
+  // `--study-board-size` cap below only applies on `lg+`; the phone size
+  // and the stored preference both survive narrow-window rotations.
+  const [storedBoardSize] = useStoredBoardSize();
 
   const handlePanelResize = (width: number) => {
     setStoredPanelWidth(clampStudyPanelWidth(width));
@@ -137,21 +164,39 @@ export function StudyLayout({
     clearStoredPanelWidth();
   };
 
+  const showSidebar = sidebar !== undefined && !sidebarCollapsed;
+
   return (
     <div
+      // With the header unpinned the parent gives this grid the full scrollport.
+      data-study-grid=""
       // The 45vw cap keeps the board usable when a wide stored width meets a
       // narrow `lg` window (e.g. 620px at 1024px wide).
-      style={{ "--study-panel-w": `${panelWidth}px` } as CSSProperties}
-      className="mx-auto grid min-h-0 w-full max-w-[1480px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-y-auto px-3 pb-3 pt-4 lg:grid-cols-[minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)] lg:grid-rows-1 lg:gap-x-2 lg:overflow-hidden lg:px-6 lg:pb-4"
+      style={
+        {
+          "--study-panel-w": `${panelWidth}px`,
+          ...(storedBoardSize !== null ? { "--study-board-size": `${storedBoardSize}px` } : {}),
+        } as CSSProperties
+      }
+      className={`mx-auto grid min-h-0 w-full max-w-[1480px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-y-auto px-3 pb-3 pt-4 lg:grid-rows-1 lg:gap-x-2 lg:overflow-hidden lg:px-6 lg:pb-4 ${
+        showSidebar
+          ? "lg:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)]"
+          : "lg:grid-cols-[minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)]"
+      }`}
     >
+      {showSidebar ? <div className="hidden min-h-0 min-w-0 overflow-auto lg:block">{sidebar}</div> : null}
       <div
         data-board-column=""
         className="flex min-h-0 w-full flex-col items-center lg:h-full lg:items-end lg:[container-type:size]"
       >
         <div className="flex max-w-full flex-col items-center gap-2">
           <div
+            data-study-board=""
+            data-board-size={storedBoardSize ?? "auto"}
             className={`size-[min(calc(100vw-24px),46dvh)] ${
-              boardControls ? "lg:size-[min(100cqw,calc(100cqh-3rem),780px)]" : "lg:size-[min(100cqw,100cqh,780px)]"
+              boardControls
+                ? "lg:size-[min(100cqw,calc(100cqh-3rem),var(--study-board-size,780px))]"
+                : "lg:size-[min(100cqw,100cqh,var(--study-board-size,780px))]"
             } shrink-0 overflow-hidden rounded-lg shadow-[0_6px_20px_rgb(0_0_0/0.28)] ring-1 ring-studio-border-strong`}
           >
             {board}

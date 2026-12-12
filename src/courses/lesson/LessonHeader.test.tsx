@@ -123,3 +123,44 @@ test("LessonHeader puts every secondary action in one \u22ef menu", () => {
   assert.deepEqual(calls, ["whole"]);
   assert.equal(screen.queryByRole("menu"), null);
 });
+
+// SIG-1799: the header is fixed (sticky) by default, drops the pin when
+// `fixed` is off, and hosts the display-controls slot before the ⋯ menu.
+test("LessonHeader honours the fixed-header preference and renders the display slot", () => {
+  const { container, rerender } = render(
+    <LessonHeader
+      locale="en"
+      courseSlug="caro"
+      courseTitle="Caro-Kann"
+      chapterTitle="Advance"
+      lineTitle="Line 2"
+      mode="learn"
+      segments={[]}
+      progress={{}}
+      displayControls={<span data-testid="display-slot" />}
+    />,
+  );
+  const header = container.querySelector("[data-lesson-header]");
+  assert.ok(header);
+  assert.match(header.className, /(^|\s)sticky(\s|$)/);
+  assert.match(header.className, /(^|\s)top-0(\s|$)/);
+  assert.equal(header.getAttribute("data-fixed-header"), "true");
+  assert.ok(header.contains(container.querySelector("[data-testid=display-slot]")));
+
+  rerender(
+    <LessonHeader
+      locale="en"
+      courseSlug="caro"
+      courseTitle="Caro-Kann"
+      chapterTitle="Advance"
+      lineTitle="Line 2"
+      mode="learn"
+      segments={[]}
+      progress={{}}
+      fixed={false}
+    />,
+  );
+  assert.match(header.className, /(^|\s)relative(\s|$)/);
+  assert.equal(header.className.includes("sticky"), false);
+  assert.equal(header.getAttribute("data-fixed-header"), null);
+});
