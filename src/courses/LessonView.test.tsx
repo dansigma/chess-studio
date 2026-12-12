@@ -955,5 +955,10 @@ test("SIG-1798: visiting an alternative pauses a pending opponent reply", async 
     await new Promise((resolve) => setTimeout(resolve, 550));
   });
   assert.ok(container.querySelector("[data-lesson-sideline-browsing]"));
+  const forward = screen.getByRole<HTMLButtonElement>("button", { name: "Forward" });
+  assert.equal(forward.disabled, true);
+  fireEvent.keyDown(window, { key: "ArrowRight" });
+  assert.ok(container.querySelector("[data-lesson-sideline-browsing]"));
+  assert.equal(container.querySelector("[data-lesson-move-list] [aria-current=step]")?.getAttribute("data-move-step"), "1");
   assert.equal(saveProgressCalls, saves);
 });

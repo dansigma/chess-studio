@@ -374,6 +374,8 @@ export function LessonView({
   }
 
   function playExpected() {
+    // The toolbar, keyboard and pending opponent timer share this action.
+    if (browsedSideline) return;
     if (session.viewStep < session.reachedStep) {
       go(session.viewStep + 1);
       return;
@@ -882,7 +884,7 @@ export function LessonView({
           <>
             <MoveNavBar
               atStart={session.viewStep === 0}
-              canForward={!waiting && !finished}
+              canForward={!browsedSideline && !waiting && !finished}
               canEnd={endStep > session.viewStep}
               labels={courseMoveNavLabels(locale)}
               onStart={() => go(0)}
@@ -942,7 +944,7 @@ export function LessonView({
           ) : undefined
         }
         footer={
-          summary ? (
+          browsedSideline ? undefined : summary ? (
             <div className="flex flex-wrap gap-2">
               {session.mode === "train" ? (
                 <>

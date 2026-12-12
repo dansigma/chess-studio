@@ -70,9 +70,9 @@ function sidelineComment(node: TreeNode): string {
 }
 
 /** Flatten one sideline subtree: its main continuation, then nested branches. */
-function sidelineSequence(node: TreeNode, fenBefore: string): LessonSidelineMove[] {
+function sidelineSequence(first: TreeNode, fenBefore: string): LessonSidelineMove[] {
   const sequence: LessonSidelineMove[] = [];
-  let current: TreeNode | undefined = node;
+  let current: TreeNode | undefined = first;
   let fen = fenBefore;
   while (current) {
     const node: TreeNode = current;

@@ -31,7 +31,7 @@ import { pinnedCommentModel } from "./move-list.ts";
 /** Focus the first rendered match (desktop list or phone strip, whichever shows). */
 function focusFirstMatch(scope: Element, selector: string) {
   const nodes = [...scope.querySelectorAll<HTMLElement>(selector)];
-  const visible = nodes.find((node) => node.offsetParent !== null) ?? nodes[0];
+  const visible = nodes.find((node) => node.getClientRects().length > 0) ?? nodes[0];
   visible?.focus();
 }
 
@@ -88,7 +88,7 @@ export function LessonPinnedComment({
     locale,
   });
   const trail = sidelineTrail ?? [];
-  const browsed = sidelineTrailTop(trail);
+  const browsed = onSidelineTrailChange ? sidelineTrailTop(trail) : null;
   const resolvedLocale = locale ?? "en";
   // Same branching frame the pinned model reads sidelines from.
   const sidelineFrame = Math.max(viewStep - 1, 0);
@@ -130,7 +130,7 @@ export function LessonPinnedComment({
           data-lesson-sideline-browsing=""
           className="mb-2 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1"
         >
-          <p className="text-body font-semibold text-studio-fg">
+          <p role="status" className="text-body font-semibold text-studio-fg">
             {tCommentary(resolvedLocale, "course.commentary.browsingSideline", {
               move: browsed.label,
             })}

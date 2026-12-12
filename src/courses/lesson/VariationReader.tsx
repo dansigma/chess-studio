@@ -164,7 +164,6 @@ export function VariationReader({
           <StudyBoard
             id={`reader-${id}`}
             fen={browsedSideline?.fen ?? frame?.fen ?? START_FEN}
-
             orientation={(color === "white") !== flipped ? "white" : "black"}
             marks={browsedSideline ? browsedSideline.marks : frame?.marks}
             interactive={false}
