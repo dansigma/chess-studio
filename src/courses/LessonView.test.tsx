@@ -1038,9 +1038,31 @@ test("SIG-1787: the chapter drawer opens from the header and closes on navigate/
   assert.equal(screen.queryByRole("dialog"), null);
 });
 
+test("SIG-1787: resizing to desktop closes the drawer and focuses the active line", () => {
+  const width = window.innerWidth;
+  try {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 });
+    setTestUrl(`/courses/${COURSE.slug}/v1`);
+    const { container } = render(<LessonView course={{ ...COURSE, color: "white" }} variationId="v1" />);
+    const trigger = screen.getByRole("button", { name: "Open chapter list" });
+    assert.equal(trigger.hasAttribute("aria-controls"), false);
+    fireEvent.click(trigger);
+    assert.ok(screen.getByRole("dialog"));
+    window.innerWidth = 1280;
+    fireEvent.resize(window);
+    assert.equal(screen.queryByRole("dialog"), null);
+    const line = container.querySelector('[data-study-grid] [data-sidebar-line="v1"]');
+    assert.ok(line && document.activeElement === line);
+  } finally {
+    window.innerWidth = width;
+  }
+});
+
 // SIG-1787: the sidebar collapse persists per device and is driven from the
 // display controls (expand/collapse row + reset).
 test("SIG-1787: a persisted sidebar collapse is honoured and reversible in display settings", () => {
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1366 });
   window.localStorage.setItem("courses.lessonSidebarCollapsed", "1");
   try {
     setTestUrl(`/courses/${COURSE.slug}/v1`);
@@ -1056,6 +1078,7 @@ test("SIG-1787: a persisted sidebar collapse is honoured and reversible in displ
     assert.match(grid.className, /xl:grid-cols-\[minmax\(0,220px\)/);
     assert.ok(container.querySelector("[data-lesson-chapter-sidebar]"), "sidebar column renders again");
   } finally {
+    window.innerWidth = width;
     window.localStorage.removeItem("courses.lessonSidebarCollapsed");
   }
 });

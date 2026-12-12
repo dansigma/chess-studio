@@ -244,6 +244,16 @@ test("the sidebar toggle row only appears when a parent supplies the handler (SI
   assert.ok(screen.getByLabelText("Expand chapter sidebar"));
 });
 
+test("sidebar controls follow the desktop column breakpoint", () => {
+  setViewportWidth(1024);
+  renderControls({ onToggleSidebar: () => {} });
+  openControls();
+  assert.equal(screen.queryByLabelText("Collapse chapter sidebar"), null);
+  setViewportWidth(1280);
+  fireEvent.resize(window);
+  assert.ok(screen.getByLabelText("Collapse chapter sidebar"));
+});
+
 function SessionProbe() {
   const [count, setCount] = useState(0);
   return (

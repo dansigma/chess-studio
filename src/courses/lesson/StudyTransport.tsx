@@ -85,7 +85,7 @@ export function StudyTransport({
           className={contextualLink}
         >
           <SkipForward size={14} aria-hidden="true" className="shrink-0" />
-          <span className="hidden sm:inline">
+          <span className="sr-only sm:not-sr-only">
             {tCourse(locale, "course.lesson.transport.nextVariation")}
           </span>
         </Link>
@@ -93,7 +93,7 @@ export function StudyTransport({
       {exitHref ? (
         <Link href={exitHref} data-transport-exit="" className={contextualLink}>
           <X size={14} aria-hidden="true" className="shrink-0" />
-          <span className="hidden md:inline">
+          <span className="sr-only md:not-sr-only">
             {tCourse(locale, "course.lesson.backToCourse")}
           </span>
         </Link>

@@ -20,6 +20,7 @@ import {
   BOARD_SIZE_MIN,
   BOARD_SIZE_STEP,
   LESSON_DESKTOP_MIN_WIDTH,
+  LESSON_SIDEBAR_MIN_WIDTH,
   useFixedHeader,
   useStoredBoardSize,
 } from "./lesson-display";
@@ -105,8 +106,9 @@ export function LessonDisplayControls({
   const narrow = viewportWidth !== null && viewportWidth < LESSON_DESKTOP_MIN_WIDTH;
   // The sidebar column only joins the grid at `xl` (see StudyLayout); its
   // width plus the extra column gap come out of the board's budget there.
+  const canShowSidebar = viewportWidth !== null && viewportWidth >= LESSON_SIDEBAR_MIN_WIDTH;
   const sidebarSpace =
-    onToggleSidebar && !sidebarCollapsed && viewportWidth !== null && viewportWidth >= 1280
+    onToggleSidebar && !sidebarCollapsed && canShowSidebar
       ? STUDY_SIDEBAR_WIDTH + 8
       : 0;
   const boardSpaceMax = boardSizeMaxForViewport(viewportWidth ?? LESSON_DESKTOP_MIN_WIDTH, panelWidth, sidebarSpace);
@@ -158,7 +160,7 @@ export function LessonDisplayControls({
     clearBoardSize();
     clearStoredPanelWidth();
     clearFixedHeader();
-    onResetSidebar?.();
+    if (canShowSidebar) onResetSidebar?.();
   };
 
   const sliderClass =
@@ -296,7 +298,7 @@ export function LessonDisplayControls({
                 <span>{tCourse(locale, "course.lesson.display.fixedHeader")}</span>
               </label>
 
-              {onToggleSidebar ? (
+              {onToggleSidebar && canShowSidebar ? (
                 <label className="flex cursor-pointer items-center gap-2">
                   <input
                     type="checkbox"

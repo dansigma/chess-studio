@@ -19,6 +19,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { LESSON_SIDEBAR_MIN_WIDTH } from "./lesson-display";
 import Link from "next/link";
 import { ChevronDown, PanelLeftOpen, X } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -82,7 +83,7 @@ export function LessonSidebarTrigger({
       label={tCourse(locale, "course.lesson.sidebar.open")}
       aria-haspopup="dialog"
       aria-expanded={open}
-      aria-controls={LESSON_SIDEBAR_DRAWER_ID}
+      aria-controls={open ? LESSON_SIDEBAR_DRAWER_ID : undefined}
       onClick={onClick}
     >
       <PanelLeftOpen size={16} aria-hidden="true" />
@@ -112,7 +113,12 @@ export function LessonChapterDrawer({
     onCloseRef.current = onClose;
   }, [onClose]);
   const returnFocus = useCallback(
-    () => document.getElementById(LESSON_SIDEBAR_TRIGGER_ID),
+    () => {
+      const trigger = document.getElementById(LESSON_SIDEBAR_TRIGGER_ID);
+      if (window.innerWidth < LESSON_SIDEBAR_MIN_WIDTH) return trigger;
+      const main = trigger?.closest("main");
+      return main?.querySelector<HTMLElement>('[data-study-grid] [data-lesson-chapter-sidebar] [aria-current="step"]') ?? main ?? null;
+    },
     [],
   );
   useDialogFocus(panelRef, true, returnFocus);
@@ -133,8 +139,15 @@ export function LessonChapterDrawer({
       event.stopImmediatePropagation();
       onCloseRef.current();
     }
+    function closeOnDesktop() {
+      if (window.innerWidth >= LESSON_SIDEBAR_MIN_WIDTH) onCloseRef.current();
+    }
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("resize", closeOnDesktop);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", closeOnDesktop);
+    };
   }, []);
 
   return (
@@ -208,10 +221,9 @@ export function LessonChapterSidebar({
   // Following a sidebar link to another chapter expands that chapter too.
   // Render-phase adjustment (the LessonView lessonKey pattern): a manual
   // collapse of the current chapter sticks until the open line moves.
-  const [lastCurrentChapterId, setLastCurrentChapterId] =
-    useState(currentChapterId);
-  if (currentChapterId !== lastCurrentChapterId) {
-    setLastCurrentChapterId(currentChapterId);
+  const [lastVariationId, setLastVariationId] = useState(currentVariationId);
+  if (currentVariationId !== lastVariationId) {
+    setLastVariationId(currentVariationId);
     if (currentChapterId && !expandedIds.includes(currentChapterId)) {
       setExpandedIds([...expandedIds, currentChapterId]);
     }

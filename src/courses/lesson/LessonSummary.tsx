@@ -54,7 +54,7 @@ export function LessonSummaryPanel({
           })}
         </p>
       ) : null}
-      <div className="grid grid-cols-3 gap-2">
+      <div className={hints === undefined ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
         <div className={STAT_CARD}>
           <p>{tCourse(locale, "course.lesson.summary.moves", {
             count: formatInteger(locale, moves),
