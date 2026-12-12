@@ -16,6 +16,13 @@ export const COURSE_INDEX_KEY = "xd-course-index";
 export const CUSTOM_COURSES_KEY = "xd-custom-courses";
 export const PUZZLE_PROGRESS_KEY = "xadrez-digital.puzzles";
 export const COURSE_PROGRESS_OWNER_KEY = `${COURSE_PROGRESS_KEY}:owner`;
+// SIG-1796: course ids saved for later (`string[]`). Guests keep the list in
+// this browser copy (unmarked, so the first sign-in hydrate can union-merge
+// it into the account); once merged it carries the owner marker below, so
+// another account (or a signed-out visitor) never adopts it.
+export const COURSE_WISHLIST_KEY = "xd-course-wishlist";
+export const COURSE_WISHLIST_PENDING_KEY = `${COURSE_WISHLIST_KEY}:pending`;
+export const COURSE_WISHLIST_OWNER_KEY = `${COURSE_WISHLIST_KEY}:owner`;
 export const REPERTOIRE_PROGRESS_KEY = "xd-repertoire-progress";
 export const REPERTOIRE_PROGRESS_OWNER_KEY = `${REPERTOIRE_PROGRESS_KEY}:owner`;
 export const MISTAKE_EXERCISES_KEY = "xd-mistake-exercises";
@@ -48,6 +55,9 @@ export const USER_LOCAL_CACHE_KEYS = [
   CUSTOM_COURSES_KEY,
   PUZZLE_PROGRESS_KEY,
   COURSE_PROGRESS_OWNER_KEY,
+  COURSE_WISHLIST_KEY,
+  COURSE_WISHLIST_OWNER_KEY,
+  COURSE_WISHLIST_PENDING_KEY,
   REPERTOIRE_PROGRESS_KEY,
   REPERTOIRE_PROGRESS_OWNER_KEY,
   MISTAKE_EXERCISES_KEY,
@@ -200,6 +210,31 @@ export function rememberCourses(
     writeRawCache(COURSE_INDEX_KEY, JSON.stringify(index));
   }
   return changed;
+}
+
+export function readCourseWishlistOwner(): string | null {
+  const owner = readRawCache(COURSE_WISHLIST_OWNER_KEY);
+  return owner === null || owner === "" ? null : owner;
+}
+
+export function writeCourseWishlistOwner(userId: string | null): void {
+  if (!userId) {
+    if (readRawCache(COURSE_WISHLIST_OWNER_KEY) !== null) {
+      removeRawCache(COURSE_WISHLIST_OWNER_KEY);
+    }
+    return;
+  }
+  writeRawCache(COURSE_WISHLIST_OWNER_KEY, userId);
+}
+
+/** SIG-1796: same owner grain as course progress — unmarked (guest) data is
+ * mergeable by anyone, a marked list belongs to that account only. */
+export function isCourseWishlistOwnedBy(userId: string | null): boolean {
+  const owner = readCourseWishlistOwner();
+  if (owner === null) {
+    return true;
+  }
+  return owner === userId;
 }
 
 export function isCourseProgressOwnedBy(userId: string | null): boolean {

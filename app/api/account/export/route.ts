@@ -65,6 +65,7 @@ const OWN_TABLES: ReadonlyArray<{ table: string; column: string; orderBy: string
   { table: "course_progress", column: "user_id", orderBy: ["user_id", "variation_id"] },
   { table: "course_move_progress", column: "user_id", orderBy: ["user_id", "course_key"] },
   { table: "course_enrollments", column: "user_id", orderBy: ["user_id", "course_id"] },
+  { table: "course_wishlist", column: "user_id", orderBy: ["user_id", "course_id"] },
   { table: "course_ratings", column: "user_id", orderBy: ["course_id", "user_id"] },
   { table: "course_comment_reports", column: "reporter_id", orderBy: ["comment_id", "reporter_id"] },
   { table: "course_leaderboard_members", column: "user_id", orderBy: ["user_id"] },

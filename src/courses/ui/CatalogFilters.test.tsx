@@ -41,6 +41,14 @@ test("SIG-1703: Filtros popover applies on pick, shows the count, and Clear rese
   fireEvent.click(within(popover.getByRole("group", { name: "Filter by level" })).getByRole("button", { name: "Beginner" }));
   fireEvent.click(within(popover.getByRole("group", { name: "Language" })).getByRole("button", { name: "English" }));
   fireEvent.click(popover.getByRole("button", { name: "My courses" }));
+  // SIG-1796: Saved sits right beside My courses and counts with them.
+  const mineChip = popover.getByRole("button", { name: "My courses" });
+  const savedChip = popover.getByRole("button", { name: "Saved" });
+  assert.ok(
+    (mineChip.compareDocumentPosition(savedChip) & 4) !== 0, // DOCUMENT_POSITION_FOLLOWING
+    "Saved follows My courses in the popover",
+  );
+  fireEvent.click(savedChip);
 
   // Applied immediately, and the trigger now carries the active count.
   const params = queryParams();
@@ -48,7 +56,8 @@ test("SIG-1703: Filtros popover applies on pick, shows the count, and Clear rese
   assert.equal(params.get("level"), "beginner");
   assert.equal(params.get("language"), "en");
   assert.equal(params.get("mine"), "1");
-  assert.ok(screen.getByRole("button", { name: "Filters (4)" }), "trigger shows the count");
+  assert.equal(params.get("salvos"), "1");
+  assert.ok(screen.getByRole("button", { name: "Filters (5)" }), "trigger shows the count");
 
   // Clear inside the popover drops only the popover filters.
   fireEvent.click(popover.getByRole("button", { name: "Clear filters" }));

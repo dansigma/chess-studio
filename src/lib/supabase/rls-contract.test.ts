@@ -792,6 +792,54 @@ describe("sig-1052 course enrollments migration", () => {
   });
 });
 
+describe("sig-1796 course wishlist migration", () => {
+  const sig1796 = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261211120000_sig1796_course_wishlist.sql"),
+    "utf8",
+  );
+
+  it("creates the table with a per-user-per-course key and creation stamp", () => {
+    assert.ok(sig1796.includes("create table if not exists public.course_wishlist"), "missing table");
+    assert.ok(sig1796.includes("primary key (user_id, course_id)"), "missing composite key");
+    assert.ok(sig1796.includes("created_at timestamptz not null default now()"), "missing creation stamp");
+    assert.ok(sig1796.includes("references auth.users (id) on delete cascade"), "user rows must cascade");
+    assert.ok(
+      sig1796.includes("references public.courses (id) on delete cascade"),
+      "deleted courses must drop their rows",
+    );
+  });
+
+  it("indexes course_id and enables RLS with wrapped own-row policies", () => {
+    assert.ok(sig1796.includes("course_wishlist_course_id_idx"), "missing course index");
+    assert.ok(sig1796.includes("alter table public.course_wishlist enable row level security"), "missing RLS");
+    for (const name of [
+      "course_wishlist_select_own",
+      "course_wishlist_insert_own",
+      "course_wishlist_delete_own",
+    ]) {
+      assert.ok(sig1796.includes(`"${name}"`), `missing policy ${name}`);
+    }
+    const bare = sig1796.match(/(?<![\w(])auth\.uid\(\)(?!\))/g) ?? [];
+    assert.equal(bare.length, 0, `found ${bare.length} unwrapped auth checks`);
+    assert.ok(sig1796.includes("((select auth.uid()) = user_id)"), "policies must be own-row");
+    assert.ok(!/on public\.course_wishlist[\s\S]*?for update/.test(sig1796), "no update policy on wishlist");
+  });
+
+  it("only saves published courses and grants authenticated select/insert/delete only", () => {
+    assert.ok(sig1796.includes("c.status = 'published'"), "insert must require a published course");
+    assert.ok(
+      sig1796.includes("revoke all on public.course_wishlist from public, anon, authenticated"),
+      "missing revoke",
+    );
+    assert.ok(
+      sig1796.includes("grant select, insert, delete on public.course_wishlist to authenticated"),
+      "missing authenticated grant",
+    );
+    assert.ok(!/grant[^;]*on public\.course_wishlist to (anon|public|service_role)/.test(sig1796), "no grants beyond authenticated");
+    assert.ok(!/using \(true\)/.test(sig1796), "no cross-user policy allowed");
+  });
+});
+
 describe("sig-1120 courses hide chapters migration", () => {
   const sig1120 = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations/20261021300000_courses_hide_chapters.sql"),
@@ -1454,7 +1502,7 @@ describe("SIG-1733 per-user quotas migration", () => {
 
 describe("SIG-1741 auth.users FK delete actions (all migrations)", () => {
   // Cross-cutting complement to supabase/tests/account_delete_cascades.sql:
-  // the SQL test classifies against the live catalog (30 cascade + 5
+  // the SQL test classifies against the live catalog (31 cascade + 5
   // allowlisted SET NULL); this scan keeps the migration text honest so a
   // new `references auth.users` without an explicit action fails fast.
   const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations");
@@ -1472,7 +1520,7 @@ describe("SIG-1741 auth.users FK delete actions (all migrations)", () => {
   });
 
   it("inventories exactly the classified FKs (keep in sync with account_delete_cascades.sql)", () => {
-    assert.equal(refs.length, 35);
+    assert.equal(refs.length, 36);
   });
 });
 

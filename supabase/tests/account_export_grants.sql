@@ -36,6 +36,7 @@ declare
     'course_progress',
     'course_move_progress',
     'course_enrollments',
+    'course_wishlist',
     'course_ratings',
     'course_comment_reports',
     'course_leaderboard_members',

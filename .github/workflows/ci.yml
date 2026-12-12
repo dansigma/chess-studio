@@ -260,6 +260,11 @@ jobs:
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
           -v ON_ERROR_STOP=1 -f supabase/tests/course_ratings_and_stats.sql
 
+      - name: Verify course wishlist RLS and cascades
+        run: >
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          -v ON_ERROR_STOP=1 -f supabase/tests/course_wishlist.sql
+
       - name: Verify course co-authors, beta access and activity log
         run: >
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"

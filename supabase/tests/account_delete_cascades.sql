@@ -57,8 +57,8 @@ begin
     end if;
   end loop;
 
-  if total <> 35 then
-    raise exception 'expected 35 FKs referencing auth.users, found % — classify any new FK in this test', total;
+  if total <> 36 then
+    raise exception 'expected 36 FKs referencing auth.users, found % — classify any new FK in this test', total;
   end if;
 
   select array_agg(x order by x) into sorted_set_null from unnest(set_null_refs) as x;
