@@ -34,6 +34,8 @@ import {
   type ReviewSessionState,
 } from "./review-session";
 import { useStoredFlag } from "./stored-flag";
+import { LessonSettingsDialog, LessonSettingsTrigger } from "./LessonSettingsDialog";
+import { useLessonSettings } from "./lesson-settings";
 
 export const REVIEW_RANDOM_KEY = "chess-studio-review-random";
 
@@ -101,6 +103,10 @@ export function ReviewSession({
   const contentReady =
     course.contentLoaded !== false || content.status === "ready";
   const [random, setRandom] = useStoredFlag(REVIEW_RANDOM_KEY, false);
+  // SIG-1792: the gear's preferences, shared with the lesson header; the
+  // modal (rendered with the header controls) pauses ReviewMove's timers.
+  const [lessonSettings, updateLessonSettings, resetLessonSettings] = useLessonSettings();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const order: ReviewOrder = random ? "random" : "learned";
   const [session, setSession] = useState<ReviewSessionState | null>(null);
   const [queuedFor, setQueuedFor] = useState<string | null>(null);
@@ -156,6 +162,16 @@ export function ReviewSession({
   // so it keeps the standalone row below.
   const filterControls = (
     <>
+      <LessonSettingsTrigger locale={locale} onOpen={() => setSettingsOpen(true)} open={settingsOpen} />
+      {settingsOpen ? (
+        <LessonSettingsDialog
+          locale={locale}
+          settings={lessonSettings}
+          onChange={updateLessonSettings}
+          onReset={resetLessonSettings}
+          onClose={() => setSettingsOpen(false)}
+        />
+      ) : null}
       <StudyFilterSelect locale={locale} href={reviewHref(course.slug, chapterPosition ?? undefined, lineId)} filter={filter} />
       <ReviewOrderToggle
         locale={locale}
@@ -306,6 +322,8 @@ export function ReviewSession({
           item={current}
           autoFocusBoard={focusBoard}
           onAnswer={answer}
+          settings={lessonSettings}
+          settingsOpen={settingsOpen}
         />
       </main>
     </div>

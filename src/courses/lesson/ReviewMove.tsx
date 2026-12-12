@@ -20,6 +20,12 @@ import { StudyBoard } from "../ui/StudyBoard";
 import { LessonSidelines } from "./LessonSidelines.tsx";
 import { lessonShortcut } from "./model";
 import { guideComment, moveArrow } from "./session.ts";
+import {
+  LESSON_SETTINGS_DEFAULTS,
+  clampMaxAttempts,
+  scaledDelayMs,
+  type LessonSettings,
+} from "./lesson-settings.ts";
 import { StudyLayout } from "./StudyLayout";
 import type { ReviewItem } from "./review-session";
 
@@ -46,12 +52,18 @@ export function ReviewMove({
   item,
   autoFocusBoard = false,
   onAnswer,
+  settings = LESSON_SETTINGS_DEFAULTS,
+  settingsOpen = false,
 }: {
   locale: SiteLocale;
   course: Course;
   item: ReviewItem;
   autoFocusBoard?: boolean;
   onAnswer: (correct: boolean) => void;
+  /** SIG-1792: the gear's preferences; the defaults keep today's behaviour. */
+  settings?: LessonSettings;
+  /** SIG-1792: while the settings modal is open, timers and keys pause. */
+  settingsOpen?: boolean;
 }) {
   const { frames, step } = item.move;
   const frame = frames[step];
@@ -62,6 +74,10 @@ export function ReviewMove({
   const [flipped, setFlipped] = useState(false);
   // SIG-1646: hovering or focusing "Play from here" pauses the move to the next item.
   const [held, setHeld] = useState(false);
+  // SIG-1792: immediate retry spends wrong attempts in place; the first
+  // miss still decides the grade reported to the session.
+  const [wrongAttempts, setWrongAttempts] = useState(0);
+  const [firstAttemptWrong, setFirstAttemptWrong] = useState(false);
   const moveSound = useStudioStore((state) => state.settings.moveSound);
   // SIG-1753: keyboard hints are noise on touch devices — hide the F-to-flip
   // hint (and the flip button's shortcut title) on coarse pointers; the F
@@ -96,7 +112,7 @@ export function ReviewMove({
 
   // SIG-1682: focus "Continuar" on a mistake so Enter/Space advances cleanly.
   useEffect(() => {
-    if (phase !== "missed") {
+    if (phase !== "missed" || settingsOpen) {
       return;
     }
     continueButtonRef.current?.focus();
@@ -109,10 +125,13 @@ export function ReviewMove({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase]);
+  }, [phase, settingsOpen]);
 
   // SIG-1701: F flips the board, as in the lesson (the waiting card hints it).
   useEffect(() => {
+    if (settingsOpen) {
+      return;
+    }
     function onKey(event: KeyboardEvent) {
       if (lessonShortcut(event) !== "flip") {
         return;
@@ -122,11 +141,12 @@ export function ReviewMove({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [settingsOpen]);
 
   // The opponent's move appears after a short pause (none with reduced motion).
+  // SIG-1792: the quiz speed scales the pause, and the settings modal pauses it.
   useEffect(() => {
-    if (phase !== "opponent") {
+    if (phase !== "opponent" || settingsOpen) {
       return;
     }
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
@@ -135,23 +155,24 @@ export function ReviewMove({
         playMoveSound();
       }
       setPhase("waiting");
-    }, reduced ? 0 : OPPONENT_MS);
+    }, scaledDelayMs(OPPONENT_MS, settings.quizSpeed, reduced));
     return () => window.clearTimeout(timer);
-  }, [phase]);
+  }, [phase, settingsOpen, settings.quizSpeed]);
 
   // After a correct answer the parent moves to the next item.
   // A missed move pauses until the student clicks Continue (SIG-1682).
+  // SIG-1792: after immediate retries the first miss still grades the move.
   useEffect(() => {
-    if (phase !== "correct" || held) {
+    if (phase !== "correct" || held || settingsOpen) {
       return;
     }
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     const timer = window.setTimeout(
-      () => latest.current.onAnswer(true),
-      reduced ? 0 : CORRECT_MS,
+      () => latest.current.onAnswer(!firstAttemptWrong),
+      scaledDelayMs(CORRECT_MS, settings.quizSpeed, reduced),
     );
     return () => window.clearTimeout(timer);
-  }, [phase, held]);
+  }, [phase, held, settingsOpen, settings.quizSpeed, firstAttemptWrong]);
 
   function tryStudentMove(from: string, to: string): boolean {
     if (!waiting || !frame?.move?.student || from === to) {
@@ -164,6 +185,24 @@ export function ReviewMove({
       return false;
     }
     if (result === "wrong") {
+      if (settings.immediateRetry) {
+        // SIG-1792: stay on the same position until the attempt limit. The
+        // first miss is remembered for grading, but the correct move is
+        // only named (and the arrow/comment shown) once it is spent.
+        const attempts = wrongAttempts + 1;
+        setWrongAttempts(attempts);
+        setFirstAttemptWrong(true);
+        if (attempts >= clampMaxAttempts(settings.maxAttempts)) {
+          setNotice(tCourse(locale, "course.lesson.quiz.answer", {
+            played: formatSanForLocale(studentMoveSan(frame.fen, from, to) ?? `${from}-${to}`, locale),
+            move: formatSanForLocale(frame.move.san, locale),
+          }));
+          setPhase("missed");
+        } else {
+          setNotice(tCourse(locale, "course.lesson.settings.tryAgain"));
+        }
+        return false;
+      }
       setNotice(tCourse(locale, "course.lesson.quiz.answer", {
         played: formatSanForLocale(studentMoveSan(frame.fen, from, to) ?? `${from}-${to}`, locale),
         move: formatSanForLocale(frame.move.san, locale),
@@ -196,10 +235,13 @@ export function ReviewMove({
   if (selected) {
     squareStyles[selected] = { boxShadow: "inset 0 0 0 3px rgba(255, 255, 255, 0.55)" };
   }
-  for (const square of dests) {
-    squareStyles[square] = {
-      backgroundImage: "radial-gradient(circle, rgba(0,0,0,0.28) 22%, transparent 23%)",
-    };
+  // SIG-1792: dots follow the preference; click-to-move still uses `dests`.
+  if (settings.highlightLegalMoves) {
+    for (const square of dests) {
+      squareStyles[square] = {
+        backgroundImage: "radial-gradient(circle, rgba(0,0,0,0.28) 22%, transparent 23%)",
+      };
+    }
   }
 
   const answered = phase === "correct" || phase === "missed";
@@ -209,7 +251,12 @@ export function ReviewMove({
       : phase === "correct" && frames[step + 1]
         ? frames[step + 1].fen
         : frame.fen;
-  const arrows = phase === "missed" ? moveArrow(frame) : [];
+  // SIG-1792: after a miss the arrow always shows (today); while waiting it
+  // shows only when guided key moves are on for reviewing.
+  const arrows =
+    phase === "missed" || (waiting && settings.guidedWhileReviewing)
+      ? moveArrow(frame)
+      : [];
   const revealComment = phase === "missed" ? guideComment(frames, step) : "";
   const orientation = (studentColor === "white") !== flipped ? "white" : "black";
   // SIG-1701: the side to move in the asked position (the student's side).

@@ -72,6 +72,8 @@ import { StudyLayout } from "./lesson/StudyLayout";
 import { useLessonVideos } from "./lesson/use-lesson-videos";
 import { courseMoveNavLabels, StudyTransport } from "./lesson/StudyTransport";
 import { ShortcutsDialog } from "./lesson/ShortcutsDialog";
+import { LessonSettingsDialog, LessonSettingsTrigger } from "./lesson/LessonSettingsDialog";
+import { scaledDelayMs, useLessonSettings } from "./lesson/lesson-settings";
 import { LessonMoveList, LessonMoveStrip } from "./lesson/LessonMoveList";
 import { LessonPinnedComment } from "./lesson/LessonPinnedComment";
 import { Segmented } from "@/src/studio/ui/Controls";
@@ -136,6 +138,10 @@ export function LessonView({
   const [selected, setSelected] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  // SIG-1792: the gear's per-device lesson preferences; the modal pauses
+  // autoplay and lesson shortcuts while it is open (see below).
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [lessonSettings, updateLessonSettings, resetLessonSettings] = useLessonSettings();
   // SIG-1799: the header's fixed preference (per device); toggling it only
   // re-renders the bar — the session above is never reset by display changes.
   const [fixedHeader] = useFixedHeader();
@@ -420,18 +426,31 @@ export function LessonView({
       return false;
     }
     if (result === "wrong") {
-      setPlayedMove(rejectedMove);
-      setSession((state) =>
-        lessonSessionReducer(state, { type: "wrong" }),
-      );
-      setNotice(
-        session.mode === "train"
-          ? tCourse(locale, "course.lesson.quiz.answer", {
-              played: formatSanForLocale(playedSan, locale),
-              move: formatSanForLocale(frame.move.san, locale),
-            })
-          : tCourse(locale, "course.lesson.notInLine"),
-      );
+      // SIG-1792: reduce first so the feedback knows whether this attempt
+      // reveals. An immediate retry still pending must not name the correct
+      // move (or quote the played move's sideline) — in a Test chapter that
+      // would leak the answer before the final attempt.
+      const nextSession = lessonSessionReducer(session, {
+        type: "wrong",
+        immediateRetry: lessonSettings.immediateRetry,
+        maxAttempts: lessonSettings.maxAttempts,
+      });
+      setSession(nextSession);
+      if (nextSession.revealing) {
+        setPlayedMove(rejectedMove);
+        setNotice(
+          tCourse(locale, "course.lesson.quiz.answer", {
+            played: formatSanForLocale(playedSan, locale),
+            move: formatSanForLocale(frame.move.san, locale),
+          }),
+        );
+      } else if (session.mode === "train") {
+        setPlayedMove(null);
+        setNotice(tCourse(locale, "course.lesson.settings.tryAgain"));
+      } else {
+        setPlayedMove(rejectedMove);
+        setNotice(tCourse(locale, "course.lesson.notInLine"));
+      }
       setSelected(null);
       // The board rejects the move and keeps the student on the same frame.
       return false;
@@ -487,7 +506,7 @@ export function LessonView({
       nextHref,
       endStep,
       ready: Boolean(frame) && effectiveReady && contentReadable && !informational,
-      dialogOpen: showShortcuts || sidebarDrawerOpen,
+      dialogOpen: showShortcuts || sidebarDrawerOpen || settingsOpen,
     };
   });
 
@@ -556,6 +575,8 @@ export function LessonView({
     effectiveReady &&
     !informational &&
     !sidebarDrawerOpen &&
+    // SIG-1792: nothing auto-plays behind the settings modal.
+    !settingsOpen &&
     !browsedSideline &&
     autoAdvance(session, frame);
   useEffect(() => {
@@ -566,10 +587,15 @@ export function LessonView({
       window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     const timer = window.setTimeout(
       () => actions.current.playExpected(),
-      reduced ? 0 : fastForward ? 100 : 500,
+      // SIG-1792: teach/quiz speed scales the pause; reduced motion wins.
+      scaledDelayMs(
+        fastForward ? 100 : 500,
+        session.mode === "train" ? lessonSettings.quizSpeed : lessonSettings.teachSpeed,
+        reduced,
+      ),
     );
     return () => window.clearTimeout(timer);
-  }, [shouldAutoAdvance, fastForward, session.mode, session.viewStep, session.reachedStep]);
+  }, [shouldAutoAdvance, fastForward, session.mode, session.viewStep, session.reachedStep, lessonSettings.teachSpeed, lessonSettings.quizSpeed]);
 
   const dests = useMemo(() => {
     if (!selected || !frame || !waiting) {
@@ -743,7 +769,9 @@ export function LessonView({
     );
   }
 
-  const showMarks = session.mode === "learn" || finished;
+  // SIG-1792: the finished recap can hide hint marks when asked to.
+  const hideRecapHint = finished && lessonSettings.hideHintInRecap && session.hintsUsed > 0;
+  const showMarks = (session.mode === "learn" || finished) && !hideRecapHint;
   const displayedPosition = browsedSideline ?? frame;
   const previous =
     session.viewStep > 0 ? frames[session.viewStep - 1]?.move : null;
@@ -771,15 +799,30 @@ export function LessonView({
       boxShadow: "inset 0 0 0 3px rgba(255, 255, 255, 0.55)",
     };
   }
-  for (const square of dests) {
-    squareStyles[square] = {
-      ...(squareStyles[square] ?? {}),
-      backgroundImage:
-        "radial-gradient(circle, rgba(0,0,0,0.28) 22%, transparent 23%)",
-    };
+  // SIG-1792: legal-move dots are a preference (click-to-move still uses
+  // `dests` above, so hiding the dots never breaks click-to-click play).
+  if (lessonSettings.highlightLegalMoves) {
+    for (const square of dests) {
+      squareStyles[square] = {
+        ...(squareStyles[square] ?? {}),
+        backgroundImage:
+          "radial-gradient(circle, rgba(0,0,0,0.28) 22%, transparent 23%)",
+      };
+    }
   }
   // Aprender's blue guide arrow and Treinar's second hint/mistake reveal never overlap.
-  const arrows = [...guideArrows(session, frame), ...hintArrows(session, frame)];
+  // SIG-1792: per-mode guided arrows from the gear (a pending Test question
+  // is never guided — see `guideArrows`).
+  const arrows = hideRecapHint
+    ? []
+    : [
+        ...guideArrows(session, frame, {
+          guidedWhileLearning: lessonSettings.guidedWhileLearning,
+          guidedWhileReviewing: lessonSettings.guidedWhileReviewing,
+          testChapter: isTest,
+        }),
+        ...hintArrows(session, frame),
+      ];
   const revealComment = session.revealing ? guideComment(frames, session.viewStep) : "";
   const orientation =
     (studentColor === "white") !== flipped ? "white" : "black";
@@ -849,7 +892,12 @@ export function LessonView({
         onShortcuts={() => setShowShortcuts(true)}
         fixed={fixedHeader}
         sidebarButton={sidebarButton}
-        displayControls={displayControls}
+        displayControls={(
+          <>
+            <LessonSettingsTrigger locale={locale} onOpen={() => setSettingsOpen(true)} open={settingsOpen} />
+            {displayControls}
+          </>
+        )}
         actions={[
           ...(hasCustomStart(frames[0]?.fen ?? START_FEN) ? [] : [{
             id: "add-to-repertoire",
@@ -1185,6 +1233,15 @@ export function LessonView({
         <ShortcutsDialog
           locale={locale}
           onClose={() => setShowShortcuts(false)}
+        />
+      ) : null}
+      {settingsOpen ? (
+        <LessonSettingsDialog
+          locale={locale}
+          settings={lessonSettings}
+          onChange={updateLessonSettings}
+          onReset={resetLessonSettings}
+          onClose={() => setSettingsOpen(false)}
         />
       ) : null}
     </div>

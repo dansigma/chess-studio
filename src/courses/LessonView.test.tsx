@@ -93,6 +93,7 @@ mock.module("@/src/courses/store.ts", {
 });
 
 const { LessonView } = await import("./LessonView.tsx");
+const { LESSON_SETTINGS_KEY } = await import("./lesson/lesson-settings.ts");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
 
@@ -157,6 +158,7 @@ beforeEach(() => {
   progressReady = true;
   signedInUser = true;
   setTestUrl(`/admin/courses/${COURSE.id}/preview/v1`);
+  window.localStorage.removeItem(LESSON_SETTINGS_KEY);
   act(() => {
     useStudioStore.setState({
       settings: { ...DEFAULT_SETTINGS, locale: "en", moveSound: false },
@@ -572,6 +574,169 @@ test("SIG-1682: a mistake in Train pauses with arrow, author comment, and Contin
   } finally {
     window.matchMedia = originalMatchMedia;
   }
+});
+
+// SIG-1792: the gear dialog pauses the opponent autoplay behind it and
+// resumes (with a fresh pause) after it closes.
+test("SIG-1792: opening lesson settings pauses opponent autoplay behind the modal", async () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. e4 {Control the center.} e5 2. Nf3" }] }],
+  };
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+  try {
+    setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element, square);
+      fireEvent.click(element);
+    };
+    // Answer 1. e4 correctly: the opponent reply is now counting down.
+    clickSquare("e2");
+    clickSquare("e4");
+    // Open the gear before the pause elapses.
+    fireEvent.click(screen.getByRole("button", { name: "Lesson settings" }));
+    assert.ok(screen.getByRole("dialog", { name: "Lesson settings" }));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    // The 500ms pause would have fired: the e5 pawn must still be on e7.
+    assert.ok(container.querySelector('[data-square="e7"] [data-piece]'));
+    assert.equal(container.querySelector('[data-square="e5"] [data-piece]'), null);
+
+    // Closing resumes the countdown; e5 lands and the next question waits.
+    fireEvent.keyDown(window, { key: "Escape" });
+    assert.equal(screen.queryByRole("dialog"), null);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+    assert.ok(container.querySelector('[data-square="e5"] [data-piece]'));
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 2/2 – White to play");
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+// SIG-1792: turning immediate retry on in the gear (Train) keeps the
+// student on the move; the correct move is named only after the attempts
+// are spent, and the first miss still schedules the retry.
+test("SIG-1792: immediate retry from the gear defers the Train reveal and keeps first-miss scheduling", async () => {
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{
+      ...chapter,
+      variations: [{ id: "v1", title: "Line One", pgn: "1. e4 {Control the center.} e5 2. Nf3 {Develops the knight.}" }],
+    }],
+  };
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  try {
+    setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element, square);
+      fireEvent.click(element);
+    };
+
+    fireEvent.click(screen.getByRole("button", { name: "Lesson settings" }));
+    fireEvent.click(screen.getByLabelText<HTMLInputElement>("Retry a wrong move immediately"));
+    fireEvent.change(screen.getByLabelText("Attempts before showing the answer"), { target: { value: "2" } });
+    // Lesson shortcuts are inert while the modal is open.
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/2 – White to play");
+    fireEvent.keyDown(window, { key: "Escape" });
+    assert.equal(screen.queryByRole("dialog"), null);
+
+    // First wrong attempt: generic feedback, no answer, no arrow/comment.
+    clickSquare("d2");
+    clickSquare("d4");
+    assert.equal(screen.getByRole("alert").textContent, "That is not the correct move. Try again.");
+    assert.equal(container.querySelector('[id*="-arrowhead-"]'), null);
+    assert.equal(screen.queryByText("Control the center."), null);
+    assert.equal(screen.queryByRole("button", { name: "Continue" }), null);
+
+    // Second wrong attempt spends the limit and reveals as today.
+    clickSquare("d2");
+    clickSquare("d4");
+    assert.equal(
+      screen.getByRole("alert").textContent,
+      "d4 is not the correct move. e4 is the correct move. This position will come back.",
+    );
+    assert.ok(container.querySelector('[id*="-arrowhead-"][id$="-e2-e4"]'));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 2/2 – White to play");
+
+    // Solve 2. Nf3; the missed 1. e4 returns as the queued retry.
+    clickSquare("g1");
+    clickSquare("f3");
+    assert.equal(container.querySelector("[data-lesson-mode]")?.textContent, "Quiz 1/2 – White to play");
+    clickSquare("e2");
+    clickSquare("e4");
+    assert.ok(container.querySelector("[data-lesson-summary]"));
+    assert.ok(screen.getByText("Right first time: 1"));
+    assert.ok(screen.getByText("Needed a retry: 1"));
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+// SIG-1792: guided arrows while reviewing show in Train, but a pending
+// Test question never leaks its arrow even with the preference on.
+test("SIG-1792: the reviewing guide arrow shows in Train but never on a pending Test question", () => {
+  window.localStorage.setItem(LESSON_SETTINGS_KEY, JSON.stringify({ guidedWhileReviewing: true }));
+  const chapter = COURSE.chapters[0];
+  const variations = [{ id: "v1", title: "Line One", pgn: "1. e4 e5" }];
+  const trainCourse: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations }],
+  };
+  setTestUrl(`/courses/${trainCourse.slug}/v1?modo=treinar`);
+  const train = render(<LessonView course={trainCourse} variationId="v1" />);
+  assert.ok(train.container.querySelector('[id*="-arrowhead-"][id$="-e2-e4"]'));
+  cleanup();
+
+  const testCourse: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, kind: "test" as const, variations }],
+  };
+  setTestUrl(`/courses/${testCourse.slug}/v1?modo=treinar`);
+  const testView = render(<LessonView course={testCourse} variationId="v1" />);
+  assert.equal(testView.container.querySelector('[id*="-arrowhead-"]'), null);
+});
+
+// SIG-1792: with legal-move dots off, selecting a piece paints no
+// destination dots — but click-to-move still plays the move.
+test("SIG-1792: hidden legal-move dots keep click-to-move working in the lesson", () => {
+  window.localStorage.setItem(LESSON_SETTINGS_KEY, JSON.stringify({ highlightLegalMoves: false }));
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{ ...chapter, variations: [{ id: "v1", title: "Line One", pgn: "1. e4 e5 2. Nf3" }] }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  const clickSquare = (square: string) => {
+    const element = container.querySelector(`[data-square="${square}"]`);
+    assert.ok(element, square);
+    fireEvent.click(element);
+  };
+  clickSquare("e2");
+  const destSquare = container.querySelector('[data-square="e4"]');
+  assert.ok(destSquare);
+  assert.doesNotMatch(destSquare.outerHTML, /radial-gradient/);
+  clickSquare("e4");
+  assert.equal(screen.queryByRole("alert"), null);
 });
 
 // SIG-1756: playing a move the author wrote as a sideline quotes that

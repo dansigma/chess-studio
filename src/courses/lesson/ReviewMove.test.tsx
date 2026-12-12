@@ -16,6 +16,12 @@ const { dueMoveQueue } = await import("../review-queue.ts");
 const { prepareCourseMoves, projectMoveProgress } = await import("../move-progress.ts");
 const { useStudioStore } = await import("@/src/store/studio-store.ts");
 const { DEFAULT_SETTINGS } = await import("@/src/store/slices/settings.ts");
+const { LESSON_SETTINGS_DEFAULTS } = await import("./lesson-settings.ts");
+
+const withSettings = (patch: Partial<typeof LESSON_SETTINGS_DEFAULTS>) => ({
+  ...LESSON_SETTINGS_DEFAULTS,
+  ...patch,
+});
 
 beforeEach(() => {
   act(() => {
@@ -55,10 +61,25 @@ function dueItems(course: Course) {
   return dueMoveQueue(course, progress, NOW).map((move) => ({ move, retry: false }));
 }
 
-function setup(course: Course, index: number, locale: "en" | "pt-br" = "en") {
+type ReviewSettings = Parameters<typeof ReviewMove>[0]["settings"];
+
+function setup(
+  course: Course,
+  index: number,
+  locale: "en" | "pt-br" = "en",
+  settings?: ReviewSettings,
+  settingsOpen?: boolean,
+) {
   const answers: boolean[] = [];
   const view = render(
-    <ReviewMove locale={locale} course={course} item={dueItems(course)[index]} onAnswer={(correct) => answers.push(correct)} />,
+    <ReviewMove
+      locale={locale}
+      course={course}
+      item={dueItems(course)[index]}
+      onAnswer={(correct) => answers.push(correct)}
+      settings={settings}
+      settingsOpen={settingsOpen}
+    />,
   );
   const click = (square: string) => {
     const element = view.container.querySelector(`[data-square="${square}"]`);
@@ -253,6 +274,98 @@ test("sideline commentary shows after a missed answer, not while waiting", async
   assert.ok(container.querySelector("[data-lesson-sidelines]"));
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   assert.deepEqual(answers, [false]);
+});
+
+// SIG-1792: immediate retry stays on the position without naming the
+// answer; only the spent attempt limit reveals it (arrow + comment), and
+// Continue then grades the first miss as false.
+test("SIG-1792: immediate retry defers the reveal until the attempt limit", async () => {
+  const { answers, click, container } = setup(
+    courseWith("1. e4 e5 2. Nf3 {Develops and attacks e5.} Nc6 *", "white"),
+    1,
+    "en",
+    withSettings({ immediateRetry: true, maxAttempts: 2 }),
+  );
+  await wait(650);
+  click("b1");
+  click("c3");
+  assert.equal(screen.getByRole("alert").textContent, "That is not the correct move. Try again.");
+  assert.equal(container.querySelector('[id*="-arrowhead-"]'), null);
+  assert.equal(screen.queryByText("Develops and attacks e5."), null);
+  assert.equal(screen.queryByRole("button", { name: "Continue" }), null);
+  assert.deepEqual(answers, []);
+
+  click("b1");
+  click("c3");
+  assert.equal(
+    screen.getByRole("alert").textContent,
+    "Nc3 is not the correct move. Nf3 is the correct move. This position will come back.",
+  );
+  assert.ok(container.querySelector('[id*="-arrowhead-"][id$="-g1-f3"]'));
+  assert.equal(container.querySelector("[data-review-reveal-comment]")?.textContent, "Develops and attacks e5.");
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  assert.deepEqual(answers, [false]);
+});
+
+test("SIG-1792: a correct move after immediate retries still grades the first miss false", async () => {
+  const { answers, click } = setup(
+    courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"),
+    1,
+    "en",
+    withSettings({ immediateRetry: true, maxAttempts: 3 }),
+  );
+  await wait(650);
+  click("b1");
+  click("c3");
+  assert.deepEqual(answers, []);
+  click("g1");
+  click("f3");
+  await waitFor(() => assert.deepEqual(answers, [false]), { timeout: 3000 });
+});
+
+test("SIG-1792: hiding legal-move dots keeps click-to-move working", async () => {
+  const { answers, click, container } = setup(
+    courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"),
+    1,
+    "en",
+    withSettings({ highlightLegalMoves: false }),
+  );
+  await wait(650);
+  click("g1");
+  const destSquare = container.querySelector('[data-square="f3"]');
+  assert.ok(destSquare);
+  assert.doesNotMatch(destSquare.outerHTML, /radial-gradient/);
+  // The destination was not lost: clicking it still plays the move.
+  click("f3");
+  await waitFor(() => assert.deepEqual(answers, [true]), { timeout: 3000 });
+});
+
+test("SIG-1792: guided key move while reviewing shows the arrow while waiting", async () => {
+  const guided = setup(
+    courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"),
+    1,
+    "en",
+    withSettings({ guidedWhileReviewing: true }),
+  );
+  await wait(650);
+  assert.ok(guided.container.querySelector('[id*="-arrowhead-"][id$="-g1-f3"]'));
+  guided.click("g1");
+  guided.click("f3");
+  await waitFor(() => assert.deepEqual(guided.answers, [true]), { timeout: 3000 });
+});
+
+test("SIG-1792: the lesson settings modal pauses the opponent timer behind it", async () => {
+  const { answers, container } = setup(
+    courseWith("1. e4 e5 2. Nf3 Nc6 *", "white"),
+    1,
+    "en",
+    withSettings({}),
+    true,
+  );
+  await wait(650);
+  // Still in the opponent phase behind the modal: no waiting card yet.
+  assert.equal(container.querySelector("[data-review-waiting]"), null);
+  assert.deepEqual(answers, []);
 });
 
 test("SIG-1646: Play from here appears only after the move is answered", async () => {

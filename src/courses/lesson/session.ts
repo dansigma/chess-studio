@@ -23,6 +23,12 @@ export type LessonSession = {
   retryQueue?: number[];
   retrying?: boolean;
   revealing?: boolean;
+  /**
+   * SIG-1792: wrong attempts at the current frontier question in this
+   * presentation (immediate retry). Reset whenever the frontier advances;
+   * absent means no wrong attempt yet at this question.
+   */
+  attemptsAtStep?: number;
   hintsUsed: number;
   /** Current rung of the Treinar hint ladder. */
   hintLevel: LessonHintLevel;
@@ -48,8 +54,13 @@ export type LessonSessionAction =
   | { type: "view"; step: number; lastStep: number }
   /** One frame forward: a correct student move or an auto-played opponent move. */
   | { type: "advance"; lastStep: number }
-  /** In Train, reveal the answer and send the missed question to the queue. */
-  | { type: "wrong" }
+  /**
+   * A wrong student move. In Train it reveals the answer and sends the
+   * missed question to the queue — unless immediate retry (SIG-1792) keeps
+   * the student on the same position until `maxAttempts` wrong attempts.
+   * Defaults (no fields) reproduce the reveal-on-first-miss behaviour.
+   */
+  | { type: "wrong"; immediateRetry?: boolean; maxAttempts?: number }
   /** Treinar only: next rung of the hint ladder, counted. */
   | { type: "hint" };
 
@@ -142,6 +153,8 @@ export function lessonSessionReducer(
         viewStep: step,
         hintLevel: 0,
         revealing: false,
+        // The next question (or queued retry) starts with no wrong attempts.
+        attemptsAtStep: undefined,
         retrying: retryStep !== undefined,
         retryQueue,
         phase: phaseAt(step, last),
@@ -152,14 +165,25 @@ export function lessonSessionReducer(
         return state;
       }
       const quiz = state.mode === "train";
+      const attempts = (state.attemptsAtStep ?? 0) + 1;
+      // SIG-1792: in a quiz the first wrong attempt of a presentation is the
+      // mistake (counted once, and the again/scheduling mark lands then);
+      // later immediate retries at the same position only spend attempts.
+      // Learn keeps counting every wrong move, as before.
+      const firstMiss = !quiz || attempts === 1;
+      const maxAttempts = Math.max(1, Math.min(Math.round(action.maxAttempts ?? 1) || 1, 5));
+      const revealing = quiz && (!action.immediateRetry || attempts >= maxAttempts);
       return {
         ...state,
-        mistakes: state.mistakes + 1,
-        mistakesByStep: {
-          ...state.mistakesByStep,
-          [state.reachedStep]: (state.mistakesByStep?.[state.reachedStep] ?? 0) + 1,
-        },
-        revealing: quiz,
+        mistakes: firstMiss ? state.mistakes + 1 : state.mistakes,
+        mistakesByStep: firstMiss
+          ? {
+              ...state.mistakesByStep,
+              [state.reachedStep]: (state.mistakesByStep?.[state.reachedStep] ?? 0) + 1,
+            }
+          : state.mistakesByStep,
+        revealing,
+        attemptsAtStep: attempts,
         againByStep: quiz && !state.retrying
           ? { ...state.againByStep, [state.reachedStep]: 1 }
           : state.againByStep,
@@ -236,12 +260,36 @@ export function moveArrow(frame: LessonFrame | undefined): LessonGuideArrow[] {
   ];
 }
 
-/** The blue guide arrow of the move to play; only while the student is waiting. */
+export type GuideArrowOptions = {
+  /** SIG-1792: show the guide arrow while learning (default true, as today). */
+  guidedWhileLearning?: boolean;
+  /** SIG-1792: show the guide arrow while reviewing/training (default false). */
+  guidedWhileReviewing?: boolean;
+  /**
+   * SIG-1792: a Test chapter question is never guided while it is pending —
+   * the arrow would leak the answer before the student answers.
+   */
+  testChapter?: boolean;
+};
+
+/**
+ * The blue guide arrow of the move to play; only while the student is
+ * waiting. Defaults reproduce today: Learn guided, Train/Review only the
+ * after-miss (hint/reveal) arrow. The Train hint ladder's own arrow comes
+ * from `hintArrows`, so a guided Train arrow yields to it at rung two.
+ */
 export function guideArrows(
   state: LessonSession,
   frame: LessonFrame | undefined,
+  options: GuideArrowOptions = {},
 ): LessonGuideArrow[] {
-  if (state.mode !== "learn" || !lessonWaiting(state, frame)) {
+  if (!lessonWaiting(state, frame) || options.testChapter) {
+    return [];
+  }
+  if (state.mode === "learn") {
+    return options.guidedWhileLearning ?? true ? moveArrow(frame) : [];
+  }
+  if (!options.guidedWhileReviewing || state.hintLevel >= 2) {
     return [];
   }
   return moveArrow(frame);
