@@ -240,6 +240,11 @@ test("informational lines ignore train mode and browse without recording progres
   assert.ok(readerFooter.className.includes("lg:flex"));
   assert.equal(container.querySelector("[data-lesson-mode]"), null);
   assert.ok(screen.getAllByText("Introduction.").length > 0);
+  assert.ok(container.querySelector('[data-sidebar-line="v1"][aria-current="step"]'));
+  fireEvent.click(screen.getByRole("button", { name: "Open chapter list" }));
+  fireEvent.keyDown(window, { key: "ArrowRight" });
+  assert.equal(container.querySelector("[data-move-step='1'][aria-current='step']"), null);
+  fireEvent.keyDown(window, { key: "Escape" });
   fireEvent.keyDown(window, { key: "ArrowRight" });
   assert.equal(container.querySelector("[data-move-step='1'][aria-current='step']")?.textContent, "e4");
   assert.ok(screen.getAllByText("Control the center.").length > 0);
@@ -1021,6 +1026,8 @@ test("SIG-1787: the chapter drawer opens from the header and closes on navigate/
   const dialog = screen.getByRole("dialog", { name: "Course chapters" });
   assert.equal(dialog.getAttribute("aria-modal"), "true");
   assert.ok(dialog.querySelector('a[data-sidebar-line="v2"]'), "drawer lists the other line");
+  fireEvent.keyDown(window, { key: "?" });
+  assert.equal(screen.getAllByRole("dialog").length, 1, "lesson shortcuts are suspended inside the drawer");
   // Following a line closes the drawer.
   fireEvent.click(dialog.querySelector('a[data-sidebar-line="v2"]')!);
   assert.equal(screen.queryByRole("dialog"), null);

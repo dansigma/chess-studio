@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, BookOpen, Keyboard, Swords } from "lucide-react";
 import { START_FEN } from "@/src/chess/tree";
@@ -38,8 +38,15 @@ import {
  * reader has no progress to write.
  */
 export function VariationReader({
-  id, title, courseTitle, courseHref, color, frames, locale, videoUrl, videoTitle, videos, watched, onWatched,
+  navigation, id, title, courseTitle, courseHref, color, frames, locale, videoUrl, videoTitle, videos, watched, onWatched,
 }: {
+  navigation?: {
+    sidebarContent: ReactNode;
+    sidebarButton: ReactNode;
+    sidebarCollapsed: boolean;
+    sidebarDrawer: ReactNode;
+    displayControls: ReactNode;
+  };
   id: string;
   title: string;
   courseTitle: string;
@@ -75,9 +82,10 @@ export function VariationReader({
     [last],
   );
 
+  const dialogOpen = showShortcuts || Boolean(navigation?.sidebarDrawer);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      const action = lessonShortcut(event, { dialogOpen: showShortcuts });
+      const action = lessonShortcut(event, { dialogOpen });
       if (!action || action === "primary") return;
       event.preventDefault();
       switch (action) {
@@ -91,7 +99,7 @@ export function VariationReader({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [last, showShortcuts, selectMainStep]);
+  }, [last, dialogOpen, selectMainStep]);
 
   const moveList = {
     locale,
@@ -121,7 +129,8 @@ export function VariationReader({
           <h1 className="min-w-12 shrink truncate text-body font-semibold text-studio-fg">{title}</h1>
           <span className="inline-flex shrink-0 items-center gap-1 text-caption text-studio-muted"><BookOpen size={14} aria-hidden="true" />{tCourse(locale, "course.variation.reader")}</span>
         </div>
-        <LessonDisplayControls locale={locale} />
+        {navigation?.sidebarButton}
+        {navigation?.displayControls ?? <LessonDisplayControls locale={locale} />}
         <LessonActionsMenu
           label={tCourse(locale, "course.lesson.menu")}
           actions={[
@@ -141,6 +150,8 @@ export function VariationReader({
         />
       </header>
       <StudyLayout
+        sidebar={navigation?.sidebarContent}
+        sidebarCollapsed={navigation?.sidebarCollapsed}
         locale={locale}
         videoUrl={videoUrl}
         videoTitle={videoTitle}
@@ -197,6 +208,7 @@ export function VariationReader({
         />
         <LessonMoveStrip {...moveList} />
       </StudyLayout>
+      {navigation?.sidebarDrawer}
       </main>
       {showShortcuts ? <ShortcutsDialog locale={locale} onClose={() => setShowShortcuts(false)} /> : null}
     </>

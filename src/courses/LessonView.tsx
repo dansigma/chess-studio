@@ -487,7 +487,7 @@ export function LessonView({
       nextHref,
       endStep,
       ready: Boolean(frame) && effectiveReady && contentReadable && !informational,
-      dialogOpen: showShortcuts,
+      dialogOpen: showShortcuts || sidebarDrawerOpen,
     };
   });
 
@@ -555,6 +555,7 @@ export function LessonView({
     lessonKey === currentLessonKey &&
     effectiveReady &&
     !informational &&
+    !sidebarDrawerOpen &&
     !browsedSideline &&
     autoAdvance(session, frame);
   useEffect(() => {
@@ -676,6 +677,44 @@ export function LessonView({
     );
   }
 
+  // SIG-1787: all chapters of the course, expandable, in the left sidebar
+  // (and in the drawer below `xl`). Preview has no review route, so its
+  // Review tab is omitted there, matching the line cards' preview rule.
+  const sidebarContent = (
+    <LessonChapterSidebar
+      locale={locale}
+      course={loaded.course}
+      courseHref={courseHref}
+      currentVariationId={variationId}
+      filter={filter}
+      progress={effectiveProgress}
+      reviewHref={isPreview ? undefined : withStudyFilter(reviewHref(loaded.course.slug), filter)}
+      onNavigate={() => setSidebarDrawerOpen(false)}
+    />
+  );
+  const sidebarButton = (
+    <span className="xl:hidden">
+      <LessonSidebarTrigger
+        locale={locale}
+        open={sidebarDrawerOpen}
+        onClick={() => setSidebarDrawerOpen(true)}
+      />
+    </span>
+  );
+  const displayControls = (
+    <LessonDisplayControls
+      locale={locale}
+      sidebarCollapsed={sidebarCollapsed}
+      onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+      onResetSidebar={clearSidebarCollapsed}
+    />
+  );
+  const sidebarDrawer = sidebarDrawerOpen ? (
+    <LessonChapterDrawer locale={locale} onClose={() => setSidebarDrawerOpen(false)}>
+      {sidebarContent}
+    </LessonChapterDrawer>
+  ) : null;
+
   if (informational) {
     return (
       <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
@@ -683,6 +722,7 @@ export function LessonView({
         {previewBanner}
         <VariationReader
           key={variationId}
+          navigation={{ sidebarContent, sidebarCollapsed, sidebarButton, sidebarDrawer, displayControls }}
           id={variationId}
           title={loaded.variation.title}
           courseTitle={loaded.course.title}
@@ -755,21 +795,7 @@ export function LessonView({
     currentChapterSummary.learned +
       (finished && isTrainable(loaded.variation) && !effectiveProgress[variationId]?.learned ? 1 : 0),
   );
-  // SIG-1787: all chapters of the course, expandable, in the left sidebar
-  // (and in the drawer below `xl`). Preview has no review route, so its
-  // Review tab is omitted there, matching the line cards' preview rule.
-  const sidebarContent = (
-    <LessonChapterSidebar
-      locale={locale}
-      course={loaded.course}
-      courseHref={courseHref}
-      currentVariationId={variationId}
-      filter={filter}
-      progress={effectiveProgress}
-      reviewHref={isPreview ? undefined : withStudyFilter(reviewHref(loaded.course.slug), filter)}
-      onNavigate={() => setSidebarDrawerOpen(false)}
-    />
-  );
+
 
   // SIG-1700: the guidance line lives only in the pinned block; the footer
   // renders only when it holds an interactive control. Tabs appear only
@@ -823,23 +849,8 @@ export function LessonView({
         progress={effectiveProgress}
         onShortcuts={() => setShowShortcuts(true)}
         fixed={fixedHeader}
-        sidebarButton={
-          <span className="xl:hidden">
-            <LessonSidebarTrigger
-              locale={locale}
-              open={sidebarDrawerOpen}
-              onClick={() => setSidebarDrawerOpen(true)}
-            />
-          </span>
-        }
-        displayControls={
-          <LessonDisplayControls
-            locale={locale}
-            sidebarCollapsed={sidebarCollapsed}
-            onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
-            onResetSidebar={() => clearSidebarCollapsed()}
-          />
-        }
+        sidebarButton={sidebarButton}
+        displayControls={displayControls}
         actions={[
           ...(hasCustomStart(frames[0]?.fen ?? START_FEN) ? [] : [{
             id: "add-to-repertoire",
@@ -1167,14 +1178,7 @@ export function LessonView({
           </div>
         ) : null}
       </StudyLayout>
-      {sidebarDrawerOpen ? (
-        <LessonChapterDrawer
-          locale={locale}
-          onClose={() => setSidebarDrawerOpen(false)}
-        >
-          {sidebarContent}
-        </LessonChapterDrawer>
-      ) : null}
+      {sidebarDrawer}
       </main>
       {/* SIG-1743 review: h-dvh shell — footer from lg up only. */}
       <SiteFooter hideBelowLg />
