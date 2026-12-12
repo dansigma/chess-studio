@@ -64,11 +64,12 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
   // course-wishlist.ts). `savedReady` gates the Saved filter so a shared
   // ?salvos=1 link never flashes an empty grid before the list resolves.
   const [savedIds, setSavedIds] = useState<string[]>([]);
-  const [savedReady, setSavedReady] = useState(false);
+  const [loadedOwner, setLoadedOwner] = useState<string | null>();
+  const savedReady = ready && loadedOwner === userId;
   const [saveError, setSaveError] = useState(false);
   const [savedSyncFailed, setSavedSyncFailed] = useState(false);
   const [guestSaveOffer, setGuestSaveOffer] = useState(false);
-  const [pendingSaved, setPendingSaved] = useState<ReadonlySet<string>>(new Set());
+  const [pendingSaved, setPendingSaved] = useState(false);
   const userIdRef = useRef(userId);
   useEffect(() => {
     userIdRef.current = userId;
@@ -80,20 +81,23 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
       const result = await hydrateCourseWishlist(
         userId ? createBrowserSupabase() : null,
         userId,
+        () => cancel,
       );
       if (cancel) return;
       setSavedIds(result.saved);
       setSavedSyncFailed(!result.synced);
-      setSavedReady(true);
+      setLoadedOwner(userId);
+      setSaveError(false);
+      setGuestSaveOffer(false);
     })();
     return () => {
       cancel = true;
     };
   }, [ready, userId]);
-  const savedSet = useMemo(() => new Set(savedIds), [savedIds]);
+  const savedSet = useMemo(() => new Set(savedReady ? savedIds : []), [savedReady, savedIds]);
 
   const toggleSaved = async (course: CatalogCourse) => {
-    if (pendingSaved.has(course.id)) return;
+    if (!savedReady || pendingSaved) return;
     const toggleUserId = userIdRef.current;
     const previous = savedIds;
     const wasSaved = previous.includes(course.id);
@@ -108,7 +112,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
       setGuestSaveOffer(!wasSaved);
       return;
     }
-    setPendingSaved((pending) => new Set(pending).add(course.id));
+    setPendingSaved(true);
     try {
       const ok = await persistCourseWishlistChange(
         createBrowserSupabase(),
@@ -120,15 +124,9 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
         setSavedIds(previous);
         writeLocalCourseWishlist(previous, toggleUserId);
         setSaveError(true);
-      } else if (ok) {
-        setSavedSyncFailed(false);
       }
     } finally {
-      setPendingSaved((pending) => {
-        const remaining = new Set(pending);
-        remaining.delete(course.id);
-        return remaining;
-      });
+      setPendingSaved(false);
     }
   };
 
@@ -230,7 +228,7 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
           ) : null}
           {!loading && !positionError && visible.map((course, index) => (
             // SIG-1730: only the first card's cover can be above the fold.
-            <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} isAdmin={isAdmin} priority={index === 0} saved={savedSet.has(course.id)} saveToggleDisabled={pendingSaved.has(course.id) || !savedReady} onToggleSaved={toggleSaved} />
+            <CourseCard key={course.id} course={course} locale={locale} progress={projections.get(course.id) ?? {}} ready={ready} isAdmin={isAdmin} priority={index === 0} saved={savedSet.has(course.id)} saveToggleDisabled={pendingSaved || !savedReady} onToggleSaved={toggleSaved} />
           ))}
         </div>
       </main>

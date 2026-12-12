@@ -138,15 +138,15 @@ describe("hydrateCourseWishlist", () => {
     assert.deepEqual(readLocalCourseWishlist(), [COURSE_2, COURSE_3, COURSE_1]);
   });
 
-  it("sign-in: a failed remote read keeps the guest list unmarked for retry", async () => {
+  it("sign-in: a failed remote read keeps the guest list scoped for retry", async () => {
     writeLocalCourseWishlist([COURSE_1], null);
     const { client, inserts } = wishlistClient({ selectError: { code: "PGRST000", message: "down" } });
     assert.deepEqual(await hydrateCourseWishlist(client, USER_A), { saved: [COURSE_1], synced: false });
     assert.equal(inserts.length, 0);
-    assert.equal(readCourseWishlistOwner(), null);
+    assert.equal(readCourseWishlistOwner(), USER_A);
   });
 
-  it("sign-in: a failed merge upload stays unmarked so the next hydrate retries", async () => {
+  it("sign-in: a failed merge retries only pending saves on the same account", async () => {
     writeLocalCourseWishlist([COURSE_1, COURSE_2], null);
     const { client } = wishlistClient({
       remote: [],
@@ -155,7 +155,27 @@ describe("hydrateCourseWishlist", () => {
     const result = await hydrateCourseWishlist(client, USER_A);
     assert.deepEqual(result.saved, [COURSE_1, COURSE_2]);
     assert.equal(result.synced, false);
-    assert.equal(readCourseWishlistOwner(), null);
+    assert.equal(readCourseWishlistOwner(), USER_A);
+    const retry = wishlistClient();
+    await hydrateCourseWishlist(retry.client, USER_A);
+    assert.deepEqual(retry.inserts, [{ user_id: USER_A, course_id: COURSE_2 }]);
+  });
+
+  it("never imports a partial merge into another account", async () => {
+    writeLocalCourseWishlist([COURSE_1], null);
+    const first = wishlistClient({ remote: [COURSE_2], insertError: { code: "500" } });
+    await hydrateCourseWishlist(first.client, USER_A);
+    const second = wishlistClient({ remote: [COURSE_3] });
+    assert.deepEqual(await hydrateCourseWishlist(second.client, USER_B), { saved: [COURSE_3], synced: true });
+    assert.deepEqual(second.inserts, []);
+  });
+
+  it("a late response cannot overwrite the next account's cache", async () => {
+    const first = hydrateCourseWishlist(wishlistClient({ remote: [COURSE_1] }).client, USER_A);
+    writeLocalCourseWishlist([COURSE_2], USER_B);
+    await first;
+    assert.equal(readCourseWishlistOwner(), USER_B);
+    assert.deepEqual(readLocalCourseWishlist(), [COURSE_2]);
   });
 
   it("sign-in: ids whose course left the catalog drop silently (FK / unpublished RLS)", async () => {

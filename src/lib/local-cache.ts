@@ -21,6 +21,7 @@ export const COURSE_PROGRESS_OWNER_KEY = `${COURSE_PROGRESS_KEY}:owner`;
 // it into the account); once merged it carries the owner marker below, so
 // another account (or a signed-out visitor) never adopts it.
 export const COURSE_WISHLIST_KEY = "xd-course-wishlist";
+export const COURSE_WISHLIST_PENDING_KEY = `${COURSE_WISHLIST_KEY}:pending`;
 export const COURSE_WISHLIST_OWNER_KEY = `${COURSE_WISHLIST_KEY}:owner`;
 export const REPERTOIRE_PROGRESS_KEY = "xd-repertoire-progress";
 export const REPERTOIRE_PROGRESS_OWNER_KEY = `${REPERTOIRE_PROGRESS_KEY}:owner`;
@@ -56,6 +57,7 @@ export const USER_LOCAL_CACHE_KEYS = [
   COURSE_PROGRESS_OWNER_KEY,
   COURSE_WISHLIST_KEY,
   COURSE_WISHLIST_OWNER_KEY,
+  COURSE_WISHLIST_PENDING_KEY,
   REPERTOIRE_PROGRESS_KEY,
   REPERTOIRE_PROGRESS_OWNER_KEY,
   MISTAKE_EXERCISES_KEY,

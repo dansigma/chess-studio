@@ -19,6 +19,7 @@
 // doesn't match it.
 import {
   COURSE_WISHLIST_KEY,
+  COURSE_WISHLIST_PENDING_KEY,
   isCourseWishlistOwnedBy,
   readCourseWishlistOwner,
   readJsonCache,
@@ -88,12 +89,17 @@ export function readLocalCourseWishlist(): string[] {
 }
 
 export function writeLocalCourseWishlist(saved: readonly string[], userId: string | null): void {
+  if (userId) writeCourseWishlistOwner(userId);
   writeRawCache(COURSE_WISHLIST_KEY, JSON.stringify(normalizeCourseWishlist(saved)));
-  writeCourseWishlistOwner(userId);
+  if (!userId) {
+    removeRawCache(COURSE_WISHLIST_PENDING_KEY);
+    writeCourseWishlistOwner(null);
+  }
 }
 
 function dropLocalCourseWishlist(): void {
   removeRawCache(COURSE_WISHLIST_KEY);
+  removeRawCache(COURSE_WISHLIST_PENDING_KEY);
   writeCourseWishlistOwner(null);
 }
 
@@ -182,12 +188,12 @@ async function fetchRemoteWishlist(
  * - guest: the local list (a previous account's marked list is dropped);
  * - signed-in, list already marked for this account: remote rows win;
  * - signed-in, unmarked guest list: union-merge into the account, uploading
- *   the local-only ids. The list stays unmarked until every upload lands, so
- *   a later hydrate retries whatever failed; `synced` reports that.
+ *   the local-only ids. Only those still pending are retried on next load.
  */
 export async function hydrateCourseWishlist(
   client: unknown,
   userId: string | null,
+  cancelled: () => boolean = () => false,
 ): Promise<{ saved: string[]; synced: boolean }> {
   if (!isCourseWishlistOwnedBy(userId)) {
     // Another account's marked list: never adopt it; a guest just gets an
@@ -201,22 +207,22 @@ export async function hydrateCourseWishlist(
   if (!userId) {
     return { saved: local, synced: true };
   }
+  // Claim guest saves before any await. Never leave remote ids in a guest
+  // cache, even when only some of the uploads succeed.
+  const pending = readCourseWishlistOwner() === userId
+    ? normalizeCourseWishlist(readJsonCache<unknown>(COURSE_WISHLIST_PENDING_KEY, []))
+        .filter((id) => local.includes(id))
+    : local;
+  writeCourseWishlistOwner(userId);
+  writeRawCache(COURSE_WISHLIST_PENDING_KEY, JSON.stringify(pending));
+  const stale = () => cancelled() || readCourseWishlistOwner() !== userId;
   const db = asWishlistClient(client);
-  if (!db) {
-    // Local-only mode (no Supabase client): keep the browser copy as-is.
-    return { saved: local, synced: true };
-  }
+  if (!db) return { saved: local, synced: false };
   const remote = await fetchRemoteWishlist(db, userId);
-  if (remote === null) {
-    return { saved: local, synced: false };
-  }
-  if (readCourseWishlistOwner() === userId) {
-    writeLocalCourseWishlist(remote, userId);
-    return { saved: remote, synced: true };
-  }
-  const merged = mergeCourseWishlist(local, remote);
+  if (remote === null || stale()) return { saved: local, synced: false };
+  const merged = mergeCourseWishlist(pending, remote);
   const remoteIds = new Set(remote);
-  let synced = true;
+  const retry: string[] = [];
   const kept: string[] = [];
   for (const courseId of merged) {
     if (remoteIds.has(courseId)) {
@@ -224,17 +230,17 @@ export async function hydrateCourseWishlist(
       continue;
     }
     const outcome = await insertWishlistRow(db, userId, courseId);
+    if (stale()) return { saved: [], synced: false };
     if (outcome === "ok") {
       kept.push(courseId);
     } else if (outcome === "error") {
       // Transient failure: keep the id locally and retry on the next hydrate.
       kept.push(courseId);
-      synced = false;
+      retry.push(courseId);
     }
     // "gone": unpublished/removed since the guest saved it — drop silently.
   }
-  // Only a fully uploaded merge earns the owner mark; a partial one stays
-  // guest/unmarked so the next hydrate retries the missing uploads.
-  writeLocalCourseWishlist(kept, synced ? userId : null);
-  return { saved: kept, synced };
+  writeLocalCourseWishlist(kept, userId);
+  writeRawCache(COURSE_WISHLIST_PENDING_KEY, JSON.stringify(retry));
+  return { saved: kept, synced: retry.length === 0 };
 }
