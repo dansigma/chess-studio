@@ -826,6 +826,19 @@ test("SIG-1798: browsing a sideline in Learn restores the branch and writes no p
     );
     assert.equal(saveProgressCalls, savesAfterPlaying, "entering a sideline writes no progress");
 
+    const { readCourseStudyImport, clearCourseStudyImport } = await import("@/src/chess/share-board");
+    const { Chess } = await import("chess.js");
+    const position = new Chess();
+    position.move("e4");
+    position.move("c5");
+    for (const name of ["Play from here", "Open in Studio"]) {
+      clearCourseStudyImport();
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+      assert.equal(readCourseStudyImport()?.atFen, position.fen(), name);
+    }
+    clearCourseStudyImport();
+
     fireEvent.click(screen.getByRole("button", { name: "Return to position after 1. e4" }));
     assert.equal(container.querySelector("[data-lesson-sideline-browsing]"), null);
     assert.equal(

@@ -242,7 +242,7 @@ export function LessonView({
   // finished, in the summary — never while a (non-test) question is open.
   // The panel additionally only offers sidelines branching before the
   // reached frontier, so a pending question's solution stays hidden.
-  const showSidelines = session.mode === "learn" || isTest || finished;
+  const showSidelines = !session.revealing && (session.mode === "learn" || isTest || finished);
   const browsedSideline = sidelineTrailTop(sidelineTrail);
   const summary = lessonSummary(session, frames);
   const studentColor = loaded ? lineStudentColor(loaded.course.color, frames[0]?.fen ?? START_FEN) : "white";
@@ -351,6 +351,7 @@ export function LessonView({
     if (top && (!showSidelines || !canReadSidelinesAt(top.branchStep, session.reachedStep, finished))) {
       return;
     }
+    setSelected(null);
     setSidelineTrail(next);
   }
 
@@ -426,6 +427,7 @@ export function LessonView({
   }
 
   function revealHint() {
+    setSidelineTrail([]);
     setSession((state) => lessonSessionReducer(state, { type: "hint" }));
   }
 
@@ -797,7 +799,7 @@ export function LessonView({
             icon: <Swords size={14} aria-hidden="true" />,
             onSelect: () => playFromHere(
               `${loaded.course.title} — ${loaded.variation.title}`,
-              frame.fen,
+              displayedPosition.fen,
               studentColor,
               (href) => router.push(href),
             ),
@@ -811,12 +813,12 @@ export function LessonView({
               const written = writeCourseStudyImport({
                 title,
                 pgn: loaded.variation.pgn,
-                atFen: frame.fen,
+                atFen: displayedPosition.fen,
               });
               if (written) {
                 router.push("/studio");
               } else {
-                router.push(shareBoardUrl(window.location.origin, frame.fen));
+                router.push(shareBoardUrl(window.location.origin, displayedPosition.fen));
               }
             },
           },

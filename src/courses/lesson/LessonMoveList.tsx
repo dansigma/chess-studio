@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame } from "../lesson.ts";
@@ -113,13 +113,13 @@ export function LessonMoveList({
   /** SIG-1798: report an entered/left sideline position; view-only, never progress. */
   onSidelineTrailChange?: (next: SidelineTrail) => void;
 }) {
-  const model = commentaryModel(frames, reachedStep, viewStep, {
+  const model = useMemo(() => commentaryModel(frames, reachedStep, viewStep, {
     locale,
     showComments,
     showOpening,
     showSidelines,
     finished,
-  });
+  }), [frames, reachedStep, viewStep, locale, showComments, showOpening, showSidelines, finished]);
   const currentRef = useKeepInView(viewStep);
   // SIG-1718: the pinned block already shows the viewed position's sidelines
   // (except while Learn waits on the guide), so the list skips that one set
