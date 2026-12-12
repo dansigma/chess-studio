@@ -9,23 +9,22 @@ import { tCourse } from "@/src/i18n/course-strings";
 import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { ProgressBar } from "@/src/site/ui/ProgressBar";
-import { courseProgressSummary, studyWorkload } from "../progress-summary";
+import { courseProgressSummary } from "../progress-summary";
 import { reviewHref } from "../review-queue";
 import { courseImageUrl } from "../media";
 import type { Course, VariationProgress } from "../types";
 import { CourseCoverFallback } from "./CourseCoverFallback";
 import { CourseCoverImg } from "./CourseCoverImg";
-import { CourseLearningStatus } from "./CourseLearningStatus";
-
-const FORECAST_WINDOWS = ["in4h", "in1d", "in3d", "in7d"] as const;
 
 /**
  * SIG-1361: shown above the course presentation. `ready`
  * is false until progress has loaded, so nothing flashes. Revisar (N) — and
  * Revisar curso once every line is learned — open the review session (27/27).
  * SIG-1685: with no progress the panel does not render at all (the course
- * title is first); with progress the status/planner grid sits in a collapsed
- * "Study details" <details> below the bar and actions.
+ * title is first).
+ * SIG-1789: the collapsed study-details block is gone — the permanent
+ * study rail (`CourseStudyRail`) owns the status and planner numbers, so
+ * the compact bar only repeats the learned/total progress and its actions.
  * SIG-1702: evolved into the returning student's compact bar — 48px cover
  * (or the fallback cover), title, chapter breadcrumb, progress, and the one
  * primary Continuar plus Revisar (N) (hidden when nothing is due), sticky
@@ -68,7 +67,6 @@ export function CourseProgressHeader({
   const scopeEmpty = scoped.total === 0;
   const scopeComplete = scoped.complete;
   const primaryHref = scopeComplete ? reviewTarget : scopeEmpty ? null : continueHref;
-  const workload = studyWorkload(summary.due + FORECAST_WINDOWS.reduce((sum, window) => sum + summary[window], 0));
   const cover = courseImageUrl(course.coverUrl);
   // Chapters are numbered among those with lines, as in `?capitulo=N`.
   const openChapter = chapterNumber != null
@@ -139,24 +137,6 @@ export function CourseProgressHeader({
       {summary.hasProgress && scoped.due === 0 && !scopeComplete && !scopeEmpty ? (
         <p className="mt-2 text-caption text-studio-muted">{tCourse(locale, "course.progress.header.noneDue")}</p>
       ) : null}
-      <details className="mt-4 border-t border-studio-border pt-2 text-caption text-studio-muted">
-        <summary className="flex min-h-6 cursor-pointer items-center">{tCourse(locale, "course.progress.details")}</summary>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <CourseLearningStatus summary={summary} locale={locale} />
-          <div className="min-w-0">
-            <h2 className="font-medium text-studio-fg">{tCourse(locale, "course.planner.heading")}</h2>
-            <p className="mt-1">{tCourse(locale, `course.planner.${workload}`)}</p>
-            <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1">
-              {FORECAST_WINDOWS.map((window) => (
-                <div key={window}>
-                  <dt>{tCourse(locale, `course.planner.${window}`)}</dt>
-                  <dd className="font-medium text-studio-fg">{formatInteger(locale, summary[window])}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </div>
-      </details>
     </Panel>
   );
 }
