@@ -18,9 +18,9 @@ const W2 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
 const mv = (student: boolean) => ({ uci: "x", san: "?", from: "a1", to: "a2", student });
 
 const frames: LessonFrame[] = [
-  { fen: W, comment: "Start [%cal Ge2e4]", san: null, move: mv(false) },
-  { fen: B, comment: "Center", san: "e4", move: mv(true) },
-  { fen: W2, comment: "Reply", san: "e5", move: mv(false) },
+  { fen: W, comment: "Start [%cal Ge2e4]", san: null, move: mv(true) },
+  { fen: B, comment: "Center", san: "e4", move: mv(false) },
+  { fen: W2, comment: "Reply", san: "e5", move: mv(true) },
   { fen: W2, comment: "", san: "Nf3", move: null },
 ];
 
@@ -46,7 +46,7 @@ test("lists reached moves with comments, hides the rest, marks Sua vez", () => {
   const { container, queryByText, getByText } = render(
     <LessonMoveList
       locale="pt-br"
-      frames={frames}
+      frames={frames.map((frame, i) => ({ ...frame, move: frame.move && mv(i === 1) }))}
       reachedStep={1}
       viewStep={1}
       onSelect={(step) => selected.push(step)}
@@ -239,4 +239,202 @@ test("while Learn waits on the guide, the viewed entry keeps its muted comment",
   // The pinned block shows the guide for the move to play, so "Center"
   // (the previous move) stays in the list instead of being suppressed.
   assert.match(getByText("Center").className, /text-studio-muted/);
+});
+
+// SIG-1798: each move is one grouped block — heading button, student badge
+// and authored comment together — in both locales.
+test("grouped blocks carry the student badge next to the student's move only", () => {
+  const { container, getByText } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={frames}
+      reachedStep={2}
+      viewStep={2}
+      onSelect={() => {}}
+    />,
+  );
+  const badges = container.querySelectorAll("[data-student-move]");
+  assert.equal(badges.length, 1);
+  assert.equal(badges[0]?.textContent, "Seu lance");
+  const block = container.querySelector('[data-commentary-entry="1"]');
+  assert.ok(block?.contains(getByText("e4")), "heading and comment share one block");
+  assert.ok(block?.contains(getByText("Center")));
+  assert.match(badges[0]?.className ?? "", /text-studio-accent-text/);
+});
+
+test("move buttons carry number + localized SAN as their accessible name", () => {
+  const { getByRole } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={frames}
+      reachedStep={2}
+      viewStep={2}
+      onSelect={() => {}}
+    />,
+  );
+  getByRole("button", { name: "1. e4, seu lance" });
+  getByRole("button", { name: "1… e5" });
+});
+
+// SIG-1798: sideline moves with a position are buttons that report the
+// entered position through the trail; they never select a main step (and
+// therefore never touch progress in the owners' view-only handlers).
+const browsableFrames: LessonFrame[] = [
+  {
+    ...frames[0],
+    sidelines: [[{
+      san: "d4",
+      label: "1.",
+      comment: "Alternative idea.",
+      variations: [[{
+        san: "d5",
+        label: "1…",
+        comment: "Nested reply.",
+        variations: [],
+        fen: W2,
+      }]],
+      fen: B,
+    }]],
+  },
+  frames[1],
+  frames[2],
+  frames[3],
+];
+
+test("selecting a sideline move reports its position on the trail, not a main step", () => {
+  const selected: number[] = [];
+  const trails: unknown[] = [];
+  const { getByRole } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={browsableFrames}
+      reachedStep={2}
+      viewStep={2}
+      onSelect={(step) => selected.push(step)}
+      sidelineTrail={[]}
+      onSidelineTrailChange={(next) => trails.push(next)}
+    />,
+  );
+  fireEvent.click(getByRole("button", { name: "Mostrar posição após 1. d4" }));
+  assert.deepEqual(selected, []);
+  assert.deepEqual(trails, [[{ id: "0:0.0", fen: B, label: "1. d4", branchStep: 0 }]]);
+
+  fireEvent.click(getByRole("button", { name: "Mostrar posição após 1… d5" }));
+  assert.equal(trails.length, 2);
+  // The controlled prop stays [] here, so the second click reports a fresh
+  // trail whose entry is the nested move (its path keeps the root branch).
+  const nested = (trails[1] as Array<{ id: string; branchStep: number }>)[0];
+  assert.equal(nested?.id, "0:0.0.0.0");
+  assert.equal(nested?.branchStep, 0);
+  assert.deepEqual(selected, []);
+});
+
+test("active sideline trail entries are marked current", () => {
+  const { container, getByRole } = render(
+    <LessonMoveList
+      locale="en"
+      frames={browsableFrames}
+      reachedStep={2}
+      viewStep={2}
+      onSelect={() => {}}
+      sidelineTrail={[{ id: "0:0.0", fen: B, label: "1. d4", branchStep: 0 }]}
+      onSidelineTrailChange={() => {}}
+    />,
+  );
+  const button = getByRole("button", { name: "Show position after 1. d4" });
+  assert.equal(button.getAttribute("aria-current"), "true");
+  assert.match(button.className, /bg-studio-accent-move/);
+  assert.ok(container.querySelector('[data-sideline-id="0:0.0"]'));
+});
+
+test("hidden sidelines render no buttons and no text while a question is open", () => {
+  const { queryByRole, queryByText } = render(
+    <LessonMoveList
+      locale="pt-br"
+      frames={browsableFrames}
+      reachedStep={2}
+      viewStep={2}
+      onSelect={() => {}}
+      showComments={false}
+      showSidelines={false}
+      sidelineTrail={[]}
+      onSidelineTrailChange={() => {}}
+    />,
+  );
+  assert.equal(queryByRole("button", { name: /Mostrar posição após/ }), null);
+  assert.equal(queryByText(/Alternative idea\./), null);
+  assert.equal(queryByText(/Nested reply\./), null);
+});
+
+test("sidelines branching at the frontier stay hidden until that move is reached", () => {
+  const frontierFrames: LessonFrame[] = [
+    frames[0],
+    {
+      ...frames[1],
+      sidelines: [[{ san: "Nc6", label: "1…", comment: "Frontier secret.", variations: [], fen: W2 }]],
+    },
+    frames[2],
+    frames[3],
+  ];
+  const { queryByRole, queryByText } = render(
+    <LessonMoveList
+      locale="en"
+      frames={frontierFrames}
+      reachedStep={1}
+      viewStep={1}
+      onSelect={() => {}}
+      sidelineTrail={[]}
+      onSidelineTrailChange={() => {}}
+    />,
+  );
+  // Branch step 1 is the reached frontier (Nc6 branches before the pending
+  // reply): its sideline must not surface as text or as a clickable link.
+  assert.equal(queryByText(/Frontier secret\./), null);
+  assert.equal(queryByRole("button", { name: /Show position after 1… Nc6/ }), null);
+});
+
+test("arrow keys move focus between move buttons without selecting", () => {
+  const selected: number[] = [];
+  const { getByRole } = render(
+    <LessonMoveList
+      locale="en"
+      frames={frames}
+      reachedStep={2}
+      viewStep={1}
+      onSelect={(step) => selected.push(step)}
+    />,
+  );
+  const first = getByRole("button", { name: "1. e4, your move" });
+  first.focus();
+  assert.equal(document.activeElement, first);
+  fireEvent.keyDown(first, { key: "ArrowDown" });
+  assert.equal(document.activeElement?.getAttribute("data-move-step"), "2");
+  fireEvent.keyDown(document.activeElement as Element, { key: "ArrowUp" });
+  assert.equal(document.activeElement, first);
+  assert.deepEqual(selected, []);
+});
+
+test("board advances highlight the entry in view without stealing keyboard focus", () => {
+  const { getByRole, rerender } = render(
+    <LessonMoveList
+      locale="en"
+      frames={frames}
+      reachedStep={2}
+      viewStep={1}
+      onSelect={() => {}}
+    />,
+  );
+  const first = getByRole("button", { name: "1. e4, your move" });
+  first.focus();
+  rerender(
+    <LessonMoveList
+      locale="en"
+      frames={frames}
+      reachedStep={2}
+      viewStep={2}
+      onSelect={() => {}}
+    />,
+  );
+  assert.equal(document.activeElement, first, "keep-in-view scrolls but never focuses");
+  assert.equal(first.getAttribute("aria-current"), null);
 });

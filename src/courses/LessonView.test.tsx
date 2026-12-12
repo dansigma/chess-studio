@@ -775,3 +775,190 @@ test("SIG-1721: a guest's completed line offers sign-up back to the course", () 
     `/login?next=${encodeURIComponent(`/courses/${COURSE.slug}`)}&mode=signup`,
   );
 });
+
+// SIG-1798: in Learn, sideline moves in the commentary feed are clickable:
+// the board shows the sideline position, returning restores the branching
+// main position, and browsing writes no progress either way.
+test("SIG-1798: browsing a sideline in Learn restores the branch and writes no progress", async () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  try {
+    const chapter = COURSE.chapters[0];
+    const course: Course = {
+      ...COURSE,
+      color: "white",
+      status: "published",
+      chapters: [{
+        ...chapter,
+        variations: [{
+          id: "v1",
+          title: "Line One",
+          pgn: "1. e4 {Center.} (1. d4 {Alternative d4.}) e5 {Reply.} (1... c5 {Sicilian sideline.}) 2. Nf3 {Develops.}",
+        }],
+      }],
+    };
+    setTestUrl(`/courses/${course.slug}/v1`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element, square);
+      fireEvent.click(element);
+    };
+    // Play 1. e4; the opponent reply auto-plays (reduced motion: no pause).
+    clickSquare("e2");
+    clickSquare("e4");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    assert.equal(
+      container.querySelector("[data-lesson-move-list] [aria-current=step]")?.getAttribute("data-move-step"),
+      "2",
+      "opponent reply reached; student to move",
+    );
+    const savesAfterPlaying = saveProgressCalls;
+
+    fireEvent.click(screen.getByRole("button", { name: "Show position after 1… c5" }));
+    assert.ok(container.querySelector("[data-lesson-sideline-browsing]"), "sideline on the board");
+    assert.equal(
+      container.querySelector("[data-lesson-move-list] [aria-current=step]")?.getAttribute("data-move-step"),
+      "2",
+      "main line untouched while browsing the sideline",
+    );
+    assert.equal(saveProgressCalls, savesAfterPlaying, "entering a sideline writes no progress");
+
+    const { readCourseStudyImport, clearCourseStudyImport } = await import("@/src/chess/share-board");
+    const { Chess } = await import("chess.js");
+    const position = new Chess();
+    position.move("e4");
+    position.move("c5");
+    for (const name of ["Play from here", "Open in Studio"]) {
+      clearCourseStudyImport();
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+      assert.equal(readCourseStudyImport()?.atFen, position.fen(), name);
+    }
+    clearCourseStudyImport();
+
+    fireEvent.click(screen.getByRole("button", { name: "Return to position after 1. e4" }));
+    assert.equal(container.querySelector("[data-lesson-sideline-browsing]"), null);
+    assert.equal(
+      container.querySelector("[data-lesson-move-list] [aria-current=step]")?.getAttribute("data-move-step"),
+      "1",
+      "return restores the branching position (after 1. e4)",
+    );
+    assert.equal(saveProgressCalls, savesAfterPlaying, "returning writes no progress");
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+// SIG-1798: in Train, no sideline text or links while a question is open.
+test("SIG-1798: Train exposes no sideline commentary or links while a question is open", async () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  try {
+    const chapter = COURSE.chapters[0];
+    const course: Course = {
+      ...COURSE,
+      color: "white",
+      status: "published",
+      chapters: [{
+        ...chapter,
+        variations: [{
+          id: "v1",
+          title: "Line One",
+          pgn: "1. e4 {Center.} (1. d4 {Alternative d4.}) e5 {Reply.} (1... c5 {Sicilian sideline.}) 2. Nf3 {Develops.}",
+        }],
+      }],
+    };
+    setTestUrl(`/courses/${course.slug}/v1?modo=treinar`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element, square);
+      fireEvent.click(element);
+    };
+    clickSquare("e2");
+    clickSquare("e4");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    assert.equal(screen.queryByRole("button", { name: /Show position after/ }), null);
+    assert.equal(screen.queryByText(/Sicilian sideline\./), null);
+    assert.equal(screen.queryByText(/Alternative d4\./), null);
+    assert.equal(screen.queryByText(/Center\./), null);
+    assert.equal(saveProgressCalls, 0);
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+// SIG-1798: in a Test chapter, the sideline branching at the pending
+// question is never exposed — neither its text nor a clickable link.
+test("SIG-1798: a Test chapter never exposes the pending question's sideline", async () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+  try {
+    const course: Course = {
+      ...COURSE,
+      color: "white",
+      status: "published",
+      chapters: [{
+        id: "t1",
+        title: "Final Test",
+        kind: "test",
+        variations: [{
+          id: "v1",
+          title: "Exercise",
+          pgn: "1. e4 {Solution e4.} (1. d4 {Alternative d4.}) e5 {Reply.} 2. Nf3 {Next solution.} (2. Bc4 {Italian sideline.}) Nc6",
+        }],
+      }],
+    };
+    setTestUrl(`/courses/${course.slug}/v1`);
+    const { container } = render(<LessonView course={course} variationId="v1" />);
+    const clickSquare = (square: string) => {
+      const element = container.querySelector(`[data-square="${square}"]`);
+      assert.ok(element, square);
+      fireEvent.click(element);
+    };
+    clickSquare("e2");
+    clickSquare("e4");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    // Now waiting on 2. Nf3: the Bc4 sideline branches at this very frontier.
+    assert.equal(screen.queryByText(/Italian sideline\./), null);
+    assert.equal(screen.queryByRole("button", { name: "Show position after 2. Bc4" }), null);
+    assert.equal(screen.queryByText(/Next solution\./), null);
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+test("SIG-1798: visiting an alternative pauses a pending opponent reply", async () => {
+  const course: Course = {
+    ...COURSE,
+    color: "white",
+    chapters: [{
+      ...COURSE.chapters[0],
+      variations: [{ id: "v1", title: "Line One", pgn: "1. e4 (1. d4 {Alternative.}) e5 2. Nf3" }],
+    }],
+  };
+  setTestUrl(`/courses/${course.slug}/v1`);
+  const { container } = render(<LessonView course={course} variationId="v1" />);
+  for (const square of ["e2", "e4"]) {
+    fireEvent.click(container.querySelector(`[data-square="${square}"]`)!);
+  }
+  const saves = saveProgressCalls;
+  fireEvent.click(screen.getByRole("button", { name: "Show position after 1. d4" }));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 550));
+  });
+  assert.ok(container.querySelector("[data-lesson-sideline-browsing]"));
+  const forward = screen.getByRole<HTMLButtonElement>("button", { name: "Forward" });
+  assert.equal(forward.disabled, true);
+  fireEvent.keyDown(window, { key: "ArrowRight" });
+  assert.ok(container.querySelector("[data-lesson-sideline-browsing]"));
+  assert.equal(container.querySelector("[data-lesson-move-list] [aria-current=step]")?.getAttribute("data-move-step"), "1");
+  assert.equal(saveProgressCalls, saves);
+});
