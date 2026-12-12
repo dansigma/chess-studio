@@ -2,62 +2,49 @@
 
 import { useSyncExternalStore } from "react";
 
-// SIG-1704: a number remembered in localStorage (every access guarded), the
-// numeric sibling of `stored-flag.ts`. The snapshot reads storage on every
-// call, so a directly-written key is picked up on mount; `getServerSnapshot`
-// is `null`, which keeps hydration mismatch-free (the stored value applies
-// right after hydration, as with `useStoredFlag`).
 const listeners = new Set<() => void>();
-const memory = new Map<string, number | null>();
+// A quota error can leave old values readable. Prefer the session's choice
+// until a write succeeds, including a failed reset (null).
+const overrides = new Map<string, string | null>();
 
-function read(key: string, normalize: (value: number) => number): number | null {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (raw !== null) {
-      const parsed = Number(raw);
-      return Number.isFinite(parsed) ? normalize(parsed) : null;
-    }
-  } catch {
-    // fall through to the in-memory value
-  }
-  return memory.get(key) ?? null;
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  return () => listeners.delete(notify);
 }
 
-/**
- * The stored number (clamped by `normalize`), or `null` when nothing usable
- * is stored. The setter keeps an in-memory copy so the choice still applies
- * for the session when storage is unavailable; the clearer removes both.
- */
-export function useStoredNumber(
-  key: string,
-  normalize: (value: number) => number,
-): [number | null, (value: number) => void, () => void] {
-  const value = useSyncExternalStore(
-    (notify) => {
-      listeners.add(notify);
-      return () => listeners.delete(notify);
+export function useDisplayPreference(key: string) {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => {
+      if (overrides.has(key)) return overrides.get(key) ?? null;
+      try {
+        return window.localStorage.getItem(key);
+      } catch {
+        return null;
+      }
     },
-    () => read(key, normalize),
     () => null,
   );
-  function set(next: number) {
-    const normalized = normalize(next);
-    memory.set(key, normalized);
+  function write(value: string | null) {
     try {
-      window.localStorage.setItem(key, String(normalized));
+      if (value === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, value);
+      if (window.localStorage.getItem(key) === value) overrides.delete(key);
+      else overrides.set(key, value);
     } catch {
-      // storage unavailable: the choice just does not persist
+      overrides.set(key, value);
     }
     listeners.forEach((notify) => notify());
   }
-  function clear() {
-    memory.set(key, null);
-    try {
-      window.localStorage.removeItem(key);
-    } catch {
-      // storage unavailable: nothing to clear
-    }
-    listeners.forEach((notify) => notify());
-  }
-  return [value, set, clear];
+  return [raw, write] as const;
+}
+
+export function useStoredNumber(key: string, normalize: (value: number) => number) {
+  const [raw, write] = useDisplayPreference(key);
+  const number = raw?.trim() ? Number(raw) : NaN;
+  return [
+    Number.isFinite(number) ? normalize(number) : null,
+    (next: number) => write(String(normalize(next))),
+    () => write(null),
+  ] as const;
 }

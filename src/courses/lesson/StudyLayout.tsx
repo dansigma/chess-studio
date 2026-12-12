@@ -6,9 +6,9 @@ import type { SiteLocale } from "@/src/i18n/locale";
 import { ResizeHandle } from "@/src/studio/ui/ResizeHandle";
 import { LessonVideoPanel, VIDEO_COLLAPSED_KEY, type LessonVideo } from "./LessonVideoPanel";
 import { useStoredNumber } from "./stored-width";
-import { BOARD_SIZE_KEY, useStoredBoardSize } from "./lesson-display";
+import { useStoredBoardSize } from "./lesson-display";
 
-export { VIDEO_COLLAPSED_KEY, BOARD_SIZE_KEY };
+export { VIDEO_COLLAPSED_KEY };
 
 /** SIG-1704: where the chosen study-panel width is remembered on this device. */
 export const STUDY_PANEL_WIDTH_KEY = "courses.studyPanelWidth";
@@ -180,11 +180,11 @@ export function StudyLayout({
       }
       className={`mx-auto grid min-h-0 w-full max-w-[1480px] flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-y-auto px-3 pb-3 pt-4 lg:grid-rows-1 lg:gap-x-2 lg:overflow-hidden lg:px-6 lg:pb-4 ${
         showSidebar
-          ? "lg:grid-cols-[auto_minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)]"
+          ? "lg:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)]"
           : "lg:grid-cols-[minmax(0,1fr)_auto_min(var(--study-panel-w,420px),45vw)]"
       }`}
     >
-      {showSidebar ? <div className="hidden min-h-0 lg:block">{sidebar}</div> : null}
+      {showSidebar ? <div className="hidden min-h-0 min-w-0 overflow-auto lg:block">{sidebar}</div> : null}
       <div
         data-board-column=""
         className="flex min-h-0 w-full flex-col items-center lg:h-full lg:items-end lg:[container-type:size]"

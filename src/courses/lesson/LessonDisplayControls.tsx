@@ -75,7 +75,7 @@ export function LessonDisplayControls({
   const narrowHintId = `${panelId}-narrow-hint`;
 
   const [preferredBoardSize, setBoardSize, clearBoardSize] = useStoredBoardSize();
-  const [fixedHeader, setFixedHeader] = useFixedHeader();
+  const [fixedHeader, setFixedHeader, clearFixedHeader] = useFixedHeader();
   const [storedPanelWidth, setStoredPanelWidth, clearStoredPanelWidth] = useStoredNumber(
     STUDY_PANEL_WIDTH_KEY,
     clampStudyPanelWidth,
@@ -90,26 +90,29 @@ export function LessonDisplayControls({
     () => studyPanelDefaultWidth(),
     () => STUDY_PANEL_DEFAULT_WIDTH,
   );
-  const panelWidth = storedPanelWidth ?? viewportDefaultPanelWidth;
+  // Mirror the grid's 45vw cap without changing the saved desktop width.
+  const panelMax = viewportWidth !== null && viewportWidth >= LESSON_DESKTOP_MIN_WIDTH
+    ? Math.min(STUDY_PANEL_MAX_WIDTH, Math.floor(viewportWidth * 0.45))
+    : STUDY_PANEL_MAX_WIDTH;
+  const panelWidth = Math.min(storedPanelWidth ?? viewportDefaultPanelWidth, panelMax);
 
   const narrow = viewportWidth !== null && viewportWidth < LESSON_DESKTOP_MIN_WIDTH;
-  const boardSpaceMax = boardSizeMaxForViewport(viewportWidth ?? 1280, panelWidth);
+  const boardSpaceMax = boardSizeMaxForViewport(viewportWidth ?? LESSON_DESKTOP_MIN_WIDTH, panelWidth);
   const automatic = preferredBoardSize === null;
+  // Leaving automatic mode starts at the current limit. Resizing alone never writes.
   const shownBoardSize = boardSizeForSpace(preferredBoardSize, boardSpaceMax) ?? boardSpaceMax;
   const boardSizeValue = automatic
     ? tCourse(locale, "course.lesson.display.automatic")
-    : tCourse(locale, "course.lesson.display.boardSizeValue", {
+    : tCourse(locale, "course.lesson.display.pixelValue", {
         size: formatInteger(locale, shownBoardSize),
       });
-  const panelSizeValue = tCourse(locale, "course.lesson.display.boardSizeValue", {
+  const panelSizeValue = tCourse(locale, "course.lesson.display.pixelValue", {
     size: formatInteger(locale, panelWidth),
   });
 
-  const close = (returnFocus: boolean) => {
+  const close = () => {
     setOpen(false);
-    if (returnFocus) {
-      triggerRef.current?.focus({ preventScroll: true });
-    }
+    triggerRef.current?.focus({ preventScroll: true });
   };
 
   // Focus the first usable control when the popover opens.
@@ -131,7 +134,7 @@ export function LessonDisplayControls({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        close(true);
+        close();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -142,7 +145,7 @@ export function LessonDisplayControls({
   const resetDisplay = () => {
     clearBoardSize();
     clearStoredPanelWidth();
-    setFixedHeader(true);
+    clearFixedHeader();
   };
 
   const sliderClass =
@@ -164,7 +167,7 @@ export function LessonDisplayControls({
         event.stopPropagation();
         if (event.key === "Escape") {
           event.preventDefault();
-          close(true);
+          close();
         }
       }}
     >
@@ -186,7 +189,7 @@ export function LessonDisplayControls({
             tabIndex={-1}
             aria-hidden="true"
             className="fixed inset-0 z-30 cursor-default"
-            onClick={() => close(false)}
+            onClick={close}
           />
           <MenuSurface
             id={panelId}
@@ -195,7 +198,7 @@ export function LessonDisplayControls({
             className="absolute right-0 top-[calc(100%+5px)] z-40 w-72 max-w-[calc(100vw-1.5rem)]"
           >
             <div className="space-y-3 p-2 text-body text-studio-fg">
-              <p className="font-semibold">{tCourse(locale, "course.lesson.display.open")}</p>
+              <p aria-hidden="true" className="font-semibold">{tCourse(locale, "course.lesson.display.open")}</p>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -250,8 +253,8 @@ export function LessonDisplayControls({
                   id={panelSliderId}
                   type="range"
                   min={STUDY_PANEL_MIN_WIDTH}
-                  max={STUDY_PANEL_MAX_WIDTH}
-                  step={16}
+                  max={panelMax}
+                  step={1}
                   value={panelWidth}
                   disabled={narrow}
                   aria-describedby={narrow ? narrowHintId : undefined}

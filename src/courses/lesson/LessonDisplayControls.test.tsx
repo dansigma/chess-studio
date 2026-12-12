@@ -142,7 +142,7 @@ test("reset restores automatic sizing, the default panel width and the fixed hea
   fireEvent.click(screen.getByRole("button", { name: "Reset display settings" }));
   assert.equal(window.localStorage.getItem(BOARD_SIZE_KEY), null);
   assert.equal(window.localStorage.getItem(STUDY_PANEL_WIDTH_KEY), null);
-  assert.equal(window.localStorage.getItem(FIXED_HEADER_KEY), "1");
+  assert.equal(window.localStorage.getItem(FIXED_HEADER_KEY), null);
   assert.equal(screen.getByLabelText<HTMLInputElement>("Automatic").checked, true);
   assert.equal(screen.getByLabelText<HTMLInputElement>("Fixed lesson header").checked, true);
   // The panel falls back to the viewport default (460px at 1366px wide).
@@ -247,4 +247,59 @@ test("changing display settings previews live in StudyLayout without resetting s
   assert.equal(layout.style.getPropertyValue("--study-board-size"), "560px");
   // The sibling session state was not reset by the display change.
   assert.ok(screen.getByRole("button", { name: "session:2" }));
+});
+
+test("panel width follows the grid cap and recovers the desktop preference", () => {
+  window.localStorage.setItem(STUDY_PANEL_WIDTH_KEY, "620");
+  setViewportWidth(1024);
+  renderControls();
+  openControls();
+  const panel = screen.getByLabelText<HTMLInputElement>("Commentary panel width");
+  assert.equal(panel.value, "460");
+  assert.equal(panel.max, "460");
+  assert.equal(panel.getAttribute("aria-valuetext"), "460 px");
+  setViewportWidth(1500);
+  fireEvent.resize(window);
+  assert.equal(panel.value, "620");
+});
+
+test("dialog keys stay local and backdrop dismissal restores focus", () => {
+  const { container } = renderControls();
+  const button = openControls();
+  const keys: string[] = [];
+  const onKey = (event: KeyboardEvent) => keys.push(event.key);
+  window.addEventListener("keydown", onKey);
+  try {
+    fireEvent.keyDown(screen.getByLabelText("Commentary panel width"), { key: "ArrowLeft" });
+    fireEvent.keyDown(screen.getByLabelText("Fixed lesson header"), { key: "?" });
+    assert.deepEqual(keys, []);
+    fireEvent.click(container.querySelector('button[aria-hidden="true"]')!);
+    assert.equal(document.activeElement, button);
+  } finally {
+    window.removeEventListener("keydown", onKey);
+  }
+});
+
+test("a failed write overrides a stale readable preference until reset", () => {
+  window.localStorage.setItem(BOARD_SIZE_KEY, "500");
+  renderControls();
+  openControls();
+  const slider = screen.getByLabelText<HTMLInputElement>("Board size");
+  const storage = window.localStorage;
+  const original = Object.getOwnPropertyDescriptor(window, "localStorage")!;
+  try {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => storage.getItem(key),
+        setItem: () => { throw new Error("quota"); },
+      },
+    });
+    fireEvent.change(slider, { target: { value: "600" } });
+    assert.equal(slider.value, "600");
+    assert.equal(window.localStorage.getItem(BOARD_SIZE_KEY), "500");
+  } finally {
+    Object.defineProperty(window, "localStorage", original);
+    fireEvent.click(screen.getByLabelText("Automatic"));
+  }
 });

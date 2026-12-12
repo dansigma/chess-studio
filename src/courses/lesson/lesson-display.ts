@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useDisplayPreference } from "./stored-width";
 
 /**
  * SIG-1799: the lesson display preferences kept on this device (shared by the
@@ -37,7 +37,7 @@ export function clampBoardSize(size: number): number {
  */
 export function parseBoardSize(raw: string | null): number | null {
   if (raw === null || raw.trim() === "") {
-    return null;
+    return LESSON_DISPLAY_DEFAULTS.boardSize;
   }
   const parsed = Number(raw);
   return Number.isFinite(parsed) ? clampBoardSize(parsed) : null;
@@ -84,89 +84,12 @@ export function boardSizeMaxForViewport(viewportWidth: number, panelWidth: numbe
 /** Below `lg` the lesson stacks, so the desktop size/panel adjustments do not fit. */
 export const LESSON_DESKTOP_MIN_WIDTH = 1024;
 
-// --- Stored board size / fixed header (the `stored-width`/`stored-flag`
-// pattern: guarded localStorage, in-memory session fallback, and a shared
-// listener set so every mounted reader of the same key stays in sync). ---
-
-const boardListeners = new Set<() => void>();
-const boardMemory = new Map<string, number | null>();
-
-function readBoardSize(key: string): number | null {
-  try {
-    // Storage answered: its (possibly absent) value wins, so a cleared key
-    // means automatic again. The in-memory copy only covers a throwing read.
-    return parseBoardSize(window.localStorage.getItem(key));
-  } catch {
-    return boardMemory.get(key) ?? null;
-  }
+export function useStoredBoardSize() {
+  const [raw, write] = useDisplayPreference(BOARD_SIZE_KEY);
+  return [parseBoardSize(raw), (size: number) => write(String(clampBoardSize(size))), () => write(null)] as const;
 }
 
-/** The preferred board size, or `null` for automatic. `clear` restores automatic. */
-export function useStoredBoardSize(
-  key: string = BOARD_SIZE_KEY,
-): [number | null, (value: number) => void, () => void] {
-  const value = useSyncExternalStore(
-    (notify) => {
-      boardListeners.add(notify);
-      return () => boardListeners.delete(notify);
-    },
-    () => readBoardSize(key),
-    () => null,
-  );
-  function set(next: number) {
-    const normalized = clampBoardSize(next);
-    boardMemory.set(key, normalized);
-    try {
-      window.localStorage.setItem(key, String(normalized));
-    } catch {
-      // storage unavailable: the choice just does not persist
-    }
-    boardListeners.forEach((notify) => notify());
-  }
-  function clear() {
-    boardMemory.set(key, null);
-    try {
-      window.localStorage.removeItem(key);
-    } catch {
-      // storage unavailable: nothing to clear
-    }
-    boardListeners.forEach((notify) => notify());
-  }
-  return [value, set, clear];
-}
-
-const fixedListeners = new Set<() => void>();
-const fixedMemory = new Map<string, boolean>();
-
-function readFixedHeader(key: string): boolean {
-  try {
-    // As above: a readable store wins; memory only covers a throwing read.
-    return parseFixedHeader(window.localStorage.getItem(key));
-  } catch {
-    return fixedMemory.get(key) ?? LESSON_DISPLAY_DEFAULTS.fixedHeader;
-  }
-}
-
-/** Whether the lesson header stays fixed; unusable stored values use the default. */
-export function useFixedHeader(
-  key: string = FIXED_HEADER_KEY,
-): [boolean, (value: boolean) => void] {
-  const value = useSyncExternalStore(
-    (notify) => {
-      fixedListeners.add(notify);
-      return () => fixedListeners.delete(notify);
-    },
-    () => readFixedHeader(key),
-    () => LESSON_DISPLAY_DEFAULTS.fixedHeader,
-  );
-  function set(next: boolean) {
-    fixedMemory.set(key, next);
-    try {
-      window.localStorage.setItem(key, next ? "1" : "0");
-    } catch {
-      // storage unavailable: the choice just does not persist
-    }
-    fixedListeners.forEach((notify) => notify());
-  }
-  return [value, set];
+export function useFixedHeader() {
+  const [raw, write] = useDisplayPreference(FIXED_HEADER_KEY);
+  return [parseFixedHeader(raw), (fixed: boolean) => write(fixed ? "1" : "0"), () => write(null)] as const;
 }

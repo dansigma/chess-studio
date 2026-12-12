@@ -729,7 +729,7 @@ export function LessonView({
       {previewBanner}
       {/* SIG-1745: one <main> for the lesson (the header bar inside it is
           not a second banner landmark); the site header above is the banner. */}
-      <main id={MAIN_CONTENT_ID} tabIndex={-1} className={`flex min-h-0 flex-1 flex-col outline-none ${fixedHeader ? "" : "overflow-y-auto [&>[data-study-grid]]:min-h-full"}`}>
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className={`flex min-h-0 flex-1 flex-col outline-none ${fixedHeader ? "" : "overflow-y-auto [&>[data-study-grid]]:min-h-full max-lg:[&>[data-study-grid]]:overflow-visible max-lg:[&>[data-study-grid]]:flex-none"}`}>
       <LessonHeader
         locale={locale}
         courseSlug={loaded.course.slug}

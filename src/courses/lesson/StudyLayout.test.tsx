@@ -437,5 +437,5 @@ test("the sidebar slot renders a third lg column only when present and expanded"
     </StudyLayout>,
   );
   assert.ok(expanded.container.querySelector("[data-testid=sidebar]"), "the sidebar renders");
-  assert.match((expanded.container.firstElementChild as HTMLElement).className, /lg:grid-cols-\[auto_minmax\(0,1fr\)_auto_min\(var\(--study-panel-w,420px\),45vw\)\]/);
+  assert.match((expanded.container.firstElementChild as HTMLElement).className, /lg:grid-cols-\[minmax\(0,220px\)_minmax\(0,1fr\)_auto_min\(var\(--study-panel-w,420px\),45vw\)\]/);
 });
