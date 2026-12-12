@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { LessonFrame } from "../lesson.ts";
 
 before(() => setupDom());
@@ -167,4 +167,122 @@ test("Treinar hides the comment but keeps the guidance line", () => {
   assert.equal(container.querySelector("[data-lesson-guide]"), null);
   assert.equal(queryByText("Center"), null);
   assert.ok(getByText("Encontre o lance no tabuleiro."));
+});
+
+// SIG-1798: while a sideline position is on the board, the pinned block
+// names it and offers the return outside the scrolling comments area.
+test("browsing a sideline shows the return bar outside the pinned scroll area", () => {
+  const { container, getByText, getByRole } = render(
+    <LessonPinnedComment
+      locale="en"
+      frames={frames}
+      reachedStep={3}
+      viewStep={2}
+      sidelineTrail={[{ id: "1:0.0", fen: W2, label: "1… c5", branchStep: 1 }]}
+      onSidelineTrailChange={() => {}}
+      onSelectStep={() => {}}
+    />,
+  );
+  const bar = container.querySelector("[data-lesson-sideline-browsing]");
+  assert.ok(bar);
+  assert.ok(getByText("Viewing sideline 1… c5"));
+  const button = getByRole("button", { name: "Return to position after 1. e4" });
+  assert.equal(button.textContent, "Return to main line");
+  const scrolling = container.querySelector("[data-lesson-pinned-scroll]");
+  assert.equal(scrolling?.contains(button), false, "return stays visible above the scroll");
+  assert.equal(scrolling?.contains(bar), false);
+});
+
+test("returning from a sideline restores the branching step and focuses its entry", () => {
+  const trails: unknown[] = [];
+  const steps: number[] = [];
+  const { container, getByRole } = render(
+    <>
+      <button type="button" data-move-step={1}>jump target</button>
+      <LessonPinnedComment
+        locale="pt-br"
+        frames={frames}
+        reachedStep={3}
+        viewStep={2}
+        sidelineTrail={[{ id: "1:0.0", fen: W2, label: "1… c5", branchStep: 1 }]}
+        onSidelineTrailChange={(next) => trails.push(next)}
+        onSelectStep={(step) => steps.push(step)}
+      />
+    </>,
+  );
+  fireEvent.click(getByRole("button", { name: "Voltar à posição após 1. e4" }));
+  assert.deepEqual(trails, [[]]);
+  assert.deepEqual(steps, [1]);
+  assert.equal(
+    document.activeElement,
+    container.querySelector('[data-move-step="1"]'),
+    "focus lands on the restored branching entry",
+  );
+});
+
+test("returning from a nested sideline pops one level and focuses its origin button", () => {
+  const root = { id: "1:0.0", fen: B, label: "1… c5", branchStep: 1 };
+  const nested = { id: "1:0.0.0.1", fen: W2, label: "3. Nf3", branchStep: 1 };
+  const trails: unknown[] = [];
+  const steps: number[] = [];
+  const { container } = render(
+    <>
+      <button type="button" data-sideline-id="1:0.0.0.1">nested origin</button>
+      <LessonPinnedComment
+        locale="en"
+        frames={frames}
+        reachedStep={3}
+        viewStep={2}
+        sidelineTrail={[root, nested]}
+        onSidelineTrailChange={(next) => trails.push(next)}
+        onSelectStep={(step) => steps.push(step)}
+      />
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Return to position after 1. e4" }));
+  assert.deepEqual(trails, [[root]]);
+  assert.deepEqual(steps, [], "still inside the parent sideline: no main-line navigation yet");
+  assert.equal(document.activeElement, container.querySelector('[data-sideline-id="1:0.0.0.1"]'));
+});
+
+test("returning from a start-branch sideline focuses the origin sideline button", () => {
+  const steps: number[] = [];
+  const { container } = render(
+    <>
+      <button type="button" data-sideline-id="0:0.0">origin</button>
+      <LessonPinnedComment
+        locale="en"
+        frames={frames}
+        reachedStep={3}
+        viewStep={1}
+        sidelineTrail={[{ id: "0:0.0", fen: B, label: "1. d4", branchStep: 0 }]}
+        onSidelineTrailChange={() => {}}
+        onSelectStep={(step) => steps.push(step)}
+      />
+    </>,
+  );
+  fireEvent.click(container.querySelector("[data-lesson-sideline-return]") as Element);
+  assert.deepEqual(steps, [0]);
+  assert.equal(document.activeElement, container.querySelector('[data-sideline-id="0:0.0"]'));
+});
+
+test("pinned sidelines are clickable trail entries when a trail handler is passed", () => {
+  const withSidelines: LessonFrame[] = frames.map((frame, i) =>
+    i === 0
+      ? { ...frame, sidelines: [[{ san: "d4", label: "1.", comment: "Alternative idea.", variations: [], fen: B }]] }
+      : frame,
+  );
+  const trails: unknown[] = [];
+  const { getByRole } = render(
+    <LessonPinnedComment
+      locale="en"
+      frames={withSidelines}
+      reachedStep={3}
+      viewStep={1}
+      sidelineTrail={[]}
+      onSidelineTrailChange={(next) => trails.push(next)}
+    />,
+  );
+  fireEvent.click(getByRole("button", { name: "Show position after 1. d4" }));
+  assert.deepEqual(trails, [[{ id: "0:0.0", fen: B, label: "1. d4", branchStep: 0 }]]);
 });

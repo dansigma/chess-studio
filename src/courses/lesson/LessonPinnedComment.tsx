@@ -9,11 +9,30 @@
 // guidance line sits outside the scrolling comments so it is always fully
 // visible — StudyLayout caps the pinned block, and the root here is a
 // `min-h-0` flex column whose comments area scrolls instead.
+// SIG-1798: while a sideline position is on the board, a return bar (also
+// outside the scrolling comments, like the guidance) names it and offers
+// the way back: popping the deepest entry restores its parent sideline or,
+// at the trail's base, the main-line branching position.
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
+import { Button } from "@/src/studio/ui/Button";
 import type { LessonFrame } from "../lesson.ts";
 import { LessonSidelines } from "./LessonSidelines.tsx";
+import {
+  branchPositionLabel,
+  popSidelineTrail,
+  sidelineTrailTop,
+  type SidelineTrail,
+} from "./commentary-model.ts";
+import { tCommentary } from "./commentary-strings.ts";
 import { pinnedCommentModel } from "./move-list.ts";
+
+/** Focus the first rendered match (desktop list or phone strip, whichever shows). */
+function focusFirstMatch(selector: string) {
+  const nodes = [...document.querySelectorAll<HTMLElement>(selector)];
+  const visible = nodes.find((node) => node.offsetParent !== null) ?? nodes[0];
+  visible?.focus();
+}
 
 /**
  * Renders nothing when there is no comment and no guidance (no empty box).
@@ -32,6 +51,9 @@ export function LessonPinnedComment({
   finished = false,
   guide,
   guidance,
+  sidelineTrail,
+  onSidelineTrailChange,
+  onSelectStep,
 }: {
   locale?: SiteLocale;
   frames: LessonFrame[];
@@ -49,6 +71,12 @@ export function LessonPinnedComment({
   guide?: string;
   /** The guidance line while the student must play; null otherwise. */
   guidance?: string | null;
+  /** SIG-1798: sideline positions currently on the board (deepest last). */
+  sidelineTrail?: SidelineTrail;
+  /** SIG-1798: report entering/leaving a sideline position; view-only. */
+  onSidelineTrailChange?: (next: SidelineTrail) => void;
+  /** SIG-1798: main-line navigation used to restore the branching position. */
+  onSelectStep?: (step: number) => void;
 }) {
   const model = pinnedCommentModel(frames, reachedStep, viewStep, {
     showComments,
@@ -58,15 +86,74 @@ export function LessonPinnedComment({
     finished,
     locale,
   });
-  if (!model.comment && !guidance && !model.sidelines.length && !model.lastPlayed) {
+  const trail = sidelineTrail ?? [];
+  const browsed = sidelineTrailTop(trail);
+  const resolvedLocale = locale ?? "en";
+  // Same branching frame the pinned model reads sidelines from.
+  const sidelineFrame = Math.max(viewStep - 1, 0);
+
+  function handleReturn() {
+    if (!browsed || !onSidelineTrailChange) {
+      return;
+    }
+    const popped = browsed;
+    const next = popSidelineTrail(trail);
+    onSidelineTrailChange(next);
+    if (next.length === 0) {
+      // Back on the main line at the branching position; focus follows the
+      // restore (the branching move's entry, or the origin sideline button
+      // when the branch is the start position, which has no entry button).
+      onSelectStep?.(popped.branchStep);
+      focusFirstMatch(
+        popped.branchStep >= 1
+          ? `[data-move-step="${popped.branchStep}"]`
+          : `[data-sideline-id="${popped.id}"]`,
+      );
+    } else {
+      focusFirstMatch(`[data-sideline-id="${popped.id}"]`);
+    }
+  }
+
+  if (!model.comment && !guidance && !model.sidelines.length && !model.lastPlayed && !browsed) {
     return null;
   }
+  const branchLabel = browsed
+    ? branchPositionLabel(frames, browsed.branchStep, resolvedLocale)
+    : null;
   return (
     <div
       data-lesson-pinned=""
       data-lesson-guide={guide !== undefined ? "" : undefined}
       className="flex min-h-0 flex-1 flex-col border-b border-studio-border bg-studio-elevated px-4 py-3"
     >
+      {browsed ? (
+        <div
+          data-lesson-sideline-browsing=""
+          className="mb-2 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1"
+        >
+          <p className="text-body font-semibold text-studio-fg">
+            {tCommentary(resolvedLocale, "course.commentary.browsingSideline", {
+              move: browsed.label,
+            })}
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="max-sm:min-h-11"
+            data-lesson-sideline-return=""
+            aria-label={
+              branchLabel
+                ? tCommentary(resolvedLocale, "course.commentary.returnToPosition", {
+                    label: branchLabel,
+                  })
+                : tCommentary(resolvedLocale, "course.commentary.returnToMainLine")
+            }
+            onClick={handleReturn}
+          >
+            {tCommentary(resolvedLocale, "course.commentary.returnToMainLine")}
+          </Button>
+        </div>
+      ) : null}
       {/* SIG-1720: only the comments scroll; the guidance below never does. */}
       <div data-lesson-pinned-scroll="" tabIndex={0} className="min-h-0 overflow-y-auto">
         {model.lastPlayed ? (
@@ -88,8 +175,11 @@ export function LessonPinnedComment({
         {model.sidelines.length ? (
           <LessonSidelines
             sidelines={model.sidelines}
-            locale={locale ?? "en"}
+            locale={resolvedLocale}
             heading={locale ? tCourse(locale, "course.lesson.sidelines") : undefined}
+            branchStep={sidelineFrame}
+            sidelineTrail={trail}
+            onSidelineTrailChange={onSidelineTrailChange}
             className="mt-3 max-w-[58ch] text-body leading-relaxed text-studio-muted"
           />
         ) : null}

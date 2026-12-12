@@ -66,6 +66,79 @@ test("the panel has no header row: the reader has no step counter", () => {
   assert.doesNotMatch(container.querySelector("section")?.textContent ?? "", /\d+ \/ \d+/);
 });
 
+function renderReaderPgn(pgn: string) {
+  const frames = lessonFrames(importPgn(pgn).tree, "white");
+  return render(
+    <VariationReader
+      id="r"
+      title="Reader"
+      courseTitle="Course"
+      courseHref="/courses/c"
+      color="white"
+      frames={frames}
+      locale="en"
+      videoTitle="Video"
+    />,
+  );
+}
+
+// SIG-1798: clicking a sideline move puts its position on the board (the
+// pinned block names the browsed sideline); returning restores the main
+// line at the branching step, highlighted in the commentary list.
+test("entering a sideline from the commentary and returning restores the branching step", () => {
+  const { container } = renderReaderPgn(
+    "1. e4 {Main e4.} (1. d4 {Alternative d4.}) e5 (1... c5 {Sicilian sideline.}) 2. Nf3 {Develops.}",
+  );
+  assert.equal(container.querySelector("[data-lesson-sideline-browsing]"), null);
+
+  fireEvent.click(button("Show position after 1… c5"));
+  assert.ok(screen.getByText("Viewing sideline 1… c5"));
+  // The main line has not moved while the sideline is on the board.
+  assert.equal(container.querySelector("[data-lesson-move-list] [aria-current=step]"), null);
+
+  fireEvent.click(screen.getByRole("button", { name: "Return to position after 1. e4" }));
+  assert.equal(container.querySelector("[data-lesson-sideline-browsing]"), null);
+  assert.equal(
+    container.querySelector("[data-lesson-move-list] [aria-current=step]")?.getAttribute("data-move-step"),
+    "1",
+    "return lands on the branching main position (after 1. e4)",
+  );
+});
+
+test("nested sidelines enter and return level by level to the main line", () => {
+  const { container } = renderReaderPgn(
+    "1. e4 (1. d4 {Alt d4.} d5 {Alt reply.} (1... Nf6 {Nested Nf6.})) e5 2. Nf3",
+  );
+  fireEvent.click(button("Show position after 1. d4"));
+  assert.ok(screen.getByText("Viewing sideline 1. d4"));
+
+  fireEvent.click(button("Show position after 1… Nf6"));
+  assert.ok(screen.getByText("Viewing sideline 1… Nf6"));
+
+  // First return: back to the parent sideline, still browsing.
+  fireEvent.click(screen.getByRole("button", { name: "Return to main line" }));
+  assert.ok(screen.getByText("Viewing sideline 1. d4"));
+
+  // Second return: back on the main line at the start position's next move.
+  fireEvent.click(screen.getByRole("button", { name: "Return to main line" }));
+  assert.equal(container.querySelector("[data-lesson-sideline-browsing]"), null);
+});
+
+// SIG-1798: main-line navigation leaves a browsed sideline behind.
+test("transport navigation exits a browsed sideline", () => {
+  const { container } = renderReaderPgn(
+    "1. e4 e5 (1... c5 {Sicilian sideline.}) 2. Nf3",
+  );
+  fireEvent.click(button("Show position after 1… c5"));
+  assert.ok(container.querySelector("[data-lesson-sideline-browsing]"));
+  fireEvent.click(button("Forward"));
+  assert.equal(container.querySelector("[data-lesson-sideline-browsing]"), null);
+  assert.match(
+    container.querySelector("[data-lesson-move-list] [aria-current=step]")?.textContent ?? "",
+    /e4/,
+  );
+});
+
 test("the buttons and keyboard shortcuts step through the line", () => {
   renderReader();
   const current = () => document.querySelector("[aria-current=step]")?.textContent ?? "";

@@ -8,6 +8,8 @@ export type MoveListEntry = {
   /** Frame index reached by this move (>= 1). */
   step: number;
   san: string;
+  /** SIG-1798: the student's own move (the side the course trains). */
+  student: boolean;
   color: "w" | "b";
   /** "1." for White, "1…" for Black. */
   label: string;
@@ -90,6 +92,8 @@ export function moveListModel(
     entries.push({
       step: i,
       san: formatSanForLocale(frame.san ?? "", locale),
+      // SIG-1798: the move that produced this frame, played by the student.
+      student: Boolean(frame.move?.student),
       color: before.color,
       label: labelFor(before.color, before.fullmove),
       showNumber: before.color === "w" || i === 1 || previousComment !== "",

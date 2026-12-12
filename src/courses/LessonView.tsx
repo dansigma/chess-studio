@@ -29,12 +29,12 @@ import { useProjectedCourseProgress } from "./use-course-progress";
 import { nextLineHref } from "./next-line";
 import {
   lessonFrames,
-  planMarks,
   progressAfterStep,
   classifyStudentMove,
   sidelineCommentForMove,
   studentMoveSan,
 } from "./lesson.ts";
+import { sidelineTrailTop, type SidelineTrail } from "./lesson/commentary-model";
 import {
   PROGRESS_BROWSER_ONLY,
   findVariation,
@@ -131,6 +131,9 @@ export function LessonView({
   const [lessonKey, setLessonKey] = useState<string | null>(null);
   // SIG-1700: panel tabs live in session state only (never persisted).
   const [panelTab, setPanelTab] = useState<"lesson" | "discussion">("lesson");
+  // SIG-1798: sideline positions entered from the commentary panel, deepest
+  // last. View-only browse state — it never writes progress (see `go`).
+  const [sidelineTrail, setSidelineTrail] = useState<SidelineTrail>([]);
   const [discussionCount, setDiscussionCount] = useState<number | null>(null);
   // Moves first learned here keep the first-pass Train scheduling rule.
   const learnedInSession = useRef(new Map<string, Set<string>>());
@@ -216,6 +219,7 @@ export function LessonView({
     setNotice("");
     setPlayedMove(null);
     setSelected(null);
+    setSidelineTrail([]);
     setPanelTab("lesson");
     setDiscussionCount(null);
   }
@@ -229,6 +233,12 @@ export function LessonView({
     (frame, step) => frame.move?.student && !session.newSteps?.has(step),
   ));
   const finished = session.phase === "summary";
+  // SIG-1718/SIG-1798: sideline reading in Learn and, once the quiz is
+  // finished, in the summary — never while a (non-test) question is open.
+  // The panel additionally only offers sidelines branching before the
+  // reached frontier, so a pending question's solution stays hidden.
+  const showSidelines = session.mode === "learn" || isTest || finished;
+  const browsedSideline = sidelineTrailTop(sidelineTrail);
   const summary = lessonSummary(session, frames);
   const studentColor = loaded ? lineStudentColor(loaded.course.color, frames[0]?.fen ?? START_FEN) : "white";
   const studentSide = colorToSide(studentColor);
@@ -265,6 +275,8 @@ export function LessonView({
   }, [isPreview, isAdmin, contentReadable, loaded, locale]);
 
   function persist() {
+    // SIG-1798: advancing the real session leaves any sideline browse behind.
+    setSidelineTrail([]);
     const advanced = lessonSessionReducer(session, { type: "advance", lastStep });
     const completed = advanced.phase === "summary";
     const nextStep = advanced.reachedStep;
@@ -322,11 +334,32 @@ export function LessonView({
     refreshProgress();
   }
 
+  /**
+   * SIG-1798: enter/leave a sideline from the commentary panel. View-only:
+   * it changes only what the board shows, never the session or progress.
+   * The panel only offers readable sidelines, and this re-checks the same
+   * reveal rules so a pending Train/Test solution can never be exposed
+   * through a sideline link, its notation or its marks.
+   */
+  function handleSidelineTrailChange(next: SidelineTrail) {
+    const top = sidelineTrailTop(next);
+    if (top) {
+      const readable =
+        session.mode === "learn" || finished || (isTest && top.branchStep < session.reachedStep);
+      if (!readable || !(finished || top.branchStep < session.reachedStep)) {
+        return;
+      }
+    }
+    setSidelineTrail(next);
+  }
+
   // Navigation only: never persists, never reveals frames past the reached one.
   function go(nextStep: number) {
     if (session.revealing) {
       return;
     }
+    // SIG-1798: main-line navigation exits any browsed sideline.
+    setSidelineTrail([]);
     if (moveSound && nextStep > session.viewStep && session.viewStep < Math.min(session.reachedStep, lastStep)) {
       playMoveSound();
     }
@@ -397,6 +430,7 @@ export function LessonView({
 
   // The address keeps the selected mode on reload.
   function startMode(requested: LessonMode, wholeLine = session.newSteps?.size === 0) {
+    setSidelineTrail([]);
     const mode: LessonMode = isTest ? "train" : requested;
     setSession((state) =>
       lessonSessionReducer(state, { type: "start", mode, lastStep, wholeLine }),
@@ -809,18 +843,22 @@ export function LessonView({
           <div ref={boardContainerRef} tabIndex={-1} className="size-full outline-none">
             <StudyBoard
               id={`lesson-${variationId}`}
-              fen={frame.fen}
+              fen={browsedSideline?.fen ?? frame.fen}
               orientation={orientation}
-              arrows={arrows}
+              arrows={browsedSideline ? [] : arrows}
               marks={
-                finished
-                  ? planMarks(frames)
-                  : session.mode === "learn"
+                browsedSideline
+                  ? // SIG-1798: sideline marks only where reading is allowed
+                    // (Learn / finished); Train never shows its marks.
+                    session.mode === "learn" || finished
+                    ? browsedSideline.marks
+                    : undefined
+                  : session.mode === "learn" || finished
                     ? frame.marks
                     : undefined
               }
               squareStyles={squareStyles}
-              interactive={waiting}
+              interactive={waiting && !browsedSideline}
               canDragPiece={({ piece }) =>
                 (piece.pieceType.startsWith("w") ? "w" : "b") === studentSide
               }
@@ -895,12 +933,13 @@ export function LessonView({
               viewStep={session.viewStep}
               showComments={session.mode === "learn" || isTest}
               showOpening={session.mode === "learn" || (isTest && finished)}
-              // SIG-1718: sideline reading in Learn and, once the quiz is
-              // finished, in the summary — never while a question is open.
-              showSidelines={session.mode === "learn" || isTest || finished}
+              showSidelines={showSidelines}
               finished={finished}
               guide={lessonGuide}
               guidance={guidance}
+              sidelineTrail={sidelineTrail}
+              onSidelineTrailChange={handleSidelineTrailChange}
+              onSelectStep={go}
             />
           ) : undefined
         }
@@ -1001,9 +1040,11 @@ export function LessonView({
             onSelect={go}
             showComments={session.mode === "learn" || isTest}
             showOpening={session.mode === "learn" || (isTest && finished)}
-            // SIG-1718: as in the pinned block above.
-            showSidelines={session.mode === "learn" || isTest || finished}
+            showSidelines={showSidelines}
+            finished={finished}
             guide={lessonGuide}
+            sidelineTrail={sidelineTrail}
+            onSidelineTrailChange={handleSidelineTrailChange}
           />
           <LessonMoveStrip
             locale={locale}

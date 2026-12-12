@@ -34,7 +34,13 @@ export type LessonFrame = {
   marks?: BoardMarks;
 };
 
-/** One move inside a sideline variation (SIG-1718); read-only, never quizzed. */
+/**
+ * One move inside a sideline variation (SIG-1718); read-only, never quizzed.
+ * SIG-1798: `lessonFrames` also carries the resulting position (and the
+ * author's marks on it) so the commentary panel can put that exact position
+ * on the board when the sideline move is selected. Hand-built sidelines
+ * (tests, static text) may omit them; those stay plain reading text.
+ */
 export type LessonSidelineMove = {
   san: string;
   /** "4." for White, "4…" for Black. */
@@ -43,6 +49,13 @@ export type LessonSidelineMove = {
   comment: string;
   /** Sub-sidelines branching off this move, each a full sequence. */
   variations: LessonSidelineMove[][];
+  /** Position after this sideline move, when known. */
+  fen?: string;
+  /** The author's arrows/circles on that position, when authored. */
+  marks?: BoardMarks;
+  uci?: string;
+  from?: string;
+  to?: string;
 };
 
 function sidelineLabel(fenBefore: string): string {
@@ -71,6 +84,12 @@ function sidelineSequence(node: TreeNode, fenBefore: string): LessonSidelineMove
       label: sidelineLabel(fen),
       comment: sidelineComment(node),
       variations: node.children.slice(1).map((child) => sidelineSequence(child, node.fen)),
+      // SIG-1798: the resulting position + marks, for board sync from the panel.
+      fen: node.fen,
+      ...(node.marks ? { marks: node.marks } : {}),
+      uci: node.uci,
+      from: node.from,
+      to: node.to,
     });
     fen = node.fen;
     current = node.children[0];

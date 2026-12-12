@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, BookOpen, Keyboard, Swords } from "lucide-react";
 import { START_FEN } from "@/src/chess/tree";
@@ -20,7 +20,20 @@ import { StudyLayout } from "./StudyLayout";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { courseMoveNavLabels, StudyTransport } from "./StudyTransport";
 import { lessonShortcut } from "./model";
+import {
+  sidelineTrailTop,
+  type SidelineTrail,
+} from "./commentary-model";
 
+/**
+ * SIG-1798: the informational reader is the full-reading pass (every frame,
+ * every sideline, marks on the board), so it is also where the reusable
+ * commentary behavior is exercised end to end: per-move commentary blocks
+ * synchronized with the board, clickable nested sidelines whose positions
+ * (with the author's marks) take over the board, and a return that
+ * restores the branching main position. Browsing here is view-only — the
+ * reader has no progress to write.
+ */
 export function VariationReader({
   id, title, courseTitle, courseHref, color, frames, locale, videoUrl, videoTitle, videos, watched, onWatched,
 }: {
@@ -40,8 +53,19 @@ export function VariationReader({
   const [step, setStep] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [sidelineTrail, setSidelineTrail] = useState<SidelineTrail>([]);
   const last = Math.max(frames.length - 1, 0);
   const frame = frames[Math.min(step, last)];
+  const browsedSideline = sidelineTrailTop(sidelineTrail);
+
+  /** Main-line navigation always leaves any browsed sideline behind. */
+  const selectMainStep = useCallback(
+    (next: number) => {
+      setSidelineTrail([]);
+      setStep(Math.max(0, Math.min(next, last)));
+    },
+    [last],
+  );
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -49,19 +73,28 @@ export function VariationReader({
       if (!action || action === "primary") return;
       event.preventDefault();
       switch (action) {
-        case "start": setStep(0); break;
-        case "end": setStep(last); break;
-        case "back": setStep((value) => Math.max(0, value - 1)); break;
-        case "forward": setStep((value) => Math.min(last, value + 1)); break;
+        case "start": selectMainStep(0); break;
+        case "end": selectMainStep(last); break;
+        case "back": selectMainStep(step - 1); break;
+        case "forward": selectMainStep(step + 1); break;
         case "flip": setFlipped((value) => !value); break;
         case "help": setShowShortcuts(true); break;
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [last, showShortcuts]);
+  }, [last, showShortcuts, step, selectMainStep]);
 
-  const moveList = { locale, frames, reachedStep: last, viewStep: step, onSelect: setStep };
+  const moveList = {
+    locale,
+    frames,
+    reachedStep: last,
+    viewStep: step,
+    onSelect: selectMainStep,
+    finished: true,
+    sidelineTrail,
+    onSidelineTrailChange: setSidelineTrail,
+  };
   return (
     <>
       {/* SIG-1745: the reader bar + board/panel are the page's one <main>
@@ -90,7 +123,7 @@ export function VariationReader({
               id: "play-from-here",
               label: tCourse(locale, "course.studio.playFromHere"),
               icon: <Swords size={14} aria-hidden="true" />,
-              onSelect: () => playFromHere(`${courseTitle} — ${title}`, frame.fen, color),
+              onSelect: () => playFromHere(`${courseTitle} — ${title}`, browsedSideline?.fen ?? frame.fen, color),
             }] : []),
             {
               id: "shortcuts",
@@ -110,15 +143,24 @@ export function VariationReader({
         onWatched={onWatched}
         pinned={
           // SIG-1700: the shared list no longer repeats the viewed comment.
-          <LessonPinnedComment locale={locale} frames={frames} reachedStep={last} viewStep={step} />
+          <LessonPinnedComment
+            locale={locale}
+            frames={frames}
+            reachedStep={last}
+            viewStep={step}
+            finished
+            sidelineTrail={sidelineTrail}
+            onSidelineTrailChange={setSidelineTrail}
+            onSelectStep={selectMainStep}
+          />
         }
         board={
           <StudyBoard
             id={`reader-${id}`}
-            fen={frame?.fen ?? START_FEN}
-            
+            fen={browsedSideline?.fen ?? frame?.fen ?? START_FEN}
+
             orientation={(color === "white") !== flipped ? "white" : "black"}
-            marks={frame?.marks}
+            marks={browsedSideline ? browsedSideline.marks : frame?.marks}
             interactive={false}
           />
         }
@@ -129,10 +171,10 @@ export function VariationReader({
               canForward={step < last}
               canEnd={step < last}
               labels={courseMoveNavLabels(locale)}
-              onStart={() => setStep(0)}
-              onBack={() => setStep((value) => Math.max(0, value - 1))}
-              onForward={() => setStep((value) => Math.min(last, value + 1))}
-              onEnd={() => setStep(last)}
+              onStart={() => selectMainStep(0)}
+              onBack={() => selectMainStep(step - 1)}
+              onForward={() => selectMainStep(step + 1)}
+              onEnd={() => selectMainStep(last)}
             />
             <StudyTransport
               locale={locale}
