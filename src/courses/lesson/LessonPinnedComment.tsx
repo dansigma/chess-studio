@@ -13,6 +13,7 @@
 // outside the scrolling comments, like the guidance) names it and offers
 // the way back: popping the deepest entry restores its parent sideline or,
 // at the trail's base, the main-line branching position.
+import { flushSync } from "react-dom";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { Button } from "@/src/studio/ui/Button";
@@ -28,8 +29,8 @@ import { tCommentary } from "./commentary-strings.ts";
 import { pinnedCommentModel } from "./move-list.ts";
 
 /** Focus the first rendered match (desktop list or phone strip, whichever shows). */
-function focusFirstMatch(selector: string) {
-  const nodes = [...document.querySelectorAll<HTMLElement>(selector)];
+function focusFirstMatch(scope: Element, selector: string) {
+  const nodes = [...scope.querySelectorAll<HTMLElement>(selector)];
   const visible = nodes.find((node) => node.offsetParent !== null) ?? nodes[0];
   visible?.focus();
 }
@@ -92,25 +93,23 @@ export function LessonPinnedComment({
   // Same branching frame the pinned model reads sidelines from.
   const sidelineFrame = Math.max(viewStep - 1, 0);
 
-  function handleReturn() {
+  function handleReturn(button: HTMLElement) {
     if (!browsed || !onSidelineTrailChange) {
       return;
     }
     const popped = browsed;
     const next = popSidelineTrail(trail);
-    onSidelineTrailChange(next);
-    if (next.length === 0) {
-      // Back on the main line at the branching position; focus follows the
-      // restore (the branching move's entry, or the origin sideline button
-      // when the branch is the start position, which has no entry button).
-      onSelectStep?.(popped.branchStep);
-      focusFirstMatch(
-        popped.branchStep >= 1
-          ? `[data-move-step="${popped.branchStep}"]`
-          : `[data-sideline-id="${popped.id}"]`,
-      );
-    } else {
-      focusFirstMatch(`[data-sideline-id="${popped.id}"]`);
+    const scope = button.closest("main") ?? button.closest("[data-lesson-pinned]")?.parentElement;
+    // The target may move from the scrolling list to the pinned comment.
+    // Finish that render before looking for the visible button in this lesson.
+    flushSync(() => {
+      onSidelineTrailChange(next);
+      if (!next.length) onSelectStep?.(popped.branchStep);
+    });
+    if (scope) {
+      focusFirstMatch(scope, !next.length && popped.branchStep >= 1
+        ? `[data-move-step="${popped.branchStep}"]`
+        : `[data-sideline-id="${popped.id}"]`);
     }
   }
 
@@ -118,7 +117,7 @@ export function LessonPinnedComment({
     return null;
   }
   const branchLabel = browsed
-    ? branchPositionLabel(frames, browsed.branchStep, resolvedLocale)
+    ? trail.at(-2)?.label ?? branchPositionLabel(frames, browsed.branchStep, resolvedLocale)
     : null;
   return (
     <div
@@ -141,16 +140,11 @@ export function LessonPinnedComment({
             size="sm"
             className="max-sm:min-h-11"
             data-lesson-sideline-return=""
-            aria-label={
-              branchLabel
-                ? tCommentary(resolvedLocale, "course.commentary.returnToPosition", {
-                    label: branchLabel,
-                  })
-                : tCommentary(resolvedLocale, "course.commentary.returnToMainLine")
-            }
-            onClick={handleReturn}
+            onClick={(event) => handleReturn(event.currentTarget)}
           >
-            {tCommentary(resolvedLocale, "course.commentary.returnToMainLine")}
+            {branchLabel
+              ? tCommentary(resolvedLocale, "course.commentary.returnToPosition", { label: branchLabel })
+              : tCommentary(resolvedLocale, "course.commentary.returnToMainLine")}
           </Button>
         </div>
       ) : null}

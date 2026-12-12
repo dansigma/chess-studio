@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { importPgn } from "@/src/chess/pgn";
 
 before(() => setupDom());
@@ -82,6 +82,23 @@ function renderReaderPgn(pgn: string) {
   );
 }
 
+test("return restores focus after the origin moves to the pinned block, within this reader", () => {
+  const other = render(<button type="button" data-sideline-id="0:0.0">Other lesson</button>);
+  const { container } = renderReaderPgn("1. e4 (1. d4) e5 2. Nf3");
+  const forward = button("Forward");
+  act(() => {
+    fireEvent.click(forward);
+    fireEvent.click(forward);
+  });
+  assert.equal(container.querySelector("[data-lesson-move-list] [aria-current=step]")?.getAttribute("data-move-step"), "2");
+  fireEvent.click(button("Show position after 1. d4"));
+  fireEvent.click(button("Return to main line"));
+  const origin = container.querySelector("[data-lesson-pinned] [data-sideline-id]");
+  assert.ok(origin);
+  assert.equal(document.activeElement, origin);
+  assert.equal(other.container.contains(document.activeElement), false);
+});
+
 // SIG-1798: clicking a sideline move puts its position on the board (the
 // pinned block names the browsed sideline); returning restores the main
 // line at the branching step, highlighted in the commentary list.
@@ -116,7 +133,7 @@ test("nested sidelines enter and return level by level to the main line", () => 
   assert.ok(screen.getByText("Viewing sideline 1… Nf6"));
 
   // First return: back to the parent sideline, still browsing.
-  fireEvent.click(screen.getByRole("button", { name: "Return to main line" }));
+  fireEvent.click(screen.getByRole("button", { name: "Return to position after 1. d4" }));
   assert.ok(screen.getByText("Viewing sideline 1. d4"));
 
   // Second return: back on the main line at the start position's next move.

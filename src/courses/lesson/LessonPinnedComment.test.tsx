@@ -187,7 +187,7 @@ test("browsing a sideline shows the return bar outside the pinned scroll area", 
   assert.ok(bar);
   assert.ok(getByText("Viewing sideline 1… c5"));
   const button = getByRole("button", { name: "Return to position after 1. e4" });
-  assert.equal(button.textContent, "Return to main line");
+  assert.equal(button.textContent, "Return to position after 1. e4");
   const scrolling = container.querySelector("[data-lesson-pinned-scroll]");
   assert.equal(scrolling?.contains(button), false, "return stays visible above the scroll");
   assert.equal(scrolling?.contains(bar), false);
@@ -239,7 +239,7 @@ test("returning from a nested sideline pops one level and focuses its origin but
       />
     </>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Return to position after 1. e4" }));
+  fireEvent.click(screen.getByRole("button", { name: "Return to position after 1… c5" }));
   assert.deepEqual(trails, [[root]]);
   assert.deepEqual(steps, [], "still inside the parent sideline: no main-line navigation yet");
   assert.equal(document.activeElement, container.querySelector('[data-sideline-id="1:0.0.0.1"]'));

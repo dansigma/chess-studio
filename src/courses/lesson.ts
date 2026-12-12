@@ -36,7 +36,7 @@ export type LessonFrame = {
 
 /**
  * One move inside a sideline variation (SIG-1718); read-only, never quizzed.
- * SIG-1798: `lessonFrames` also carries the resulting position (and the
+ * SIG-1798: `sidelineSequence` also carries the resulting position (and the
  * author's marks on it) so the commentary panel can put that exact position
  * on the board when the sideline move is selected. Hand-built sidelines
  * (tests, static text) may omit them; those stay plain reading text.

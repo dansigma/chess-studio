@@ -61,9 +61,12 @@ export function VariationReader({
 
   /** Main-line navigation always leaves any browsed sideline behind. */
   const selectMainStep = useCallback(
-    (next: number) => {
+    (next: number | ((current: number) => number)) => {
       setSidelineTrail([]);
-      setStep(Math.max(0, Math.min(next, last)));
+      setStep((current) => {
+        const target = typeof next === "function" ? next(current) : next;
+        return Math.max(0, Math.min(target, last));
+      });
     },
     [last],
   );
@@ -76,15 +79,15 @@ export function VariationReader({
       switch (action) {
         case "start": selectMainStep(0); break;
         case "end": selectMainStep(last); break;
-        case "back": selectMainStep(step - 1); break;
-        case "forward": selectMainStep(step + 1); break;
+        case "back": selectMainStep((current) => current - 1); break;
+        case "forward": selectMainStep((current) => current + 1); break;
         case "flip": setFlipped((value) => !value); break;
         case "help": setShowShortcuts(true); break;
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [last, showShortcuts, step, selectMainStep]);
+  }, [last, showShortcuts, selectMainStep]);
 
   const moveList = {
     locale,
@@ -92,9 +95,6 @@ export function VariationReader({
     reachedStep: last,
     viewStep: step,
     onSelect: selectMainStep,
-    ...fullReadingVisibility(),
-    sidelineTrail,
-    onSidelineTrailChange: setSidelineTrail,
   };
   return (
     <>
@@ -173,8 +173,8 @@ export function VariationReader({
               canEnd={step < last}
               labels={courseMoveNavLabels(locale)}
               onStart={() => selectMainStep(0)}
-              onBack={() => selectMainStep(step - 1)}
-              onForward={() => selectMainStep(step + 1)}
+              onBack={() => selectMainStep((current) => current - 1)}
+              onForward={() => selectMainStep((current) => current + 1)}
               onEnd={() => selectMainStep(last)}
             />
             <StudyTransport
@@ -185,7 +185,12 @@ export function VariationReader({
           </>
         }
       >
-        <LessonMoveList {...moveList} />
+        <LessonMoveList
+          {...moveList}
+          {...fullReadingVisibility()}
+          sidelineTrail={sidelineTrail}
+          onSidelineTrailChange={setSidelineTrail}
+        />
         <LessonMoveStrip {...moveList} />
       </StudyLayout>
       </main>
