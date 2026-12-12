@@ -204,6 +204,22 @@ describe("hydrateCourseWishlist", () => {
     assert.deepEqual(readLocalCourseWishlist(), [COURSE_3]);
   });
 
+  it("loads the account without caching private rows when the owner cannot be stored", async () => {
+    const original = window.localStorage.setItem;
+    window.localStorage.setItem = (key, value) => {
+      if (key === COURSE_WISHLIST_OWNER_KEY) throw new Error("quota");
+      original(key, value);
+    };
+    try {
+      const { client } = wishlistClient({ remote: [COURSE_1] });
+      assert.deepEqual(await hydrateCourseWishlist(client, USER_A), { saved: [COURSE_1], synced: true });
+      writeLocalCourseWishlist([COURSE_1, COURSE_2], USER_A);
+      assert.deepEqual(readLocalCourseWishlist(), []);
+    } finally {
+      window.localStorage.setItem = original;
+    }
+  });
+
   it("account switch: A's marked list is dropped and B gets B's remote rows", async () => {
     writeLocalCourseWishlist([COURSE_1], USER_A);
     const { client, inserts } = wishlistClient({ remote: [COURSE_2] });

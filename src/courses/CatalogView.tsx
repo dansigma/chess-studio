@@ -216,7 +216,9 @@ export function CatalogView({ courses }: { courses: CatalogCourse[] }) {
             <p className="text-body text-studio-muted">{tCourse(locale, "course.catalog.empty")}</p>
           ) : visible.length === 0 ? (
             <div className="sm:col-span-2 lg:col-span-3">
-              <p className="text-body text-studio-muted">{tCourse(locale, "course.catalog.noResults")}</p>
+              <p className="text-body text-studio-muted">{tCourse(locale, query.saved && !courses.some((course) => savedSet.has(course.id))
+                ? "course.catalog.noSaved"
+                : "course.catalog.noResults")}</p>
               <button
                 type="button"
                 onClick={() => updateQuery(EMPTY_CATALOG_QUERY)}

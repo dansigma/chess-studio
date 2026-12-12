@@ -139,6 +139,7 @@ describe("catalog query URL", () => {
     assert.equal(serializeCatalogQuery(q({ saved: true })), "salvos=1");
     assert.equal(parseCatalogQuery(new URLSearchParams("salvos=1")).saved, true);
     assert.equal(parseCatalogQuery(new URLSearchParams("saved=1")).saved, true);
+    assert.equal(parseCatalogQuery(new URLSearchParams("salvos=0&saved=1")).saved, false);
     assert.equal(parseCatalogQuery(new URLSearchParams("salvos=yes&saved=0")).saved, false);
   });
   it("SIG-1703: counts only the popover filters and clears only those", () => {

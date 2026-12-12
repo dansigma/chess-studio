@@ -89,7 +89,10 @@ export function readLocalCourseWishlist(): string[] {
 }
 
 export function writeLocalCourseWishlist(saved: readonly string[], userId: string | null): void {
-  if (userId) writeCourseWishlistOwner(userId);
+  if (userId) {
+    writeCourseWishlistOwner(userId);
+    if (readCourseWishlistOwner() !== userId) return;
+  }
   writeRawCache(COURSE_WISHLIST_KEY, JSON.stringify(normalizeCourseWishlist(saved)));
   if (!userId) {
     removeRawCache(COURSE_WISHLIST_PENDING_KEY);
@@ -214,12 +217,17 @@ export async function hydrateCourseWishlist(
         .filter((id) => local.includes(id))
     : local;
   writeCourseWishlistOwner(userId);
-  writeRawCache(COURSE_WISHLIST_PENDING_KEY, JSON.stringify(pending));
+  // Private browsing or a full cache must not prevent account reads.
+  // Never cache remote rows if the owner marker could not be stored.
+  const canCache = readCourseWishlistOwner() === userId;
+  if (canCache) writeRawCache(COURSE_WISHLIST_PENDING_KEY, JSON.stringify(pending));
   const stale = () => cancelled() || readCourseWishlistOwner() !== userId;
   const db = asWishlistClient(client);
   if (!db) return { saved: local, synced: false };
   const remote = await fetchRemoteWishlist(db, userId);
-  if (remote === null || stale()) return { saved: local, synced: false };
+  if (remote === null) return { saved: local, synced: false };
+  if (!canCache) return { saved: remote, synced: pending.length === 0 };
+  if (stale()) return { saved: [], synced: false };
   const merged = mergeCourseWishlist(pending, remote);
   const remoteIds = new Set(remote);
   const retry: string[] = [];

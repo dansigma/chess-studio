@@ -109,7 +109,7 @@ export function parseCatalogQuery(params: { get(name: string): string | null }):
     languages: pick(params.get("language"), COURSE_LANGUAGES),
     mine: params.get("mine") === "1",
     // SIG-1796: canonical PT param `salvos`; the EN twin parses too.
-    saved: params.get("salvos") === "1" || params.get("saved") === "1",
+    saved: (params.get("salvos") ?? params.get("saved")) === "1",
     position: catalogPositionKey(params.get("position") ?? ""),
     sort: CATALOG_SORTS.find((sort) => sort === params.get("sort")) ?? "new",
   };

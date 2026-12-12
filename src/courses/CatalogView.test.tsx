@@ -178,6 +178,12 @@ test("SIG-1796: a guest save lands locally at once, then offers sign-in (query p
   assert.equal(screen.getByRole("button", { name: "Saved London System" }).getAttribute("aria-pressed"), "true");
 });
 
+test("SIG-1796: the empty Saved filter explains how to add a course", async () => {
+  setUrl("http://localhost/courses?salvos=1");
+  render(<CatalogView courses={[COURSE_LONDON]} />);
+  assert.ok(await screen.findByText("Save a course to find it here later."));
+});
+
 test("SIG-1796: ?salvos=1 shows only locally saved courses (guest)", async () => {
   window.localStorage.setItem("xd-course-wishlist", JSON.stringify([COURSE_SICILIAN.id]));
   setUrl("http://localhost/courses?salvos=1");
