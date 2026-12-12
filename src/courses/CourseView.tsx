@@ -223,11 +223,11 @@ function CourseBody({
   const router = useRouter();
   // SIG-1646: what the student is about to add to the repertoire (course or chapter).
   const [adding, setAdding] = useState<{ scope: string; variations: CourseVariation[] } | null>(null);
+  // Reset can remove the rail before a remote save finishes.
+  const [railNotice, setRailNotice] = useState<string | null>(null);
   // SIG-1702: the returning student's tab. The URL (`?aba=sobre`) is the
   // source of truth on load; local state mirrors it so switching feels
   // instant, and re-syncs during render when Back/Forward changes the URL.
-  // Reset can remove the rail before a remote save finishes.
-  const [railNotice, setRailNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<CourseTab>(() => courseTab(tabParam));
   const [syncedTabParam, setSyncedTabParam] = useState(tabParam);
   if (syncedTabParam !== tabParam) {
@@ -348,7 +348,7 @@ function CourseBody({
   // SIG-1789: the study rail is for students who have started the course —
   // the same gate as the chapter grid. Deep-link chapter views without
   // progress and the first-time presentation stay rail-free.
-  const showRail = studentGrid;
+  const showRail = returning && studentGrid;
   const presentation = (showCta: boolean, showTitleHeading = true) => (
     <>
       <CourseOverview
@@ -372,7 +372,7 @@ function CourseBody({
   );
 
   return (
-    <main id={MAIN_CONTENT_ID} tabIndex={-1} className={returning && showRail ? "mx-auto max-w-7xl px-6 py-8 outline-none" : "mx-auto max-w-5xl px-6 py-8 outline-none"}>
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className={showRail ? "mx-auto max-w-7xl px-6 py-8 outline-none" : "mx-auto max-w-5xl px-6 py-8 outline-none"}>
       {isAdmin && !isPreview && !course.builtin ? <CourseEditLink id={course.id} locale={locale} /> : null}
       {!showRail && railNotice ? (
         <p role="alert" className="mb-3 text-body text-studio-warning-fg">{railNotice}</p>
@@ -425,6 +425,7 @@ function CourseBody({
                 locale={locale}
                 userId={userId}
                 moveData={moveData}
+                notice={railNotice}
                 onNotice={setRailNotice}
                 onPauseLines={isPreview ? undefined : onPauseLines}
                 onResetLines={isPreview ? undefined : onResetLines}

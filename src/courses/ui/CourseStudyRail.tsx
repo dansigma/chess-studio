@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { Pause, Play, Trash2 } from "lucide-react";
 import { tCourse } from "@/src/i18n/course-strings";
@@ -46,7 +46,8 @@ export function CourseStudyRail({
   moveData,
   onPauseLines,
   onResetLines,
-  onNotice,
+  notice,
+  onNotice: report,
 }: {
   /** The whole, unfiltered course — actions and counts never follow the study filter. */
   course: Course;
@@ -59,16 +60,13 @@ export function CourseStudyRail({
   moveData: CourseMoveData | undefined;
   onPauseLines?: (ids: string[], paused: boolean) => Promise<string | null>;
   onResetLines?: (ids: string[]) => Promise<string | null>;
-  onNotice?: (message: string | null) => void;
+  notice: string | null;
+  onNotice: (message: string | null) => void;
 }) {
   const [confirming, setConfirming] = useState<CourseAction | null>(null);
   const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  function report(message: string | null) {
-    setNotice(message);
-    onNotice?.(message);
-  }
+  const confirmationId = useId();
+  const ActionIcon = confirming && { pause: Pause, resume: Play, delete: Trash2 }[confirming];
 
   if (!ready) {
     return null;
@@ -191,13 +189,13 @@ export function CourseStudyRail({
             <div
               role="alertdialog"
               aria-label={confirmCopy[confirming].label}
-              aria-describedby="course-study-rail-confirm-text"
+              aria-describedby={confirmationId}
               className="mt-3"
               onKeyDown={(event) => {
                 if (event.key === "Escape" && !pending) setConfirming(null);
               }}
             >
-              <p id="course-study-rail-confirm-text" className="text-caption text-studio-muted">{confirmCopy[confirming].text}</p>
+              <p id={confirmationId} className="text-caption text-studio-muted">{confirmCopy[confirming].text}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button
                   variant={confirming === "delete" ? "danger" : "primary"}
@@ -206,7 +204,7 @@ export function CourseStudyRail({
                   data-course-action-confirm={confirming}
                   onClick={() => void run(confirming)}
                 >
-                  {confirming === "delete" ? <Trash2 size={14} aria-hidden="true" /> : confirming === "pause" ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+                  {ActionIcon && <ActionIcon size={14} aria-hidden="true" />}
                   {confirmCopy[confirming].confirm}
                 </Button>
                 <Button

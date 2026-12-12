@@ -19,26 +19,22 @@ import {
   cleanPublicDisplayName, loadPublicProfile, PUBLIC_DISPLAY_NAME_MAX, savePublicProfile,
 } from "./public-profile";
 
+type LeaderboardScope =
+  | { fixedScope: "course"; chapterId?: never; lineIds?: never }
+  | { fixedScope?: undefined; chapterId: string; lineIds: readonly string[] };
+
 /**
  * SIG-1648: opt-in leaderboard for a course or one chapter. Only students who
  * joined (with a nickname they chose) are ranked, and joining is never
  * automatic. Rankings come from a security-definer function; this component
  * never sees user ids.
  */
-export function CourseLeaderboard({ courseId, chapterId = null, lineIds = [], userId, moveData, locale, fixedScope }: {
+export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveData, locale, fixedScope }: {
   courseId: string;
-  chapterId?: string | null;
-  /** Lines of `chapterId`, to show the student's own chapter points. */
-  lineIds?: readonly string[];
   userId: string;
   moveData: CourseMoveData | undefined;
   locale: SiteLocale;
-  /**
-   * SIG-1789: the course page rail locks the board to the whole course —
-   * no scope toggle, and the lesson page keeps the course/chapter choice.
-   */
-  fixedScope?: "course";
-}) {
+} & LeaderboardScope) {
   const [scope, setScope] = useState<"course" | "chapter">("course");
   const effectiveScope = fixedScope ?? scope;
   const [period, setPeriod] = useState<LeaderboardPeriod>("week");
@@ -48,7 +44,7 @@ export function CourseLeaderboard({ courseId, chapterId = null, lineIds = [], us
   const [draft, setDraft] = useState("");
   const [saveError, setSaveError] = useState<"rejected" | "error" | null>(null);
 
-  const chapter = effectiveScope === "chapter" ? chapterId : null;
+  const chapter = effectiveScope === "chapter" ? chapterId ?? null : null;
   useEffect(() => {
     let cancel = false;
     const supabase = createBrowserSupabase();

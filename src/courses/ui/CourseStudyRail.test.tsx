@@ -1,3 +1,4 @@
+import { useState } from "react";
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
@@ -118,8 +119,15 @@ function view(overrides: {
   onResetLines?: (ids: string[]) => Promise<string | null>;
   ready?: boolean;
 } = {}) {
-  return render(
+  return render(<RailWithNotice overrides={overrides} />).container;
+}
+
+function RailWithNotice({ overrides }: { overrides: NonNullable<Parameters<typeof view>[0]> }) {
+  const [notice, setNotice] = useState<string | null>(null);
+  return (
     <CourseStudyRail
+      notice={notice}
+      onNotice={setNotice}
       course={overrides.course ?? course}
       courseHref={overrides.courseHref}
       progress={overrides.progress ?? progress}
@@ -130,8 +138,8 @@ function view(overrides: {
       moveData={moveData}
       onPauseLines={overrides.onPauseLines}
       onResetLines={overrides.onResetLines}
-    />,
-  ).container;
+    />
+  );
 }
 
 test("SIG-1789: no progress (or not ready) renders no rail", () => {
@@ -256,7 +264,8 @@ test("SIG-1789: delete my progress asks for confirmation and resets every traina
   const calls: string[][] = [];
   view({ onResetLines: async (ids) => { calls.push(ids); return null; } });
   fireEvent.click(screen.getByRole("button", { name: "Delete my progress" }));
-  assert.ok(screen.getByText(/Delete all progress in this course\? This cannot be undone\./));
+  const prompt = screen.getByText(/Delete all progress in this course\? This cannot be undone\./);
+  assert.equal(screen.getByRole("alertdialog").getAttribute("aria-describedby"), prompt.id);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   assert.deepEqual(calls, [], "cancel runs nothing");
   fireEvent.click(screen.getByRole("button", { name: "Delete my progress" }));
