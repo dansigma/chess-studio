@@ -23,7 +23,7 @@ import { formatSanForLocale } from "@/src/chess/move-notation";
 import type { BoardMarks } from "@/src/chess/marks";
 import type { SiteLocale } from "@/src/i18n/locale";
 import type { LessonFrame, LessonSidelineMove } from "../lesson.ts";
-import { moveListModel, type MoveListModel } from "./move-list.ts";
+import { moveLabel, moveListModel, type MoveListModel } from "./move-list.ts";
 
 export type CommentaryVisibility = {
   showComments: boolean;
@@ -105,15 +105,6 @@ export function commentaryModel(
   };
 }
 
-function parseFen(fen: string): { color: "w" | "b"; fullmove: number } {
-  const parts = fen.split(/\s+/);
-  const fullmove = Number.parseInt(parts[5] ?? "1", 10);
-  return {
-    color: parts[1] === "b" ? "b" : "w",
-    fullmove: Number.isFinite(fullmove) && fullmove > 0 ? fullmove : 1,
-  };
-}
-
 /**
  * "4. c3" for the move that produced `frames[branchStep]`, or null at the
  * start position (branchStep 0) and past the end of the line.
@@ -123,17 +114,7 @@ export function branchPositionLabel(
   branchStep: number,
   locale: SiteLocale = "en",
 ): string | null {
-  if (branchStep < 1) {
-    return null;
-  }
-  const before = frames[branchStep - 1];
-  const move = frames[branchStep];
-  if (!before || !move?.san) {
-    return null;
-  }
-  const { color, fullmove } = parseFen(before.fen);
-  const number = color === "w" ? `${fullmove}.` : `${fullmove}…`;
-  return `${number} ${formatSanForLocale(move.san, locale)}`;
+  return moveLabel(frames[branchStep - 1], frames[branchStep], locale);
 }
 
 /**

@@ -57,6 +57,7 @@ function moveFocusOnArrow(event: KeyboardEvent<HTMLDivElement>) {
     ...event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-move-step]"),
   ];
   const index = buttons.indexOf(current);
+  if (index < 0) return;
   const next = buttons[index + (event.key === "ArrowDown" ? 1 : -1)];
   if (next) {
     event.preventDefault();

@@ -21,6 +21,7 @@ import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { courseMoveNavLabels, StudyTransport } from "./StudyTransport";
 import { lessonShortcut } from "./model";
 import {
+  fullReadingVisibility,
   sidelineTrailTop,
   type SidelineTrail,
 } from "./commentary-model";
@@ -91,7 +92,7 @@ export function VariationReader({
     reachedStep: last,
     viewStep: step,
     onSelect: selectMainStep,
-    finished: true,
+    ...fullReadingVisibility(),
     sidelineTrail,
     onSidelineTrailChange: setSidelineTrail,
   };

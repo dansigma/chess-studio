@@ -4,21 +4,8 @@
 // the shared course catalog. Author content (comments, SAN) is never
 // translated here; only chrome labels around it are.
 import { createT } from "@/src/i18n/create-t";
-import type { SiteLocale } from "@/src/i18n/locale";
 
-export const COMMENTARY_STRING_KEYS = [
-  "course.commentary.yourMove",
-  "course.commentary.moveAria",
-  "course.commentary.studentMoveAria",
-  "course.commentary.showSidelinePosition",
-  "course.commentary.browsingSideline",
-  "course.commentary.returnToMainLine",
-  "course.commentary.returnToPosition",
-] as const;
-
-export type CommentaryStringKey = (typeof COMMENTARY_STRING_KEYS)[number];
-
-const EN: Record<CommentaryStringKey, string> = {
+const EN = {
   "course.commentary.yourMove": "Your move",
   "course.commentary.moveAria": "{label} {san}",
   "course.commentary.studentMoveAria": "{label} {san}, your move",
@@ -28,7 +15,7 @@ const EN: Record<CommentaryStringKey, string> = {
   "course.commentary.returnToPosition": "Return to position after {label}",
 };
 
-const PT_BR: Record<CommentaryStringKey, string> = {
+const PT_BR: typeof EN = {
   "course.commentary.yourMove": "Seu lance",
   "course.commentary.moveAria": "{label} {san}",
   "course.commentary.studentMoveAria": "{label} {san}, seu lance",
@@ -38,8 +25,4 @@ const PT_BR: Record<CommentaryStringKey, string> = {
   "course.commentary.returnToPosition": "Voltar à posição após {label}",
 };
 
-export const COMMENTARY_TABLES = { en: EN, "pt-br": PT_BR } as const;
-
 export const tCommentary = createT(EN, PT_BR);
-
-export type { SiteLocale };

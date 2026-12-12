@@ -53,9 +53,6 @@ export type LessonSidelineMove = {
   fen?: string;
   /** The author's arrows/circles on that position, when authored. */
   marks?: BoardMarks;
-  uci?: string;
-  from?: string;
-  to?: string;
 };
 
 function sidelineLabel(fenBefore: string): string {
@@ -87,9 +84,6 @@ function sidelineSequence(node: TreeNode, fenBefore: string): LessonSidelineMove
       // SIG-1798: the resulting position + marks, for board sync from the panel.
       fen: node.fen,
       ...(node.marks ? { marks: node.marks } : {}),
-      uci: node.uci,
-      from: node.from,
-      to: node.to,
     });
     fen = node.fen;
     current = node.children[0];

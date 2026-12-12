@@ -63,7 +63,7 @@ function SidelineSequence({
           trail && onTrailChange
             ? sidelineTrailEntry(move, branchStep, movePath, locale)
             : null;
-        const active = entry ? trail?.some((item) => item.id === entry.id) : false;
+        const active = entry ? trail?.at(-1)?.id === entry.id : false;
         return (
           <li key={`${move.label}-${move.san}-${index}`}>
             <p>

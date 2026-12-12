@@ -93,7 +93,7 @@ export function moveListModel(
       step: i,
       san: formatSanForLocale(frame.san ?? "", locale),
       // SIG-1798: the move that produced this frame, played by the student.
-      student: Boolean(frame.move?.student),
+      student: Boolean(frames[i - 1].move?.student),
       color: before.color,
       label: labelFor(before.color, before.fullmove),
       showNumber: before.color === "w" || i === 1 || previousComment !== "",
@@ -118,7 +118,7 @@ export function moveListModel(
 }
 
 /** "4. c3" / "4… c6": the move played from `before`, or null when there is none. */
-function moveLabel(
+export function moveLabel(
   before: LessonFrame | undefined,
   next: LessonFrame | undefined,
   locale: SiteLocale = "en",

@@ -34,7 +34,7 @@ import {
   sidelineCommentForMove,
   studentMoveSan,
 } from "./lesson.ts";
-import { sidelineTrailTop, type SidelineTrail } from "./lesson/commentary-model";
+import { canReadSidelinesAt, sidelineTrailTop, type SidelineTrail } from "./lesson/commentary-model";
 import {
   PROGRESS_BROWSER_ONLY,
   findVariation,
@@ -343,12 +343,8 @@ export function LessonView({
    */
   function handleSidelineTrailChange(next: SidelineTrail) {
     const top = sidelineTrailTop(next);
-    if (top) {
-      const readable =
-        session.mode === "learn" || finished || (isTest && top.branchStep < session.reachedStep);
-      if (!readable || !(finished || top.branchStep < session.reachedStep)) {
-        return;
-      }
+    if (top && (!showSidelines || !canReadSidelinesAt(top.branchStep, session.reachedStep, finished))) {
+      return;
     }
     setSidelineTrail(next);
   }
@@ -686,6 +682,8 @@ export function LessonView({
     );
   }
 
+  const showMarks = session.mode === "learn" || finished;
+  const displayedPosition = browsedSideline ?? frame;
   const previous =
     session.viewStep > 0 ? frames[session.viewStep - 1]?.move : null;
   const squareStyles: Record<
@@ -844,20 +842,10 @@ export function LessonView({
           <div ref={boardContainerRef} tabIndex={-1} className="size-full outline-none">
             <StudyBoard
               id={`lesson-${variationId}`}
-              fen={browsedSideline?.fen ?? frame.fen}
+              fen={displayedPosition.fen}
               orientation={orientation}
               arrows={browsedSideline ? [] : arrows}
-              marks={
-                browsedSideline
-                  ? // SIG-1798: sideline marks only where reading is allowed
-                    // (Learn / finished); Train never shows its marks.
-                    session.mode === "learn" || finished
-                    ? browsedSideline.marks
-                    : undefined
-                  : session.mode === "learn" || finished
-                    ? frame.marks
-                    : undefined
-              }
+              marks={showMarks ? displayedPosition.marks : undefined}
               squareStyles={browsedSideline ? undefined : squareStyles}
               interactive={waiting && !browsedSideline}
               canDragPiece={({ piece }) =>

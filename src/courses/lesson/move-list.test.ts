@@ -221,3 +221,14 @@ test("clampViewStep never goes past the reached step", () => {
   assert.equal(clampViewStep(-1, 2), 0);
   assert.equal(clampViewStep(1, 2), 1);
 });
+
+test("the student badge follows the player who made the move, including the last move", async () => {
+  const { importPgn } = await import("@/src/chess/pgn");
+  const { lessonFrames } = await import("../lesson.ts");
+  const { tree } = importPgn("1. e4 e5 2. Nf3");
+  for (const color of ["white", "black"] as const) {
+    const model = moveListModel(lessonFrames(tree, color), 3, 3);
+    assert.deepEqual(model.entries.filter((entry) => entry.student).map((entry) => entry.san),
+      color === "white" ? ["e4", "Nf3"] : ["e5"]);
+  }
+});

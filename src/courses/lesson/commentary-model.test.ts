@@ -34,10 +34,10 @@ const altD4: LessonSidelineMove = {
 };
 
 const frames: LessonFrame[] = [
-  { fen: W, comment: "Intro [%cal Ge2e4] text.", san: null, move: mv(false), sidelines: [[altD4]] },
-  { fen: B, comment: "Center.", san: "e4", move: mv(true, "e4") },
-  { fen: W2, comment: "Reply.", san: "e5", move: mv(false, "e5") },
-  { fen: W2, comment: "", san: "Nf3", move: mv(true, "Nf3") },
+  { fen: W, comment: "Intro [%cal Ge2e4] text.", san: null, move: mv(true, "e4"), sidelines: [[altD4]] },
+  { fen: B, comment: "Center.", san: "e4", move: mv(false, "e5") },
+  { fen: W2, comment: "Reply.", san: "e5", move: mv(true, "Nf3") },
+  { fen: W2, comment: "", san: "Nf3", move: null },
 ];
 
 test("groups each move with localized notation, its comment and the student flag", () => {
@@ -171,8 +171,7 @@ test("lessonFrames carries sideline positions and marks for board sync", () => {
   const sicilian = built[1].sidelines?.[0][0];
   assert.equal(sicilian?.san, "c5");
   assert.ok(sicilian?.fen, "sideline move carries its resulting position");
-  assert.equal(sicilian?.uci, "c7c5");
-  assert.deepEqual([sicilian?.from, sicilian?.to], ["c7", "c5"]);
+  assert.match(sicilian.fen, /2p5/);
   const alt = built[0].sidelines?.[0][0];
   assert.equal(alt?.san, "d4");
   assert.ok(alt?.fen);
