@@ -106,6 +106,11 @@ test("the reader header hosts the display controls without moving the step", () 
   fireEvent.click(displayTrigger);
   fireEvent.click(screen.getByLabelText<HTMLInputElement>("Fixed lesson header"));
   assert.equal(header.className.includes("sticky"), false);
+  const shell = header.closest("main");
+  assert.ok(shell);
+  assert.ok(shell.classList.contains("overflow-y-auto"));
+  assert.ok(shell.querySelector(":scope > [data-study-grid]"));
+  assert.ok(shell.className.includes("[&>[data-study-grid]]:min-h-full"));
   assert.match(header.className, /(^|\s)relative(\s|$)/);
 
   fireEvent.click(screen.getByLabelText<HTMLInputElement>("Automatic"));

@@ -168,6 +168,8 @@ export function StudyLayout({
 
   return (
     <div
+      // With the header unpinned the parent gives this grid the full scrollport.
+      data-study-grid=""
       // The 45vw cap keeps the board usable when a wide stored width meets a
       // narrow `lg` window (e.g. 620px at 1024px wide).
       style={
