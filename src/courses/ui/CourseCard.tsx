@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronDown, GraduationCap } from "lucide-react";
+import { Bookmark, ChevronDown, GraduationCap } from "lucide-react";
 import { buttonClasses } from "@/src/studio/ui/Button";
 import { hasStartedLine } from "../progress";
 import { CourseElo, courseFactRows, courseLinesLabel, RatingSummary } from "./CourseFacts";
@@ -33,12 +33,22 @@ export function CourseCard({
   ready,
   isAdmin = false,
   priority = false,
+  saved = false,
+  saveToggleDisabled = false,
+  onToggleSaved,
 }: {
   course: CatalogCourse;
   locale: SiteLocale;
   progress: Readonly<Record<string, VariationProgress | undefined>>;
   ready: boolean;
   isAdmin?: boolean;
+  /**
+   * SIG-1796: bookmark toggle state. Rendered only when the catalog passes
+   * `onToggleSaved` (existing card usages keep their exact layout).
+   */
+  saved?: boolean;
+  saveToggleDisabled?: boolean;
+  onToggleSaved?: (course: CatalogCourse) => void;
   /**
    * SIG-1730: only the catalog's first (above-the-fold) card passes
    * this — its cover gets eager loading + high fetch priority; every
@@ -77,6 +87,27 @@ export function CourseCard({
         {/* SIG-1703: theme/color are not repeated here — a cover (or its fallback) already shows them. */}
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone="accent">{tCourse(locale, `course.catalog.level.${course.level}`)}</Badge>
+          {onToggleSaved ? (
+            // SIG-1796: Chip-styled toggle (same classes as the filter pills)
+            // so the saved state reads exactly like an active filter chip.
+            <button
+              type="button"
+              aria-pressed={saved}
+              aria-label={tCourse(locale, saved ? "course.catalog.savedAria" : "course.catalog.saveAria", {
+                title: course.title,
+              })}
+              disabled={saveToggleDisabled}
+              onClick={() => onToggleSaved(course)}
+              className={`relative ml-auto inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2 text-caption before:absolute before:-inset-0.5 before:content-[''] disabled:cursor-default disabled:opacity-60 ${
+                saved
+                  ? "border-transparent bg-studio-accent-soft text-studio-accent-text"
+                  : "border-studio-border bg-studio-hover-subtle text-studio-muted hover:bg-studio-hover-strong hover:text-studio-fg"
+              }`}
+            >
+              <Bookmark size={14} aria-hidden="true" fill={saved ? "currentColor" : "none"} />
+              {tCourse(locale, saved ? "course.catalog.savedCourse" : "course.catalog.saveCourse")}
+            </button>
+          ) : null}
         </div>
         <h2 className="mt-2 text-lg font-semibold text-studio-fg">
           <Link href={courseHref} className="hover:underline">

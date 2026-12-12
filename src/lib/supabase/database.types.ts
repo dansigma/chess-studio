@@ -580,6 +580,14 @@ export type Database = {
         };
         Relationships: [];
       };
+      // SIG-1796: per-user save-for-later course wishlist. Own-row RLS;
+        // clients insert/delete their own rows only.
+      course_wishlist: {
+        Row: { user_id: string; course_id: string; created_at: string };
+        Insert: { user_id: string; course_id: string; created_at?: string };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       // SIG-1051: billing tables. Users read their own rows; only the
       // server (service role, from verified payment webhooks) writes.
       subscriptions: {

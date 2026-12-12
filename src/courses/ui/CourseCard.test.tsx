@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setupDom, teardownDom } from "../../test-utils/dom.ts";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CourseCard } from "./CourseCard.tsx";
 import { courseFactRows } from "./CourseFacts.tsx";
 import { nextLineId } from "../next-line.ts";
@@ -294,6 +294,50 @@ test("SIG-1684: all-zero stats render no numbers details at all on the card", ()
     );
     assert.equal(screen.queryByText("Course numbers"), null);
     assert.equal(screen.queryByText("Trainable"), null);
+  } finally {
+    cleanup();
+  }
+});
+
+test("SIG-1796: save toggle is an accessible pressed-toggle that calls the handler; absent without one", () => {
+  try {
+    render(<CourseCard course={course()} locale="en" progress={{}} ready />);
+    assert.equal(screen.queryByRole("button", { name: /Save course/ }), null, "no toggle without a handler");
+    cleanup();
+
+    const calls: string[] = [];
+    render(
+      <CourseCard
+        course={course()}
+        locale="en"
+        progress={{}}
+        ready
+        saved={false}
+        onToggleSaved={(c) => calls.push(c.id)}
+      />,
+    );
+    const toggle = screen.getByRole("button", { name: "Save course Caro-Kann" });
+    assert.equal(toggle.getAttribute("aria-pressed"), "false");
+    assert.ok(toggle.textContent?.includes("Save course"));
+    fireEvent.click(toggle);
+    assert.deepEqual(calls, ["c1"]);
+    cleanup();
+
+    render(
+      <CourseCard
+        course={course()}
+        locale="pt-br"
+        progress={{}}
+        ready
+        saved
+        onToggleSaved={(c) => calls.push(c.id)}
+      />,
+    );
+    const savedToggle = screen.getByRole("button", { name: "Salvo Caro-Kann" });
+    assert.equal(savedToggle.getAttribute("aria-pressed"), "true");
+    assert.ok(savedToggle.textContent?.includes("Salvo"));
+    // The filled bookmark marks the saved state visually.
+    assert.equal(savedToggle.querySelector("svg")?.getAttribute("fill"), "currentColor");
   } finally {
     cleanup();
   }

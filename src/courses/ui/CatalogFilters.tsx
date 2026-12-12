@@ -130,6 +130,11 @@ export function CatalogFilters({
         <Chip active={query.mine} onClick={() => onChange({ ...query, mine: !query.mine })}>
           {t("mine")}
         </Chip>
+        {/* SIG-1796: Saved sits next to My courses, which keeps meaning
+            started courses only; both count in the Filters (N) badge. */}
+        <Chip active={query.saved} onClick={() => onChange({ ...query, saved: !query.saved })}>
+          {t("saved")}
+        </Chip>
       </div>
     </>
   );

@@ -64,6 +64,22 @@ describe("filterCatalog", () => {
   it("combines search with pills and can match nothing", () => {
     assert.deepEqual(ids(filterCatalog(list, q({ q: "italiana", colors: ["white"] }))), []);
   });
+  it("SIG-1796: Saved filter composes with search, pills, mine and requires the saved set", () => {
+    assert.deepEqual(ids(filterCatalog(list, q({ saved: true }), { savedIds: new Set(["a", "c"]) })), ["a", "c"]);
+    // Saved AND mine: a started-but-unsaved course (b) and a saved-but-unstarted one drop out.
+    assert.deepEqual(
+      ids(filterCatalog(list, q({ saved: true, mine: true }), { savedIds: new Set(["a", "b"]), started: new Set(["b", "c"]) })),
+      ["b"],
+    );
+    assert.deepEqual(
+      ids(filterCatalog(list, q({ saved: true, colors: ["black"] }), { savedIds: new Set(["a", "b", "c"]) })),
+      ["a", "c"],
+    );
+    // No saved set resolved yet → nothing matches (the view gates on savedReady too).
+    assert.deepEqual(ids(filterCatalog(list, q({ saved: true }))), []);
+    // Ids of courses no longer in the catalog simply match nothing.
+    assert.deepEqual(ids(filterCatalog(list, q({ saved: true }), { savedIds: new Set(["gone"]) })), []);
+  });
   it("combines language, started courses, position, author and pills", () => {
     const courses = [c("d", { language: "en", color: "black", authorName: "João" }), ...list];
     const query = q({ q: "joao", colors: ["black"], languages: ["en"], mine: true, position: fenKey(START_FEN) });
@@ -100,6 +116,7 @@ describe("catalog query URL", () => {
       themes: ["tactics"],
       languages: ["en", "pt-br"],
       mine: true,
+      saved: true,
       position: fenKey(START_FEN),
       sort: "popular",
     });
@@ -116,6 +133,13 @@ describe("catalog query URL", () => {
   it("detects empty queries", () => {
     assert.equal(isCatalogQueryEmpty(q({ q: " " })), true);
     assert.equal(isCatalogQueryEmpty(q({ themes: ["openings"] })), false);
+    assert.equal(isCatalogQueryEmpty(q({ saved: true })), false);
+  });
+  it("SIG-1796: serializes saved as salvos=1 and parses the EN twin too", () => {
+    assert.equal(serializeCatalogQuery(q({ saved: true })), "salvos=1");
+    assert.equal(parseCatalogQuery(new URLSearchParams("salvos=1")).saved, true);
+    assert.equal(parseCatalogQuery(new URLSearchParams("saved=1")).saved, true);
+    assert.equal(parseCatalogQuery(new URLSearchParams("salvos=yes&saved=0")).saved, false);
   });
   it("SIG-1703: counts only the popover filters and clears only those", () => {
     const query = q({
@@ -125,9 +149,10 @@ describe("catalog query URL", () => {
       themes: ["tactics"],
       languages: ["en"],
       mine: true,
+      saved: true,
       sort: "popular",
     });
-    assert.equal(activeCatalogFilterCount(query), 5);
+    assert.equal(activeCatalogFilterCount(query), 6);
     assert.equal(activeCatalogFilterCount(EMPTY_CATALOG_QUERY), 0);
     assert.deepEqual(clearCatalogPopoverFilters(query), q({ q: "siciliana", themes: ["tactics"], sort: "popular" }));
   });

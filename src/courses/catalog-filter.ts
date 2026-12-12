@@ -15,12 +15,13 @@ export type CatalogQuery = {
   themes: CourseTheme[];
   languages: CourseLanguage[];
   mine: boolean;
+  saved: boolean;
   position: string | null;
   sort: CatalogSort;
 };
 
 export const EMPTY_CATALOG_QUERY: CatalogQuery = {
-  q: "", colors: [], levels: [], themes: [], languages: [], mine: false, position: null, sort: "new",
+  q: "", colors: [], levels: [], themes: [], languages: [], mine: false, saved: false, position: null, sort: "new",
 };
 
 const COLORS: readonly CourseColor[] = ["white", "black"];
@@ -33,27 +34,29 @@ export function normalizeSearch(value: string): string {
 
 /**
  * SIG-1703: filters living behind the "Filtros (N)" popover/sheet (color,
- * level, language, Meus cursos). Search, theme chips, position and sort
- * stay in the toolbar itself and are not counted here.
+ * level, language, Meus cursos). SIG-1796 adds Salvos/Saved next to Meus
+ * cursos, counted and cleared with them. Search, theme chips, position and
+ * sort stay in the toolbar itself and are not counted here.
  */
 export function activeCatalogFilterCount(query: CatalogQuery): number {
-  return query.colors.length + query.levels.length + query.languages.length + (query.mine ? 1 : 0);
+  return query.colors.length + query.levels.length + query.languages.length
+    + (query.mine ? 1 : 0) + (query.saved ? 1 : 0);
 }
 
 /** SIG-1703: clear only the popover filters, keeping search/theme/position/sort. */
 export function clearCatalogPopoverFilters(query: CatalogQuery): CatalogQuery {
-  return { ...query, colors: [], levels: [], languages: [], mine: false };
+  return { ...query, colors: [], levels: [], languages: [], mine: false, saved: false };
 }
 
 export function isCatalogQueryEmpty(query: CatalogQuery): boolean {
   return normalizeSearch(query.q) === "" && !query.colors.length && !query.levels.length && !query.themes.length
-    && !query.languages.length && !query.mine && !query.position && query.sort === "new";
+    && !query.languages.length && !query.mine && !query.saved && !query.position && query.sort === "new";
 }
 
 export function filterCatalog(
   courses: CatalogCourse[],
   query: CatalogQuery,
-  { started, matches }: { started?: ReadonlySet<string>; matches?: ReadonlySet<string> } = {},
+  { started, matches, savedIds }: { started?: ReadonlySet<string>; matches?: ReadonlySet<string>; savedIds?: ReadonlySet<string> } = {},
 ): CatalogCourse[] {
   const needle = normalizeSearch(query.q);
   return courses.filter((course) => {
@@ -62,6 +65,9 @@ export function filterCatalog(
     if (query.themes.length && !query.themes.includes(course.theme)) return false;
     if (query.languages.length && !query.languages.includes(course.language)) return false;
     if (query.mine && !started?.has(course.id)) return false;
+    // SIG-1796: Saved composes with every other filter; ids of courses that
+    // left the catalog (unpublished/removed) simply never match a row here.
+    if (query.saved && !savedIds?.has(course.id)) return false;
     if (query.position && !matches?.has(course.id)) return false;
     if (!needle) return true;
     const haystack = normalizeSearch(
@@ -102,6 +108,8 @@ export function parseCatalogQuery(params: { get(name: string): string | null }):
     themes: pick(params.get("theme"), THEMES),
     languages: pick(params.get("language"), COURSE_LANGUAGES),
     mine: params.get("mine") === "1",
+    // SIG-1796: canonical PT param `salvos`; the EN twin parses too.
+    saved: params.get("salvos") === "1" || params.get("saved") === "1",
     position: catalogPositionKey(params.get("position") ?? ""),
     sort: CATALOG_SORTS.find((sort) => sort === params.get("sort")) ?? "new",
   };
@@ -116,6 +124,7 @@ export function serializeCatalogQuery(query: CatalogQuery): string {
   if (query.themes.length) params.set("theme", query.themes.join(","));
   if (query.languages.length) params.set("language", query.languages.join(","));
   if (query.mine) params.set("mine", "1");
+  if (query.saved) params.set("salvos", "1");
   if (query.position) params.set("position", query.position);
   if (query.sort !== "new") params.set("sort", query.sort);
   return params.toString();

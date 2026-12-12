@@ -4,6 +4,8 @@ import {
   COURSE_INDEX_KEY,
   COURSE_PROGRESS_KEY,
   COURSE_PROGRESS_OWNER_KEY,
+  COURSE_WISHLIST_KEY,
+  COURSE_WISHLIST_OWNER_KEY,
   CUSTOM_COURSES_KEY,
   PUZZLE_PROGRESS_KEY,
   REPERTOIRE_PROGRESS_KEY,
@@ -81,6 +83,9 @@ describe("purgeUserLocalCaches", () => {
     writeRawCache(REPERTOIRE_PROGRESS_KEY, JSON.stringify({ "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP:e7e5": { intervalDays: 6 } }));
     writeCourseProgressOwner("user-a");
     writeRawCache(REPERTOIRE_PROGRESS_OWNER_KEY, "user-a");
+    // SIG-1796: the wishlist cache + its owner marker purge with the rest.
+    writeRawCache(COURSE_WISHLIST_KEY, JSON.stringify(["11111111-1111-4111-8111-111111111111"]));
+    writeRawCache(COURSE_WISHLIST_OWNER_KEY, "user-a");
 
     purgeUserLocalCaches();
 
@@ -91,6 +96,8 @@ describe("purgeUserLocalCaches", () => {
     assert.equal(storage.get(COURSE_PROGRESS_OWNER_KEY), undefined);
     assert.equal(storage.get(REPERTOIRE_PROGRESS_KEY), undefined);
     assert.equal(storage.get(REPERTOIRE_PROGRESS_OWNER_KEY), undefined);
+    assert.equal(storage.get(COURSE_WISHLIST_KEY), undefined);
+    assert.equal(storage.get(COURSE_WISHLIST_OWNER_KEY), undefined);
   });
 
   it("writes nothing when the caches are already absent", async () => {
