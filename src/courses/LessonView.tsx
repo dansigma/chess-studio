@@ -59,6 +59,8 @@ import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
 import { AdminPreviewBanner } from "./ui/AdminPreviewBanner";
 import { StudyBoard } from "./ui/StudyBoard";
 import { LessonHeader } from "./lesson/LessonHeader";
+import { LessonDisplayControls } from "./lesson/LessonDisplayControls";
+import { useFixedHeader } from "./lesson/lesson-display";
 import { StudyLayout } from "./lesson/StudyLayout";
 import { useLessonVideos } from "./lesson/use-lesson-videos";
 import { courseMoveNavLabels, StudyTransport } from "./lesson/StudyTransport";
@@ -127,6 +129,9 @@ export function LessonView({
   const [selected, setSelected] = useState<string | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  // SIG-1799: the header's fixed preference (per device); toggling it only
+  // re-renders the bar — the session above is never reset by display changes.
+  const [fixedHeader] = useFixedHeader();
   const [addToRepertoire, setAddToRepertoire] = useState(false);
   const [lessonKey, setLessonKey] = useState<string | null>(null);
   // SIG-1700: panel tabs live in session state only (never persisted).
@@ -724,7 +729,7 @@ export function LessonView({
       {previewBanner}
       {/* SIG-1745: one <main> for the lesson (the header bar inside it is
           not a second banner landmark); the site header above is the banner. */}
-      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className={`flex min-h-0 flex-1 flex-col outline-none ${fixedHeader ? "" : "overflow-y-auto [&>[data-study-grid]]:min-h-full max-lg:[&>[data-study-grid]]:overflow-visible max-lg:[&>[data-study-grid]]:flex-none"}`}>
       <LessonHeader
         locale={locale}
         courseSlug={loaded.course.slug}
@@ -744,6 +749,8 @@ export function LessonView({
         segments={segments}
         progress={effectiveProgress}
         onShortcuts={() => setShowShortcuts(true)}
+        fixed={fixedHeader}
+        displayControls={<LessonDisplayControls locale={locale} />}
         actions={[
           ...(hasCustomStart(frames[0]?.fen ?? START_FEN) ? [] : [{
             id: "add-to-repertoire",

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { withStudyFilter, type StudyFilter } from "../variation-types";
 import Link from "next/link";
 import { ArrowLeft, Dumbbell, GraduationCap, Keyboard, ListRestart } from "lucide-react";
@@ -37,6 +38,8 @@ export function LessonHeader({
   progress,
   actions = [],
   filter = "all",
+  fixed = true,
+  displayControls,
 }: {
   locale: SiteLocale;
   courseSlug: string;
@@ -56,6 +59,10 @@ export function LessonHeader({
   /** "⋯" items listed before "Play the whole line" and "Keyboard shortcuts". */
   actions?: readonly LessonMenuAction[];
   filter?: StudyFilter;
+  /** SIG-1799: keep the bar pinned (`sticky`) instead of scrolling with the page. */
+  fixed?: boolean;
+  /** SIG-1799: the display-settings trigger, rendered before the "⋯" menu. */
+  displayControls?: ReactNode;
 }) {
   const total = segments.length;
   const current = segments.find((segment) => segment.current);
@@ -81,7 +88,8 @@ export function LessonHeader({
   return (
     <header
       data-lesson-header=""
-      className={`relative z-20 shrink-0 bg-studio-chrome ${total ? "" : "border-b border-studio-border"}`}
+      data-fixed-header={fixed || undefined}
+      className={`${fixed ? "sticky top-0" : "relative"} z-20 shrink-0 bg-studio-chrome ${total ? "" : "border-b border-studio-border"}`}
     >
       <div className="flex h-10 min-w-0 items-center gap-2 px-2 sm:h-11 sm:px-3">
         <Link
@@ -146,6 +154,7 @@ export function LessonHeader({
             })}
           </span>
         ) : null}
+        {displayControls}
         <LessonActionsMenu label={tCourse(locale, "course.lesson.menu")} actions={menu} />
       </div>
       {total ? (

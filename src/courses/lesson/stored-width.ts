@@ -2,62 +2,68 @@
 
 import { useSyncExternalStore } from "react";
 
-// SIG-1704: a number remembered in localStorage (every access guarded), the
-// numeric sibling of `stored-flag.ts`. The snapshot reads storage on every
-// call, so a directly-written key is picked up on mount; `getServerSnapshot`
-// is `null`, which keeps hydration mismatch-free (the stored value applies
-// right after hydration, as with `useStoredFlag`).
 const listeners = new Set<() => void>();
-const memory = new Map<string, number | null>();
+// Keep successful writes for intermittent read failures. Only unconfirmed
+// writes take precedence over a readable but stale value.
+const session = new Map<string, { value: string | null; pending: boolean }>();
 
-function read(key: string, normalize: (value: number) => number): number | null {
+function onStorage(event: StorageEvent) {
   try {
-    const raw = window.localStorage.getItem(key);
-    if (raw !== null) {
-      const parsed = Number(raw);
-      return Number.isFinite(parsed) ? normalize(parsed) : null;
-    }
+    if (event.storageArea && event.storageArea !== window.localStorage) return;
   } catch {
-    // fall through to the in-memory value
+    return;
   }
-  return memory.get(key) ?? null;
+  if (event.key === null) session.clear();
+  else if (session.has(event.key)) session.set(event.key, { value: event.newValue, pending: false });
+  listeners.forEach((notify) => notify());
 }
 
-/**
- * The stored number (clamped by `normalize`), or `null` when nothing usable
- * is stored. The setter keeps an in-memory copy so the choice still applies
- * for the session when storage is unavailable; the clearer removes both.
- */
-export function useStoredNumber(
-  key: string,
-  normalize: (value: number) => number,
-): [number | null, (value: number) => void, () => void] {
-  const value = useSyncExternalStore(
-    (notify) => {
-      listeners.add(notify);
-      return () => listeners.delete(notify);
+function subscribe(notify: () => void) {
+  if (!listeners.size) window.addEventListener("storage", onStorage);
+  listeners.add(notify);
+  return () => {
+    listeners.delete(notify);
+    if (!listeners.size) window.removeEventListener("storage", onStorage);
+  };
+}
+
+/** All mounted controls share notifications. Each snapshot reads its own display key. */
+export function useDisplayPreference(key: string) {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => {
+      const saved = session.get(key);
+      if (saved?.pending) return saved.value;
+      try {
+        return window.localStorage.getItem(key);
+      } catch {
+        return saved?.value ?? null;
+      }
     },
-    () => read(key, normalize),
     () => null,
   );
-  function set(next: number) {
-    const normalized = normalize(next);
-    memory.set(key, normalized);
+  function write(value: string | null) {
+    let pending = true;
     try {
-      window.localStorage.setItem(key, String(normalized));
+      if (value === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, value);
+      pending = window.localStorage.getItem(key) !== value;
     } catch {
-      // storage unavailable: the choice just does not persist
+      // The preference remains usable for the current session.
     }
+    session.set(key, { value, pending });
     listeners.forEach((notify) => notify());
   }
-  function clear() {
-    memory.set(key, null);
-    try {
-      window.localStorage.removeItem(key);
-    } catch {
-      // storage unavailable: nothing to clear
-    }
-    listeners.forEach((notify) => notify());
-  }
-  return [value, set, clear];
+  return [raw, write] as const;
+}
+
+/** Return a normalized finite number or null, a normalized setter and a reset. */
+export function useStoredNumber(key: string, normalize: (value: number) => number) {
+  const [raw, write] = useDisplayPreference(key);
+  const number = raw?.trim() ? Number(raw) : NaN;
+  return [
+    Number.isFinite(number) ? normalize(number) : null,
+    (next: number) => write(String(normalize(next))),
+    () => write(null),
+  ] as const;
 }
