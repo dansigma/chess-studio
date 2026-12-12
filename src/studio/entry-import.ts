@@ -10,6 +10,7 @@ import { tStudioChrome } from "@/src/i18n/studio-chrome-strings";
 import { useStudioStore } from "@/src/store/studio-store";
 import { bookFromPgns } from "@/src/courses/studio-bridge";
 import { boardTitle, openBoardPanel, openStudioPanel } from "./dock-api";
+import { setCourseExploreContext } from "./course-explorer-context";
 import { parseLiveStudioLink, withoutLiveStudioLink } from "./live/live-studio-link";
 import { openLiveStudioLink } from "./live/open-live-studio-link";
 
@@ -67,6 +68,28 @@ export function applyStudioEntryImport(
     clearCourseStudyImport();
     if (courseImport.intent === "repertoire") {
       applyRepertoireImport(courseImport);
+      return Promise.resolve();
+    }
+    if (courseImport.intent === "course-explore" && courseImport.courseExplore) {
+      // SIG-1794: open the first root's merged tree on a new board (existing
+      // boards untouched) and scope the Explorer panel to the course tree.
+      // The payload was already cleared above; the panel state is in-memory.
+      try {
+        setCourseExploreContext(courseImport.courseExplore);
+        useStudioStore.getState().openListedGame({
+          title: courseImport.title,
+          pgn: courseImport.pgn,
+          atFen: courseImport.courseExplore.roots[0]?.startFen,
+          openInNewBoard: true,
+          orientation: courseImport.orientation,
+        });
+        const next = useStudioStore.getState();
+        openBoardPanel(next.active().id, boardTitle(next.settings.locale, next.active().title));
+        openStudioPanel("explorer");
+      } catch {
+        const locale = useStudioStore.getState().settings.locale;
+        useStudioStore.setState({ statusMessage: tStudioChrome(locale, "chrome.shell.courseLineFailed") });
+      }
       return Promise.resolve();
     }
     try {

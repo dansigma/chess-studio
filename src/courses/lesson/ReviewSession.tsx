@@ -52,6 +52,7 @@ export function ReviewSession({
   course,
   chapterParam,
   lineParam,
+  positionParam,
   filter = "all",
 }: {
   course: Course;
@@ -59,6 +60,8 @@ export function ReviewSession({
   chapterParam?: string;
   /** Raw `?linha=` value (a line id), read by the server page. */
   lineParam?: string;
+  /** SIG-1794: raw `?posicao=` value (a position key), read by the server page. */
+  positionParam?: string;
   filter?: StudyFilter;
 }) {
   useHydrateLocalSettingsOnce();
@@ -96,7 +99,7 @@ export function ReviewSession({
       ? lineParam
       : undefined
     : undefined;
-  const scope = { chapterId, variationId: lineId };
+  const scope = { chapterId, variationId: lineId, positionFenKey: positionParam };
 
   const contentReady =
     course.contentLoaded !== false || content.status === "ready";
@@ -108,7 +111,7 @@ export function ReviewSession({
   const [nextLine, setNextLine] = useState<NextStudyLine | null>(null);
   const [notice, setNotice] = useState("");
   const [focusBoard, setFocusBoard] = useState(false);
-  const queueKey = `${course.slug}#${chapterId ?? ""}#${lineId ?? ""}#${filter}`;
+  const queueKey = `${course.slug}#${chapterId ?? ""}#${lineId ?? ""}#${positionParam ?? ""}#${filter}`;
   if (ready && contentReady && queuedFor !== queueKey) {
     setQueuedFor(queueKey);
     setSession(startReviewSession(orderDueMoves(dueMoveQueue(scopedCourse, progress, new Date(), scope), order)));
@@ -156,7 +159,7 @@ export function ReviewSession({
   // so it keeps the standalone row below.
   const filterControls = (
     <>
-      <StudyFilterSelect locale={locale} href={reviewHref(course.slug, chapterPosition ?? undefined, lineId)} filter={filter} />
+      <StudyFilterSelect locale={locale} href={reviewHref(course.slug, chapterPosition ?? undefined, lineId, positionParam)} filter={filter} />
       <ReviewOrderToggle
         locale={locale}
         order={order}

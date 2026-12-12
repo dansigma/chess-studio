@@ -24,7 +24,7 @@ import { CourseStudyRail } from "./ui/CourseStudyRail";
 import { CourseInfoCard } from "./ui/CourseInfoCard";
 import { CourseSyllabus } from "./ui/CourseSyllabus";
 import { AddToRepertoireDialog } from "./ui/AddToRepertoireDialog";
-import { repertoireImport } from "./studio-bridge";
+import { courseExploreImport, repertoireImport } from "./studio-bridge";
 import { Button } from "@/src/studio/ui/Button";
 import { ChapterDetail } from "./ui/ChapterDetail";
 import { ChapterGrid } from "./ui/ChapterGrid";
@@ -221,6 +221,13 @@ function CourseBody({
   filter = "all", chapterParam, tabParam, onPause, onPauseLines, onResetLines, onFilterChange, onTabParamChange,
 }: CourseBodyProps) {
   const router = useRouter();
+  // SIG-1794: the merged course tree for "Explore this course", built from
+  // the gated content and projected progress when both are readable. Null
+  // for previews, outlines and locked courses — the rail hides the entry.
+  const exploreImport = useMemo(
+    () => (isPreview ? null : courseExploreImport(studyCourse, progress)),
+    [isPreview, studyCourse, progress],
+  );
   // SIG-1646: what the student is about to add to the repertoire (course or chapter).
   const [adding, setAdding] = useState<{ scope: string; variations: CourseVariation[] } | null>(null);
   // Reset can remove the rail before a remote save finishes.
@@ -427,6 +434,10 @@ function CourseBody({
                 moveData={moveData}
                 notice={railNotice}
                 onNotice={setRailNotice}
+                exploreAvailable={Boolean(exploreImport)}
+                onExploreCourse={exploreImport ? () => {
+                  if (writeCourseStudyImport(exploreImport)) router.push("/studio");
+                } : undefined}
                 onPauseLines={isPreview ? undefined : onPauseLines}
                 onResetLines={isPreview ? undefined : onResetLines}
               />

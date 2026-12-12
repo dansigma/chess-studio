@@ -118,6 +118,8 @@ function view(overrides: {
   onPauseLines?: (ids: string[], paused: boolean) => Promise<string | null>;
   onResetLines?: (ids: string[]) => Promise<string | null>;
   ready?: boolean;
+  onExploreCourse?: () => void;
+  exploreAvailable?: boolean;
 } = {}) {
   return render(<RailWithNotice overrides={overrides} />).container;
 }
@@ -138,9 +140,32 @@ function RailWithNotice({ overrides }: { overrides: NonNullable<Parameters<typeo
       moveData={moveData}
       onPauseLines={overrides.onPauseLines}
       onResetLines={overrides.onResetLines}
+      onExploreCourse={overrides.onExploreCourse}
+      exploreAvailable={overrides.exploreAvailable}
     />
   );
 }
+
+test("SIG-1794: Explore this course renders only with an available payload and opens the Studio explorer", () => {
+  const plain = view();
+  assert.equal(plain.querySelector("[data-study-rail-explore]"), null);
+  cleanup();
+
+  let opened = 0;
+  const c = view({ onExploreCourse: () => { opened += 1; }, exploreAvailable: true });
+  assert.ok(c.querySelector("[data-study-rail-explore]"), "explore section present");
+  fireEvent.click(screen.getByRole("button", { name: "Explore this course" }));
+  assert.equal(opened, 1);
+  cleanup();
+
+  const unavailable = view({ onExploreCourse: () => { opened += 1; }, exploreAvailable: false });
+  assert.equal(unavailable.querySelector("[data-study-rail-explore]"), null);
+  cleanup();
+
+  const preview = view({ onExploreCourse: () => { opened += 1; }, exploreAvailable: true, courseHref: "/admin/courses/c1/preview" });
+  assert.equal(preview.querySelector("[data-study-rail-explore]"), null, "no explore links under a preview base");
+  assert.equal(opened, 1);
+});
 
 test("SIG-1789: no progress (or not ready) renders no rail", () => {
   assert.equal(view({ progress: {} }).textContent, "");

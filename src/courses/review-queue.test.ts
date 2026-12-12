@@ -155,6 +155,26 @@ describe("dueMoveQueue", () => {
     assert.deepEqual(dueMoveQueue(moves, progress, NOW, { chapterId: "ch2" }).map((move) => move.key), [e4, nc3]);
   });
 
+  it("SIG-1794: a position scope keeps only due moves reachable from that position", () => {
+    const progress = view(data({ [e4]: DUE, [nf3]: DUE, [nc3]: DUE }));
+    const afterE4 = nf3.slice(0, nf3.lastIndexOf(":"));
+    // From the after-1.e4-e5 position only the Nf3 branch is reachable; the
+    // Nc3 move belongs to the sibling 1...c5 position.
+    assert.deepEqual(
+      dueMoveQueue(moves, progress, NOW, { positionFenKey: afterE4 }).map((move) => move.key),
+      [nf3],
+    );
+    const start = e4.slice(0, e4.lastIndexOf(":"));
+    assert.deepEqual(
+      dueMoveQueue(moves, progress, NOW, { positionFenKey: start }).map((move) => move.key),
+      [e4, nf3, nc3],
+    );
+    assert.deepEqual(
+      dueMoveQueue(moves, progress, NOW, { positionFenKey: "8/8/8/8/8/8/8/8 w - -" }),
+      [],
+    );
+  });
+
   it("a line session keeps a move that an earlier line also has", () => {
     const progress = view(data({ [e4]: DUE, [nc3]: DUE }));
     assert.deepEqual(dueMoveQueue(moves, progress, NOW, { variationId: "b" }).map((move) => move.key), [e4, nc3]);
@@ -187,6 +207,10 @@ describe("reviewHref", () => {
     assert.equal(reviewHref("caro", 1), "/courses/caro/revisar?capitulo=2");
     assert.equal(reviewHref("caro", undefined, "line 1"), "/courses/caro/revisar?linha=line%201");
     assert.equal(reviewHref("caro", 0, "a"), "/courses/caro/revisar?capitulo=1&linha=a");
+    assert.equal(
+      reviewHref("caro", undefined, undefined, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"),
+      "/courses/caro/revisar?posicao=rnbqkbnr%2Fpppppppp%2F8%2F8%2F8%2F8%2FPPPPPPPP%2FRNBQKBNR%20w%20KQkq%20-",
+    );
   });
 });
 

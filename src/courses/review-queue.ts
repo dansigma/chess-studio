@@ -1,6 +1,7 @@
 // SIG-1375: the session replays each line with a due move, most overdue first.
 // A session can cover the whole course or one chapter.
 import { importPgn } from "@/src/chess/pgn";
+import { fenKey } from "@/src/chess/tree";
 import { isTrainable } from "./variation-types";
 import { lessonFrames, type LessonFrame } from "./lesson.ts";
 import { studentMoveKey } from "./move-progress.ts";
@@ -20,12 +21,16 @@ export const REVIEW_SEGMENT = "revisar";
 /** `?linha=<id>` limits a review session to the moves of one line. */
 export const LINE_PARAM = "linha";
 
+/** SIG-1794: `?posicao=<fenKey>` limits a session to due moves reachable from
+ * that position in the merged course tree ("review due moves from here"). */
+export const POSITION_PARAM = "posicao";
+
 /**
  * Address of the review session, optionally limited to one chapter or (SIG-1640)
  * one line. `chapterIndex` is the zero-based position among the chapters
  * shown; the URL keeps the 1-based `?capitulo=N` used by the chapter grid.
  */
-export function reviewHref(courseSlug: string, chapterIndex?: number, lineId?: string): string {
+export function reviewHref(courseSlug: string, chapterIndex?: number, lineId?: string, positionFenKey?: string): string {
   const base = `/courses/${courseSlug}/${REVIEW_SEGMENT}`;
   const query: string[] = [];
   if (chapterIndex !== undefined) {
@@ -33,6 +38,9 @@ export function reviewHref(courseSlug: string, chapterIndex?: number, lineId?: s
   }
   if (lineId !== undefined) {
     query.push(`${LINE_PARAM}=${encodeURIComponent(lineId)}`);
+  }
+  if (positionFenKey !== undefined) {
+    query.push(`${POSITION_PARAM}=${encodeURIComponent(positionFenKey)}`);
   }
   return query.length === 0 ? base : `${base}?${query.join("&")}`;
 }
@@ -151,14 +159,58 @@ function variationFrames(variation: CourseVariation, color: CourseColor): Lesson
  * `variationId` narrow the session; `variationId` keeps every move of that
  * line, even one the course also reaches from an earlier line.
  */
+/**
+ * SIG-1794: positions reachable from `from` following every trainable line's
+ * mainline (transpositions merge by position key; the visited set keeps
+ * repetition cycles finite). Null when no position scope was requested.
+ */
+function reachablePositions(
+  course: Pick<Course, "chapters" | "color">,
+  fromFenKey: string | undefined,
+): Set<string> | null {
+  if (fromFenKey === undefined) return null;
+  const start = fenKey(fromFenKey);
+  const seen = new Set<string>([start]);
+  const queue = [start];
+  const children = new Map<string, string[]>();
+  for (const chapter of course.chapters) {
+    for (const variation of chapter.variations) {
+      if (!isTrainable(variation) || variation.pgn.trim() === "") continue;
+      try {
+        variationFrames(variation, course.color).forEach((frame, step, frames) => {
+          const next = frames[step + 1];
+          if (!frame.move || !next) return;
+          const from = fenKey(frame.fen);
+          const list = children.get(from) ?? [];
+          list.push(fenKey(next.fen));
+          children.set(from, list);
+        });
+      } catch {
+        // A broken line contributes no reachability.
+      }
+    }
+  }
+  while (queue.length > 0) {
+    const current = queue.pop()!;
+    for (const next of children.get(current) ?? []) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return seen;
+}
+
 export function dueMoveQueue(
   course: Pick<Course, "chapters" | "color">,
   progress: Readonly<Record<string, VariationProgress | undefined>>,
   now: Date,
-  scope: { chapterId?: string; variationId?: string } = {},
+  scope: { chapterId?: string; variationId?: string; positionFenKey?: string } = {},
 ): DueMove[] {
   const queue: DueMove[] = [];
   const asked = new Set<string>();
+  const reachable = reachablePositions(course, scope.positionFenKey);
   let order = 0;
   for (const chapter of course.chapters) {
     if (scope.chapterId !== undefined && chapter.id !== scope.chapterId) {
@@ -181,6 +233,9 @@ export function dueMoveQueue(
         const key = studentMoveKey(frame);
         const dueAt = key ? due.get(key) : undefined;
         if (!key || !dueAt || asked.has(key)) {
+          return;
+        }
+        if (reachable && !reachable.has(fenKey(frame.fen))) {
           return;
         }
         asked.add(key);

@@ -57,6 +57,17 @@ function clampStep(step: number, lastStep: number): number {
   return Math.max(0, Math.min(step, Math.max(lastStep, 0)));
 }
 
+/**
+ * SIG-1794: `?passo=<frame>` from the course explorer's line links. Only a
+ * plain non-negative integer counts; the caller clamps it to the line and
+ * applies it in Learn mode only (Train/Test never jump into a question).
+ */
+export function lessonStepParam(value: string | null | undefined): number | undefined {
+  if (value === null || value === undefined || !/^\d+$/.test(value.trim())) return undefined;
+  const step = Number.parseInt(value.trim(), 10);
+  return Number.isSafeInteger(step) && step >= 0 ? step : undefined;
+}
+
 /** The last frame is the line's end, including a one-frame line. */
 function phaseAt(step: number, lastStep: number): LessonPhase {
   return step >= Math.max(lastStep, 0) ? "summary" : "playing";

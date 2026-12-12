@@ -3,11 +3,12 @@
 // "analyze" (open a line at the current position), "play" (a fresh game from a
 // position, the student's side at the bottom) and "repertoire" (merge course
 // lines into the student's repertoire).
-import { importPgn } from "@/src/chess/pgn";
+import { exportPgn, importPgn } from "@/src/chess/pgn";
 import { cloneTree, createEmptyTree, START_FEN, type GameTree, type TreeNode } from "@/src/chess/tree";
 import type { CourseStudyImport } from "@/src/chess/share-board";
+import { buildCourseExplorer, type CourseExplorePayload } from "./course-explorer";
 import { hasCustomStart, lineStudentColor } from "./student-side";
-import type { CourseColor, CourseVariation } from "./types";
+import type { Course, CourseColor, CourseVariation, VariationProgress } from "./types";
 
 function union(target: TreeNode[], incoming: TreeNode[]): void {
   for (const node of incoming) {
@@ -78,6 +79,39 @@ export function repertoireImport(
   const pgns = variations.map((line) => line.pgn).filter((pgn) => pgn.trim().length > 0 && !isExercisePgn(pgn));
   if (pgns.length === 0) return null;
   return { title, pgn: pgns[0], pgns, orientation: color, intent: "repertoire" };
+}
+
+/**
+ * SIG-1794: the "Explore this course" handoff. Carries the merged position
+ * graph (built only from accessible trainable lines — `null` for outline or
+ * locked courses, and test-chapter solutions never enter it) plus one merged
+ * board PGN per start position so the Studio board can sync by position.
+ */
+export function courseExploreImport(
+  course: Course,
+  progress: Readonly<Record<string, VariationProgress | undefined>>,
+  now: Date = new Date(),
+): CourseStudyImport | null {
+  const built = buildCourseExplorer(course, progress, now);
+  if (!built || built.roots.length === 0) return null;
+  const payload: CourseExplorePayload = {
+    courseId: course.id,
+    courseSlug: course.slug,
+    courseTitle: course.title,
+    color: course.color,
+    roots: built.roots.map((root) => ({
+      startFen: root.startFen,
+      pgn: exportPgn(root.tree, { Event: course.title, White: "White", Black: "Black", Result: "*" }),
+    })),
+    model: built.model,
+  };
+  return {
+    title: course.title,
+    pgn: payload.roots[0].pgn,
+    orientation: course.color,
+    intent: "course-explore",
+    courseExplore: payload,
+  };
 }
 
 /** A game that starts from `fen`; the student's side sits at the bottom. */

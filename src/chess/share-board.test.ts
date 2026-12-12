@@ -130,6 +130,64 @@ test("SIG-1646: the play and repertoire intents round-trip with their fields", (
   }
 });
 
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const START_KEY = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -";
+
+function courseExplorePayload() {
+  return {
+    courseId: "course-1",
+    courseSlug: "caro",
+    courseTitle: "Caro",
+    color: "white" as const,
+    roots: [{ startFen: START_FEN, pgn: "1. e4 *" }],
+    model: {
+      lines: { a: { id: "a", chapterId: "ch1", chapterTitle: "One", title: "A" } },
+      fenByPosition: { [START_KEY]: START_FEN },
+      children: { [START_KEY]: [`${START_KEY}:e2e4`] },
+      edges: {
+        [`${START_KEY}:e2e4`]: {
+          key: `${START_KEY}:e2e4`, from: START_KEY, to: START_KEY, uci: "e2e4", san: "e4",
+          toFen: START_FEN, student: true, status: "notLearned" as const,
+          lines: [{ lineId: "a", frame: 0 }],
+        },
+      },
+      roots: [START_KEY],
+      rootLines: { [START_KEY]: ["a"] },
+    },
+  };
+}
+
+test("SIG-1794: a course-explore handoff round-trips its merged tree", () => {
+  const store = new Map<string, string>();
+  const restore = stubSessionStorage(store);
+  try {
+    const payload = {
+      title: "Caro", pgn: "1. e4 *", orientation: "white" as const,
+      intent: "course-explore" as const, courseExplore: courseExplorePayload(),
+    };
+    assert.ok(writeCourseStudyImport(payload));
+    assert.deepEqual(readCourseStudyImport(), payload);
+  } finally {
+    restore();
+  }
+});
+
+test("SIG-1794: a malformed course-explore payload falls back to a plain analysis handoff", () => {
+  const store = new Map<string, string>();
+  const restore = stubSessionStorage(store);
+  try {
+    assert.ok(writeCourseStudyImport({
+      title: "Caro", pgn: "1. e4 *", intent: "course-explore",
+      courseExplore: { courseSlug: "caro" } as never,
+    }));
+    const read = readCourseStudyImport();
+    assert.equal(read?.intent, "analyze");
+    assert.equal(read?.courseExplore, undefined);
+  } finally {
+    restore();
+  }
+});
+
 test("SIG-1646: an incomplete play or repertoire handoff is rejected", () => {
   const store = new Map<string, string>();
   const restore = stubSessionStorage(store);

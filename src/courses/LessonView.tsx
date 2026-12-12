@@ -86,6 +86,7 @@ import {
   hintSquares,
   lessonOpenStep,
   lessonSessionReducer,
+  lessonStepParam,
   lessonSummary,
   lessonWaiting,
   quizCounter,
@@ -218,14 +219,18 @@ export function LessonView({
     // SIG-1757: a fully known line is training material, not new learning —
     // reopening it starts in Treinar instead of "Aprender · 0 lances novos".
     const mode: LessonMode = isTest || allKnown ? "train" : lessonModeFromUrl();
+    // SIG-1794: a course-explorer line link carries ?passo=<frame>. It only
+    // applies in Learn on a regular line (never Train/Test), so a quiz
+    // question or its solution can never be jumped to or revealed by link.
+    const linkedStep = mode === "learn" && !isTest ? lessonStepFromUrl() : undefined;
     setSession(
       lessonSessionReducer(INITIAL_LESSON_SESSION, {
         type: "open",
         mode,
         // Fresh passes animate the opening. Resumes open at the later frontier.
-        step: allKnown && mode === "learn"
+        step: linkedStep ?? (allKnown && mode === "learn"
           ? lastStep
-          : lessonOpenStep(mode, saved, lastStep, saved?.step ? firstNewStep : undefined),
+          : lessonOpenStep(mode, saved, lastStep, saved?.step ? firstNewStep : undefined)),
         newSteps: allKnown && mode === "train" ? undefined : steps,
         lastStep,
       }),
@@ -1191,6 +1196,14 @@ export function LessonView({
   );
 }
 
+/** SIG-1794: the explorer's `?passo=<frame>` deep link (Learn mode only). */
+function lessonStepFromUrl(): number | undefined {
+  if (typeof window === "undefined") {
+    return undefined;
+  }
+  return lessonStepParam(new URLSearchParams(window.location.search).get("passo"));
+}
+
 /** SIG-1373: `?modo=treinar` resumes the test pass after a reload. */
 function lessonModeFromUrl(): LessonMode {
   if (typeof window === "undefined") {
@@ -1206,6 +1219,8 @@ function syncModeUrl(mode: LessonMode) {
     return;
   }
   const url = new URL(window.location.href);
+  // SIG-1794: a one-shot explorer deep link must not survive a mode switch.
+  url.searchParams.delete("passo");
   if (mode === "train") {
     url.searchParams.set("modo", "treinar");
   } else {
