@@ -80,18 +80,14 @@ test("SIG-1685: no progress renders no panel at all; hidden while progress loads
   assert.equal(view({ a: learned(FUTURE) }, false).textContent, "");
 });
 
-test("SIG-1685: with progress, status/planner sit inside a closed Study details <details>", () => {
+test("SIG-1789: with progress, the compact bar has no collapsed details and no duplicated status/planner numbers", () => {
   const c = view({ a: learned(FUTURE) });
   const text = c.textContent ?? "";
   assert.ok(text.includes("Continuar"), text);
   assert.ok(c.querySelector('[role="progressbar"]'), "progress bar present");
-  const details = c.querySelector("details");
-  assert.ok(details, "status/planner wrapped in a <details>");
-  assert.equal(details.hasAttribute("open"), false, "details starts collapsed");
-  assert.equal(details.querySelector("summary")?.textContent, "Detalhes do estudo");
-  assert.match(details.textContent ?? "", /Estado do aprendizado/);
-  assert.match(details.textContent ?? "", /Planejador de estudos/);
-  assert.ok(!(details.textContent ?? "").includes("Continuar"), "bar/actions stay outside the details");
+  assert.equal(c.querySelector("details"), null, "the Study details <details> is removed");
+  assert.ok(!text.includes("Estado do aprendizado"), "learning status lives in the study rail now");
+  assert.ok(!text.includes("Planejador de estudos"), "planner lives in the study rail now");
 });
 
 test("partial progress with due lines: Continuar and Revisar (N)", () => {
@@ -158,7 +154,7 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 const offsetIso = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
 
-test("planner shows all four buckets and the weekly workload", () => {
+test("SIG-1789: forecast buckets and workload are not duplicated in the compact bar", () => {
   const text =
     view({
       a: learned(PAST),
@@ -167,10 +163,6 @@ test("planner shows all four buckets and the weekly workload", () => {
       d: learned(offsetIso(3 * DAY_MS)),
     }).textContent ?? "";
   assert.ok(text.includes("Revisar (1)"), text);
-  assert.match(text, /Carga baixaPróximas 4 h1.*Dias 2–31Dias 4–70/);
-});
-
-test("planner shows zero future reviews when nothing is scheduled", () => {
-  const text = view({ a: learned(FUTURE) }).textContent ?? "";
-  assert.match(text, /Próximas 4 h04–24 h0Dias 2–30Dias 4–70/);
+  assert.ok(!text.includes("Próximas 4 h"), text);
+  assert.ok(!text.includes("Carga baixa"), text);
 });

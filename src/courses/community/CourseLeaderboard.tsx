@@ -25,16 +25,22 @@ import {
  * automatic. Rankings come from a security-definer function; this component
  * never sees user ids.
  */
-export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveData, locale }: {
+export function CourseLeaderboard({ courseId, chapterId = null, lineIds = [], userId, moveData, locale, fixedScope }: {
   courseId: string;
-  chapterId: string;
+  chapterId?: string | null;
   /** Lines of `chapterId`, to show the student's own chapter points. */
-  lineIds: readonly string[];
+  lineIds?: readonly string[];
   userId: string;
   moveData: CourseMoveData | undefined;
   locale: SiteLocale;
+  /**
+   * SIG-1789: the course page rail locks the board to the whole course —
+   * no scope toggle, and the lesson page keeps the course/chapter choice.
+   */
+  fixedScope?: "course";
 }) {
   const [scope, setScope] = useState<"course" | "chapter">("course");
+  const effectiveScope = fixedScope ?? scope;
   const [period, setPeriod] = useState<LeaderboardPeriod>("week");
   const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -42,7 +48,7 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
   const [draft, setDraft] = useState("");
   const [saveError, setSaveError] = useState<"rejected" | "error" | null>(null);
 
-  const chapter = scope === "chapter" ? chapterId : null;
+  const chapter = effectiveScope === "chapter" ? chapterId : null;
   useEffect(() => {
     let cancel = false;
     const supabase = createBrowserSupabase();
@@ -66,8 +72,8 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
   }, [courseId, chapter, period]);
 
   const own = useMemo(
-    () => coursePoints(moveData, period, new Date(), scope === "chapter" ? lineIds : undefined),
-    [moveData, period, scope, lineIds],
+    () => coursePoints(moveData, period, new Date(), effectiveScope === "chapter" ? lineIds : undefined),
+    [moveData, period, effectiveScope, lineIds],
   );
 
   const reload = useCallback(async () => {
@@ -111,17 +117,21 @@ export function CourseLeaderboard({ courseId, chapterId, lineIds, userId, moveDa
     <section aria-labelledby="leaderboard-title" data-leaderboard className="space-y-2">
       <h2 id="leaderboard-title" className="text-body font-semibold text-studio-fg">{tCommunity(locale, "community.leaderboard.title")}</h2>
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented
-          compact
-          ariaLabel={tCommunity(locale, "community.leaderboard.scope.label")}
-          value={scope}
-          options={(["course", "chapter"] as const).map((value) => ({
-            value,
-            label: tCommunity(locale, `community.leaderboard.scope.${value}`),
-          }))}
-          onChange={setScope}
-        />
-        <span className="h-5 w-px bg-studio-border" aria-hidden />
+        {fixedScope ? null : (
+          <>
+            <Segmented
+              compact
+              ariaLabel={tCommunity(locale, "community.leaderboard.scope.label")}
+              value={scope}
+              options={(["course", "chapter"] as const).map((value) => ({
+                value,
+                label: tCommunity(locale, `community.leaderboard.scope.${value}`),
+              }))}
+              onChange={setScope}
+            />
+            <span className="h-5 w-px bg-studio-border" aria-hidden />
+          </>
+        )}
         <Segmented
           compact
           ariaLabel={tCommunity(locale, "community.leaderboard.period.label")}

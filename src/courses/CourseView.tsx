@@ -10,7 +10,7 @@ import { importPgn } from "@/src/chess/pgn";
 import { writeCourseStudyImport } from "@/src/chess/share-board";
 import { tCourse } from "@/src/i18n/course-strings";
 import type { SiteLocale } from "@/src/i18n/locale";
-import { newMoveCount, projectMoveProgress } from "./move-progress";
+import { newMoveCount, projectMoveProgress, type CourseMoveData } from "./move-progress";
 import { lessonFrames } from "./lesson.ts";
 import { CourseChrome } from "./CourseChrome";
 import { MAIN_CONTENT_ID } from "@/src/site/SkipLink";
@@ -20,6 +20,7 @@ import { CourseEditLink } from "./ui/CourseEditLink";
 import { CourseRatings } from "./ui/CourseRatings";
 import { CourseOverview } from "./ui/CourseOverview";
 import { CourseProgressHeader } from "./ui/CourseProgressHeader";
+import { CourseStudyRail } from "./ui/CourseStudyRail";
 import { CourseInfoCard } from "./ui/CourseInfoCard";
 import { CourseSyllabus } from "./ui/CourseSyllabus";
 import { AddToRepertoireDialog } from "./ui/AddToRepertoireDialog";
@@ -151,7 +152,7 @@ export function CourseView({
 
   const body = {
     course, studyCourse, courseHref, progress: effectiveProgress, ready: effectiveReady,
-    locale, isPreview, source, signedIn, isAdmin, userId,
+    locale, isPreview, source, signedIn, isAdmin, userId, moveData: moveProgress?.[course.id],
     filter: studyFilter(urlParams.get(STUDY_FILTER_PARAM)),
     chapterParam: urlParams.get(CHAPTER_PARAM),
     tabParam: urlParams.get(COURSE_TAB_PARAM),
@@ -206,6 +207,7 @@ type CourseBodyProps = {
   signedIn: boolean;
   userId: string | null;
   isAdmin: boolean;
+  moveData?: CourseMoveData;
   filter?: StudyFilter;
   chapterParam?: string | null;
   tabParam?: string | null;
@@ -215,7 +217,7 @@ type CourseBodyProps = {
 };
 
 function CourseBody({
-  course, studyCourse, courseHref, progress, ready, locale, isPreview, source, signedIn, isAdmin, userId,
+  course, studyCourse, courseHref, progress, ready, locale, isPreview, source, signedIn, isAdmin, userId, moveData,
   filter = "all", chapterParam, tabParam, onPause, onPauseLines, onResetLines, onFilterChange, onTabParamChange,
 }: CourseBodyProps) {
   const router = useRouter();
@@ -341,6 +343,10 @@ function CourseBody({
       locale={locale}
     />
   ) : null;
+  // SIG-1789: the study rail is for students who have started the course —
+  // the same gate as the chapter grid. Deep-link chapter views without
+  // progress and the first-time presentation stay rail-free.
+  const showRail = studentGrid;
   const presentation = (showCta: boolean, showTitleHeading = true) => (
     <>
       <CourseOverview
@@ -364,7 +370,7 @@ function CourseBody({
   );
 
   return (
-    <main id={MAIN_CONTENT_ID} tabIndex={-1} className="mx-auto max-w-5xl px-6 py-8 outline-none">
+    <main id={MAIN_CONTENT_ID} tabIndex={-1} className={returning && showRail ? "mx-auto max-w-7xl px-6 py-8 outline-none" : "mx-auto max-w-5xl px-6 py-8 outline-none"}>
       {isAdmin && !isPreview && !course.builtin ? <CourseEditLink id={course.id} locale={locale} /> : null}
       {returning ? (
         <>
@@ -389,17 +395,36 @@ function CourseBody({
               onChange={onTabChange}
             />
           </div>
-          {activeTab === "sobre" ? (
-            <>
-              {presentation(false, false)}
-              {ratings}
-            </>
-          ) : (
-            <>
-              {studyControls}
-              <CourseChapters newMoveCounts={newMoveCounts} notations={notations} onPause={isPreview ? undefined : onPause} onPauseLines={isPreview ? undefined : onPauseLines} onResetLines={isPreview ? undefined : onResetLines} course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
-            </>
-          )}
+          {/* SIG-1789: permanent study rail beside the tab content on
+              desktop; stacked under it on smaller screens. */}
+          <div className={showRail ? "xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6" : undefined}>
+            <div className="min-w-0">
+              {activeTab === "sobre" ? (
+                <>
+                  {presentation(false, false)}
+                  {ratings}
+                </>
+              ) : (
+                <>
+                  {studyControls}
+                  <CourseChapters newMoveCounts={newMoveCounts} notations={notations} onPause={isPreview ? undefined : onPause} onPauseLines={isPreview ? undefined : onPauseLines} onResetLines={isPreview ? undefined : onResetLines} course={studyCourse} courseHref={courseHref} progress={progress} locale={locale} filter={filter} chapterParam={chapterParam} />
+                </>
+              )}
+            </div>
+            {showRail ? (
+              <CourseStudyRail
+                course={studyCourse}
+                courseHref={courseHref}
+                progress={progress}
+                ready={ready}
+                locale={locale}
+                userId={userId}
+                moveData={moveData}
+                onPauseLines={isPreview ? undefined : onPauseLines}
+                onResetLines={isPreview ? undefined : onResetLines}
+              />
+            ) : null}
+          </div>
         </>
       ) : (
         <>

@@ -55,10 +55,14 @@ mock.module("@/src/lib/supabase/client.ts", {
           return { error: null };
         }
         if (name === "course_reviews") return { data: savedRating ? [savedRating] : [] };
+        if (name === "course_leaderboard") return { data: [], error: null };
         return { data: [{ course_id: COURSE.id, average: savedRating?.stars ?? null, count: savedRating ? 1 : 0 }] };
       },
       from: () => ({
-        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: savedRating, error: null }) }) }),
+        select: () => ({
+          eq: () => ({ maybeSingle: async () => ({ data: savedRating, error: null }) }),
+          maybeSingle: async () => ({ data: savedRating, error: null }),
+        }),
       }),
       auth: { getUser: async () => ({ data: { user: null }, error: null }) },
     }),
@@ -95,6 +99,23 @@ mock.module("@/src/courses/enrollment.ts", {
     recordCompletion: async () => {},
     shouldRecordCompletion: () => false,
     resetEnrollmentSession: () => {},
+  },
+});
+
+let pauseLinesCalls: Array<[string[], boolean]> = [];
+let resetLinesCalls: string[][] = [];
+const realStore = await import("./store.ts");
+mock.module("@/src/courses/store.ts", {
+  namedExports: {
+    ...realStore,
+    setCourseLinesPaused: async (...args: [unknown, string[], boolean]) => {
+      pauseLinesCalls.push([args[1], args[2]]);
+      return null;
+    },
+    resetCourseLines: async (...args: [unknown, string[]]) => {
+      resetLinesCalls.push(args[1]);
+      return null;
+    },
   },
 });
 
@@ -147,6 +168,8 @@ beforeEach(() => {
   checkCourseAccessCalls = 0;
   canRate = false;
   savedRating = null;
+  pauseLinesCalls = [];
+  resetLinesCalls = [];
   fakeCourseData = {
     progress: {
       v1: {
@@ -431,4 +454,73 @@ test("SIG-1712: public course content renders without client data ready (server 
   assert.ok(screen.getByText("Solid opening."));
   assert.ok(container.querySelector('a[href="/courses/london-review/v1"]'));
   assert.ok(container.querySelector('a[href="/courses/london-review/v2"]'));
+});
+
+test("SIG-1789: a returning student gets the permanent study rail beside both tabs, with no collapsed details left", async () => {
+  const { container } = render(<CourseView course={{ ...COURSE, status: "published" }} />);
+  const rail = container.querySelector("[data-course-study-rail]");
+  assert.ok(rail, "study rail rendered for a returning student");
+  assert.match(rail.className, /xl:sticky/);
+  assert.match(container.querySelector("main")?.className ?? "", /max-w-7xl/, "returning layout widens for the rail");
+  assert.equal(container.querySelector("details"), null, "no duplicated collapsed details remain");
+  assert.ok(screen.getByText("Learning status"));
+  assert.ok(screen.getByText("Study planner"));
+  assert.ok(await screen.findByText("No one is on the leaderboard for this period yet."), "signed-in students see the leaderboard");
+  assert.ok(container.querySelector('[data-study-rail-due-review][href="/courses/london-review/revisar"]'), "due-now links to the course review");
+
+  // Permanent: it also shows on the Sobre o curso tab.
+  fireEvent.click(screen.getByRole("radio", { name: "About the course" }));
+  assert.ok(container.querySelector("[data-course-study-rail]"), "rail persists on the about tab");
+  fireEvent.click(screen.getByRole("radio", { name: "Chapters" }));
+  assert.ok(container.querySelector("[data-course-study-rail]"), "rail persists back on the chapters tab");
+});
+
+test("SIG-1789: a first-time visitor keeps the presentation page with no study rail", () => {
+  fakeCourseData = { ...fakeCourseData, progress: {} };
+  const { container } = render(<CourseView course={{ ...COURSE, status: "published" }} />);
+  assert.equal(container.querySelector("[data-course-study-rail]"), null);
+  assert.ok(screen.getByText("Solid opening."));
+  assert.ok(screen.getByRole("link", { name: "Start course" }));
+});
+
+test("SIG-1789: a guest with browser progress sees the rail but never the leaderboard", () => {
+  fakeCourseData = {
+    ...fakeCourseData,
+    signedIn: false,
+    userId: null,
+    isAdmin: false,
+    admin: false,
+    source: "browser",
+  };
+  const { container } = render(<CourseView course={{ ...COURSE, status: "published" }} />);
+  assert.ok(container.querySelector("[data-course-study-rail]"), "rail shows for browser progress");
+  assert.equal(container.querySelector("[data-leaderboard]"), null, "leaderboard hidden from guests");
+  assert.ok(!(container.textContent ?? "").includes("Leaderboard"));
+});
+
+test("SIG-1789: course-wide pause and delete use every trainable line id regardless of the selected filter", async () => {
+  setUrlSearch("?linhas=quickstart");
+  const chapter = COURSE.chapters[0];
+  const course: Course = {
+    ...COURSE,
+    status: "published",
+    chapters: [{
+      ...chapter,
+      variations: [
+        { ...chapter.variations[0], quickstart: true },
+        chapter.variations[1],
+        { id: "reader", title: "Reader", pgn: "", kind: "informational" },
+      ],
+    }],
+  };
+  render(<CourseView course={course} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Pause all chapters" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, pause all" }));
+  // v2 is included although the quickstart filter hides it; informational lines are excluded.
+  await waitFor(() => assert.deepEqual(pauseLinesCalls, [[["v1", "v2"], true]]));
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete my progress" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, delete my progress" }));
+  await waitFor(() => assert.deepEqual(resetLinesCalls, [["v1", "v2"]]));
 });
