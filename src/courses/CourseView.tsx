@@ -226,6 +226,8 @@ function CourseBody({
   // SIG-1702: the returning student's tab. The URL (`?aba=sobre`) is the
   // source of truth on load; local state mirrors it so switching feels
   // instant, and re-syncs during render when Back/Forward changes the URL.
+  // Reset can remove the rail before a remote save finishes.
+  const [railNotice, setRailNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<CourseTab>(() => courseTab(tabParam));
   const [syncedTabParam, setSyncedTabParam] = useState(tabParam);
   if (syncedTabParam !== tabParam) {
@@ -372,6 +374,9 @@ function CourseBody({
   return (
     <main id={MAIN_CONTENT_ID} tabIndex={-1} className={returning && showRail ? "mx-auto max-w-7xl px-6 py-8 outline-none" : "mx-auto max-w-5xl px-6 py-8 outline-none"}>
       {isAdmin && !isPreview && !course.builtin ? <CourseEditLink id={course.id} locale={locale} /> : null}
+      {!showRail && railNotice ? (
+        <p role="alert" className="mb-3 text-body text-studio-warning-fg">{railNotice}</p>
+      ) : null}
       {returning ? (
         <>
           <CourseProgressHeader
@@ -420,6 +425,7 @@ function CourseBody({
                 locale={locale}
                 userId={userId}
                 moveData={moveData}
+                onNotice={setRailNotice}
                 onPauseLines={isPreview ? undefined : onPauseLines}
                 onResetLines={isPreview ? undefined : onResetLines}
               />

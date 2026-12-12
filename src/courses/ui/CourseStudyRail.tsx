@@ -46,6 +46,7 @@ export function CourseStudyRail({
   moveData,
   onPauseLines,
   onResetLines,
+  onNotice,
 }: {
   /** The whole, unfiltered course — actions and counts never follow the study filter. */
   course: Course;
@@ -58,10 +59,16 @@ export function CourseStudyRail({
   moveData: CourseMoveData | undefined;
   onPauseLines?: (ids: string[], paused: boolean) => Promise<string | null>;
   onResetLines?: (ids: string[]) => Promise<string | null>;
+  onNotice?: (message: string | null) => void;
 }) {
   const [confirming, setConfirming] = useState<CourseAction | null>(null);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  function report(message: string | null) {
+    setNotice(message);
+    onNotice?.(message);
+  }
 
   if (!ready) {
     return null;
@@ -86,18 +93,18 @@ export function CourseStudyRail({
 
   async function run(action: CourseAction) {
     setPending(true);
-    setNotice(null);
+    report(null);
     try {
       const warning = action === "delete"
         ? await onResetLines?.(trainableIds)
         : await onPauseLines?.(trainableIds, action === "pause");
       if (warning) {
-        setNotice(warning === PROGRESS_BROWSER_ONLY
+        report(warning === PROGRESS_BROWSER_ONLY
           ? tCourse(locale, "course.lesson.browserOnlyFallback")
           : tCourse(locale, "course.actions.error"));
       }
     } catch {
-      setNotice(tCourse(locale, "course.actions.error"));
+      report(tCourse(locale, "course.actions.error"));
     } finally {
       setConfirming(null);
       setPending(false);
@@ -217,19 +224,19 @@ export function CourseStudyRail({
             <div className="mt-3 space-y-2">
               {onPauseLines ? (
                 allPaused ? (
-                  <Button variant="secondary" size="sm" block disabled={pending} onClick={() => { setNotice(null); setConfirming("resume"); }}>
+                  <Button variant="secondary" size="sm" block disabled={pending} onClick={() => { report(null); setConfirming("resume"); }}>
                     <Play size={14} aria-hidden="true" />
                     {tCourse(locale, "course.actions.resumeAll")}
                   </Button>
                 ) : (
-                  <Button variant="secondary" size="sm" block disabled={pending} onClick={() => { setNotice(null); setConfirming("pause"); }}>
+                  <Button variant="secondary" size="sm" block disabled={pending} onClick={() => { report(null); setConfirming("pause"); }}>
                     <Pause size={14} aria-hidden="true" />
                     {tCourse(locale, "course.actions.pauseAll")}
                   </Button>
                 )
               ) : null}
               {onResetLines ? (
-                <Button variant="danger" size="sm" block disabled={pending} onClick={() => { setNotice(null); setConfirming("delete"); }}>
+                <Button variant="danger" size="sm" block disabled={pending} onClick={() => { report(null); setConfirming("delete"); }}>
                   <Trash2 size={14} aria-hidden="true" />
                   {tCourse(locale, "course.actions.deleteProgress")}
                 </Button>

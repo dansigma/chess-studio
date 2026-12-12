@@ -104,6 +104,7 @@ mock.module("@/src/courses/enrollment.ts", {
 
 let pauseLinesCalls: Array<[string[], boolean]> = [];
 let resetLinesCalls: string[][] = [];
+let resetResult: Promise<string | null> | undefined;
 const realStore = await import("./store.ts");
 mock.module("@/src/courses/store.ts", {
   namedExports: {
@@ -114,7 +115,7 @@ mock.module("@/src/courses/store.ts", {
     },
     resetCourseLines: async (...args: [unknown, string[]]) => {
       resetLinesCalls.push(args[1]);
-      return null;
+      return resetResult ?? null;
     },
   },
 });
@@ -523,4 +524,21 @@ test("SIG-1789: course-wide pause and delete use every trainable line id regardl
   fireEvent.click(screen.getByRole("button", { name: "Delete my progress" }));
   fireEvent.click(screen.getByRole("button", { name: "Yes, delete my progress" }));
   await waitFor(() => assert.deepEqual(resetLinesCalls, [["v1", "v2"]]));
+});
+
+test("SIG-1789: a browser-only reset warning survives the switch to the presentation", async () => {
+  let finish!: (result: string) => void;
+  resetResult = new Promise<string>((resolve) => { finish = resolve; });
+  try {
+    const view = render(<CourseView course={COURSE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete my progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete my progress" }));
+    fakeCourseData = { ...fakeCourseData, progress: {} };
+    view.rerender(<CourseView course={COURSE} />);
+    assert.equal(view.container.querySelector("[data-course-study-rail]"), null);
+    await act(async () => finish(realStore.PROGRESS_BROWSER_ONLY));
+    assert.ok(screen.getByText("Progress stayed in this browser."));
+  } finally {
+    resetResult = undefined;
+  }
 });
