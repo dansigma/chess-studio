@@ -175,6 +175,14 @@ describe("dueMoveQueue", () => {
     );
   });
 
+  it("position reviews exclude Test lines without changing ordinary reviews", () => {
+    const mixed = { ...moves, chapters: [moves.chapters[0], { ...moves.chapters[1], kind: "test" as const }] };
+    const progress = view(data({ [e4]: DUE, [nf3]: DUE, [nc3]: DUE }));
+    const positionFenKey = e4.slice(0, e4.lastIndexOf(":"));
+    assert.deepEqual(dueMoveQueue(mixed, progress, NOW, { positionFenKey }).map(m => m.key), [e4, nf3]);
+    assert.deepEqual(dueMoveQueue(mixed, progress, NOW).map(m => m.key), [e4, nf3, nc3]);
+  });
+
   it("a line session keeps a move that an earlier line also has", () => {
     const progress = view(data({ [e4]: DUE, [nc3]: DUE }));
     assert.deepEqual(dueMoveQueue(moves, progress, NOW, { variationId: "b" }).map((move) => move.key), [e4, nc3]);

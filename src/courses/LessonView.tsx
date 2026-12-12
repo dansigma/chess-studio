@@ -206,11 +206,18 @@ export function LessonView({
   const isTest = isTestChapter(loaded?.chapter);
   // SIG-1714: study filter from URL state (CourseView pattern) — reading it
   // via useSearchParams bailed this tree out of the ISR prerender.
-  const filterParam = useUrlSearchParams().get(STUDY_FILTER_PARAM);
+  const params = useUrlSearchParams();
+  const filterParam = params.get(STUDY_FILTER_PARAM);
+  // An explorer link previews a position. Opening a session at that step
+  // would credit skipped moves when the next opponent reply auto-plays.
+  const previewStep = !isTest && !informational && params.get("modo") !== "treinar"
+    ? lessonStepParam(params.get("passo"))
+    : undefined;
+  const readerOnly = informational || previewStep !== undefined;
   const filter = useMemo(() => studyFilter(filterParam), [filterParam]);
   const lastStep = Math.max(frames.length - 1, 0);
   const currentLessonKey = `${course.slug}/${variationId}`;
-  if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded && !informational) {
+  if (lessonKey !== currentLessonKey && effectiveReady && contentReadable && loaded && !readerOnly) {
     setLessonKey(currentLessonKey);
     const saved = effectiveProgress[variationId];
     const steps = newMoveSteps(frames, saved?.studentMoves);
@@ -219,18 +226,14 @@ export function LessonView({
     // SIG-1757: a fully known line is training material, not new learning —
     // reopening it starts in Treinar instead of "Aprender · 0 lances novos".
     const mode: LessonMode = isTest || allKnown ? "train" : lessonModeFromUrl();
-    // SIG-1794: a course-explorer line link carries ?passo=<frame>. It only
-    // applies in Learn on a regular line (never Train/Test), so a quiz
-    // question or its solution can never be jumped to or revealed by link.
-    const linkedStep = mode === "learn" && !isTest ? lessonStepFromUrl() : undefined;
     setSession(
       lessonSessionReducer(INITIAL_LESSON_SESSION, {
         type: "open",
         mode,
         // Fresh passes animate the opening. Resumes open at the later frontier.
-        step: linkedStep ?? (allKnown && mode === "learn"
+        step: allKnown && mode === "learn"
           ? lastStep
-          : lessonOpenStep(mode, saved, lastStep, saved?.step ? firstNewStep : undefined)),
+          : lessonOpenStep(mode, saved, lastStep, saved?.step ? firstNewStep : undefined),
         newSteps: allKnown && mode === "train" ? undefined : steps,
         lastStep,
       }),
@@ -476,7 +479,7 @@ export function LessonView({
     mode: session.mode,
     nextHref,
     endStep,
-    ready: Boolean(frame) && effectiveReady && contentReadable && !informational,
+    ready: Boolean(frame) && effectiveReady && contentReadable && !readerOnly,
     dialogOpen: false,
   });
   useEffect(() => {
@@ -491,7 +494,7 @@ export function LessonView({
       mode: session.mode,
       nextHref,
       endStep,
-      ready: Boolean(frame) && effectiveReady && contentReadable && !informational,
+      ready: Boolean(frame) && effectiveReady && contentReadable && !readerOnly,
       dialogOpen: showShortcuts || sidebarDrawerOpen,
     };
   });
@@ -559,7 +562,7 @@ export function LessonView({
   const shouldAutoAdvance =
     lessonKey === currentLessonKey &&
     effectiveReady &&
-    !informational &&
+    !readerOnly &&
     !sidebarDrawerOpen &&
     !browsedSideline &&
     autoAdvance(session, frame);
@@ -720,13 +723,14 @@ export function LessonView({
     </LessonChapterDrawer>
   ) : null;
 
-  if (informational) {
+  if (readerOnly) {
     return (
       <div className="flex h-dvh flex-col overflow-hidden bg-studio-bg">
         <CourseChrome admin={admin} isAdmin={isAdmin} />
         {previewBanner}
         <VariationReader
-          key={variationId}
+          key={JSON.stringify([variationId, previewStep])}
+          initialStep={previewStep}
           navigation={{ sidebarContent, sidebarCollapsed, sidebarButton, sidebarDrawerOpen, sidebarDrawer, displayControls }}
           id={variationId}
           title={loaded.variation.title}
@@ -1194,14 +1198,6 @@ export function LessonView({
       ) : null}
     </div>
   );
-}
-
-/** SIG-1794: the explorer's `?passo=<frame>` deep link (Learn mode only). */
-function lessonStepFromUrl(): number | undefined {
-  if (typeof window === "undefined") {
-    return undefined;
-  }
-  return lessonStepParam(new URLSearchParams(window.location.search).get("passo"));
 }
 
 /** SIG-1373: `?modo=treinar` resumes the test pass after a reload. */

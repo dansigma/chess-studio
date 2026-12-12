@@ -134,7 +134,7 @@ export function CourseExplorerPanel() {
 
   // Contextual action for the detail block: a due student move reviews from
   // its own position; otherwise due moves ahead review from here, and any
-  // other step learns the (first) line through it at that frame.
+  // other step resumes the first matching line at the saved frontier.
   const reviewPosition = lastEdgeDue && lastEdge ? lastEdge.from : dueAhead ? current : null;
   const learnTarget = (() => {
     if (lastEdge) {
@@ -301,7 +301,7 @@ export function CourseExplorerPanel() {
             </Link>
           ) : learnTarget ? (
             <Link
-              href={courseExplorerLineHref(payload.courseSlug, learnTarget.lineId, learnTarget.frame)}
+              href={`/courses/${encodeURIComponent(payload.courseSlug)}/${encodeURIComponent(learnTarget.lineId)}`}
               data-course-explorer-learn
               className="inline-flex min-h-6 items-center rounded bg-studio-accent-soft px-2 py-0.5 text-caption font-medium text-studio-accent-text hover:bg-studio-hover-strong"
             >

@@ -10,7 +10,7 @@ import { formatInteger } from "@/src/i18n/format";
 import type { SiteLocale } from "@/src/i18n/locale";
 import { CHAPTER_PARAM, chapterParam } from "./chapter-param";
 import { dueMoves, firstDueDate } from "./progress";
-import type { Course, CourseColor, CourseVariation, VariationProgress } from "./types";
+import { isTestChapter, type Course, type CourseColor, type CourseVariation, type VariationProgress } from "./types";
 
 /**
  * Static segment of the review session route. It wins over `[variationId]`,
@@ -152,14 +152,6 @@ function variationFrames(variation: CourseVariation, color: CourseColor): Lesson
 }
 
 /**
- * Every student move due now, in the order they are learned (course order:
- * chapter, line, position in the line). A move shared by several lines
- * (transposition) is asked once, from the first line that has it, and counts
- * once, like `dueMoves`. Paused lines contribute nothing. `chapterId` or
- * `variationId` narrow the session; `variationId` keeps every move of that
- * line, even one the course also reaches from an earlier line.
- */
-/**
  * SIG-1794: positions reachable from `from` following every trainable line's
  * mainline (transpositions merge by position key; the visited set keeps
  * repetition cycles finite). Null when no position scope was requested.
@@ -174,6 +166,7 @@ function reachablePositions(
   const queue = [start];
   const children = new Map<string, string[]>();
   for (const chapter of course.chapters) {
+    if (isTestChapter(chapter)) continue;
     for (const variation of chapter.variations) {
       if (!isTrainable(variation) || variation.pgn.trim() === "") continue;
       try {
@@ -202,6 +195,14 @@ function reachablePositions(
   return seen;
 }
 
+/**
+ * Every student move due now, in the order they are learned (course order:
+ * chapter, line, position in the line). A move shared by several lines
+ * (transposition) is asked once, from the first line that has it, and counts
+ * once, like `dueMoves`. Paused lines contribute nothing. `chapterId` or
+ * `variationId` narrow the session; `variationId` keeps every move of that
+ * line, even one the course also reaches from an earlier line.
+ */
 export function dueMoveQueue(
   course: Pick<Course, "chapters" | "color">,
   progress: Readonly<Record<string, VariationProgress | undefined>>,
@@ -213,6 +214,7 @@ export function dueMoveQueue(
   const reachable = reachablePositions(course, scope.positionFenKey);
   let order = 0;
   for (const chapter of course.chapters) {
+    if (reachable && isTestChapter(chapter)) continue;
     if (scope.chapterId !== undefined && chapter.id !== scope.chapterId) {
       continue;
     }

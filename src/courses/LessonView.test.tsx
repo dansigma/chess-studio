@@ -223,6 +223,15 @@ test("LessonView in preview mode links the last variation's next button back to 
   assert.equal(saveProgressCalls, 0);
 });
 
+test("explorer links preview a frame without advancing lesson progress", () => {
+  setTestUrl(`/courses/${COURSE.slug}/v1?passo=1`);
+  const { container } = render(<LessonView course={COURSE} variationId="v1" />);
+  assert.equal(container.querySelector("[data-lesson-mode]"), null);
+  assert.ok(container.querySelector("[data-move-step='1'][aria-current='step']"));
+  fireEvent.keyDown(window, { key: "End" });
+  assert.equal(saveProgressCalls, 0);
+});
+
 test("informational lines ignore train mode and browse without recording progress", () => {
   setTestUrl(`/courses/${COURSE.slug}/v1?modo=treinar`);
   const chapter = COURSE.chapters[0];
