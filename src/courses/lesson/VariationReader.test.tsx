@@ -89,3 +89,34 @@ test("the buttons and keyboard shortcuts step through the line", () => {
   fireEvent.keyDown(window, { key: "?" });
   assert.ok(screen.getByRole("dialog"));
 });
+
+// SIG-1799: the reader header hosts the same display popover as the lesson;
+// toggling the fixed header or the board size never moves the reader step.
+test("the reader header hosts the display controls without moving the step", () => {
+  const { container } = renderReader();
+  const header = container.querySelector("header");
+  assert.ok(header);
+  assert.match(header.className, /(^|\s)sticky(\s|$)/);
+  const displayTrigger = screen.getByRole("button", { name: "Display settings" });
+  assert.equal(header.contains(displayTrigger), true);
+
+  fireEvent.click(button("Forward"));
+  assert.match(document.querySelector("[aria-current=step]")?.textContent ?? "", /e4/);
+
+  fireEvent.click(displayTrigger);
+  fireEvent.click(screen.getByLabelText<HTMLInputElement>("Fixed lesson header"));
+  assert.equal(header.className.includes("sticky"), false);
+  assert.match(header.className, /(^|\s)relative(\s|$)/);
+
+  fireEvent.click(screen.getByLabelText<HTMLInputElement>("Automatic"));
+  const slider = screen.getByLabelText<HTMLInputElement>("Board size");
+  slider.focus();
+  fireEvent.keyDown(slider, { key: "ArrowRight" });
+  assert.match(document.querySelector("[aria-current=step]")?.textContent ?? "", /e4/);
+
+  fireEvent.keyDown(window, { key: "Escape" });
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.match(document.querySelector("[aria-current=step]")?.textContent ?? "", /e4/);
+  window.localStorage.removeItem("courses.lessonFixedHeader");
+  window.localStorage.removeItem("courses.lessonBoardSize");
+});
