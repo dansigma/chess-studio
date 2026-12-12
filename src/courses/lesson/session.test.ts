@@ -16,6 +16,7 @@ import {
   lessonWaiting,
   quizCounter,
   quizResults,
+  snapshotLessonSession,
   type LessonSession,
   type LessonSessionAction,
 } from "./session.ts";
@@ -336,6 +337,39 @@ describe("lesson session", () => {
     const frames = [frame(true, "Opening"), frame(false, "Clear the d-pawn")];
     assert.equal(guideComment(frames, 0), "Clear the d-pawn");
     assert.equal(guideComment(frames, 1), "");
+  });
+
+  // SIG-1788: Read Mode freezes the session and restores it verbatim —
+  // the snapshot must not alias the live containers it copied.
+  it("snapshots the session without aliasing its containers", () => {
+    const live = run([
+      { type: "open", mode: "train", step: 0, lastStep: 5, newSteps: new Set([0, 2]) },
+      { type: "wrong" },
+      { type: "advance", lastStep: 5 },
+      { type: "hint" },
+    ]);
+    const frozen = snapshotLessonSession(live);
+    assert.deepEqual(frozen, live);
+
+    // Whatever the live pass does next (retry queue grows, records change)
+    // the frozen copy keeps the entry point exactly.
+    const next = lessonSessionReducer(live, { type: "wrong" });
+    next.retryQueue?.push(99);
+    (next.newSteps as Set<number>).add(99);
+    if (next.mistakesByStep) next.mistakesByStep[99] = 7;
+    if (next.againByStep) next.againByStep[99] = 1;
+
+    assert.deepEqual(frozen.retryQueue, [0]);
+    assert.deepEqual([...(frozen.newSteps ?? [])], [0, 2]);
+    assert.deepEqual(frozen.mistakesByStep, { 0: 1 });
+    assert.deepEqual(frozen.againByStep, { 0: 1, 1: 1 });
+    assert.equal(frozen.mistakes, 1);
+    assert.equal(frozen.hintsUsed, 1);
+    assert.equal(frozen.hintLevel, 1);
+    assert.equal(frozen.mode, "train");
+    assert.equal(frozen.reachedStep, live.reachedStep);
+    assert.notEqual(frozen, live);
+    assert.notEqual(frozen.retryQueue, live.retryQueue);
   });
 
   it("browsing never goes past the reached frame or before the start", () => {
